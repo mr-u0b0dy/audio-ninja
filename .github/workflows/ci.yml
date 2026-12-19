@@ -1,9 +1,9 @@
 name: CI
 
+# Read-only by default. Only docs-deploy below can publish to GitHub Pages;
+# the build and test jobs (which run pull request code) never get that token.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 on:
   push:
@@ -382,6 +382,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: docs-build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
     concurrency:
       group: pages
       cancel-in-progress: true

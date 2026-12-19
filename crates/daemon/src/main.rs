@@ -7,16 +7,21 @@
 
 use anyhow::Result;
 use axum::{
+    middleware,
     routing::{delete, get, post},
     Router,
 };
 use clap::Parser;
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 use tokio::sync::RwLock;
-use tower_http::cors::{Any, CorsLayer};
 use tracing::info;
 
-use audio_ninja_daemon::{api, engine::EngineState, AppState};
+use audio_ninja_daemon::{
+    api,
+    engine::EngineState,
+    origin_guard::{reject_unknown_origins, AllowedOrigins},
+    AppState,
+};
 
 #[derive(Parser, Debug)]
 #[command(name = "audio-ninja-daemon")]
@@ -33,6 +38,11 @@ struct Args {
     /// Enable verbose logging
     #[arg(short, long)]
     verbose: bool,
+
+    /// Another browser origin allowed to call the API, besides the bundled
+    /// GUI (repeatable), e.g. `--allow-origin http://localhost:5173`
+    #[arg(long = "allow-origin", value_name = "ORIGIN")]
+    allow_origins: Vec<String>,
 }
 
 #[tokio::main]
@@ -56,6 +66,8 @@ async fn main() -> Result<()> {
         engine: Arc::new(RwLock::new(engine_state)),
         started_at: Instant::now(),
     };
+
+    let allowed_origins = AllowedOrigins::new(&args.allow_origins)?;
 
     // Build REST API routes
     let app = Router::new()
@@ -104,13 +116,13 @@ async fn main() -> Result<()> {
             get(api::stats_audio_levels),
         )
         .route("/api/v1/speakers/{id}/stats", get(api::speaker_stats))
-        // Add CORS middleware
-        .layer(
-            CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
-        )
+        // Only the GUI (and origins passed with --allow-origin) may call the
+        // API from a browser; see origin_guard.rs.
+        .layer(middleware::from_fn_with_state(
+            allowed_origins.clone(),
+            reject_unknown_origins,
+        ))
+        .layer(allowed_origins.cors_layer())
         .with_state(app_state);
 
     // Start server
