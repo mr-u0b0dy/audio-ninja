@@ -1,59 +1,37 @@
 {
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Audio Ninja",
+  "version": "0.1.0",
+  "identifier": "com.audio-ninja.app",
   "build": {
-    "beforeBuildCommand": "",
-    "beforeDevCommand": "",
-    "devPath": "public",
-    "distDir": "public",
-    "withGlobalTauri": false
+    "frontendDist": "public"
   },
-  "package": {
-    "productName": "Audio Ninja",
-    "version": "0.1.0"
-  },
-  "tauri": {
-    "allowlist": {
-      "all": false,
-      "shell": {
-        "all": false,
-        "open": true
-      },
-      "dialog": {
-        "open": true,
-        "save": false
-      }
-    },
-    "bundle": {
-      "active": true,
-      "icon": [
-        "icons/audio-ninja-logo.png",
-        "icons/32x32.png",
-        "icons/128x128.png",
-        "icons/128x128@2x.png",
-        "icons/icon.icns",
-        "icons/icon.ico"
-      ],
-      "identifier": "com.audio-ninja.app",
-      "resources": [],
-      "targets": [
-        "deb",
-        "appImage",
-        "msi"
-      ]
-    },
-    "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:8080; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
-    },
-    "updater": {
-      "active": false
-    },
+  "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "fullscreen": false,
+        "title": "Audio Ninja",
+        "width": 1200,
         "height": 800,
         "resizable": true,
-        "title": "Audio Ninja",
-        "width": 1200
+        "fullscreen": false
       }
-    ]
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8080; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "msi"],
+    "icon": [
+      "icons/audio-ninja-logo.png",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": []
   }
 }

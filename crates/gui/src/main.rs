@@ -13,7 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::api::dialog::blocking::FileDialogBuilder;
+use tauri_plugin_dialog::DialogExt;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
@@ -95,17 +95,27 @@ pub struct SpeakerStats {
 // (e.g., file dialogs) or for future Tauri-specific features.
 
 #[tauri::command]
-async fn select_file() -> Result<Option<String>, String> {
-    let file = FileDialogBuilder::new()
+async fn select_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
         .add_filter(
             "Audio Files",
             &["wav", "flac", "opus", "ogg", "mp3", "aac", "m4a"],
         )
         .add_filter("All Files", &["*"])
         .set_title("Select Audio File")
-        .pick_file();
+        .pick_file(move |file| {
+            let _ = tx.send(file);
+        });
 
-    Ok(file.map(|p| p.to_string_lossy().to_string()))
+    let file = rx.await.map_err(|e| e.to_string())?;
+    file.map(|f| {
+        f.into_path()
+            .map(|p| p.to_string_lossy().into_owned())
+            .map_err(|e| e.to_string())
+    })
+    .transpose()
 }
 
 // ===== Daemon API Commands =====
@@ -303,11 +313,11 @@ async fn get_speaker_stats(
         .map_err(|e| e.to_string())
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
     let app_state = Arc::new(RwLock::new(AppState::new()));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
             select_file,

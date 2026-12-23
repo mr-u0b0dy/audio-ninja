@@ -336,7 +336,7 @@ npm run docs:clean     # Clear cache
 - 🔄 Next: GUI frontend integration (43 tasks, 5 weeks, 40-50 hours)
 
 **GUI Architecture**:
-- **Framework**: Tauri 1.5 (lightweight, Rust backend + web frontend)
+- **Framework**: Tauri 2 (lightweight, Rust backend + web frontend)
 - **Frontend**: Vanilla JavaScript (no dependencies), HTML5, CSS3
 - **Color Scheme**: Dark Orange/Magma theme (see below)
 - **Components**: Modular panels, reusable controls, real-time updates

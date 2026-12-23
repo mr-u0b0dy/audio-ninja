@@ -39,8 +39,9 @@ ratatui = "0.28"
 crossterm = { version = "0.28", features = ["events"] }
 
 # GUI
-tauri = { version = "1.5", features = ["shell-open", "dialog-open"] }
-tauri-build = "1.5"
+tauri = "2"
+tauri-build = "2"
+tauri-plugin-dialog = "2"
 
 # Other
 bincode = "1.3"

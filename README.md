@@ -27,7 +27,7 @@ flowchart LR
 ```
 
 ## Quick Start
-- Prerequisites: Rust 1.70+, Linux GUI deps (`webkit2gtk-4.0`, `gtk3`, `openssl`)
+- Prerequisites: Rust 1.70+, Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git

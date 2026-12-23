@@ -21,10 +21,10 @@ use axum::{
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-/// Origins the bundled GUI's webview sends. Tauri 1 serves the app from
-/// `tauri://localhost` on Linux and macOS and `https://tauri.localhost` on
-/// Windows.
-pub const GUI_ORIGINS: &[&str] = &["tauri://localhost", "https://tauri.localhost"];
+/// Origins the bundled GUI's webview sends. Tauri 2 serves the app from
+/// `tauri://localhost` on Linux and macOS and `http://tauri.localhost` on
+/// Windows (the GUI doesn't set `useHttpsScheme`).
+pub const GUI_ORIGINS: &[&str] = &["tauri://localhost", "http://tauri.localhost"];
 
 /// The browser origins allowed to call the API: the GUI's, plus any the
 /// daemon was started with (`--allow-origin`).
