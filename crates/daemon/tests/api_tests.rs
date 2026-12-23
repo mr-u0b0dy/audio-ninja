@@ -635,7 +635,7 @@ async fn test_load_file_success() {
     // RIFF header
     temp.write_all(b"RIFF").unwrap();
     temp.write_all(&(36u32).to_le_bytes()).unwrap(); // file size - 8
-    // WAVE header
+                                                     // WAVE header
     temp.write_all(b"WAVE").unwrap();
     // fmt subchunk
     temp.write_all(b"fmt ").unwrap();
@@ -646,7 +646,7 @@ async fn test_load_file_success() {
     temp.write_all(&(192000u32).to_le_bytes()).unwrap(); // byte rate
     temp.write_all(&(4u16).to_le_bytes()).unwrap(); // block align
     temp.write_all(&(16u16).to_le_bytes()).unwrap(); // bits per sample
-    // data chunk
+                                                     // data chunk
     temp.write_all(b"data").unwrap();
     temp.write_all(&(0u32).to_le_bytes()).unwrap(); // data size
     temp.flush().unwrap();
@@ -736,21 +736,17 @@ async fn test_load_wav_file() {
     let mut temp_file = tempfile::NamedTempFile::new().unwrap();
     let wav_header = [
         // RIFF header
-        b'R', b'I', b'F', b'F',
-        0x24, 0x00, 0x00, 0x00, // file size - 8
-        b'W', b'A', b'V', b'E',
-        // fmt chunk
-        b'f', b'm', b't', b' ',
-        0x10, 0x00, 0x00, 0x00, // fmt chunk size
-        0x01, 0x00,             // audio format (PCM)
-        0x02, 0x00,             // channels (2)
+        b'R', b'I', b'F', b'F', 0x24, 0x00, 0x00, 0x00, // file size - 8
+        b'W', b'A', b'V', b'E', // fmt chunk
+        b'f', b'm', b't', b' ', 0x10, 0x00, 0x00, 0x00, // fmt chunk size
+        0x01, 0x00, // audio format (PCM)
+        0x02, 0x00, // channels (2)
         0x80, 0xBB, 0x00, 0x00, // sample rate (48000)
         0x00, 0xEE, 0x02, 0x00, // byte rate
-        0x04, 0x00,             // block align
-        0x10, 0x00,             // bits per sample (16)
+        0x04, 0x00, // block align
+        0x10, 0x00, // bits per sample (16)
         // data chunk
-        b'd', b'a', b't', b'a',
-        0x00, 0x00, 0x00, 0x00, // data size
+        b'd', b'a', b't', b'a', 0x00, 0x00, 0x00, 0x00, // data size
     ];
     temp_file.write_all(&wav_header).unwrap();
     temp_file.flush().unwrap();
@@ -1015,7 +1011,9 @@ async fn test_set_layout_9_1_6() {
 #[tokio::test]
 async fn test_set_layout_all_presets() {
     // Verify all supported presets are accepted
-    let presets = vec!["stereo", "2.0", "2.1", "3.1", "4.0", "5.1", "5.1.2", "7.1", "7.1.4", "9.1.6"];
+    let presets = vec![
+        "stereo", "2.0", "2.1", "3.1", "4.0", "5.1", "5.1.2", "7.1", "7.1.4", "9.1.6",
+    ];
 
     for preset in presets {
         let app = create_test_app();

@@ -170,6 +170,8 @@ impl InputManager {
     }
 
     /// Enumerate all available input devices
+    // Each cfg branch returns early; clippy only sees one of them.
+    #[cfg_attr(feature = "audio-backends", allow(clippy::needless_return))]
     pub fn enumerate_devices(&mut self) -> Result<Vec<InputDevice>, InputError> {
         #[cfg(feature = "audio-backends")]
         {
@@ -317,10 +319,11 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
         if let Ok(configs) = device.supported_input_configs() {
             for cfg in configs {
                 for rate in &[44100u32, 48000, 96000, 192000] {
-                    if *rate >= cfg.min_sample_rate().0 && *rate <= cfg.max_sample_rate().0 {
-                        if !supported_rates.contains(rate) {
-                            supported_rates.push(*rate);
-                        }
+                    if *rate >= cfg.min_sample_rate().0
+                        && *rate <= cfg.max_sample_rate().0
+                        && !supported_rates.contains(rate)
+                    {
+                        supported_rates.push(*rate);
                     }
                 }
             }
@@ -403,9 +406,9 @@ impl CpalCaptureStream {
         use cpal::traits::HostTrait;
 
         let host = cpal::default_host();
-        let _device = host.default_input_device().ok_or_else(|| {
-            InputError::DeviceNotFound("no default input device".to_string())
-        })?;
+        let _device = host
+            .default_input_device()
+            .ok_or_else(|| InputError::DeviceNotFound("no default input device".to_string()))?;
 
         let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::with_capacity(

@@ -185,6 +185,8 @@ impl OutputManager {
     }
 
     /// Enumerate all available output devices
+    // Each cfg branch returns early; clippy only sees one of them.
+    #[cfg_attr(feature = "audio-backends", allow(clippy::needless_return))]
     pub fn enumerate_devices(&mut self) -> Result<Vec<OutputDevice>, OutputError> {
         #[cfg(feature = "audio-backends")]
         {
@@ -349,10 +351,11 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
         if let Ok(configs) = device.supported_output_configs() {
             for cfg in configs {
                 for rate in &[44100u32, 48000, 96000, 192000] {
-                    if *rate >= cfg.min_sample_rate().0 && *rate <= cfg.max_sample_rate().0 {
-                        if !supported_rates.contains(rate) {
-                            supported_rates.push(*rate);
-                        }
+                    if *rate >= cfg.min_sample_rate().0
+                        && *rate <= cfg.max_sample_rate().0
+                        && !supported_rates.contains(rate)
+                    {
+                        supported_rates.push(*rate);
                     }
                 }
             }
@@ -411,9 +414,9 @@ impl CpalPlaybackStream {
         use cpal::traits::HostTrait;
 
         let host = cpal::default_host();
-        let _device = host.default_output_device().ok_or_else(|| {
-            OutputError::DeviceNotFound("no default output device".to_string())
-        })?;
+        let _device = host
+            .default_output_device()
+            .ok_or_else(|| OutputError::DeviceNotFound("no default output device".to_string()))?;
 
         let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let ring = std::sync::Arc::new(std::sync::Mutex::new(
@@ -572,8 +575,8 @@ impl PlaybackStream for CpalPlaybackStream {
         }
 
         for frame in 0..frame_count {
-            for ch in 0..ch_count {
-                ring.push_back(data[ch].get(frame).copied().unwrap_or(0.0));
+            for channel in data.iter().take(ch_count) {
+                ring.push_back(channel.get(frame).copied().unwrap_or(0.0));
             }
         }
 
@@ -609,6 +612,8 @@ mod tests {
         assert_eq!(DeviceType::Hdmi.to_string(), "hdmi");
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_enumerate() {
         let mut manager = OutputManager::new();
@@ -618,6 +623,8 @@ mod tests {
         assert!(devices.iter().any(|d| d.device_type == DeviceType::Speaker));
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_get_devices_by_type() {
         let mut manager = OutputManager::new();
@@ -630,6 +637,8 @@ mod tests {
         assert!(!headphones.is_empty());
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_default_device() {
         let mut manager = OutputManager::new();
@@ -640,6 +649,8 @@ mod tests {
         assert!(default.unwrap().is_default);
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_select_device() {
         let mut manager = OutputManager::new();
@@ -659,6 +670,8 @@ mod tests {
         assert!(result.is_err());
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_has_headphones() {
         let mut manager = OutputManager::new();
@@ -667,6 +680,8 @@ mod tests {
         assert!(manager.has_headphones());
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_has_speakers() {
         let mut manager = OutputManager::new();
@@ -675,6 +690,8 @@ mod tests {
         assert!(manager.has_speakers());
     }
 
+    // Expects the mock devices; real hardware varies.
+    #[cfg(not(feature = "audio-backends"))]
     #[test]
     fn test_output_manager_clear_device() {
         let mut manager = OutputManager::new();

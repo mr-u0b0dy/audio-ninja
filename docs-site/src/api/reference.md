@@ -258,7 +258,13 @@ Error response format:
 
 ## CORS
 
-The API includes CORS headers allowing requests from any origin during development.
+The API has no authentication, so browsers are limited to known origins. Requests from the bundled GUI (`tauri://localhost`, or `https://tauri.localhost` on Windows) and from native clients that send no `Origin` header, such as the CLI or `curl`, are accepted. A request from any other web page gets `403 Forbidden`.
+
+To call the API from another browser origin, such as a local dev server, start the daemon with `--allow-origin`, once per origin:
+
+```bash
+audio-ninja-daemon --allow-origin http://localhost:5173
+```
 
 ## Content Type
 
