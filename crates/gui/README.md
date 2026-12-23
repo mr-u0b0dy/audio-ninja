@@ -31,13 +31,13 @@ A modern, intuitive desktop application for professional audio processing with D
 
 ### macOS & Linux
 ```bash
-cd gui
+cd crates/gui
 cargo build --release
 ```
 
 ### Windows
 ```bash
-cd gui
+cd crates/gui
 cargo build --release
 ```
 
@@ -47,15 +47,24 @@ The compiled application will be in:
 
 ## Running
 
+Install the Tauri 2 CLI once (needed for `cargo tauri`):
+
+```bash
+cargo install tauri-cli --version "^2" --locked
+```
+
+On Linux you also need `webkit2gtk-4.1` and `gtk3` (Debian/Ubuntu:
+`libwebkit2gtk-4.1-dev libgtk-3-dev`; Arch: `webkit2gtk-4.1 gtk3`).
+
 ### Development Mode
 ```bash
-cd gui
+cd crates/gui
 cargo tauri dev
 ```
 
 ### Production Build
 ```bash
-cd gui
+cd crates/gui
 cargo tauri build
 ```
 

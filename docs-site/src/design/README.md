@@ -9,7 +9,7 @@ This section covers the Audio Ninja GUI design system and implementation guides.
 
 ## Quick Facts
 
-- **Framework**: Tauri 1.5 (Rust daemon + vanilla JavaScript frontend)
+- **Framework**: Tauri 2 (Rust daemon + vanilla JavaScript frontend)
 - **Logo**: Professional design available in `assets/logo.png`
 - **Color Theme**: Magma Orange (#E65100) primary, Neon Amber (#FF8C00) accent
 - **Target Platforms**: Linux, macOS, Windows

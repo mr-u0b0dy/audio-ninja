@@ -23,3 +23,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Tauri 2 generated schemas
+gen/
