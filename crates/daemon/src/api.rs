@@ -249,8 +249,12 @@ pub async fn stats_network(State(state): State<AppState>) -> Json<serde_json::Va
     let engine = state.engine.read().await;
     let active_speakers = engine.speakers.values().filter(|s| s.online).count();
     // Estimate bandwidth based on active speakers and sample rate
-    let base_kbps = if matches!(engine.transport_state, crate::engine::TransportState::Playing) {
-        (engine.playback.sample_rate as f64 * 2.0 * 16.0 / 8.0 / 1000.0) * active_speakers.max(1) as f64
+    let base_kbps = if matches!(
+        engine.transport_state,
+        crate::engine::TransportState::Playing
+    ) {
+        (engine.playback.sample_rate as f64 * 2.0 * 16.0 / 8.0 / 1000.0)
+            * active_speakers.max(1) as f64
     } else {
         0.0
     };
@@ -279,8 +283,8 @@ pub async fn stats_latency(State(state): State<AppState>) -> Json<serde_json::Va
         let min = latencies.iter().cloned().fold(f64::INFINITY, f64::min);
         let max = latencies.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
         let mean = latencies.iter().sum::<f64>() / latencies.len() as f64;
-        let variance = latencies.iter().map(|v| (v - mean).powi(2)).sum::<f64>()
-            / latencies.len() as f64;
+        let variance =
+            latencies.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / latencies.len() as f64;
         (min, max, mean, variance.sqrt())
     };
 
@@ -409,7 +413,10 @@ pub async fn stats_sync(State(state): State<AppState>) -> Json<serde_json::Value
 /// GET /api/v1/stats/audio-levels - Real-time audio levels
 pub async fn stats_audio_levels(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
-    let is_playing = matches!(engine.transport_state, crate::engine::TransportState::Playing);
+    let is_playing = matches!(
+        engine.transport_state,
+        crate::engine::TransportState::Playing
+    );
 
     // Simulate dynamic levels with slight per-call jitter (will be replaced by
     // real metering once the cpal pipeline feeds peak values into shared state).

@@ -300,9 +300,9 @@ impl EngineState {
             Self::parse_flac_metadata(&mut file)
         } else {
             // Fallback for compressed formats: estimate from file size
-            let file_size =
-                file.seek(SeekFrom::End(0))
-                    .map_err(|e| format!("Failed to get file size: {}", e))?;
+            let file_size = file
+                .seek(SeekFrom::End(0))
+                .map_err(|e| format!("Failed to get file size: {}", e))?;
 
             // Assume 48kHz stereo with estimated bitrate
             let estimated_bitrate_kbps = 192u32; // Reasonable default for MP3/AAC/OGG
