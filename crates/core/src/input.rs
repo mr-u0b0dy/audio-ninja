@@ -346,15 +346,24 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
     Ok(devices)
 }
 
-/// Wrapper to make cpal::Stream usable across thread boundaries.
-/// Safety: we only interact with the stream via play/pause/drop, all of which
-/// are internally synchronized by cpal. The audio callback closure itself is
-/// required to be Send by cpal's API.
+/// Owns a running `cpal::Stream` so it can move between threads. cpal
+/// marks `Stream` `!Send` and `!Sync` for portability: some backends do not
+/// allow the handle to be used from another thread.
 #[cfg(feature = "audio-backends")]
-#[allow(dead_code)]
+#[allow(dead_code)] // held only to keep the stream alive; never read
 struct SendSyncStream(cpal::Stream);
+// SAFETY: once wrapped, the stream is never used again, only dropped. The
+// wrapper has no methods, and its field is only moved or dropped, through
+// ownership or `&mut` access, so two threads never touch it at once.
+// `Send` lets the stream be built on one thread and dropped on another: the
+// live input builds it on a blocking worker and the engine thread drops
+// it. That relies on the backend accepting a drop from another thread,
+// which cpal does not promise. Owning the stream on one thread would remove
+// the assumption.
 #[cfg(feature = "audio-backends")]
 unsafe impl Send for SendSyncStream {}
+// SAFETY: a shared reference exposes nothing (no methods, private field),
+// so sharing one between threads cannot reach the stream.
 #[cfg(feature = "audio-backends")]
 unsafe impl Sync for SendSyncStream {}
 
