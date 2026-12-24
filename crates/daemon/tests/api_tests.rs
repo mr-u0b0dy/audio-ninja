@@ -11,25 +11,23 @@ use serde_json::{json, Value};
 use tower::util::ServiceExt; // for `oneshot`
 use uuid::Uuid;
 
-use audio_ninja_daemon::AppState;
-use std::time::Instant;
+use audio_ninja_daemon::{AppState, OutputKind};
 
 /// Helper to create app with test state
 fn create_test_app() -> Router {
-    use audio_ninja_daemon::EngineState;
     use axum::routing::{delete, get, post};
-    use std::sync::Arc;
-    use tokio::sync::RwLock;
 
-    let engine_state = EngineState::new();
-    let app_state = AppState {
-        engine: Arc::new(RwLock::new(engine_state)),
-        started_at: Instant::now(),
-    };
+    // Null output: tests never need an audio device.
+    let app_state = AppState::new(OutputKind::Null);
 
     Router::new()
         .route("/api/v1/status", get(audio_ninja_daemon::api::status))
         .route("/api/v1/info", get(audio_ninja_daemon::api::info))
+        .route("/api/v1/aes67", get(audio_ninja_daemon::api::aes67_status))
+        .route(
+            "/api/v1/transport/load-input",
+            post(audio_ninja_daemon::api::load_live_input),
+        )
         .route(
             "/api/v1/speakers",
             get(audio_ninja_daemon::api::list_speakers),
@@ -84,6 +82,10 @@ fn create_test_app() -> Router {
             "/api/v1/calibration/apply",
             post(audio_ninja_daemon::api::calibration_apply),
         )
+        .route(
+            "/api/v1/calibration/cancel",
+            post(audio_ninja_daemon::api::calibration_cancel),
+        )
         .route("/api/v1/stats", get(audio_ninja_daemon::api::stats))
         .route(
             "/api/v1/stats/network",
@@ -109,7 +111,45 @@ fn create_test_app() -> Router {
             "/api/v1/speakers/{id}/stats",
             get(audio_ninja_daemon::api::speaker_stats),
         )
+        .route(
+            "/api/v1/processing",
+            get(audio_ninja_daemon::api::get_processing)
+                .post(audio_ninja_daemon::api::set_processing),
+        )
         .with_state(app_state)
+}
+
+/// Write a 1 kHz stereo 16-bit WAV with `frames` frames.
+fn tone_wav(frames: usize) -> tempfile::NamedTempFile {
+    let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 48000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(file.path(), spec).unwrap();
+    for i in 0..frames {
+        let s = (0.1 * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48000.0).sin() * 32767.0)
+            as i16;
+        w.write_sample(s).unwrap();
+        w.write_sample(s).unwrap();
+    }
+    w.finalize().unwrap();
+    file
+}
+
+/// POST a file path to load-file and return the response status.
+async fn load(app: &Router, path: &std::path::Path) -> StatusCode {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/transport/load-file")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({ "file_path": path.to_string_lossy() })).unwrap(),
+        ))
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap().status()
 }
 
 /// Helper to parse JSON response body
@@ -135,6 +175,42 @@ async fn test_status_endpoint() {
     assert_eq!(body["status"], "running");
     assert!(body["version"].is_string());
     assert!(body["uptime_secs"].is_number());
+}
+
+#[tokio::test]
+async fn test_aes67_endpoint_when_off() {
+    let app = create_test_app();
+    let request = Request::builder()
+        .uri("/api/v1/aes67")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response.into_body()).await;
+    assert_eq!(body, serde_json::json!({ "enabled": false }));
+}
+
+/// An unknown input device is refused without touching the engine. (No
+/// test opens a real input: that would record from the machine.)
+#[tokio::test]
+async fn test_load_input_unknown_device() {
+    let app = create_test_app();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/transport/load-input")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"device": "no such input device 7f3a", "sample_rate": 48000}"#,
+        ))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = json_body(response.into_body()).await;
+    let error = body["error"].as_str().unwrap();
+    assert!(
+        error.contains("no such input device 7f3a") || error.contains("audio backends"),
+        "{error}"
+    );
 }
 
 #[tokio::test]
@@ -335,7 +411,7 @@ async fn test_set_layout_custom() {
 }
 
 #[tokio::test]
-async fn test_transport_play() {
+async fn test_transport_play_without_file_conflicts() {
     let app = create_test_app();
 
     let request = Request::builder()
@@ -346,7 +422,33 @@ async fn test_transport_play() {
 
     let response = app.oneshot(request).await.unwrap();
 
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let body = json_body(response.into_body()).await;
+    assert_eq!(body["error"], "no file loaded");
+}
+
+#[tokio::test]
+async fn test_transport_play_after_load() {
+    let app = create_test_app();
+    let wav = tone_wav(48_000);
+    assert_eq!(load(&app, wav.path()).await, StatusCode::OK);
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/transport/play")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+
+    let request = Request::builder()
+        .uri("/api/v1/transport/status")
+        .body(Body::empty())
+        .unwrap();
+    let body = json_body(app.oneshot(request).await.unwrap().into_body()).await;
+    assert_eq!(body["state"], "Playing");
+    assert!(body["file"].as_str().is_some(), "{body}");
+    assert_eq!(body["live"], serde_json::Value::Null);
 }
 
 #[tokio::test]
@@ -397,7 +499,7 @@ async fn test_transport_status() {
 }
 
 #[tokio::test]
-async fn test_calibration_start() {
+async fn test_calibration_start_needs_a_layout() {
     let app = create_test_app();
 
     let request = Request::builder()
@@ -408,7 +510,8 @@ async fn test_calibration_start() {
 
     let response = app.oneshot(request).await.unwrap();
 
-    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    // The full run is covered by calibration_tests.rs.
+    assert_eq!(response.status(), StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -425,48 +528,11 @@ async fn test_calibration_status() {
     assert_eq!(response.status(), StatusCode::OK);
 
     let body = json_body(response.into_body()).await;
-    assert!(body["running"].is_boolean());
+    assert_eq!(body["state"], "idle");
+    assert_eq!(body["running"], false);
     assert!(body["progress"].is_number());
-    assert!(body["measurements"].is_number());
-}
-
-#[tokio::test]
-async fn test_calibration_apply_flow() {
-    let app = create_test_app();
-
-    // Begin calibration session
-    let request = Request::builder()
-        .method("POST")
-        .uri("/api/v1/calibration/start")
-        .body(Body::empty())
-        .unwrap();
-
-    let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::ACCEPTED);
-
-    // Apply calibration
-    let request = Request::builder()
-        .method("POST")
-        .uri("/api/v1/calibration/apply")
-        .body(Body::empty())
-        .unwrap();
-
-    let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    // Verify status reflects completion
-    let request = Request::builder()
-        .uri("/api/v1/calibration/status")
-        .body(Body::empty())
-        .unwrap();
-
-    let response = app.oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = json_body(response.into_body()).await;
-    assert!(!body["running"].as_bool().unwrap());
-    assert!((body["progress"].as_f64().unwrap() - 1.0).abs() < f64::EPSILON);
-    assert!(body["measurements"].as_u64().unwrap() >= 1);
+    assert_eq!(body["measurements"], 0);
+    assert!(body["results"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -481,7 +547,7 @@ async fn test_calibration_apply_without_session() {
 
     let response = app.oneshot(request).await.unwrap();
 
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.status(), StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -563,6 +629,8 @@ async fn test_layout_workflow() {
 #[tokio::test]
 async fn test_transport_state_workflow() {
     let app = create_test_app();
+    let wav = tone_wav(48_000);
+    assert_eq!(load(&app, wav.path()).await, StatusCode::OK);
 
     // Check initial state
     let request = Request::builder()
@@ -823,9 +891,10 @@ async fn test_load_unsupported_format() {
         .unwrap();
 
     let response = app.oneshot(request).await.unwrap();
-    // For unrecognized formats, the daemon falls back to heuristic estimation
-    // so it returns OK with estimated metadata
-    assert_eq!(response.status(), StatusCode::OK);
+    // Unrecognized formats are rejected with a reason.
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = json_body(response.into_body()).await;
+    assert!(body["error"].as_str().unwrap().contains("unsupported"));
 }
 
 // ===== New Stats Sub-Endpoint Tests =====
@@ -867,6 +936,9 @@ async fn test_stats_latency() {
     assert!(body["mean_ms"].is_number());
     assert!(body["stddev_ms"].is_number());
     assert!(body["samples"].is_array());
+    // Nothing is playing: no output path yet, no timeline.
+    assert!(body["sinks"].is_array());
+    assert!(body["timeline_error_ms"].is_null());
     assert!(body["speaker_count"].is_number());
 }
 
@@ -927,6 +999,70 @@ async fn test_stats_audio_levels() {
     assert!(body["output_db_right"].is_number());
     assert!(body["per_speaker_db"].is_array());
     assert!(body["clipping"].is_boolean());
+    assert_eq!(body["source"], "engine");
+    // Nothing playing: levels sit at the floor.
+    assert_eq!(body["output_db_left"], -120.0);
+}
+
+#[tokio::test]
+async fn test_processing_defaults_and_update() {
+    let app = create_test_app();
+
+    let request = Request::builder()
+        .uri("/api/v1/processing")
+        .body(Body::empty())
+        .unwrap();
+    let body = json_body(app.clone().oneshot(request).await.unwrap().into_body()).await;
+    assert!(body["loudness"].is_null());
+    assert!(body["drc"].is_null());
+    assert_eq!(body["headroom_db"], 3.0);
+    assert_eq!(body["binaural"], false);
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/processing")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"drc":"music","headroom_db":6}"#))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let request = Request::builder()
+        .uri("/api/v1/processing")
+        .body(Body::empty())
+        .unwrap();
+    let body = json_body(app.oneshot(request).await.unwrap().into_body()).await;
+    assert_eq!(body["drc"], "music");
+    assert_eq!(body["headroom_db"], 6.0);
+}
+
+#[tokio::test]
+async fn test_processing_rejects_invalid() {
+    let app = create_test_app();
+
+    for bad in [
+        r#"{"headroom_db":50}"#,
+        r#"{"loudness":{"custom":{"lufs":12}}}"#,
+    ] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/processing")
+            .header("content-type", "application/json")
+            .body(Body::from(bad))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{bad}");
+        let body = json_body(response.into_body()).await;
+        assert!(body["error"].is_string());
+    }
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/processing")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"loudness":{"custom":{"lufs":-16}}}"#))
+        .unwrap();
+    assert_eq!(app.oneshot(request).await.unwrap().status(), StatusCode::OK);
 }
 
 #[tokio::test]

@@ -39,6 +39,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/InfoResponse'
 
+  /config:
+    get:
+      summary: Get the stored setup, where it is kept, and any problems
+      tags: [Status]
+      responses:
+        '200':
+          description: The setup file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigView'
+
   /speakers:
     get:
       summary: List all speakers
@@ -135,11 +147,17 @@ paths:
 
   /transport/play:
     post:
-      summary: Start playback
+      summary: Start or resume playback (restarts from the top after the end)
       tags: [Transport]
       responses:
         '200':
           description: Playback started
+        '409':
+          description: No file loaded, or the output device cannot open at the file's sample rate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /transport/pause:
     post:
@@ -151,7 +169,7 @@ paths:
 
   /transport/stop:
     post:
-      summary: Stop playback
+      summary: Stop playback and rewind to the start
       tags: [Transport]
       responses:
         '200':
@@ -172,7 +190,7 @@ paths:
                 position:
                   type: integer
                   format: uint64
-                  description: Target position in samples
+                  description: Target position in frames (clamped to the file length)
       responses:
         '200':
           description: Seek successful
@@ -193,11 +211,29 @@ paths:
 
   /calibration/start:
     post:
-      summary: Start calibration
+      summary: Measure the speakers with a microphone
+      description: >
+        Plays a log sweep on each speaker in turn (then on the first again, to correct for clock
+        drift between microphone and outputs) while recording from an input device, with the
+        routes' trim, delay and EQ bypassed. Runs in the background; poll /calibration/status.
       tags: [Calibration]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalibrationRequest'
       responses:
         '202':
           description: Calibration started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibrationStatus'
+        '400':
+          description: Unknown or repeated speaker, or a value out of range
+        '409':
+          description: No layout, playback running, or a calibration already running
 
   /calibration/status:
     get:
@@ -213,13 +249,34 @@ paths:
 
   /calibration/apply:
     post:
-      summary: Apply calibration results
+      summary: Write the corrections into the routes
+      description: >
+        Sets trim, delay and PEQ on the measured speakers' routes. With auto routing, each layout
+        speaker is first routed to the same channel of the output it plays on.
       tags: [Calibration]
       responses:
         '200':
-          description: Calibration applied
-        '501':
-          description: Not yet implemented
+          description: The new routing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routing'
+        '409':
+          description: No finished calibration, or a measured speaker has no route
+
+  /calibration/cancel:
+    post:
+      summary: Stop a running calibration
+      tags: [Calibration]
+      responses:
+        '200':
+          description: Cancelling
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibrationStatus'
+        '409':
+          description: No calibration is running
 
   /stats:
     get:
@@ -247,7 +304,7 @@ paths:
 
   /stats/latency:
     get:
-      summary: Get latency statistics across speakers
+      summary: Get the output latency budget and timeline error
       tags: [Statistics]
       responses:
         '200':
@@ -283,11 +340,11 @@ paths:
 
   /stats/audio-levels:
     get:
-      summary: Get real-time audio levels
+      summary: Get real-time audio levels measured by the engine
       tags: [Statistics]
       responses:
         '200':
-          description: Input/output audio levels in dBFS
+          description: Input/output peak levels in dBFS (-120 = silence)
           content:
             application/json:
               schema:
@@ -403,7 +460,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoadFileResponse'
         '400':
-          description: Invalid file or load error
+          description: File missing or not a supported format (WAV, FLAC)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /transport/load-input:
+    post:
+      summary: Play a live input (line in, or system audio through a loopback or monitor device)
+      tags: [Transport]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device:
+                  type: string
+                  description: An id from /input/devices (input_N) or a device name; otherwise the selected input, else the default
+                  example: input_1
+                sample_rate:
+                  type: integer
+                  description: Capture rate; otherwise 48000, else 44100
+                  example: 48000
+      responses:
+        '200':
+          description: Live input loaded; call /transport/play to start
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  status: { type: string, example: loaded }
+                  device: { type: string, example: Monitor of Built-in Audio }
+                  sample_rate: { type: integer, example: 48000 }
+                  channels: { type: integer, example: 2 }
+                  latency_ms: { type: integer, example: 30 }
+        '400':
+          description: Unknown device, or it cannot record at the rate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /transport/mode:
     post:
@@ -424,6 +525,256 @@ paths:
                 $ref: '#/components/schemas/SetTransportModeResponse'
         '400':
           description: Invalid mode
+
+  /aes67:
+    get:
+      summary: The AES67 stream and its PTP clock
+      description: >-
+        `enabled` is false (and nothing else is returned) when the daemon was started
+        without `--aes67-dest`.
+      tags: [Routing]
+      responses:
+        '200':
+          description: AES67 status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled:
+                    type: boolean
+                  name:
+                    type: string
+                  destination:
+                    type: string
+                    example: 239.69.1.10:5004
+                  source:
+                    type: string
+                    example: 192.168.1.20
+                  channels:
+                    type: integer
+                  latency_ms:
+                    type: number
+                  in_use:
+                    type: boolean
+                    description: Speakers are routed to the stream and it is open
+                  ptp:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                        enum: [listening, leading, following]
+                      domain:
+                        type: integer
+                      identity:
+                        type: string
+                        example: 02-AA-BB-FF-FE-01-02-03
+                      grandmaster:
+                        type: string
+                        nullable: true
+                      master_address:
+                        type: string
+                        nullable: true
+                      synced:
+                        type: boolean
+                      offset_ms:
+                        type: number
+                        nullable: true
+                        description: Grandmaster time minus the daemon clock, while following
+                      path_delay_us:
+                        type: number
+                        nullable: true
+                  sdp:
+                    type: string
+                    description: The SDP receivers are given (also announced with SAP)
+  /sinks:
+    get:
+      summary: List sinks, the default sink and the open sinks
+      tags: [Routing]
+      responses:
+        '200':
+          description: Sinks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sinks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SinkInfo'
+                  default_sink:
+                    type: string
+                    nullable: true
+                    example: cpal:default
+                  active:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SinkStatus'
+
+  /sinks/default:
+    post:
+      summary: Choose the sink auto routing plays to
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sink_id]
+              properties:
+                sink_id:
+                  type: string
+                  example: cpal:default
+      responses:
+        '200':
+          description: Default sink changed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  default_sink:
+                    type: string
+        '404':
+          description: Unknown sink
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The sink cannot open at the current sample rate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /routing:
+    get:
+      summary: Get speaker routing
+      tags: [Routing]
+      responses:
+        '200':
+          description: Current routing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routing'
+    post:
+      summary: Replace all routes (empty list = auto routing)
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [routes]
+              properties:
+                routes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Route'
+      responses:
+        '200':
+          description: Routing applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routing'
+        '400':
+          description: Invalid route (unknown speaker or sink, channel or value out of range, speaker routed twice)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No layout is set, or a sink cannot open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /routing/test-tone:
+    post:
+      summary: Play a 1 kHz, -20 dBFS tone on one speaker (null stops it)
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                speaker_id:
+                  type: string
+                  nullable: true
+                  example: SL
+      responses:
+        '200':
+          description: Tone started or stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  test_tone:
+                    type: string
+                    nullable: true
+        '400':
+          description: Auto routing has no channel for this speaker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Speaker not in the layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Playback is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /processing:
+    get:
+      summary: Get processing chain settings
+      tags: [Processing]
+      responses:
+        '200':
+          description: Current settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingConfig'
+    post:
+      summary: Replace processing settings (omitted fields take defaults)
+      tags: [Processing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessingConfig'
+      responses:
+        '200':
+          description: Settings applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingConfig'
+        '400':
+          description: A value is out of range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /transport/playback-status:
     get:
@@ -593,23 +944,116 @@ components:
           type: string
           enum: [Stopped, Playing, Paused]
           example: Playing
+        file:
+          type: string
+          nullable: true
+          description: The loaded file
+        live:
+          type: string
+          nullable: true
+          description: The live input device being played instead of a file
+
+    CalibrationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        speakers:
+          type: array
+          items: { type: string }
+          description: Speakers to measure, in order; every layout speaker by default
+        input_device:
+          type: string
+          description: An id from /input/devices (input_N) or a device name; the default input otherwise
+        sweep_seconds:
+          type: number
+          minimum: 1
+          maximum: 10
+          default: 3
+        level_db:
+          type: number
+          minimum: -40
+          maximum: -3
+          default: -12
+          description: Sweep level in dBFS
 
     CalibrationStatus:
       type: object
-      required: [running, progress, measurements]
+      required: [state, running, progress, measurements, results, warnings, applied]
       properties:
+        state:
+          type: string
+          enum: [idle, measuring, analyzing, done, failed, cancelled]
         running:
           type: boolean
-          example: true
         progress:
           type: number
-          format: float
-          description: Progress from 0.0 to 1.0
+          description: 0 to 1
           example: 0.45
+        current_speaker:
+          type: string
+          nullable: true
+        speakers:
+          type: array
+          items: { type: string }
+        sample_rate:
+          type: integer
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        warnings:
+          type: array
+          items: { type: string }
+        drift_ppm:
+          type: number
+          nullable: true
+          description: How much faster the microphone's clock ran than the outputs'
         measurements:
           type: integer
-          description: Number of measurements completed
-          example: 3
+          description: Speakers measured
+        applied:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalibrationResult'
+
+    CalibrationResult:
+      type: object
+      properties:
+        speaker_id: { type: string }
+        arrival_ms:
+          type: number
+          description: Arrival from an arbitrary common origin; only differences matter
+        level_db: { type: number }
+        delay_ms:
+          type: number
+          description: Delay that lines this speaker up with the farthest one
+        trim_db:
+          type: number
+          description: Cut that brings it down to the quietest one (≤ 0)
+        peq:
+          type: array
+          description: Cuts for room peaks (20–500 Hz; 20–150 Hz for the LFE)
+          items:
+            type: object
+            properties:
+              freq_hz: { type: number }
+              gain_db: { type: number }
+              q: { type: number }
+        snr_db:
+          type: number
+          nullable: true
+        response:
+          type: object
+          description: 1/6-octave smoothed response before correction
+          properties:
+            freqs:
+              type: array
+              items: { type: number }
+            db:
+              type: array
+              items: { type: number }
 
     SystemStats:
       type: object
@@ -694,6 +1138,74 @@ components:
         speaker_count:
           type: integer
           example: 5
+        output_latency_ms:
+          type: number
+          nullable: true
+          description: Total latency of the master sink's path; null until a sink is open
+          example: 72.4
+        timeline_error_ms:
+          type: number
+          nullable: true
+          description: How far the master sink is behind (+) or ahead (-) of schedule; null unless playing
+          example: 0.6
+        sinks:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              master:
+                type: boolean
+              total_ms:
+                type: number
+              stages:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LatencyStage'
+
+    ConfigView:
+      type: object
+      properties:
+        path:
+          type: string
+          nullable: true
+          description: The setup file; null with --no-config
+        persistent:
+          type: boolean
+          description: Whether changes are saved
+        config:
+          type: object
+          nullable: true
+          properties:
+            version:
+              type: integer
+              example: 1
+            default_sink:
+              type: string
+            processing:
+              $ref: '#/components/schemas/ProcessingConfig'
+            layout:
+              type: object
+            routes:
+              type: array
+              items:
+                $ref: '#/components/schemas/Route'
+        warnings:
+          type: array
+          items:
+            type: string
+
+    LatencyStage:
+      type: object
+      properties:
+        name:
+          type: string
+          description: block, queue or device (network sinks add their own)
+          example: queue
+        ms:
+          type: number
+          example: 41.1
 
     DaemonStats:
       type: object
@@ -776,8 +1288,32 @@ components:
           items:
             type: number
             format: double
-          description: Per-speaker output levels in dBFS
-          example: [-14.0, -14.0, -60.0]
+          description: Peak level per output channel in dBFS
+          example: [-14.0, -14.0, -120.0]
+        channels:
+          type: array
+          description: Output channels after processing and channel mapping
+          items:
+            $ref: '#/components/schemas/ChannelLevels'
+        input_channels:
+          type: array
+          description: Decoded input channels
+          items:
+            $ref: '#/components/schemas/ChannelLevels'
+        speakers:
+          type: array
+          description: One entry per layout speaker (after trim and delay with manual routing)
+          items:
+            allOf:
+              - type: object
+                properties:
+                  speaker_id:
+                    type: string
+                    example: FL
+              - $ref: '#/components/schemas/ChannelLevels'
+        source:
+          type: string
+          example: engine
         clipping:
           type: boolean
           description: True if clipping detected on any channel
@@ -926,6 +1462,208 @@ components:
         status:
           type: string
           example: loaded
+        sample_rate:
+          type: integer
+          example: 48000
+        channels:
+          type: integer
+          example: 2
+        total_frames:
+          type: integer
+          format: int64
+          nullable: true
+          example: 480000
+        codec:
+          type: string
+          example: pcm_s16le
+
+    ChannelLevels:
+      type: object
+      required: [peak_db, rms_db, clipped]
+      properties:
+        peak_db:
+          type: number
+          example: -20.0
+        rms_db:
+          type: number
+          example: -23.0
+        clipped:
+          type: boolean
+          example: false
+
+    SinkInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          example: cpal:hdmi:CARD=PCH,DEV=0
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67]
+        channels:
+          type: integer
+          description: Default channel count; routes may use up to max_channels
+          example: 2
+        capabilities:
+          type: object
+          properties:
+            discrete_channels:
+              type: boolean
+            max_channels:
+              type: integer
+              example: 8
+            sample_rates:
+              type: array
+              items:
+                type: integer
+        clock_domain:
+          type: string
+        is_default:
+          type: boolean
+
+    SinkStatus:
+      type: object
+      properties:
+        id:
+          type: string
+        channels:
+          type: integer
+        sample_rate:
+          type: integer
+        queued_frames:
+          type: integer
+        underruns:
+          type: integer
+        overruns:
+          type: integer
+          description: Frames dropped because the sink was full (non-master sinks)
+        device_errors:
+          type: integer
+        master:
+          type: boolean
+        timeline_error_ms:
+          type: number
+          nullable: true
+          description: How far this sink is behind (+) or ahead (-) of schedule; null unless playing
+        slipped_frames:
+          type: integer
+          description: Single frames skipped (+) or repeated (-) this run to follow the schedule as the device clock drifts
+        device_latency_ms:
+          type: number
+          description: Latency the device reports for its own buffer (0 if unknown)
+        total_latency_ms:
+          type: number
+        latency:
+          type: array
+          items:
+            $ref: '#/components/schemas/LatencyStage'
+
+    Route:
+      type: object
+      required: [speaker_id, sink_id, channel]
+      properties:
+        speaker_id:
+          type: string
+          example: SL
+        sink_id:
+          type: string
+          example: null:8
+        channel:
+          type: integer
+          minimum: 0
+          example: 4
+        trim_db:
+          type: number
+          minimum: -60
+          maximum: 12
+          default: 0
+        delay_ms:
+          type: number
+          minimum: 0
+          maximum: 500
+          default: 0
+        peq:
+          type: array
+          maxItems: 10
+          description: Parametric EQ applied before trim and delay; omitted when empty
+          items:
+            type: object
+            required: [freq_hz, gain_db, q]
+            properties:
+              freq_hz:
+                type: number
+                minimum: 20
+                maximum: 20000
+              gain_db:
+                type: number
+                minimum: -24
+                maximum: 12
+              q:
+                type: number
+                minimum: 0.1
+                maximum: 20
+
+    Routing:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [auto, manual]
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Route'
+        speakers:
+          type: array
+          items:
+            type: string
+          example: [FL, FR, C, LFE, SL, SR]
+        default_sink:
+          type: string
+          nullable: true
+
+    ProcessingConfig:
+      type: object
+      properties:
+        loudness:
+          nullable: true
+          description: Loudness normalization target, or null to disable
+          oneOf:
+            - type: string
+              enum: [television, streaming_music, film_theatrical, film_home]
+            - type: object
+              required: [custom]
+              properties:
+                custom:
+                  type: object
+                  required: [lufs]
+                  properties:
+                    lufs:
+                      type: number
+                      minimum: -40
+                      maximum: 0
+          example: streaming_music
+        drc:
+          type: string
+          nullable: true
+          enum: [speech, music, cinema]
+          example: music
+        headroom_db:
+          type: number
+          minimum: 0.1
+          maximum: 20
+          default: 3.0
+        binaural:
+          type: boolean
+          default: false
+        volume_db:
+          type: number
+          minimum: -80
+          maximum: 0
+          default: 0
+          description: Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration.
 
     SetTransportModeRequest:
       type: object
@@ -960,20 +1698,40 @@ components:
         position:
           type: integer
           format: int64
-          description: Current position in samples
+          description: Audible position in frames
           example: 44100
         total_samples:
           type: integer
           format: int64
-          description: Total samples in loaded file
+          description: Length of the loaded file in frames
           example: 441000
         sample_rate:
           type: integer
           example: 44100
+        channels:
+          type: integer
+          example: 2
         transport_state:
           type: string
           enum: [Stopped, Playing, Paused]
           example: Playing
+        underruns:
+          type: integer
+          description: Times the output ran out of audio
+          example: 0
+        output:
+          type: string
+          nullable: true
+          description: Open sinks, comma separated, the master first
+          example: cpal:default
+        timeline_error_ms:
+          type: number
+          nullable: true
+          description: How far the master sink is behind (+) or ahead (-) of schedule; null unless playing
+          example: 0.6
+        last_error:
+          type: string
+          nullable: true
 
 tags:
   - name: Status
@@ -984,6 +1742,10 @@ tags:
     description: Speaker layout configuration
   - name: Transport
     description: Playback transport control and file loading
+  - name: Processing
+    description: Loudness, DRC, headroom and binaural processing
+  - name: Routing
+    description: Sinks, speaker-to-channel routing and the test tone
   - name: Calibration
     description: Room calibration
   - name: Statistics

@@ -1,55 +1,65 @@
-# HRTF (Head-Related Transfer Function)
+# Binaural rendering (headphones)
 
 ## Overview
 
-HRTF provides binaural audio rendering, converting multi-channel audio into 3D spatial audio suitable for headphone playback.
+With binaural rendering on, Audio Ninja plays each channel of the file from a
+virtual loudspeaker in front of or around the listener. It mixes them down to two
+ears, so stereo and surround mixes keep their direction on headphones.
 
-## Features
-
-- **Binaural Rendering**: Convert any audio to stereo headphones
-- **4 Headphone Profiles**: Flat, ClosedBack, OpenBack, IEM
-- **3D Positioning**: Full azimuth and elevation support
-- **Standard Dataset**: KEMAR measurements
-
-## Usage
-
-### Basic Example
-
-```rust
-use audio_ninja::hrtf::{BinauralRenderer, HeadphoneProfile, HrtfDatabase};
-
-let mut db = HrtfDatabase::new();
-db.load_default_kemar().unwrap();
-
-let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-// Render mono to stereo binaural
-let mono_input = vec![0.5; 512];
-let position = HrtfPosition::new(45.0, 0.0, 1.0);
-let (left, right) = renderer.render(&mono_input, &position)?;
+```bash
+audio-ninja processing set --binaural true
 ```
 
-## Headphone Profiles
+## How it works
 
-- **Flat**: Neutral response
-- **ClosedBack**: Closed-back headphone coloration
-- **OpenBack**: Open-back headphone coloration
-- **IEM**: In-ear monitor characteristics
+Each ear hears each virtual speaker through a *spherical-head model* (the structural
+model of Brown and Duda, 1998):
 
-## When to Use HRTF
+- **Interaural delay:** sound reaches the far ear later. The delay follows Woodworth's
+  formula for an 8.75 cm head radius: about 0.27 ms for a speaker 30° to one side, and
+  up to 0.66 ms.
+- **Head shadow:** the head blocks high frequencies on the far side. A first-order
+  filter per ear passes low frequencies unchanged. It boosts high frequencies up to
+  +6 dB for sound arriving straight into the ear and cuts them down to −20 dB from the
+  far side.
 
-✅ Headphone listening
-✅ Full 3D immersive audio needed
-✅ No speaker system available
-✅ Mobile/personal devices
-✅ Natural spatial cues required
+Virtual speaker directions, by the file's channel count:
+
+| Channels | Virtual speakers |
+|---|---|
+| 1 | centre |
+| 2 | L/R at ±30° |
+| 3 | L, R, C |
+| 4 | quad at ±45°, ±135° |
+| 5 | L, R, C, surrounds at ±110° |
+| 6 (5.1) | L, R, C, LFE, surrounds at ±110° |
+| 8 (7.1) | L, R, C, LFE, backs at ±150°, sides at ±90° |
+
+The LFE goes to both ears at −6 dB. Other channel counts play from the centre. The
+limiter (`--headroom`) runs after the binaural mix.
+
+## Limits
+
+- There is no pinna (outer ear) or room model. Sources move clearly left and right,
+  but front and back, elevation and the sense of sound outside the head are weak
+  compared with measured HRTFs. No measured HRTF data is bundled.
+- The headphone profiles (Flat, ClosedBack, OpenBack, IEM) are accepted but apply no
+  equalization yet.
+
+## Library use
+
+```rust
+use audio_ninja::hrtf::SphericalHeadVirtualizer;
+
+let mut v = SphericalHeadVirtualizer::new(48_000);
+let left = vec![0.5f32; 512];
+let right = vec![0.0f32; 512];
+// One slice per channel, in the orders above; call once per block.
+let (left_ear, right_ear) = v.process(&[left, right]);
+```
 
 ## See Also
 
 - [VBAP (3D Panning)](/spatial/vbap.md)
 - [HOA (Ambisonics)](/spatial/hoa.md)
 - [Algorithm Comparison](/spatial/comparison.md)
-
----
-
-

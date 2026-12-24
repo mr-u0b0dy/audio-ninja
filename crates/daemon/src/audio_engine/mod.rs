@@ -1,0 +1,1306 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Real-time audio engine.
+//!
+//! A dedicated thread owns the decoder, the renderer, the router and the
+//! sinks. The REST handlers talk to it through an [`AudioEngineHandle`]:
+//! commands go in over a channel and state comes back as an [`EngineSnapshot`].
+//!
+//! ```text
+//! FileDecoder → meter(in) → ReferenceRenderer ─┬─ auto:   fit_channels → default sink
+//!                     (or the test tone)       └─ manual: bed per speaker → ChannelRouter
+//!                                                         (trim, delay) → one block per sink
+//!     → rtrb ring per sink → consumer (cpal callback | null thread)
+//! ```
+//!
+//! *Auto* routing (no routes) sends the rendered channels to the default sink
+//! by index. *Manual* routing wires each layout speaker to a sink channel.
+//! The first sink is the master: it paces decoding and its consumed frames
+//! are the audible position. Other sinks take what fits; the rest is counted
+//! as overruns. Each sink's drift from the timeline is followed by
+//! slipping single frames (`Outputs::align` in `outputs.rs`).
+
+mod handle;
+mod outputs;
+
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
+use audio_ninja::decode::{FileDecoder, MediaInfo};
+use audio_ninja::live::{LiveInput, LiveRead};
+use audio_ninja::meter::{fit_channels, measure_into};
+use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
+use audio_ninja::resample::Resampler;
+use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot};
+use audio_ninja::sink::{
+    default_sink_id, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
+};
+use audio_ninja::AudioBlock;
+use tracing::{info, warn};
+
+pub use handle::{
+    AudioEngine, AudioEngineHandle, ControlError, EngineSnapshot, LatencyStageMs, LiveStatus,
+    MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan, SinkStatus, SpeakerLevel,
+    TapData,
+};
+use handle::{Command, Reply};
+use outputs::{update_speaker_levels, write_block, Outputs};
+
+/// Frames decoded and rendered per block.
+pub const BLOCK_FRAMES: usize = 1024;
+/// Sample rate used when nothing is loaded (test tone).
+const IDLE_SAMPLE_RATE: u32 = 48_000;
+/// How long the handle waits for the engine to answer a request.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long to wait for a consumer to drop queued audio.
+const FLUSH_TIMEOUT: Duration = Duration::from_millis(500);
+/// Minimum interval between snapshot updates while playing.
+const PUBLISH_INTERVAL: Duration = Duration::from_millis(20);
+/// Longest Play waits for a live input to build its backlog.
+const LIVE_START_WAIT: Duration = Duration::from_millis(500);
+/// Test tone: 1 kHz at −20 dBFS.
+const TONE_HZ: f32 = 1000.0;
+const TONE_AMPLITUDE: f32 = 0.1;
+/// Output starts this far ahead of now, plus the device's own latency, so
+/// every sink knows exactly when the first frame is heard.
+const MIN_START_LEAD_NS: i64 = 50_000_000;
+const MAX_START_LEAD_NS: i64 = 500_000_000;
+const START_MARGIN_NS: i64 = 20_000_000;
+/// The prefill stops this long before the start, so a slow fill cannot
+/// make the start late (the run loop then keeps filling).
+const PREFILL_GUARD_NS: i64 = 5_000_000;
+/// How long to wait for a just-opened device to report its latency.
+const DEVICE_LATENCY_WAIT: Duration = Duration::from_millis(250);
+/// Rates the outputs fall back to, in order, when a sink refuses the
+/// file's: the file is then resampled.
+const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 96_000];
+
+/// Everything that exists once a file is loaded.
+/// Where a session's audio comes from.
+enum Source {
+    File(FileDecoder),
+    Live(Box<LiveInput>),
+}
+
+/// One read from a [`Source`].
+enum Read {
+    Block(AudioBlock),
+    /// A live input has nothing yet.
+    Wait,
+    End,
+}
+
+impl Source {
+    /// `downstream`: frames already queued at the outputs, at the source's
+    /// rate (a live input keeps its latency including them).
+    fn read_block(&mut self, frames: usize, downstream: usize) -> Result<Read, String> {
+        match self {
+            Source::File(d) => match d.read_block(frames) {
+                Ok(Some(b)) => Ok(Read::Block(b)),
+                Ok(None) => Ok(Read::End),
+                Err(e) => Err(e.to_string()),
+            },
+            Source::Live(l) => Ok(match l.read_block(frames, downstream) {
+                LiveRead::Block(b) => Read::Block(b),
+                LiveRead::Wait => Read::Wait,
+            }),
+        }
+    }
+
+    /// Move to `frame`. A live input cannot: it starts again at its target
+    /// latency, and the position carries on from `frame`.
+    fn seek(&mut self, frame: u64) -> Result<u64, String> {
+        match self {
+            Source::File(d) => d.seek(frame).map_err(|e| e.to_string()),
+            Source::Live(l) => {
+                l.reset();
+                Ok(frame)
+            }
+        }
+    }
+
+    fn is_live(&self) -> bool {
+        matches!(self, Source::Live(_))
+    }
+}
+
+struct Session {
+    /// The file played; `None` for a live input.
+    file: Option<PathBuf>,
+    media: MediaInfo,
+    source: Source,
+    renderer: ReferenceRenderer,
+    /// The rate the renderer and outputs run at.
+    out_rate: u32,
+    /// Converts the file to `out_rate`, when that differs.
+    resampler: Option<Resampler>,
+    /// Position (file frames) the master's frame counter is measured from.
+    seek_base: u64,
+    /// Master `frames_played` at the last seek/stop.
+    played_base: u64,
+    /// Decoder hit end of stream; waiting for the ring to empty.
+    draining: bool,
+    /// Playback reached the end; Play restarts from the top.
+    at_end: bool,
+}
+
+impl Session {
+    /// File position, from the master's output frames.
+    fn position(&self, frames_played: u64) -> u64 {
+        let played = frames_played.saturating_sub(self.played_base);
+        let played = if self.out_rate == self.media.sample_rate {
+            played
+        } else {
+            (played as u128 * self.media.sample_rate as u128 / self.out_rate as u128) as u64
+        };
+        let pos = self.seek_base + played;
+        match self.media.total_frames {
+            Some(total) => pos.min(total),
+            None => pos,
+        }
+    }
+}
+
+struct Tone {
+    speaker: String,
+    /// Bed channel (manual) or output channel (auto) carrying the tone.
+    channel: usize,
+    phase: f32,
+    /// Where the loaded file was before the tone started.
+    resume_at: Option<u64>,
+    /// A signal plan played instead of the sine.
+    program: Option<Program>,
+}
+
+struct Program {
+    signal: Arc<Vec<f32>>,
+    /// Bed or output channel, and the frame the signal starts at.
+    steps: Vec<(usize, u64)>,
+    total: u64,
+    /// Frames generated so far.
+    pos: u64,
+    /// Master `frames_played` when the plan started.
+    played_base: u64,
+}
+
+struct EngineThread {
+    rx: Receiver<Command>,
+    clock: Arc<MonotonicClock>,
+    published: Arc<Mutex<EngineSnapshot>>,
+    snap: EngineSnapshot,
+    /// Auto routing may fall back to the null sink when the default fails.
+    fallback: bool,
+    default_sink: Option<String>,
+    routes: Vec<Route>,
+    layout: Vec<String>,
+    outputs: Option<Outputs>,
+    session: Option<Session>,
+    tone: Option<Tone>,
+    tap: Option<OutputTap>,
+    opts: RenderOptions,
+    interleaved: Vec<f32>,
+    last_publish: Instant,
+    /// The volume gain applied to the last block (ramped toward the
+    /// setting).
+    volume: f32,
+}
+
+impl EngineThread {
+    fn new(
+        kind: OutputKind,
+        rx: Receiver<Command>,
+        published: Arc<Mutex<EngineSnapshot>>,
+        clock: Arc<MonotonicClock>,
+    ) -> Self {
+        let (default_sink, fallback) = match kind {
+            OutputKind::Null => (Some("null".to_string()), false),
+            OutputKind::Cpal => (default_sink_id(), false),
+            OutputKind::Auto => (default_sink_id().or_else(|| Some("null".into())), true),
+        };
+        let snap = EngineSnapshot {
+            default_sink: default_sink.clone(),
+            ..Default::default()
+        };
+        if let Ok(mut p) = published.lock() {
+            *p = snap.clone();
+        }
+        Self {
+            rx,
+            clock,
+            published,
+            snap,
+            fallback,
+            default_sink,
+            routes: Vec::new(),
+            layout: Vec::new(),
+            outputs: None,
+            session: None,
+            tone: None,
+            tap: None,
+            // `RenderOptions::default()` enables loudness normalization; the
+            // engine only normalizes when `/processing` asks for it.
+            opts: RenderOptions {
+                target_loudness: None,
+                ..Default::default()
+            },
+            interleaved: Vec::with_capacity(BLOCK_FRAMES * 8),
+            last_publish: Instant::now(),
+            volume: 1.0,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.snap.state == PlayState::Playing || self.tone.is_some()
+    }
+
+    fn run(mut self) {
+        loop {
+            // Block briefly for commands when idle; poll when producing audio.
+            let first = if self.active() {
+                self.rx
+                    .try_recv()
+                    .map_err(|e| e == TryRecvError::Disconnected)
+            } else {
+                self.rx
+                    .recv_timeout(Duration::from_millis(20))
+                    .map_err(|e| e == RecvTimeoutError::Disconnected)
+            };
+            match first {
+                Ok(cmd) => {
+                    if !self.handle(cmd) {
+                        return;
+                    }
+                    while let Ok(cmd) = self.rx.try_recv() {
+                        if !self.handle(cmd) {
+                            return;
+                        }
+                    }
+                }
+                Err(true) => return, // all handles dropped
+                Err(false) => {}
+            }
+
+            if self.active() {
+                let wrote = self.fill();
+                self.check_drained();
+                if !wrote {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+
+            self.publish(false);
+        }
+    }
+
+    /// Returns false on shutdown.
+    fn handle(&mut self, cmd: Command) -> bool {
+        match cmd {
+            Command::Load(path, reply) => {
+                let r = self.load(path);
+                self.answer(reply, r);
+            }
+            Command::LoadLive(input, reply) => {
+                let r = self.load_live(input);
+                self.answer(reply, r);
+            }
+            Command::Play(reply) => {
+                let r = self.play();
+                self.answer(reply, r);
+            }
+            Command::Pause => self.pause(),
+            Command::Stop => self.stop(),
+            Command::Seek(frame) => {
+                if self.session.as_ref().is_some_and(|s| s.source.is_live()) {
+                    self.snap.last_error = Some("a live input cannot seek".into());
+                } else {
+                    self.seek(frame);
+                }
+            }
+            Command::SetProcessing(cfg) => {
+                if let Some(s) = &mut self.session {
+                    cfg.apply(&mut s.renderer);
+                }
+                // Ramp only while playing: otherwise the next block starts
+                // at the new volume (a stored volume at startup included).
+                if self.snap.state != PlayState::Playing {
+                    self.volume = cfg.volume_gain();
+                }
+                self.snap.processing = cfg;
+            }
+            Command::SetLayout(speakers, reply) => {
+                let r = self.set_layout(speakers);
+                self.answer(reply, r);
+            }
+            Command::SetRouting(routes, reply) => {
+                let r = self.set_routing(routes);
+                self.answer(reply, r);
+            }
+            Command::SetDefaultSink(id, reply) => {
+                let r = self.set_default_sink(id);
+                self.answer(reply, r);
+            }
+            Command::TestTone(speaker, reply) => {
+                let r = match speaker {
+                    Some(id) => self.start_tone(id),
+                    None => {
+                        self.stop_tone();
+                        Ok(())
+                    }
+                };
+                self.answer(reply, r);
+            }
+            Command::OutputRate(reply) => {
+                let rate = self.tone_rate();
+                let r = self
+                    .ensure_outputs(rate)
+                    .map(|_| self.outputs.as_ref().map_or(rate, |o| o.rate));
+                self.answer(reply, r);
+            }
+            Command::PlaySignal(plan, reply) => {
+                let r = self.play_signal(plan);
+                self.answer(reply, r);
+            }
+            Command::SetTap(tap) => self.tap = tap,
+            Command::Shutdown => return false,
+        }
+        self.publish(true);
+        true
+    }
+
+    /// Publish the new state, then reply, so the caller never reads a
+    /// snapshot older than its own request.
+    fn answer<T>(&mut self, reply: Reply<T>, result: Result<T, ControlError>) {
+        if let Err(e) = &result {
+            self.snap.last_error = Some(e.to_string());
+        }
+        self.publish(true);
+        let _ = reply.send(result);
+    }
+
+    // ===== Outputs =====
+
+    /// Sinks the current routing needs, the master first.
+    fn wanted_sinks(&self) -> Result<Vec<String>, ControlError> {
+        if self.routes.is_empty() {
+            return self
+                .default_sink
+                .clone()
+                .map(|id| vec![id])
+                .ok_or_else(|| ControlError::Conflict("no default output device".into()));
+        }
+        let mut ids: Vec<String> = Vec::new();
+        for r in &self.routes {
+            if !ids.contains(&r.sink_id) {
+                ids.push(r.sink_id.clone());
+            }
+        }
+        Ok(ids)
+    }
+
+    fn build_router(
+        &self,
+        sinks: &[Box<dyn SpeakerSink>],
+        rate: u32,
+    ) -> Result<Option<ChannelRouter>, ControlError> {
+        if self.routes.is_empty() {
+            return Ok(None);
+        }
+        let slots: Vec<SinkSlot> = sinks
+            .iter()
+            .map(|s| SinkSlot {
+                id: s.id().to_string(),
+                channels: s.channels(),
+                discrete: s.info().capabilities.discrete_channels,
+            })
+            .collect();
+        ChannelRouter::new(&self.routes, &self.layout, &slots, rate)
+            .map(Some)
+            .map_err(|e| ControlError::Invalid(e.to_string()))
+    }
+
+    /// Channels the routes need on `sink_id` (0 in auto mode).
+    fn needed_channels(&self, sink_id: &str) -> usize {
+        self.routes
+            .iter()
+            .filter(|r| r.sink_id == sink_id)
+            .map(|r| r.channel + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn open_outputs(&self, ids: &[String], rate: u32) -> Result<Outputs, ControlError> {
+        let sinks = ids
+            .iter()
+            .map(|id| open_sink_with_channels(id, rate, self.needed_channels(id)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let router = self.build_router(&sinks, rate)?;
+        Ok(Outputs {
+            sinks,
+            rate,
+            router,
+            blocks: Vec::new(),
+            timeline: None,
+            emitted: 0,
+            run_start: Vec::new(),
+            aligned: Vec::new(),
+            drift_ms: Vec::new(),
+            slipped: Vec::new(),
+            next_drift_ns: 0,
+        })
+    }
+
+    /// Make the open sinks match the routing at `rate`. Sinks that are
+    /// already right are kept (and keep their queued audio); otherwise the
+    /// old sinks are closed first, since devices may not open twice.
+    /// Returns true if the sinks were reopened.
+    fn ensure_outputs(&mut self, rate: u32) -> Result<bool, ControlError> {
+        let ids = self.wanted_sinks()?;
+        if let Some(o) = &self.outputs {
+            let wide_enough = o
+                .sinks
+                .iter()
+                .all(|s| s.channels() >= self.needed_channels(s.id()));
+            if o.rate == rate && o.ids() == ids && wide_enough {
+                let router = self.build_router(&o.sinks, rate)?;
+                if let Some(o) = &mut self.outputs {
+                    o.router = router;
+                }
+                return Ok(false);
+            }
+        }
+        if let Some(old) = self.outputs.take() {
+            old.set_running(false);
+        }
+        let outputs = match self.open_outputs(&ids, rate) {
+            Ok(o) => o,
+            Err(e) if self.fallback && self.routes.is_empty() && ids != ["null"] => {
+                warn!("cannot use {} ({e}); falling back to the null sink", ids[0]);
+                self.open_outputs(&["null".to_string()], rate)?
+            }
+            Err(e) => return Err(e),
+        };
+        info!("audio outputs: {} at {rate} Hz", outputs.ids().join(", "));
+        self.snap.output_name = Some(outputs.ids().join(", "));
+        self.outputs = Some(outputs);
+        Ok(true)
+    }
+
+    /// Open the outputs at the first of `preferred`, then `FALLBACK_RATES`,
+    /// that every sink accepts. Falls back to the null sink (when allowed)
+    /// only after every rate failed.
+    fn ensure_outputs_at(&mut self, preferred: &[u32]) -> Result<bool, ControlError> {
+        let mut rates: Vec<u32> = Vec::new();
+        for r in preferred.iter().copied().chain(FALLBACK_RATES) {
+            if !rates.contains(&r) {
+                rates.push(r);
+            }
+        }
+        let fallback = std::mem::replace(&mut self.fallback, false);
+        let mut first_err = None;
+        for &rate in &rates {
+            match self.ensure_outputs(rate) {
+                Ok(reopened) => {
+                    self.fallback = fallback;
+                    if rate != rates[0] {
+                        info!("the sinks refuse {} Hz; resampling to {rate} Hz", rates[0]);
+                    }
+                    return Ok(reopened);
+                }
+                Err(e) => {
+                    first_err.get_or_insert(e);
+                }
+            }
+        }
+        self.fallback = fallback;
+        if fallback {
+            if let Ok(reopened) = self.ensure_outputs(rates[0]) {
+                return Ok(reopened);
+            }
+        }
+        Err(first_err.expect("at least one rate was tried"))
+    }
+
+    /// Outputs for the loaded file: its own rate if possible (or, with
+    /// `keep`, the rate already open for it).
+    fn ensure_session_outputs(&mut self, keep: bool) -> Result<bool, ControlError> {
+        let Some(s) = &self.session else {
+            return self.ensure_outputs_at(&[IDLE_SAMPLE_RATE]);
+        };
+        let mut preferred = vec![s.media.sample_rate];
+        if keep {
+            if let Some(o) = &self.outputs {
+                preferred.insert(0, o.rate);
+            }
+        }
+        let reopened = self.ensure_outputs_at(&preferred)?;
+        self.match_session_rate();
+        Ok(reopened)
+    }
+
+    /// Make the session's renderer and resampler fit the open outputs, and
+    /// start the resampler afresh (the decoder has just moved).
+    fn match_session_rate(&mut self) {
+        let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
+            return;
+        };
+        if s.out_rate != o.rate {
+            s.out_rate = o.rate;
+            let mut renderer = ReferenceRenderer::new(o.rate);
+            self.snap.processing.apply(&mut renderer);
+            s.renderer = renderer;
+        }
+        let from = s.media.sample_rate;
+        match &mut s.resampler {
+            _ if from == o.rate => s.resampler = None,
+            Some(r) if r.to_rate() == o.rate => r.reset(),
+            _ => s.resampler = Some(Resampler::new(from, o.rate, s.media.channels)),
+        }
+    }
+
+    /// Apply a routing or default-sink change to whatever is playing.
+    /// `resume` is the file position from before the change: once the old
+    /// sinks are closed it can no longer be read from them.
+    fn reconfigure(&mut self, resume: Option<u64>) -> Result<(), ControlError> {
+        let needed = self.session.is_some() || self.tone.is_some();
+        if !needed && self.outputs.is_none() {
+            return Ok(()); // sinks open lazily on load or test tone
+        }
+        let current = self.outputs.as_ref().map(|o| o.rate);
+        let reopened = if self.session.is_some() && self.tone.is_none() {
+            self.ensure_session_outputs(true)?
+        } else {
+            let rate = current.unwrap_or_else(|| self.tone_rate());
+            self.ensure_outputs_at(&[rate])?
+        };
+        if !reopened {
+            return Ok(());
+        }
+        if self.tone.is_some() {
+            self.start_output();
+        } else if let Some(pos) = resume {
+            self.seek(pos);
+        }
+        Ok(())
+    }
+
+    fn current_position(&self) -> Option<u64> {
+        let s = self.session.as_ref()?;
+        if let Some(t) = &self.tone {
+            return t.resume_at;
+        }
+        match &self.outputs {
+            Some(o) => Some(s.position(o.frames_played())),
+            // The sinks were lost (a failed reconfigure); keep what was heard.
+            None => Some(self.snap.position),
+        }
+    }
+
+    fn set_layout(&mut self, speakers: Vec<String>) -> Result<(), ControlError> {
+        let before = self.routes.len();
+        self.routes.retain(|r| speakers.contains(&r.speaker_id));
+        if self.routes.len() != before {
+            warn!(
+                "dropped {} route(s) for speakers no longer in the layout",
+                before - self.routes.len()
+            );
+        }
+        if self
+            .tone
+            .as_ref()
+            .is_some_and(|t| !speakers.contains(&t.speaker))
+        {
+            self.stop_tone();
+        }
+        self.layout = speakers;
+        self.snap.layout_speakers = self.layout.clone();
+        self.snap.routes = self.routes.clone();
+        self.snap.speaker_levels.clear();
+        let resume = self.current_position();
+        self.reconfigure(resume)
+    }
+
+    fn set_routing(&mut self, routes: Vec<Route>) -> Result<(), ControlError> {
+        if !routes.is_empty() && self.layout.is_empty() {
+            return Err(ControlError::Conflict(
+                "set a speaker layout before routing speakers".into(),
+            ));
+        }
+        let mut slots: Vec<SinkSlot> = Vec::new();
+        for r in &routes {
+            if slots.iter().any(|s| s.id == r.sink_id) {
+                continue;
+            }
+            let info = probe_sink(&r.sink_id).map_err(|e| ControlError::Invalid(e.to_string()))?;
+            slots.push(SinkSlot {
+                id: info.id,
+                channels: info.capabilities.max_channels,
+                discrete: info.capabilities.discrete_channels,
+            });
+        }
+        validate_routes(&routes, &self.layout, &slots)
+            .map_err(|e| ControlError::Invalid(e.to_string()))?;
+
+        let resume = self.current_position();
+        let old = std::mem::replace(&mut self.routes, routes);
+        if let Err(e) = self.reconfigure(resume) {
+            self.routes = old;
+            if let Err(again) = self.reconfigure(resume) {
+                warn!("could not restore the previous routing: {again}");
+            }
+            return Err(e);
+        }
+        self.snap.routes = self.routes.clone();
+        self.snap.speaker_levels.clear();
+        Ok(())
+    }
+
+    fn set_default_sink(&mut self, id: String) -> Result<(), ControlError> {
+        probe_sink(&id)?;
+        let old = self.default_sink.replace(id);
+        let old_fallback = std::mem::replace(&mut self.fallback, false);
+        if self.routes.is_empty() {
+            let resume = self.current_position();
+            if let Err(e) = self.reconfigure(resume) {
+                self.default_sink = old;
+                self.fallback = old_fallback;
+                if let Err(again) = self.reconfigure(resume) {
+                    warn!("could not restore the previous sink: {again}");
+                }
+                return Err(e);
+            }
+        }
+        self.snap.default_sink = self.default_sink.clone();
+        Ok(())
+    }
+
+    // ===== Transport =====
+
+    fn load(&mut self, path: PathBuf) -> Result<MediaInfo, ControlError> {
+        let decoder = FileDecoder::open(&path).map_err(|e| ControlError::Invalid(e.to_string()))?;
+        let media = decoder.info().clone();
+        self.load_source(Source::File(decoder), media, Some(path))
+    }
+
+    fn load_live(&mut self, input: Box<LiveInput>) -> Result<MediaInfo, ControlError> {
+        let media = input.info().clone();
+        self.load_source(Source::Live(input), media, None)
+    }
+
+    fn load_source(
+        &mut self,
+        source: Source,
+        media: MediaInfo,
+        path: Option<PathBuf>,
+    ) -> Result<MediaInfo, ControlError> {
+        let name = match (&path, &source) {
+            (Some(p), _) => p.display().to_string(),
+            (None, Source::Live(l)) => format!("live input {}", l.name()),
+            (None, Source::File(_)) => "file".into(),
+        };
+
+        self.stop_tone();
+        if let Some(o) = &self.outputs {
+            o.set_running(false);
+        }
+        self.session = None;
+        self.snap.state = PlayState::Stopped;
+
+        self.ensure_outputs_at(&[media.sample_rate])?;
+        let o = self.outputs.as_mut().unwrap();
+        if !o.flush() {
+            warn!("output did not flush in time");
+        }
+        o.set_draining(false);
+        let played_base = o.frames_played();
+        let out_rate = o.rate;
+        info!(
+            "loaded {} ({} Hz, {} ch, {}) → {} ({} ch, {} Hz)",
+            name,
+            media.sample_rate,
+            media.channels,
+            media.codec,
+            o.ids().join(", "),
+            o.master().channels(),
+            out_rate
+        );
+
+        let mut renderer = ReferenceRenderer::new(out_rate);
+        self.snap.processing.apply(&mut renderer);
+
+        self.snap.file = path.clone();
+        self.snap.live = None;
+        self.snap.media = Some(media.clone());
+        self.snap.last_error = None;
+        self.reset_levels();
+
+        self.session = Some(Session {
+            file: path,
+            media: media.clone(),
+            source,
+            renderer,
+            out_rate,
+            resampler: (media.sample_rate != out_rate)
+                .then(|| Resampler::new(media.sample_rate, out_rate, media.channels)),
+            seek_base: 0,
+            played_base,
+            draining: false,
+            at_end: false,
+        });
+        Ok(media)
+    }
+
+    fn play(&mut self) -> Result<(), ControlError> {
+        if self.session.is_none() {
+            return Err(ControlError::Conflict("no file loaded".into()));
+        }
+        self.stop_tone();
+        let pos = self.current_position().unwrap_or(0);
+        if self.ensure_session_outputs(true)? {
+            self.seek(pos);
+        }
+        if self.session.as_ref().is_some_and(|s| s.at_end) {
+            self.seek(0);
+        }
+        // A live input kept capturing while stopped: play only the newest,
+        // once there is enough of it (bounded, so a dead input cannot hang
+        // the engine).
+        if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
+            l.reset();
+            let give_up = Instant::now() + LIVE_START_WAIT;
+            while !l.ready(BLOCK_FRAMES) && Instant::now() < give_up {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        // Queue audio before letting the sinks consume, to avoid a startup underrun.
+        self.snap.state = PlayState::Playing;
+        self.start_output();
+        Ok(())
+    }
+
+    fn pause(&mut self) {
+        if self.snap.state != PlayState::Playing {
+            return;
+        }
+        self.snap.state = PlayState::Paused;
+        let Some(o) = &self.outputs else { return };
+        o.set_running(false);
+        // Network sinks already sent audio stamped for the old timeline, and
+        // their speakers will play it. Drop it everywhere (a flush restarts
+        // their streams) and requeue from what was heard on resume.
+        if o.lead_ns() > 0 {
+            if let Some(pos) = self.current_position() {
+                self.seek(pos);
+            }
+        }
+    }
+
+    fn stop(&mut self) {
+        if self.tone.is_some() {
+            self.stop_tone();
+            return;
+        }
+        // Halt consumption before rewinding so nothing from the top is played.
+        if let Some(o) = &self.outputs {
+            o.set_running(false);
+        }
+        self.snap.state = PlayState::Stopped;
+        self.seek(0);
+        self.reset_levels();
+    }
+
+    fn seek(&mut self, frame: u64) {
+        let Some(s) = &mut self.session else {
+            return;
+        };
+        let actual = match s.source.seek(frame) {
+            Ok(a) => a,
+            Err(e) => {
+                warn!("seek failed: {e}");
+                self.snap.last_error = Some(e.to_string());
+                return;
+            }
+        };
+        if let Some(o) = &mut self.outputs {
+            // Hold consumption while the rings are flushed and refilled, so
+            // the gap is not played (or counted) as an underrun.
+            o.set_running(false);
+            if !o.flush() {
+                // A consumer stalled; fresh sinks guarantee empty rings.
+                warn!("output did not flush in time; reopening it");
+                self.outputs = None;
+                if let Err(e) = self.ensure_session_outputs(false) {
+                    self.snap.last_error = Some(e.to_string());
+                }
+            }
+        }
+
+        let played = self.outputs.as_ref().map_or(0, |o| o.frames_played());
+        if let Some(o) = &self.outputs {
+            o.set_draining(false);
+        }
+        self.match_session_rate();
+        let s = self.session.as_mut().unwrap();
+        s.played_base = played;
+        s.seek_base = actual;
+        s.draining = false;
+        s.at_end = false;
+
+        if self.snap.state == PlayState::Playing {
+            self.start_output();
+        }
+    }
+
+    // ===== Test tone and signal plans =====
+
+    fn start_tone(&mut self, speaker: String) -> Result<(), ControlError> {
+        let index = self.layout_index(&speaker)?;
+        let resume_at = self.prepare_tone()?;
+        let channel = self.tone_channel(index, &speaker)?;
+        self.begin_tone(Tone {
+            speaker: speaker.clone(),
+            channel,
+            phase: 0.0,
+            resume_at,
+            program: None,
+        });
+        self.snap.test_tone = Some(speaker);
+        Ok(())
+    }
+
+    fn play_signal(&mut self, plan: SignalPlan) -> Result<(), ControlError> {
+        let Some((first, _)) = plan.steps.first().cloned() else {
+            return Err(ControlError::Invalid("the signal plan has no steps".into()));
+        };
+        let indices = plan
+            .steps
+            .iter()
+            .map(|(speaker, _)| self.layout_index(speaker))
+            .collect::<Result<Vec<_>, _>>()?;
+        let resume_at = self.prepare_tone()?;
+        let mut steps = Vec::with_capacity(indices.len());
+        for (index, (speaker, start)) in indices.into_iter().zip(&plan.steps) {
+            steps.push((self.tone_channel(index, speaker)?, *start));
+        }
+        self.begin_tone(Tone {
+            speaker: first,
+            channel: steps[0].0,
+            phase: 0.0,
+            resume_at,
+            program: Some(Program {
+                signal: plan.signal,
+                steps,
+                total: plan.total_frames,
+                pos: 0,
+                played_base: 0,
+            }),
+        });
+        self.snap.test_tone = None;
+        self.snap.measurement = Some(MeasurementProgress {
+            played_frames: 0,
+            total_frames: plan.total_frames,
+        });
+        Ok(())
+    }
+
+    fn layout_index(&self, speaker: &str) -> Result<usize, ControlError> {
+        self.layout
+            .iter()
+            .position(|s| s == speaker)
+            .ok_or_else(|| {
+                ControlError::NotFound(format!("speaker {speaker} is not in the layout"))
+            })
+    }
+
+    /// Rate a tone or signal plan prefers: the loaded file's output rate,
+    /// else the open outputs'.
+    fn tone_rate(&self) -> u32 {
+        self.session.as_ref().map_or_else(
+            || self.outputs.as_ref().map_or(IDLE_SAMPLE_RATE, |o| o.rate),
+            |s| s.out_rate,
+        )
+    }
+
+    /// Open the outputs for a tone; returns where the loaded file was.
+    fn prepare_tone(&mut self) -> Result<Option<u64>, ControlError> {
+        if self.snap.state == PlayState::Playing {
+            return Err(ControlError::Conflict(
+                "pause or stop playback before playing the test tone".into(),
+            ));
+        }
+        let resume_at = match &self.tone {
+            Some(t) => t.resume_at,
+            None => self.current_position(),
+        };
+        self.ensure_outputs_at(&[self.tone_rate()])?;
+        Ok(resume_at)
+    }
+
+    /// The bed channel (manual) or output channel (auto) for a speaker.
+    fn tone_channel(&self, index: usize, speaker: &str) -> Result<usize, ControlError> {
+        let o = self.outputs.as_ref().unwrap();
+        if o.router.is_none() && index >= o.master().channels() {
+            return Err(ControlError::Invalid(format!(
+                "speaker {speaker} has no channel on {} ({} channels); route it first",
+                o.master().id(),
+                o.master().channels()
+            )));
+        }
+        Ok(index)
+    }
+
+    fn begin_tone(&mut self, mut tone: Tone) {
+        let o = self.outputs.as_mut().unwrap();
+        o.set_running(false);
+        o.flush();
+        o.set_draining(false);
+        if let Some(p) = &mut tone.program {
+            p.played_base = o.frames_played();
+        }
+        self.tone = Some(tone);
+        self.reset_levels();
+        self.start_output();
+    }
+
+    fn stop_tone(&mut self) {
+        let Some(tone) = self.tone.take() else {
+            return;
+        };
+        self.snap.test_tone = None;
+        self.snap.measurement = None;
+        if let Some(o) = &mut self.outputs {
+            o.set_running(false);
+            o.flush();
+        }
+        self.reset_levels();
+        // Put the loaded file back where it was; the tone moved the counter.
+        if let Some(pos) = tone.resume_at {
+            self.seek(pos);
+        }
+    }
+
+    // ===== Audio path =====
+
+    /// Decode (or synthesize), render and queue blocks until the target
+    /// fill is reached. Returns true if anything was written.
+    fn fill(&mut self) -> bool {
+        self.fill_until(None)
+    }
+
+    /// `fill`, stopping early at `deadline` (engine clock).
+    fn fill_until(&mut self, deadline: Option<i64>) -> bool {
+        let mut wrote = false;
+        while self.outputs.as_ref().is_some_and(|o| o.needs_fill())
+            && deadline.is_none_or(|d| self.clock.now_ns() < d)
+        {
+            let block = if self.tone.is_some() {
+                self.tone_block()
+            } else {
+                let queued = self.outputs.as_ref().map_or(0, |o| o.queued_frames());
+                let Some(s) = &mut self.session else { break };
+                if s.draining {
+                    break;
+                }
+                let downstream = (queued as u64 * s.media.sample_rate as u64
+                    / s.out_rate.max(1) as u64) as usize;
+                let (block, end) = match s.source.read_block(BLOCK_FRAMES, downstream) {
+                    Ok(Read::Wait) => break,
+                    Ok(Read::Block(b)) => {
+                        measure_into(&b, &mut self.snap.input_levels);
+                        match &mut s.resampler {
+                            Some(r) => (r.process(&b), false),
+                            None => (b, false),
+                        }
+                    }
+                    Ok(Read::End) => {
+                        // The resampler holds the last few frames back.
+                        let tail = s.resampler.as_mut().map(|r| r.flush());
+                        (
+                            tail.unwrap_or_else(|| AudioBlock::silence(0, 0, s.out_rate)),
+                            true,
+                        )
+                    }
+                    Err(e) => {
+                        warn!("decode failed: {e}");
+                        self.snap.last_error = Some(e.to_string());
+                        self.mark_draining();
+                        break;
+                    }
+                };
+                let frames = block.channels.first().map_or(0, Vec::len);
+                let mut rendered = (frames > 0).then(|| s.renderer.render(block, &self.opts));
+                if let Some(r) = &mut rendered {
+                    let to = self.snap.processing.volume_gain();
+                    apply_volume(r, &mut self.volume, to);
+                }
+                if let Some(r) = &rendered {
+                    self.emit(r);
+                    wrote = true;
+                }
+                if end {
+                    self.mark_draining();
+                    break;
+                }
+                continue;
+            };
+            self.emit(&block);
+            wrote = true;
+        }
+
+        if wrote {
+            self.snap.clipped = self
+                .snap
+                .output_levels
+                .iter()
+                .chain(self.snap.input_levels.iter())
+                .chain(self.snap.speaker_levels.iter().map(|l| &l.levels))
+                .any(|l| l.clipped);
+        }
+        wrote
+    }
+
+    fn mark_draining(&mut self) {
+        if let Some(s) = &mut self.session {
+            s.draining = true;
+        }
+        if let Some(o) = &self.outputs {
+            o.set_draining(true);
+        }
+    }
+
+    /// One block of the test tone, laid out like the renderer's output.
+    fn tone_block(&mut self) -> AudioBlock {
+        let o = self.outputs.as_ref().unwrap();
+        let width = if o.router.is_some() {
+            self.layout.len()
+        } else {
+            o.master().channels()
+        };
+        let rate = o.rate;
+        let tone = self.tone.as_mut().unwrap();
+        let mut block = AudioBlock::silence(width, BLOCK_FRAMES, rate);
+        if let Some(p) = &mut tone.program {
+            let (from, to) = (p.pos, p.pos + BLOCK_FRAMES as u64);
+            let len = p.signal.len() as u64;
+            for &(ch, start) in &p.steps {
+                let (a, b) = (from.max(start), to.min(start + len));
+                let Some(dst) = block.channels.get_mut(ch) else {
+                    continue;
+                };
+                for f in a..b {
+                    dst[(f - from) as usize] += p.signal[(f - start) as usize];
+                }
+            }
+            p.pos = to;
+            return block;
+        }
+        let step = std::f32::consts::TAU * TONE_HZ / rate as f32;
+        if let Some(ch) = block.channels.get_mut(tone.channel) {
+            for x in ch.iter_mut() {
+                *x = TONE_AMPLITUDE * tone.phase.sin();
+                tone.phase = (tone.phase + step) % std::f32::consts::TAU;
+            }
+        }
+        block
+    }
+
+    /// Route one rendered block to the sinks and update the output meters.
+    fn emit(&mut self, rendered: &AudioBlock) {
+        let Some(o) = &mut self.outputs else { return };
+        let frames = rendered.frame_len();
+        let pts = o.timeline.map_or(0, |t| t.pts(o.emitted));
+
+        match &mut o.router {
+            Some(router) => {
+                // A signal plan measures the bare speakers.
+                router.set_bypass(self.tone.as_ref().is_some_and(|t| t.program.is_some()));
+                let bed = fit_channels(rendered, self.layout.len());
+                router.process(&bed, &mut o.blocks);
+                measure_into(&o.blocks[0], &mut self.snap.output_levels);
+                update_speaker_levels(
+                    &mut self.snap.speaker_levels,
+                    &self.layout,
+                    router.speaker_levels(),
+                );
+                for (sink, block) in o.sinks.iter_mut().zip(&o.blocks) {
+                    write_block(sink.as_mut(), block, pts, &mut self.interleaved);
+                    tap_block(self.tap.as_ref(), sink.id(), block);
+                }
+            }
+            None => {
+                let fitted = fit_channels(rendered, o.master().channels());
+                measure_into(&fitted, &mut self.snap.output_levels);
+                update_speaker_levels(
+                    &mut self.snap.speaker_levels,
+                    &self.layout,
+                    &self.snap.output_levels,
+                );
+                write_block(o.sinks[0].as_mut(), &fitted, pts, &mut self.interleaved);
+                tap_block(self.tap.as_ref(), o.sinks[0].id(), &fitted);
+            }
+        }
+        o.emitted += frames as u64;
+        debug_assert!(frames <= BLOCK_FRAMES * 4);
+    }
+
+    /// Prefill, then let the sinks consume from a scheduled instant, so the
+    /// first frame is heard exactly at the timeline's anchor.
+    fn start_output(&mut self) {
+        let Some(o) = &mut self.outputs else { return };
+        // A device reports its latency from its first callback; one opened
+        // a moment ago may not have run yet.
+        let master = o.master();
+        if master.info().kind == SinkKind::LocalDevice {
+            let deadline = Instant::now() + DEVICE_LATENCY_WAIT;
+            while master.shared().device_latency_ns.load(Ordering::Relaxed) == 0
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        let device = master.shared().device_latency_ns.load(Ordering::Relaxed) as i64;
+        let now = self.clock.now_ns();
+        let lead =
+            (device.max(o.lead_ns()) + START_MARGIN_NS).clamp(MIN_START_LEAD_NS, MAX_START_LEAD_NS);
+        o.timeline = Some(MediaTimeline::new(now + lead, o.rate));
+        o.emitted = 0;
+
+        self.fill_until(Some(now + lead - device - PREFILL_GUARD_NS));
+
+        let Some(o) = &mut self.outputs else { return };
+        let start_at = o.timeline.map_or(now, |t| t.anchor_ns) - device;
+        let wait = start_at - self.clock.now_ns();
+        if wait > 0 {
+            std::thread::sleep(Duration::from_nanos(wait as u64));
+        }
+        o.begin_run();
+        o.set_running(true);
+    }
+
+    /// After end of stream, stop once the master has played everything queued.
+    fn check_drained(&mut self) {
+        if self.tone.is_some() {
+            return;
+        }
+        let Some(s) = &mut self.session else { return };
+        let Some(o) = &self.outputs else { return };
+        if s.draining && o.queued_frames() == 0 {
+            o.set_running(false);
+            s.at_end = true;
+            self.snap.state = PlayState::Stopped;
+            self.reset_levels();
+            self.publish(true);
+        }
+    }
+
+    fn reset_levels(&mut self) {
+        self.snap.input_levels.clear();
+        self.snap.output_levels.clear();
+        self.snap.speaker_levels.clear();
+        self.snap.clipped = false;
+    }
+
+    fn publish(&mut self, force: bool) {
+        if !force && self.last_publish.elapsed() < PUBLISH_INTERVAL {
+            return;
+        }
+        let active = self.active();
+        if let (Some(o), true) = (&mut self.outputs, active) {
+            o.align(&self.clock);
+        }
+        self.snap.timeline_error_ms = self
+            .outputs
+            .as_ref()
+            .filter(|_| active)
+            .and_then(|o| o.timeline_error_ms(&self.clock));
+        match &self.outputs {
+            Some(o) => {
+                self.snap.sinks = o.status(&self.clock);
+                self.snap.underruns = self.snap.sinks.iter().map(|s| s.underruns).sum();
+            }
+            None => {
+                self.snap.sinks.clear();
+                self.snap.output_name = None;
+            }
+        }
+        if let (
+            Some(Tone {
+                program: Some(p), ..
+            }),
+            Some(o),
+        ) = (&self.tone, &self.outputs)
+        {
+            self.snap.measurement = Some(MeasurementProgress {
+                played_frames: o.frames_played().saturating_sub(p.played_base).min(p.total),
+                total_frames: p.total,
+            });
+        }
+        if let Some(s) = &self.session {
+            self.snap.file = s.file.clone();
+            self.snap.live = match &s.source {
+                Source::Live(l) => Some(LiveStatus {
+                    device: l.name().to_string(),
+                    stats: l.stats(),
+                }),
+                Source::File(_) => None,
+            };
+            // The tone moves the master's counter; the file stays put.
+            if self.tone.is_none() {
+                let played = self.outputs.as_ref().map_or(0, |o| o.frames_played());
+                self.snap.position = if s.at_end {
+                    s.media.total_frames.unwrap_or_else(|| s.position(played))
+                } else {
+                    s.position(played)
+                };
+            }
+        }
+        if let Ok(mut p) = self.published.lock() {
+            *p = self.snap.clone();
+        }
+        self.last_publish = Instant::now();
+    }
+}
+
+/// Scale `block` by the volume, moving linearly from `*current` to `to`
+/// across the block so a change does not click.
+fn apply_volume(block: &mut AudioBlock, current: &mut f32, to: f32) {
+    let from = *current;
+    *current = to;
+    if from == 1.0 && to == 1.0 {
+        return;
+    }
+    let frames = block.frame_len().max(1);
+    let step = (to - from) / frames as f32;
+    for ch in &mut block.channels {
+        for (i, x) in ch.iter_mut().enumerate() {
+            *x *= from + step * (i + 1) as f32;
+        }
+    }
+}
+
+/// Append one written block to the tap, if one is installed.
+fn tap_block(tap: Option<&OutputTap>, sink_id: &str, block: &AudioBlock) {
+    let Some(mut data) = tap.and_then(|t| t.lock().ok()) else {
+        return;
+    };
+    let index = match data.sinks.iter().position(|(id, _)| id == sink_id) {
+        Some(i) => i,
+        None => {
+            data.sinks.push((sink_id.to_string(), Vec::new()));
+            data.sinks.len() - 1
+        }
+    };
+    let channels = &mut data.sinks[index].1;
+    if channels.len() < block.channels.len() {
+        channels.resize_with(block.channels.len(), Vec::new);
+    }
+    for (dst, src) in channels.iter_mut().zip(&block.channels) {
+        dst.extend_from_slice(src);
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -38,7 +38,7 @@ Choose the best algorithm for your use case:
 |-----------|----------|----------|
 | **VBAP** | Discrete point sources | Sharp localization |
 | **HOA** | Ambient soundfields | Smooth, diffuse sounds |
-| **HRTF** | Binaural headphones | Realistic 3D via headphones |
+| **Binaural** | Headphones | Each channel from its virtual speaker (spherical-head model) |
 
 ### Speaker Layouts
 

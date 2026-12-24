@@ -387,3 +387,106 @@ fn test_multiple_renderer_instances() {
     let (_left1, _right1) = renderer1.render(&input, &pos).unwrap();
     let (_left2, _right2) = renderer2.render(&input, &pos).unwrap();
 }
+
+mod spherical_head {
+    use audio_ninja::hrtf::{virtual_speakers, SphericalHeadVirtualizer};
+
+    fn tone(hz: f32, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * hz * i as f32 / 48_000.0).sin())
+            .collect()
+    }
+
+    fn rms(x: &[f32]) -> f32 {
+        let x = &x[2000..];
+        (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt()
+    }
+
+    /// Lag (samples) at which `b` best matches `a` delayed.
+    fn lag(a: &[f32], b: &[f32]) -> i32 {
+        (-40i32..=40)
+            .max_by(|&p, &q| {
+                let c = |l: i32| -> f32 {
+                    (100..a.len() - 100)
+                        .map(|i| a[i] * b[(i as i32 + l) as usize])
+                        .sum()
+                };
+                c(p).total_cmp(&c(q))
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn test_layouts() {
+        assert_eq!(virtual_speakers(2), vec![Some(30.0), Some(-30.0)]);
+        assert_eq!(
+            virtual_speakers(6)[3],
+            None,
+            "5.1: the LFE is the fourth channel"
+        );
+        assert_eq!(virtual_speakers(8).len(), 8);
+    }
+
+    #[test]
+    fn test_front_left_speaker_reaches_the_left_ear_first_and_louder() {
+        // Stereo with only the left channel: the speaker at 30° left.
+        let n = 9600;
+        let mut v = SphericalHeadVirtualizer::new(48_000);
+        // Broadband clicks show the delay; a high tone shows the shadow.
+        let mut clicks = vec![0.0f32; n];
+        for i in (500..n).step_by(1200) {
+            clicks[i] = 1.0;
+        }
+        let (l, r) = v.process(&[clicks, vec![0.0; n]]);
+        let itd = lag(&l, &r);
+        // Woodworth for 30°: (a/c)(sin θ + θ) ≈ 267 µs ≈ 12.8 samples.
+        assert!((12..=14).contains(&itd), "interaural delay {itd} samples");
+
+        let mut v = SphericalHeadVirtualizer::new(48_000);
+        let (l, r) = v.process(&[tone(8_000.0, n), vec![0.0; n]]);
+        let ild = 20.0 * (rms(&l) / rms(&r)).log10();
+        assert!(ild > 10.0, "high frequencies are shadowed: {ild:.1} dB");
+
+        let mut v = SphericalHeadVirtualizer::new(48_000);
+        let (l, r) = v.process(&[tone(100.0, n), vec![0.0; n]]);
+        let ild = 20.0 * (rms(&l) / rms(&r)).log10();
+        assert!(
+            ild.abs() < 1.0,
+            "low frequencies pass the head: {ild:.2} dB"
+        );
+    }
+
+    #[test]
+    fn test_blocks_join_seamlessly() {
+        let input = vec![tone(1_000.0, 4096), tone(3_000.0, 4096)];
+        let mut whole = SphericalHeadVirtualizer::new(48_000);
+        let (wl, wr) = whole.process(&input);
+        let mut split = SphericalHeadVirtualizer::new(48_000);
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        for range in [0..1000, 1000..1001, 1001..3000, 3000..4096] {
+            let part: Vec<Vec<f32>> = input.iter().map(|c| c[range.clone()].to_vec()).collect();
+            let (a, b) = split.process(&part);
+            l.extend(a);
+            r.extend(b);
+        }
+        assert_eq!(l, wl);
+        assert_eq!(r, wr);
+    }
+
+    #[test]
+    fn test_lfe_is_centred_and_full_scale_stays_bounded() {
+        let n = 4800;
+        let mut channels = vec![vec![0.0f32; n]; 6];
+        channels[3] = tone(60.0, n);
+        let mut v = SphericalHeadVirtualizer::new(48_000);
+        let (l, r) = v.process(&channels);
+        assert_eq!(l, r, "the LFE reaches both ears alike");
+
+        // Every main channel at full scale, in phase: a bounded sum.
+        let full: Vec<f32> = tone(200.0, n).iter().map(|v| v * 2.0).collect();
+        let mut v = SphericalHeadVirtualizer::new(48_000);
+        let (l, _) = v.process(&vec![full; 6]);
+        let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak < 2.0, "peak {peak}");
+    }
+}

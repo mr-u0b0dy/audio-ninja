@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "audio-ninja-daemon"
 path = "src/main.rs"
 
+[features]
+default = ["audio-backends"]
+audio-backends = ["audio-ninja/audio-backends"]
+
 [dependencies]
 audio-ninja.workspace = true
 tokio.workspace = true
@@ -26,6 +30,13 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 uuid.workspace = true
+rtrb.workspace = true
+toml = "0.8"
+dirs = "6"
 
 [dev-dependencies]
 tempfile = "3.12"
+hound.workspace = true
+snow = "0.10.3"
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3"

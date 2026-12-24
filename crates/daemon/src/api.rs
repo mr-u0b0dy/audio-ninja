@@ -3,18 +3,25 @@
 //! REST API handlers
 
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{Path, Query, State},
+    http::{header, StatusCode},
     response::Json,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    audio_engine::{ControlError, EngineSnapshot, PlayState},
+    calibrate::{CalibrationRequest, CalibrationStatus, StartError},
     engine::{SpeakerInfo, SpeakerStats},
+    processing::ProcessingConfig,
     AppState,
 };
+use audio_ninja::calibration::SpeakerCorrection;
+use audio_ninja::meter::DBFS_FLOOR;
+use audio_ninja::router::Route;
 use audio_ninja::{Position3, SpeakerDescriptor, SpeakerLayout, SpeakerRole};
+use tracing::warn;
 
 #[derive(Serialize)]
 pub struct StatusResponse {
@@ -47,6 +54,37 @@ pub struct SpeakerPositionRequest {
 #[derive(Serialize)]
 pub struct ErrorResponse {
     error: String,
+}
+
+type ApiError = (StatusCode, Json<ErrorResponse>);
+
+fn error_response(code: StatusCode, msg: impl Into<String>) -> ApiError {
+    (code, Json(ErrorResponse { error: msg.into() }))
+}
+
+/// Map an engine refusal to a status code.
+fn control_error(e: ControlError) -> ApiError {
+    let code = match &e {
+        ControlError::NotFound(_) => StatusCode::NOT_FOUND,
+        ControlError::Invalid(_) => StatusCode::BAD_REQUEST,
+        ControlError::Conflict(_) => StatusCode::CONFLICT,
+    };
+    error_response(code, e.to_string())
+}
+
+/// Run a blocking engine request off the async runtime.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, ControlError> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(control_error)
+}
+
+/// Read the engine snapshot without holding the state lock afterwards.
+async fn snapshot(state: &AppState) -> EngineSnapshot {
+    state.engine.read().await.audio().snapshot()
 }
 
 /// GET /api/v1/status
@@ -171,75 +209,275 @@ pub async fn set_layout(
         return StatusCode::BAD_REQUEST;
     };
 
-    engine.set_layout(layout);
+    let speaker_ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
+    let audio = engine.audio();
+    engine.set_layout(layout.clone());
+    drop(engine);
+    // Routes for removed speakers are dropped; the layout itself is accepted.
+    let engine_audio = audio.clone();
+    if let Err((_, Json(e))) = blocking(move || engine_audio.set_layout(speaker_ids)).await {
+        warn!("engine did not take the new layout: {}", e.error);
+    }
+    let ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
+    state
+        .remember(move |cfg| {
+            cfg.layout = Some(layout);
+            // Same rule as the engine: routes to removed speakers go.
+            cfg.routes.retain(|r| ids.contains(&r.speaker_id));
+        })
+        .await;
     StatusCode::OK
 }
 
 /// POST /api/v1/transport/play
-pub async fn transport_play(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    engine.play();
-    StatusCode::OK
+pub async fn transport_play(State(state): State<AppState>) -> Result<StatusCode, ApiError> {
+    let audio = state.engine.read().await.audio();
+    tokio::task::spawn_blocking(move || audio.play())
+        .await
+        .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| error_response(StatusCode::CONFLICT, e))?;
+    Ok(StatusCode::OK)
 }
 
 /// POST /api/v1/transport/pause
 pub async fn transport_pause(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    engine.pause();
+    state.engine.read().await.audio().pause();
     StatusCode::OK
 }
 
 /// POST /api/v1/transport/stop
 pub async fn transport_stop(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    engine.stop();
+    state.engine.read().await.audio().stop();
     StatusCode::OK
 }
 
 /// GET /api/v1/transport/status
 pub async fn transport_status(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
+    let snap = snapshot(&state).await;
     Json(serde_json::json!({
-        "state": format!("{:?}", engine.transport_state),
+        "state": snap.state,
+        "file": snap.file.as_ref().map(|p| p.to_string_lossy()),
+        "live": snap.live.as_ref().map(|l| &l.device),
     }))
 }
 
-/// POST /api/v1/calibration/start
-pub async fn calibration_start(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    engine.start_calibration();
-    StatusCode::ACCEPTED
+/// POST /api/v1/calibration/start - Measure the speakers with a microphone
+pub async fn calibration_start(
+    State(state): State<AppState>,
+    body: Option<Json<CalibrationRequest>>,
+) -> Result<(StatusCode, Json<CalibrationStatus>), ApiError> {
+    let req = body.map(|Json(r)| r).unwrap_or_default();
+    let (audio, layout) = {
+        let engine = state.engine.read().await;
+        (engine.audio(), engine.layout.clone())
+    };
+    let snap = audio.snapshot();
+    if snap.layout_speakers.is_empty() {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            "set a speaker layout before calibrating",
+        ));
+    }
+    if snap.state == PlayState::Playing {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            "pause or stop playback before calibrating",
+        ));
+    }
+    let ids = req
+        .speakers
+        .clone()
+        .unwrap_or_else(|| snap.layout_speakers.clone());
+    let mut speakers: Vec<(String, bool)> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if !snap.layout_speakers.contains(&id) {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                format!("speaker {id} is not in the layout"),
+            ));
+        }
+        if speakers.iter().any(|(s, _)| *s == id) {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                format!("speaker {id} is listed twice"),
+            ));
+        }
+        let is_lfe = layout.as_ref().and_then(|l| l.by_id(&id)).map_or_else(
+            || id.eq_ignore_ascii_case("lfe"),
+            |s| s.role == SpeakerRole::Subwoofer,
+        );
+        speakers.push((id, is_lfe));
+    }
+    match state.calibration.start(audio, speakers, req) {
+        Ok(()) => Ok((StatusCode::ACCEPTED, Json(state.calibration.status()))),
+        Err(StartError::Busy) => Err(error_response(
+            StatusCode::CONFLICT,
+            "a calibration is already running",
+        )),
+        Err(StartError::Invalid(e)) => Err(error_response(StatusCode::BAD_REQUEST, e)),
+    }
 }
 
 /// GET /api/v1/calibration/status
-pub async fn calibration_status(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    Json(serde_json::json!({
-        "running": engine.calibration.running,
-        "progress": engine.calibration.progress,
-        "measurements": engine.calibration.measurements.len(),
-    }))
+pub async fn calibration_status(State(state): State<AppState>) -> Json<CalibrationStatus> {
+    Json(state.calibration.status())
 }
 
-/// POST /api/v1/calibration/apply
-pub async fn calibration_apply(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    match engine.apply_calibration() {
-        Ok(_) => StatusCode::OK,
-        Err(_) => StatusCode::BAD_REQUEST,
+/// POST /api/v1/calibration/cancel
+pub async fn calibration_cancel(
+    State(state): State<AppState>,
+) -> Result<Json<CalibrationStatus>, ApiError> {
+    if !state.calibration.cancel() {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            "no calibration is running",
+        ));
     }
+    Ok(Json(state.calibration.status()))
+}
+
+/// The routes with the last calibration's corrections written in. With
+/// auto routing, each layout speaker is first wired to the same channel of
+/// the output it plays on now.
+fn corrected_routes(
+    snap: &EngineSnapshot,
+    results: &[SpeakerCorrection],
+) -> Result<Vec<Route>, ApiError> {
+    let mut routes = snap.routes.clone();
+    if routes.is_empty() {
+        let (sink_id, channels) = match snap.sinks.iter().find(|s| s.master) {
+            Some(m) => (m.id.clone(), m.channels),
+            None => (
+                snap.default_sink.clone().ok_or_else(|| {
+                    error_response(StatusCode::CONFLICT, "no output to route the speakers to")
+                })?,
+                snap.layout_speakers.len(),
+            ),
+        };
+        routes = snap
+            .layout_speakers
+            .iter()
+            .take(channels)
+            .enumerate()
+            .map(|(channel, id)| Route {
+                speaker_id: id.clone(),
+                sink_id: sink_id.clone(),
+                channel,
+                trim_db: 0.0,
+                delay_ms: 0.0,
+                peq: Vec::new(),
+            })
+            .collect();
+    }
+    let mut unrouted = Vec::new();
+    for c in results {
+        match routes.iter_mut().find(|r| r.speaker_id == c.speaker_id) {
+            Some(r) => {
+                r.trim_db = c.trim_db;
+                r.delay_ms = c.delay_ms;
+                r.peq = c.peq.clone();
+            }
+            None => unrouted.push(c.speaker_id.clone()),
+        }
+    }
+    if !unrouted.is_empty() {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            format!("no route for {}; route them first", unrouted.join(", ")),
+        ));
+    }
+    Ok(routes)
+}
+
+fn finished_calibration(state: &AppState) -> Result<Vec<SpeakerCorrection>, ApiError> {
+    state.calibration.results().ok_or_else(|| {
+        error_response(
+            StatusCode::CONFLICT,
+            "no finished calibration; run one first",
+        )
+    })
+}
+
+/// POST /api/v1/calibration/apply - Write the corrections into the routes
+pub async fn calibration_apply(
+    State(state): State<AppState>,
+) -> Result<Json<RoutingView>, ApiError> {
+    let results = finished_calibration(&state)?;
+    let routes = corrected_routes(&snapshot(&state).await, &results)?;
+    let audio = state.engine.read().await.audio();
+    let to_set = routes.clone();
+    blocking(move || audio.set_routing(to_set)).await?;
+    state.remember(move |cfg| cfg.routes = routes).await;
+    state.calibration.mark_applied();
+    Ok(get_routing(State(state)).await)
+}
+
+#[derive(Deserialize)]
+pub struct ExportQuery {
+    sink: Option<String>,
+}
+
+/// GET /api/v1/calibration/export - The corrections as a CamillaDSP config
+///
+/// Covers one sink's channels: `sink`, or the one most measured speakers
+/// play on.
+pub async fn calibration_export(
+    State(state): State<AppState>,
+    Query(q): Query<ExportQuery>,
+) -> Result<([(header::HeaderName, &'static str); 1], String), ApiError> {
+    let results = finished_calibration(&state)?;
+    let snap = snapshot(&state).await;
+    let routes = corrected_routes(&snap, &results)?;
+    let sink = match q.sink {
+        Some(s) => s,
+        None => {
+            let measured = |sink: &str| {
+                results
+                    .iter()
+                    .filter(|c| {
+                        routes
+                            .iter()
+                            .any(|r| r.speaker_id == c.speaker_id && r.sink_id == sink)
+                    })
+                    .count()
+            };
+            routes
+                .iter()
+                .map(|r| r.sink_id.clone())
+                .max_by_key(|s| measured(s))
+                .ok_or_else(|| error_response(StatusCode::CONFLICT, "no routes to export"))?
+        }
+    };
+    let on_sink: Vec<Route> = routes.into_iter().filter(|r| r.sink_id == sink).collect();
+    if on_sink.is_empty() {
+        return Err(error_response(
+            StatusCode::NOT_FOUND,
+            format!("no speaker is routed to {sink}"),
+        ));
+    }
+    let channels = snap
+        .sinks
+        .iter()
+        .find(|s| s.id == sink)
+        .map(|s| s.channels)
+        .unwrap_or(0)
+        .max(on_sink.iter().map(|r| r.channel + 1).max().unwrap_or(0));
+    let rate = state.calibration.status().sample_rate.unwrap_or(48_000);
+    let yaml = audio_ninja::dspconfig::routes_to_camilladsp(&on_sink, &sink, channels, rate);
+    Ok(([(header::CONTENT_TYPE, "application/yaml")], yaml))
 }
 
 /// GET /api/v1/stats
 pub async fn stats(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
+    let snap = engine.audio().snapshot();
     let total_speakers = engine.speakers.len();
     let online_speakers = engine.speakers.values().filter(|s| s.online).count();
 
     Json(serde_json::json!({
         "total_speakers": total_speakers,
         "online_speakers": online_speakers,
-        "transport_state": format!("{:?}", engine.transport_state),
+        "transport_state": snap.state,
         "has_layout": engine.layout.is_some(),
     }))
 }
@@ -247,14 +485,12 @@ pub async fn stats(State(state): State<AppState>) -> Json<serde_json::Value> {
 /// GET /api/v1/stats/network - Network bandwidth statistics
 pub async fn stats_network(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
+    let snap = engine.audio().snapshot();
     let active_speakers = engine.speakers.values().filter(|s| s.online).count();
+    let sample_rate = snap.media.as_ref().map(|m| m.sample_rate).unwrap_or(48000);
     // Estimate bandwidth based on active speakers and sample rate
-    let base_kbps = if matches!(
-        engine.transport_state,
-        crate::engine::TransportState::Playing
-    ) {
-        (engine.playback.sample_rate as f64 * 2.0 * 16.0 / 8.0 / 1000.0)
-            * active_speakers.max(1) as f64
+    let base_kbps = if snap.state == PlayState::Playing {
+        (sample_rate as f64 * 2.0 * 16.0 / 8.0 / 1000.0) * active_speakers.max(1) as f64
     } else {
         0.0
     };
@@ -271,12 +507,14 @@ pub async fn stats_network(State(state): State<AppState>) -> Json<serde_json::Va
 /// GET /api/v1/stats/latency - Latency statistics across speakers
 pub async fn stats_latency(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
+    let snap = engine.audio().snapshot();
+
+    // Network speakers' reported latencies (none until network sinks exist).
     let latencies: Vec<f64> = engine
         .speaker_stats
         .values()
         .map(|s| s.latency_ms as f64)
         .collect();
-
     let (min, max, mean, stddev) = if latencies.is_empty() {
         (0.0, 0.0, 0.0, 0.0)
     } else {
@@ -288,6 +526,11 @@ pub async fn stats_latency(State(state): State<AppState>) -> Json<serde_json::Va
         (min, max, mean, variance.sqrt())
     };
 
+    let output_ms = snap
+        .sinks
+        .iter()
+        .find(|s| s.master)
+        .map(|s| s.total_latency_ms);
     Json(serde_json::json!({
         "min_ms": min,
         "max_ms": max,
@@ -295,6 +538,14 @@ pub async fn stats_latency(State(state): State<AppState>) -> Json<serde_json::Va
         "stddev_ms": stddev,
         "samples": latencies,
         "speaker_count": engine.speakers.len(),
+        "output_latency_ms": output_ms,
+        "timeline_error_ms": snap.timeline_error_ms,
+        "sinks": snap.sinks.iter().map(|s| serde_json::json!({
+            "id": s.id,
+            "master": s.master,
+            "total_ms": s.total_latency_ms,
+            "stages": s.latency,
+        })).collect::<Vec<_>>(),
     }))
 }
 
@@ -373,6 +624,7 @@ fn read_proc_stats() -> (f64, f64) {
 }
 
 /// Return number of logical CPUs (for CPU% normalization)
+#[cfg(target_os = "linux")]
 fn num_cpus() -> f64 {
     std::thread::available_parallelism()
         .map(|n| n.get() as f64)
@@ -410,50 +662,60 @@ pub async fn stats_sync(State(state): State<AppState>) -> Json<serde_json::Value
     }))
 }
 
-/// GET /api/v1/stats/audio-levels - Real-time audio levels
+/// GET /api/v1/aes67 - The AES67 stream and its PTP clock, or
+/// `enabled: false` when the daemon was started without `--aes67-dest`.
+pub async fn aes67_status() -> Json<serde_json::Value> {
+    let Some(stream) = audio_ninja::sink::aes67::installed() else {
+        return Json(serde_json::json!({ "enabled": false }));
+    };
+    let c = stream.config();
+    Json(serde_json::json!({
+        "enabled": true,
+        "name": c.name,
+        "destination": c.dest.to_string(),
+        "source": stream.source().to_string(),
+        "channels": c.channels,
+        "latency_ms": c.latency_ns as f64 / 1e6,
+        "in_use": stream.in_use(),
+        "ptp": stream.ptp().status(),
+        "sdp": stream.current_sdp(),
+    }))
+}
+
+/// GET /api/v1/stats/audio-levels - Real-time audio levels from the engine
+///
+/// The `*_db_*` and `per_speaker_db` values are peak dBFS; `channels` also
+/// carries RMS. Silence and "nothing playing" read -120 dBFS.
 pub async fn stats_audio_levels(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    let is_playing = matches!(
-        engine.transport_state,
-        crate::engine::TransportState::Playing
-    );
-
-    // Simulate dynamic levels with slight per-call jitter (will be replaced by
-    // real metering once the cpal pipeline feeds peak values into shared state).
-    let jitter = || -> f64 {
-        // Simple pseudo-random based on nanosecond timestamp
-        let ns = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .subsec_nanos() as f64;
-        (ns % 6.0) - 3.0 // ±3 dB jitter
+    let snap = snapshot(&state).await;
+    let peak = |levels: &[audio_ninja::meter::ChannelLevels], i: usize| -> f32 {
+        levels
+            .get(i)
+            .or_else(|| levels.first())
+            .map(|l| l.peak_db)
+            .unwrap_or(DBFS_FLOOR)
     };
-
-    let (input_db, output_db) = if is_playing {
-        (-12.0 + jitter() * 0.5, -14.0 + jitter() * 0.5)
+    // Per speaker once a layout is set; per output channel before that.
+    let per_speaker_db: Vec<f32> = if snap.speaker_levels.is_empty() {
+        snap.output_levels.iter().map(|l| l.peak_db).collect()
     } else {
-        (-60.0, -60.0)
+        snap.speaker_levels
+            .iter()
+            .map(|l| l.levels.peak_db)
+            .collect()
     };
-
-    let per_speaker: Vec<f64> = engine
-        .speakers
-        .values()
-        .map(|s| {
-            if s.online && is_playing {
-                -14.0 + jitter() * 0.4
-            } else {
-                -60.0
-            }
-        })
-        .collect();
 
     Json(serde_json::json!({
-        "input_db_left": input_db,
-        "input_db_right": input_db + 0.5,
-        "output_db_left": output_db,
-        "output_db_right": output_db + 0.3,
-        "per_speaker_db": per_speaker,
-        "clipping": input_db > -1.0 || output_db > -1.0,
+        "input_db_left": peak(&snap.input_levels, 0),
+        "input_db_right": peak(&snap.input_levels, 1),
+        "output_db_left": peak(&snap.output_levels, 0),
+        "output_db_right": peak(&snap.output_levels, 1),
+        "per_speaker_db": per_speaker_db,
+        "speakers": snap.speaker_levels,
+        "channels": snap.output_levels,
+        "input_channels": snap.input_levels,
+        "clipping": snap.clipped,
+        "source": "engine",
     }))
 }
 
@@ -495,6 +757,19 @@ pub struct OutputDeviceInfo {
 pub struct LoadFileRequest {
     pub file_path: String,
 }
+
+#[derive(Deserialize, Default)]
+pub struct LoadInputRequest {
+    /// An id from `GET /input/devices` or a device name; otherwise the
+    /// source chosen with `POST /input/select`, else the default input.
+    #[serde(default)]
+    pub device: Option<String>,
+    #[serde(default)]
+    pub sample_rate: Option<u32>,
+}
+
+/// Latency a live input keeps, before the sinks' own.
+const LIVE_TARGET_MS: u32 = 30;
 
 #[derive(Deserialize)]
 pub struct SelectInputRequest {
@@ -592,34 +867,114 @@ pub async fn select_output_device(
     Json(req): Json<SelectOutputRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let mut engine = state.engine.write().await;
-    match engine.select_output_device(&req.device_id) {
-        Ok(device) => Ok(Json(serde_json::json!({
-            "success": true,
-            "device": device.name,
-            "device_type": device.device_type.to_string(),
-            "channels": device.max_channels,
-        }))),
-        Err(_) => Err(StatusCode::NOT_FOUND),
+    let device = engine
+        .select_output_device(&req.device_id)
+        .map_err(|_| StatusCode::NOT_FOUND)?;
+    let audio = engine.audio();
+    drop(engine);
+
+    // Auto routing follows the selected device when it is a real sink.
+    let sink_id = format!("cpal:{}", device.name);
+    let chosen = sink_id.clone();
+    let switched = blocking(move || audio.set_default_sink(chosen)).await;
+    match &switched {
+        Ok(()) => {
+            state
+                .remember(move |cfg| cfg.default_sink = Some(sink_id))
+                .await
+        }
+        Err((_, Json(e))) => warn!("selected output {} is not usable: {}", device.name, e.error),
     }
+
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "device": device.name,
+        "device_type": device.device_type.to_string(),
+        "channels": device.max_channels,
+        "engine_output": switched.is_ok(),
+    })))
 }
 
 /// POST /api/v1/transport/load-file - Load audio file for playback
 pub async fn load_audio_file(
     State(state): State<AppState>,
     Json(req): Json<LoadFileRequest>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let mut engine = state.engine.write().await;
-    match engine.load_audio_file(&req.file_path) {
-        Ok(_) => Ok(Json(serde_json::json!({
-            "success": true,
-            "file": req.file_path,
-            "status": "loaded",
-        }))),
-        Err(e) => {
-            eprintln!("Failed to load file: {}", e);
-            Err(StatusCode::BAD_REQUEST)
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let audio = state.engine.read().await.audio();
+    let path = req.file_path.clone();
+    let info = tokio::task::spawn_blocking(move || crate::engine::load_audio_file(&audio, &path))
+        .await
+        .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| {
+            warn!("failed to load {}: {}", req.file_path, e);
+            error_response(StatusCode::BAD_REQUEST, e)
+        })?;
+    // The mode follows what is loaded.
+    state
+        .engine
+        .write()
+        .await
+        .set_transport_mode(crate::engine::TransportMode::FilePlayback);
+
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "file": req.file_path,
+        "status": "loaded",
+        "sample_rate": info.sample_rate,
+        "channels": info.channels,
+        "total_frames": info.total_frames,
+        "codec": info.codec,
+    })))
+}
+
+/// POST /api/v1/transport/load-input - Play a live input (line in, or system
+/// audio through a loopback or monitor device) instead of a file
+pub async fn load_live_input(
+    State(state): State<AppState>,
+    body: Option<Json<LoadInputRequest>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let req = body.map(|Json(r)| r).unwrap_or_default();
+    let (audio, selected) = {
+        let engine = state.engine.read().await;
+        let selected = engine
+            .active_input_source()
+            .map(|s| s.device_name().to_string());
+        (engine.audio(), selected)
+    };
+    let device = req.device.or(selected);
+    let rates: Vec<u32> = match req.sample_rate {
+        Some(r) => vec![r],
+        None => vec![48_000, 44_100],
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        let mut last = String::new();
+        for rate in rates {
+            match audio_ninja::input::open_live_input(device.as_deref(), rate, LIVE_TARGET_MS) {
+                Ok(input) => return audio.load_live(input),
+                Err(e) => last = e.to_string(),
+            }
         }
-    }
+        Err(last)
+    })
+    .await
+    .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let media = result.map_err(|e| {
+        warn!("live input failed: {e}");
+        error_response(StatusCode::BAD_REQUEST, e)
+    })?;
+    let snap = {
+        let mut engine = state.engine.write().await;
+        engine.set_transport_mode(crate::engine::TransportMode::LiveStream);
+        engine.audio().snapshot()
+    };
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "status": "loaded",
+        "device": snap.live.map(|l| l.device),
+        "sample_rate": media.sample_rate,
+        "channels": media.channels,
+        "latency_ms": LIVE_TARGET_MS,
+    })))
 }
 
 /// POST /api/v1/transport/mode - Set transport mode (file/stream/mixed)
@@ -683,30 +1038,163 @@ pub async fn output_status(State(state): State<AppState>) -> Json<serde_json::Va
     }
 }
 
-/// POST /api/v1/transport/seek - Seek to position in loaded file
+/// POST /api/v1/transport/seek - Seek to a frame position in the loaded file
 pub async fn transport_seek(
     State(state): State<AppState>,
     Json(req): Json<SeekRequest>,
 ) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    if engine.playback.file_path.is_none() {
+    let audio = state.engine.read().await.audio();
+    if audio.snapshot().file.is_none() {
         return StatusCode::BAD_REQUEST;
     }
-    engine.seek(req.position);
+    audio.seek(req.position);
     StatusCode::OK
 }
 
 /// GET /api/v1/transport/playback-status - Get playback status
+///
+/// `position` and `total_samples` are in frames.
 pub async fn playback_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
-    let playback = &engine.playback;
+    let snap = engine.audio().snapshot();
+    let media = snap.media.as_ref();
 
     Json(serde_json::json!({
         "mode": format!("{:?}", engine.transport_mode),
-        "file": playback.file_path.as_ref().map(|p| p.to_string_lossy()),
-        "position": playback.playback_position,
-        "total_samples": playback.total_samples,
-        "sample_rate": playback.sample_rate,
-        "transport_state": format!("{:?}", engine.transport_state),
+        "file": snap.file.as_ref().map(|p| p.to_string_lossy()),
+        "live": snap.live,
+        "position": snap.position,
+        "total_samples": media.and_then(|m| m.total_frames).unwrap_or(0),
+        "sample_rate": media.map(|m| m.sample_rate).unwrap_or(48000),
+        "channels": media.map(|m| m.channels).unwrap_or(0),
+        "transport_state": snap.state,
+        "underruns": snap.underruns,
+        "output": snap.output_name,
+        "timeline_error_ms": snap.timeline_error_ms,
+        "last_error": snap.last_error,
     }))
+}
+
+/// GET /api/v1/processing - Current processing settings
+pub async fn get_processing(State(state): State<AppState>) -> Json<ProcessingConfig> {
+    Json(snapshot(&state).await.processing)
+}
+
+/// POST /api/v1/processing - Replace processing settings (omitted fields take defaults)
+pub async fn set_processing(
+    State(state): State<AppState>,
+    Json(cfg): Json<ProcessingConfig>,
+) -> Result<Json<ProcessingConfig>, ApiError> {
+    cfg.validate()
+        .map_err(|e| error_response(StatusCode::BAD_REQUEST, e))?;
+    state
+        .engine
+        .read()
+        .await
+        .audio()
+        .set_processing(cfg.clone());
+    let stored = cfg.clone();
+    state.remember(move |c| c.processing = stored).await;
+    Ok(Json(cfg))
+}
+
+/// GET /api/v1/config - The stored setup, where it is kept, and any problems
+pub async fn get_config(State(state): State<AppState>) -> Json<serde_json::Value> {
+    match state.config_view() {
+        Some(view) => Json(serde_json::to_value(view).unwrap_or_default()),
+        None => Json(serde_json::json!({
+            "path": null,
+            "persistent": false,
+            "config": null,
+            "warnings": [],
+        })),
+    }
+}
+
+// ===== Sinks & routing =====
+
+#[derive(Deserialize)]
+pub struct DefaultSinkRequest {
+    pub sink_id: String,
+}
+
+#[derive(Deserialize)]
+pub struct RoutingRequest {
+    pub routes: Vec<Route>,
+}
+
+#[derive(Deserialize)]
+pub struct TestToneRequest {
+    pub speaker_id: Option<String>,
+}
+
+/// GET /api/v1/sinks - Sinks that can be opened, the default, and the open ones
+pub async fn list_sinks(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let sinks = blocking(|| Ok(audio_ninja::sink::list_sinks())).await?;
+    let snap = snapshot(&state).await;
+    Ok(Json(serde_json::json!({
+        "sinks": sinks,
+        "default_sink": snap.default_sink,
+        "active": snap.sinks,
+    })))
+}
+
+/// POST /api/v1/sinks/default - Choose the sink auto routing plays to
+pub async fn set_default_sink(
+    State(state): State<AppState>,
+    Json(req): Json<DefaultSinkRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let audio = state.engine.read().await.audio();
+    let id = req.sink_id.clone();
+    blocking(move || audio.set_default_sink(id)).await?;
+    let stored = req.sink_id.clone();
+    state
+        .remember(move |cfg| cfg.default_sink = Some(stored))
+        .await;
+    Ok(Json(serde_json::json!({ "default_sink": req.sink_id })))
+}
+
+/// GET /api/v1/routing - Speaker wiring
+pub async fn get_routing(State(state): State<AppState>) -> Json<RoutingView> {
+    let snap = snapshot(&state).await;
+    // Typed, not `json!`: a `Value` widens f32 trims to 17 digits.
+    Json(RoutingView {
+        mode: snap.routing_mode(),
+        routes: snap.routes,
+        speakers: snap.layout_speakers,
+        default_sink: snap.default_sink,
+    })
+}
+
+#[derive(Serialize)]
+pub struct RoutingView {
+    mode: &'static str,
+    routes: Vec<Route>,
+    speakers: Vec<String>,
+    default_sink: Option<String>,
+}
+
+/// POST /api/v1/routing - Replace the speaker wiring (empty = auto)
+pub async fn set_routing(
+    State(state): State<AppState>,
+    Json(req): Json<RoutingRequest>,
+) -> Result<Json<RoutingView>, ApiError> {
+    let audio = state.engine.read().await.audio();
+    let routes = req.routes.clone();
+    blocking(move || audio.set_routing(routes)).await?;
+    state.remember(move |cfg| cfg.routes = req.routes).await;
+    Ok(get_routing(State(state)).await)
+}
+
+/// POST /api/v1/routing/test-tone - Tone on one speaker; null stops it
+pub async fn test_tone(
+    State(state): State<AppState>,
+    Json(req): Json<TestToneRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let audio = state.engine.read().await.audio();
+    let speaker = req.speaker_id.clone();
+    blocking(move || audio.test_tone(speaker)).await?;
+    Ok(Json(serde_json::json!({ "test_tone": req.speaker_id })))
 }

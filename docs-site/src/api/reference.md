@@ -38,6 +38,33 @@ Get daemon capabilities and features.
 }
 ```
 
+#### `GET /config`
+The setup the daemon keeps on disk, where it is kept, and any problems with it. See the
+[configuration guide](../guide/configuration.md#the-setup-file).
+
+**Response:**
+```json
+{
+  "path": "/home/me/.config/audio-ninja/daemon.toml",
+  "persistent": true,
+  "config": {
+    "version": 1,
+    "default_sink": "null:8",
+    "processing": { "loudness": null, "drc": "music", "headroom_db": 3.0, "binaural": false },
+    "layout": { "name": "5.1", "speakers": [ ... ] },
+    "routes": [ { "speaker_id": "FL", "sink_id": "null:8", "channel": 0, "trim_db": 0.0, "delay_ms": 0.0 } ]
+  },
+  "warnings": []
+}
+```
+
+- `config` is the setup as you chose it. It can differ from what is playing: a route
+  to an unplugged device stays here (with a warning) while the engine falls back to auto.
+- `persistent` is `false` when changes are not saved: the file is newer than this
+  daemon, or could not be read. With `--no-config`, `path` and `config` are `null`.
+- Layout, routing, default sink (including `POST /output/select`) and processing
+  changes are saved as they are made.
+
 ### Speaker Management
 
 #### `GET /speakers`
@@ -174,20 +201,99 @@ Or custom layout:
 
 ### Transport Control
 
-#### `POST /transport/play`
-Start audio playback.
+Positions and lengths are in **frames** (one sample per channel).
+
+#### `POST /transport/load-file`
+Open an audio file for playback. WAV (PCM or float) and FLAC are supported.
+Loading stops playback of any previous file.
+
+**Request:**
+```json
+{ "file_path": "/home/me/music/track.flac" }
+```
 
 **Response:** `200 OK`
+```json
+{
+  "success": true,
+  "file": "/home/me/music/track.flac",
+  "status": "loaded",
+  "sample_rate": 48000,
+  "channels": 6,
+  "total_frames": 14400000,
+  "codec": "flac"
+}
+```
+
+`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format.
+
+#### `POST /transport/load-input`
+Play a live input instead of a file: a line in, a turntable preamp, or the computer's own
+audio through a loopback or monitor device (on Linux with PipeWire or PulseAudio, a
+"Monitor of …" device; on Windows, a "Stereo Mix" device; on macOS, a virtual device
+such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
+
+**Request** (all fields optional):
+```json
+{ "device": "input_1", "sample_rate": 48000 }
+```
+
+| Field | Meaning |
+|-------|---------|
+| `device` | An id from `GET /input/devices` (`input_N`) or a device name; otherwise the source chosen with `POST /input/select`, else the default input |
+| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz |
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "status": "loaded",
+  "device": "Monitor of Built-in Audio",
+  "sample_rate": 48000,
+  "channels": 2,
+  "latency_ms": 30
+}
+```
+
+`400 Bad Request` with `{"error": "..."}` if the device is unknown or cannot record at the
+rate. Up to 8 channels are captured (stereo preferred).
+
+While a live input plays:
+- About 30 ms of audio is held between capture and output, plus the sinks' own latency
+  (network sinks add their lead time).
+- `GET /transport/playback-status` shows `"file": null` and a `live` object with
+  `device`, `backlog_ms`, `overruns`, `underflows`, `slipped_frames` and `error`.
+  `position` counts frames since playback started.
+- Seeking is refused (`400`). Pause and stop hold the outputs; Play starts again with the
+  newest audio.
+- The input device and the outputs run on different clocks. The latency is kept steady by
+  dropping or repeating single frames (`slipped_frames`).
+
+#### `POST /transport/play`
+Start or resume playback. After the end of a file, Play starts again from the top.
+
+**Response:** `200 OK`, or `409 Conflict` with `{"error": "..."}` when no file is
+loaded or the routed sinks cannot open (at the file's sample rate or any fallback rate).
 
 #### `POST /transport/pause`
-Pause audio playback.
+Pause playback, keeping the position.
 
 **Response:** `200 OK`
 
 #### `POST /transport/stop`
-Stop audio playback.
+Stop playback and rewind to the start.
 
 **Response:** `200 OK`
+
+#### `POST /transport/seek`
+Jump to a frame position (clamped to the file length).
+
+**Request:**
+```json
+{ "position": 1440000 }
+```
+
+**Response:** `200 OK`, or `400 Bad Request` if no file is loaded.
 
 #### `GET /transport/status`
 Get transport state.
@@ -195,35 +301,153 @@ Get transport state.
 **Response:**
 ```json
 {
-  "state": "Playing"
+  "state": "Playing",
+  "file": "/home/me/music/track.flac",
+  "live": null
 }
 ```
 
-States: `Stopped`, `Playing`, `Paused`
+States: `Stopped`, `Playing`, `Paused`. `file` is the loaded file and `live` the live input
+device (see `POST /transport/load-input`); at most one is set.
 
-### Calibration
-
-#### `POST /calibration/start`
-Start room calibration process.
-
-**Response:** `202 Accepted`
-
-#### `GET /calibration/status`
-Get calibration progress.
+#### `GET /transport/playback-status`
+Get the loaded file and the audible position.
 
 **Response:**
 ```json
 {
-  "running": true,
-  "progress": 0.45,
-  "measurements": 3
+  "mode": "FilePlayback",
+  "file": "/home/me/music/track.flac",
+  "position": 480000,
+  "total_samples": 14400000,
+  "sample_rate": 48000,
+  "channels": 6,
+  "transport_state": "Playing",
+  "underruns": 0,
+  "output": "cpal: Built-in Audio",
+  "timeline_error_ms": 0.6,
+  "last_error": null
 }
 ```
 
-#### `POST /calibration/apply`
-Apply calibration results.
+`position` counts frames the output has actually played, so it tracks what you hear.
+`total_samples` is the length in frames. `underruns` counts times the output ran out of audio. `timeline_error_ms` is how far playback is behind its schedule (see `GET /stats/latency`); `null` unless playing.
 
-**Response:** `501 Not Implemented` (planned feature)
+### Processing
+
+#### `GET /processing`
+Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → limiter (headroom) → volume.
+
+**Response:**
+```json
+{
+  "loudness": null,
+  "drc": null,
+  "headroom_db": 3.0,
+  "binaural": false,
+  "volume_db": 0.0
+}
+```
+
+#### `POST /processing`
+Replace the settings. Omitted fields take their defaults (shown above), so send `volume_db` too unless you mean full volume. Changes apply to playing audio immediately.
+
+**Request:**
+```json
+{
+  "loudness": "streaming_music",
+  "drc": "music",
+  "headroom_db": 6.0,
+  "binaural": true,
+  "volume_db": -12.0
+}
+```
+
+| Field | Values |
+|---|---|
+| `loudness` | `null`, `"television"` (−23 LUFS), `"streaming_music"` (−14), `"film_theatrical"` (−27), `"film_home"` (−20), or `{"custom": {"lufs": -16.0}}` (−40…0) |
+| `drc` | `null`, `"speech"`, `"music"`, `"cinema"` |
+| `headroom_db` | 0.1…20.0 |
+| `binaural` | `true` downmixes to binaural stereo for headphones |
+| `volume_db` | −80…0: playback volume, ramped over one block. −80 is silent. It comes after the limiter, and the test tone and calibration sweeps ignore it |
+
+**Response:** `200 OK` with the applied settings, or `400 Bad Request` with `{"error": "..."}`.
+
+### Calibration
+
+Put a measurement microphone at the listening position, at ear height, pointing up. Calibration
+plays a log sweep on each speaker in turn, then on the first speaker again, while it records. The
+second sweep on the first speaker shows how far the microphone's clock drifts from the outputs',
+and that drift is removed. The routes' trim, delay and EQ are bypassed while measuring, so the
+bare speakers are measured.
+
+#### `POST /calibration/start`
+Starts measuring in the background. Every field is optional:
+
+```json
+{ "speakers": ["FL", "FR", "C", "LFE"], "input_device": "input_0", "sweep_seconds": 3, "level_db": -12 }
+```
+
+| Field | Values |
+|---|---|
+| `speakers` | Layout speakers, in measuring order; all of them by default |
+| `input_device` | An id from `GET /input/devices` (`input_N`) or a device name; the default input otherwise. It must record at the outputs' sample rate |
+| `sweep_seconds` | 1–10, default 3. Longer sweeps lift quiet speakers further out of the noise |
+| `level_db` | −40 to −3 dBFS, default −12 |
+
+**Response:** `202 Accepted` with the status. `409` if there is no layout, playback is running,
+or a calibration is already running. `400` for an unknown or repeated speaker or a value out of
+range.
+
+#### `GET /calibration/status`
+
+```json
+{
+  "state": "done",
+  "running": false,
+  "progress": 1.0,
+  "current_speaker": null,
+  "speakers": ["FL", "FR"],
+  "sample_rate": 48000,
+  "error": null,
+  "warnings": [],
+  "drift_ppm": 0.4,
+  "measurements": 2,
+  "applied": false,
+  "results": [
+    {
+      "speaker_id": "FL", "arrival_ms": 214.6, "level_db": -31.2,
+      "delay_ms": 2.5, "trim_db": -3.0,
+      "peq": [{ "freq_hz": 59.9, "gain_db": -7.5, "q": 4.32 }],
+      "snr_db": 58.1,
+      "response": { "freqs": [20.0, 20.6], "db": [-40.1, -39.8] }
+    }
+  ]
+}
+```
+
+`state` is `idle`, `measuring`, `analyzing`, `done`, `failed` (see `error`) or `cancelled`.
+
+The results give, for each speaker:
+- `delay_ms` lines it up with the farthest speaker.
+- `trim_db` brings it down to the quietest speaker; it is never a boost.
+- `peq` cuts room peaks between 20 and 500 Hz (20–150 Hz for the LFE). Dips are left alone.
+
+`arrival_ms` counts from an arbitrary common origin, so only differences between speakers mean
+anything. `response` is the smoothed frequency response before correction. `warnings` names
+speakers that were barely heard, and a level that changed between the first speaker's two
+sweeps.
+
+#### `POST /calibration/apply`
+Writes `delay_ms`, `trim_db` and `peq` into the measured speakers' routes and saves them. With
+auto routing, each layout speaker is first routed to the same channel of the output it plays on.
+
+**Response:** `200 OK` with the routing (as `GET /routing`). `409` if no calibration has finished
+or a measured speaker has no route.
+
+#### `POST /calibration/cancel`
+Stops a running calibration and silences the speakers. **Response:** `200 OK` with the status,
+`409` if none is running.
 
 ### Statistics
 
@@ -240,12 +464,324 @@ Get system-wide statistics.
 }
 ```
 
+#### `GET /stats/audio-levels`
+Live levels measured by the engine, in dBFS. Silence (or nothing playing) reads `-120.0`.
+
+**Response:**
+```json
+{
+  "input_db_left": -20.0,
+  "input_db_right": -20.0,
+  "output_db_left": -20.0,
+  "output_db_right": -20.0,
+  "per_speaker_db": [-20.0, -20.0],
+  "channels": [
+    { "peak_db": -20.0, "rms_db": -23.0, "clipped": false },
+    { "peak_db": -20.0, "rms_db": -23.0, "clipped": false }
+  ],
+  "input_channels": [
+    { "peak_db": -20.0, "rms_db": -23.0, "clipped": false },
+    { "peak_db": -20.0, "rms_db": -23.0, "clipped": false }
+  ],
+  "speakers": [
+    { "speaker_id": "FL", "peak_db": -20.0, "rms_db": -23.0, "clipped": false },
+    { "speaker_id": "FR", "peak_db": -20.0, "rms_db": -23.0, "clipped": false }
+  ],
+  "clipping": false,
+  "source": "engine"
+}
+```
+
+The `*_db_*` fields and `per_speaker_db` are **peak** levels; a −20 dBFS sine reads −20.0
+peak and about −23.0 RMS. `input` is the decoded file; `channels` are the channels of the
+master sink, after processing and routing.
+
+Once a layout is set, `speakers` and `per_speaker_db` have one entry per layout speaker,
+in layout order. With manual routing they are measured after the speaker's trim and delay.
+Without a layout, `per_speaker_db` falls back to one entry per output channel.
+
+#### `GET /stats/latency`
+Where the time goes between decoding audio and hearing it.
+
+**Response:**
+```json
+{
+  "output_latency_ms": 72.4,
+  "timeline_error_ms": 0.6,
+  "sinks": [
+    {
+      "id": "cpal:default",
+      "master": true,
+      "total_ms": 72.4,
+      "stages": [
+        { "name": "block", "ms": 21.3 },
+        { "name": "queue", "ms": 41.1 },
+        { "name": "device", "ms": 10.0 }
+      ]
+    }
+  ],
+  "min_ms": 0.0, "max_ms": 0.0, "mean_ms": 0.0, "stddev_ms": 0.0,
+  "samples": [], "speaker_count": 0
+}
+```
+
+- `stages` per sink: one engine block, the audio queued for the sink, and the latency the
+  device reports for its own buffer. Network sinks will add their own stages.
+- `output_latency_ms` is the master sink's total; `null` until a sink is open.
+- `timeline_error_ms` is how far the master is behind (+) or ahead (−) of when its audio
+  was due, while playing; `null` otherwise. Each sink's start is aligned when a run begins,
+  and after that its drift is walked back by skipping or repeating single frames once it
+  passes 0.3 ms, so a local device reads within a fraction of a millisecond. The sinks in
+  `GET /sinks` (`active`) carry their own `timeline_error_ms` and `slipped_frames`.
+- `min_ms`…`speaker_count` summarise network speakers' reported latencies; they stay zero
+  until network sinks exist.
+
+### Sinks & Routing
+
+A **sink** is a destination for audio, named by a stable id:
+
+| Id | Sink |
+|---|---|
+| `null` | Discards 2 channels at real-time pace |
+| `null:<n>` | Discards `n` channels (1–64) at real-time pace; useful for testing a layout |
+| `cpal:<device name>` | A local audio device, e.g. `cpal:default` or `cpal:hdmi:CARD=PCH,DEV=0` |
+
+**Routing** decides which sink channel each layout speaker plays on:
+
+- **Auto** (no routes): the rendered channels go to the *default sink* in order. A 5.1 file
+  on a stereo device folds down to stereo.
+- **Manual**: each speaker is wired to a channel of a sink, with its own trim and delay.
+  Speakers without a route are silent. Several sinks can be used at once; the first sink
+  named in the routes is the *master*, which paces playback and defines the position.
+
+Sinks open when a file is loaded or a test tone starts. A device opens with its default
+channel count, or wider when routes use higher channels (an HDMI output defaults to 2
+channels but opens with 6 when a 5.1 layout is routed to it).
+
+#### `GET /sinks`
+Sinks that can be opened, the default sink, and the sinks currently open.
+
+**Response:**
+```json
+{
+  "sinks": [
+    {
+      "id": "cpal:hdmi:CARD=PCH,DEV=0",
+      "name": "hdmi:CARD=PCH,DEV=0",
+      "kind": "local_device",
+      "channels": 2,
+      "capabilities": {
+        "discrete_channels": true,
+        "max_channels": 8,
+        "sample_rates": [44100, 48000, 88200, 96000, 192000]
+      },
+      "clock_domain": "cpal:hdmi:CARD=PCH,DEV=0",
+      "is_default": false
+    }
+  ],
+  "default_sink": "cpal:default",
+  "active": [
+    {
+      "id": "cpal:hdmi:CARD=PCH,DEV=0",
+      "channels": 6,
+      "sample_rate": 48000,
+      "queued_frames": 4800,
+      "underruns": 0,
+      "overruns": 0,
+      "device_errors": 0,
+      "master": true,
+      "timeline_error_ms": 0.1,
+      "slipped_frames": 12
+    }
+  ]
+}
+```
+
+`channels` is the default channel count; routes may use up to `capabilities.max_channels`.
+Sinks with the same `clock_domain` share a clock. `underruns` counts times a sink ran out of
+audio; `overruns` counts frames dropped because a non-master sink was full.
+`slipped_frames` is the number of single frames skipped (+) or repeated (−) in this run to
+keep the sink on schedule as its clock drifts; `timeline_error_ms` is `null` unless playing.
+
+`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin` or `aes67`.
+A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>`) or a
+Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
+connected; routes to it are accepted while it is away, and it plays again when it
+reconnects. The AES67 stream (`aes67`) has one channel per stream channel. See
+[Snapcast speakers](../guide/snapcast.md), [Network speakers](../guide/network-speakers.md),
+[Sendspin players](../guide/sendspin.md) and [AES67 stream](../guide/aes67.md).
+
+#### `POST /sinks/default`
+Choose the sink auto routing plays to. `POST /output/select` also sets it, to the selected
+device.
+
+**Request Body:**
+```json
+{ "sink_id": "cpal:default" }
+```
+
+Returns `404` for an unknown sink and `409` if it cannot open at the current sample rate
+(the previous sink stays in use).
+
+#### `GET /routing`
+
+**Response:**
+```json
+{
+  "mode": "manual",
+  "routes": [
+    { "speaker_id": "SL", "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 4, "trim_db": -2.0, "delay_ms": 3.5 }
+  ],
+  "speakers": ["FL", "FR", "C", "LFE", "SL", "SR"],
+  "default_sink": "cpal:default"
+}
+```
+
+#### `POST /routing`
+Replace all routes. An empty list returns to auto routing. Changes apply while playing,
+keeping the position.
+
+**Request Body:**
+```json
+{
+  "routes": [
+    { "speaker_id": "FL", "sink_id": "null:8", "channel": 0 },
+    { "speaker_id": "SL", "sink_id": "null:8", "channel": 4, "trim_db": -2.0, "delay_ms": 3.5 }
+  ]
+}
+```
+
+| Field | Values |
+|---|---|
+| `speaker_id` | A speaker in the current layout; each speaker at most once |
+| `sink_id` | A sink from `GET /sinks` |
+| `channel` | Zero-based, below the sink's `max_channels` |
+| `trim_db` | −60 to +12, default 0 |
+| `delay_ms` | 0 to 500, default 0 |
+| `peq` | Optional list of up to 10 EQ bands `{ "freq_hz": 63, "gain_db": -6.5, "q": 4 }`: frequency 20–20 000 Hz, gain −24 to +12 dB, Q 0.1–20. Applied before trim and delay; omitted when empty |
+
+Returns the new routing. `400` for an invalid route (with the reason in `error`), `409` if no
+layout is set or a sink cannot open. Setting a new layout drops routes for speakers it no
+longer has.
+
+#### `POST /routing/test-tone`
+Play a 1 kHz tone at −20 dBFS on one speaker, through its route (trim and delay included),
+to check the wiring. Send `null` to stop it. A loaded file keeps its position.
+
+**Request Body:**
+```json
+{ "speaker_id": "SL" }
+```
+
+Returns `404` for a speaker not in the layout, `409` while playing, and `400` in auto mode
+when the speaker's index has no channel on the default sink.
+
+## Audio Output
+
+The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).
+`--output` picks the default sink at startup:
+
+```bash
+audio-ninja-daemon --output auto   # the default device, or the null sink if it cannot open (default)
+audio-ninja-daemon --output cpal   # the default device; loading fails if it cannot open
+audio-ninja-daemon --output null   # the null sink (headless, testing)
+```
+
+### Time sync for network speakers
+
+`--timesync-port <port>` answers clock-sync requests on that UDP port (on the `--bind`
+address, or on `--speaker-bind` when `--speaker-port` is given). It is off by default. Network speakers use it to learn the daemon's clock, so
+they can play each block at its presentation time. See [Sync](../processing/sync.md).
+
+```bash
+audio-ninja-daemon --timesync-port 9123
+```
+
+### Snapcast speakers
+
+`--snapcast-port <port>` makes the daemon a Snapcast server (on `--snapcast-bind`,
+`0.0.0.0` by default, so speakers on the network can reach it). Each snapclient that
+connects is a one-channel sink. The server is announced over mDNS unless `--no-mdns` is
+given. See [Snapcast speakers](../guide/snapcast.md).
+
+```bash
+audio-ninja-daemon --snapcast-port 1704
+```
+
+### Network speakers
+
+`--speaker-port <port>` accepts `audio-ninja-speaker` speakers on that UDP port (on
+`--speaker-bind`, `0.0.0.0` by default). It needs `--timesync-port`. Each speaker is a
+one-channel sink `rtp:<speaker id>`. The port is announced over mDNS as
+`_audio-ninja._udp` unless `--no-mdns` is given. See
+[Network speakers](../guide/network-speakers.md).
+
+```bash
+audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
+```
+
+### Sendspin players
+
+`--sendspin-port <port>` makes the daemon a Sendspin server on that TCP port (on
+`--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
+See [Sendspin players](../guide/sendspin.md).
+
+### AES67 stream
+
+`--aes67-dest <group:port>` sends the AES67 stream, the sink `aes67`. See
+[AES67 stream](../guide/aes67.md).
+
+#### `GET /aes67`
+The stream and its PTP clock. When the daemon was started without `--aes67-dest`, the
+response is only `{"enabled": false}`.
+
+```json
+{
+  "enabled": true,
+  "name": "Audio Ninja",
+  "destination": "239.69.1.10:5004",
+  "source": "192.168.1.20",
+  "channels": 8,
+  "latency_ms": 10.0,
+  "in_use": true,
+  "ptp": {
+    "role": "following",
+    "domain": 0,
+    "identity": "02-5C-1A-FF-FE-3B-77-10",
+    "grandmaster": "00-1D-C1-FF-FE-12-34-56",
+    "master_address": "192.168.1.2",
+    "synced": true,
+    "offset_ms": 1734911234567.89,
+    "path_delay_us": 85.0
+  },
+  "sdp": "v=0\r\no=- 3975785412 1 IN IP4 192.168.1.20\r\n..."
+}
+```
+
+`ptp.role` is `listening` (no time yet), `leading` (this daemon is the grandmaster) or
+`following`. While it is not synced, the stream sends nothing.
+
+Building with device support on Linux needs the ALSA headers (`libasound2-dev` on Debian/Ubuntu, `alsa-lib-devel` on Fedora). Build without it using `cargo build -p audio-ninja-daemon --no-default-features`.
+
+### Known limitations
+
+- When a sink cannot run at the file's sample rate (AES67 runs only at 48 or 96 kHz, Sendspin at 44.1 or 48 kHz), the file is resampled to the first of 48, 44.1 and 96 kHz that every routed sink accepts. The open sinks' `sample_rate` shows the rate in use. Files play at their own rate whenever the sinks allow it.
+- Sinks on different devices run on different clocks and drift apart over long playback; the master sink paces playback and the others drop audio when full (counted as `overruns`). Each sink follows the schedule by skipping or repeating single frames (`slipped_frames`), at most 4 every 100 ms; a slip is a one-sample discontinuity, much quieter than a dropout but not the seamless correction resampling at a varying ratio would give.
+- In auto mode, channel counts are matched simply: mono plays on the front left and right, quad, 5.1 and 7.1 fold down to stereo (ITU-R BS.775, LFE dropped) or mono, 7.1 folds to 5.1, and other combinations keep the first channels (extra sink channels stay silent). In manual mode the file's channels map to layout speakers by position, with no upmix.
+- Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
+- Loudness normalization measures each file as it plays: the gain settles within a few seconds of the start of a track (see [Loudness](../processing/loudness.md)).
+- A live input is captured from a device, not from one application: for the computer's
+  own audio, pick a loopback or monitor device. It has not been tested with real capture
+  hardware yet.
+- Binaural rendering uses a spherical-head model, not measured HRTFs: left and right are clear, front/back and elevation are weak (see [Binaural rendering](../spatial/hrtf.md)).
+
 ## Error Responses
 
 All endpoints may return standard HTTP error codes:
 
 - `400 Bad Request`: Invalid request parameters
 - `404 Not Found`: Resource not found
+- `409 Conflict`: The request conflicts with the engine's state (e.g. Play with no file loaded)
 - `500 Internal Server Error`: Server error
 - `501 Not Implemented`: Feature not yet implemented
 
@@ -289,8 +825,34 @@ curl -X POST http://127.0.0.1:8080/api/v1/layout \
   -H "Content-Type: application/json" \
   -d '{"preset": "stereo"}'
 
-# Start playback
+# Load a file and start playback
+curl -X POST http://127.0.0.1:8080/api/v1/transport/load-file \
+  -H "Content-Type: application/json" \
+  -d '{"file_path": "/path/to/track.wav"}'
 curl -X POST http://127.0.0.1:8080/api/v1/transport/play
+
+# Route a 5.1 layout to the first six channels of a device, then check SL
+curl -X POST http://127.0.0.1:8080/api/v1/layout \
+  -H "Content-Type: application/json" -d '{"preset": "5.1"}'
+curl http://127.0.0.1:8080/api/v1/sinks
+curl -X POST http://127.0.0.1:8080/api/v1/routing \
+  -H "Content-Type: application/json" \
+  -d '{"routes": [
+        {"speaker_id": "FL",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 0},
+        {"speaker_id": "FR",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 1},
+        {"speaker_id": "C",   "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 2},
+        {"speaker_id": "LFE", "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 3},
+        {"speaker_id": "SL",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 4},
+        {"speaker_id": "SR",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 5}
+      ]}'
+curl -X POST http://127.0.0.1:8080/api/v1/routing/test-tone \
+  -H "Content-Type: application/json" -d '{"speaker_id": "SL"}'
+curl -X POST http://127.0.0.1:8080/api/v1/routing/test-tone \
+  -H "Content-Type: application/json" -d '{"speaker_id": null}'
+
+# Watch position and levels
+curl http://127.0.0.1:8080/api/v1/transport/playback-status
+curl http://127.0.0.1:8080/api/v1/stats/audio-levels
 
 # Get statistics
 curl http://127.0.0.1:8080/api/v1/stats

@@ -12,15 +12,18 @@ use axum::{
     Router,
 };
 use clap::Parser;
-use std::{net::SocketAddr, sync::Arc, time::Instant};
-use tokio::sync::RwLock;
+use std::net::SocketAddr;
+use std::sync::Arc;
 use tracing::info;
+
+use audio_ninja::ptp::{PtpClock, PtpConfig, PtpMode};
+use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 
 use audio_ninja_daemon::{
     api,
-    engine::EngineState,
     origin_guard::{reject_unknown_origins, AllowedOrigins},
-    AppState,
+    persist::ConfigStore,
+    AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -43,6 +46,260 @@ struct Args {
     /// GUI (repeatable), e.g. `--allow-origin http://localhost:5173`
     #[arg(long = "allow-origin", value_name = "ORIGIN")]
     allow_origins: Vec<String>,
+
+    /// Audio output: `auto` (default device, or null if there is none),
+    /// `cpal` (default device, required) or `null` (discard at real-time pace)
+    #[arg(long, value_enum, default_value = "auto")]
+    output: OutputKind,
+
+    /// Answer clock-sync requests from network speakers on this UDP port
+    /// (on the bind address, or on --speaker-bind when network speakers
+    /// are on). Off unless given.
+    #[arg(long, value_name = "PORT")]
+    timesync_port: Option<u16>,
+
+    /// Accept Audio Ninja network speakers (`audio-ninja-speaker`) on this
+    /// UDP port (usually 4850): each becomes a one-channel output. Needs
+    /// --timesync-port. Off unless given.
+    #[arg(long, value_name = "PORT", requires = "timesync_port")]
+    speaker_port: Option<u16>,
+
+    /// Address network speakers reach the speaker port and time sync on
+    #[arg(long, value_name = "ADDR", default_value = "0.0.0.0")]
+    speaker_bind: String,
+
+    /// Act as a Snapcast server on this TCP port (usually 1704): every
+    /// snapclient that connects becomes a one-channel output. Off unless given.
+    #[arg(long, value_name = "PORT")]
+    snapcast_port: Option<u16>,
+
+    /// Address the Snapcast server listens on
+    #[arg(long, value_name = "ADDR", default_value = "0.0.0.0")]
+    snapcast_bind: String,
+
+    /// Act as a Sendspin server for players on this TCP port (usually 8927):
+    /// players connect to it, and players announced on the network are
+    /// connected to. Each becomes a one-channel output. Off unless given.
+    #[arg(long, value_name = "PORT")]
+    sendspin_port: Option<u16>,
+
+    /// Address the Sendspin server listens on
+    #[arg(long, value_name = "ADDR", default_value = "0.0.0.0")]
+    sendspin_bind: String,
+
+    /// Send an AES67 stream to this multicast group (e.g. 239.69.1.10:5004).
+    /// The stream is the output `aes67`. Off unless given.
+    #[arg(long, value_name = "ADDR:PORT")]
+    aes67_dest: Option<SocketAddr>,
+
+    /// Channels in the AES67 stream (1-8)
+    #[arg(long, value_name = "N", default_value_t = 2)]
+    aes67_channels: usize,
+
+    /// Name receivers show for the AES67 stream
+    #[arg(long, value_name = "NAME", default_value = "Audio Ninja")]
+    aes67_name: String,
+
+    /// This machine's address on the audio network [default: the route to
+    /// --aes67-dest]
+    #[arg(long, value_name = "IPV4")]
+    aes67_source: Option<std::net::Ipv4Addr>,
+
+    /// Latency (link offset) the AES67 receivers are set to, in ms
+    #[arg(long, value_name = "MS", default_value_t = 10)]
+    aes67_latency_ms: u32,
+
+    /// PTP role: auto (lead unless a better grandmaster is present), lead,
+    /// or follow
+    #[arg(long, value_name = "MODE", default_value = "auto")]
+    aes67_ptp: PtpMode,
+
+    /// PTP domain
+    #[arg(long, value_name = "N", default_value_t = 0)]
+    aes67_ptp_domain: u8,
+
+    /// Multicast TTL of the AES67 stream
+    #[arg(long, value_name = "N", default_value_t = 32)]
+    aes67_ttl: u32,
+
+    /// Don't announce the AES67 stream with SAP
+    #[arg(long)]
+    no_sap: bool,
+
+    /// Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin)
+    /// and no search for Sendspin players
+    #[arg(long)]
+    no_mdns: bool,
+
+    /// File the setup (layout, routing, default sink, processing) is kept
+    /// in [default: <config dir>/audio-ninja/daemon.toml]
+    #[arg(long, value_name = "FILE", conflicts_with = "no_config")]
+    config: Option<std::path::PathBuf>,
+
+    /// Neither read nor save the setup
+    #[arg(long)]
+    no_config: bool,
+}
+
+/// Start the Snapcast server and, unless turned off, announce it.
+async fn start_snapcast(
+    state: &AppState,
+    args: &Args,
+    port: u16,
+) -> Result<Option<snapcast::Advertisement>> {
+    let addr: SocketAddr = format!("{}:{}", args.snapcast_bind, port).parse()?;
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let clock: Arc<dyn audio_ninja::clock::Clock> = state.engine.read().await.audio().clock();
+    let server = snapcast::SnapcastServer::new(clock);
+    if snapcast::install(server.clone()).is_err() {
+        anyhow::bail!("the Snapcast server is already running");
+    }
+    info!("Snapcast server on tcp://{}", addr);
+    tokio::spawn(async move {
+        if let Err(e) = server.serve(listener).await {
+            tracing::error!("Snapcast server stopped: {e}");
+        }
+    });
+    if args.no_mdns {
+        return Ok(None);
+    }
+    match snapcast::advertise(port, &format!("Audio Ninja on {}", host_name())) {
+        Ok(ad) => Ok(Some(ad)),
+        Err(e) => {
+            tracing::warn!("could not announce the Snapcast server over mDNS: {e}");
+            Ok(None)
+        }
+    }
+}
+
+/// Accept network speakers and, unless turned off, announce the port.
+fn start_speakers(
+    clock: Arc<dyn audio_ninja::clock::Clock>,
+    args: &Args,
+    port: u16,
+    timesync_port: u16,
+) -> Result<Option<rtp::Advertisement>> {
+    let addr: SocketAddr = format!("{}:{}", args.speaker_bind, port).parse()?;
+    let server = rtp::RtpServer::bind(addr, clock, timesync_port)?;
+    if rtp::install(server.clone()).is_err() {
+        anyhow::bail!("the network speaker server is already running");
+    }
+    info!("Network speakers on udp://{}", addr);
+    tokio::spawn(async move {
+        if let Err(e) = server.serve().await {
+            tracing::error!("network speaker server stopped: {e}");
+        }
+    });
+    if args.no_mdns {
+        return Ok(None);
+    }
+    match rtp::advertise(port, &format!("Audio Ninja on {}", host_name())) {
+        Ok(ad) => Ok(Some(ad)),
+        Err(e) => {
+            tracing::warn!("could not announce the speaker port over mDNS: {e}");
+            Ok(None)
+        }
+    }
+}
+
+/// Start the Sendspin server and, unless mDNS is off, announce it and
+/// look for players.
+async fn start_sendspin(
+    clock: Arc<dyn audio_ninja::clock::Clock>,
+    args: &Args,
+    port: u16,
+    key_file: Option<std::path::PathBuf>,
+) -> Result<Option<sendspin::Advertisement>> {
+    let identity = match &key_file {
+        Some(path) => sendspin::Identity::load_or_create(path)
+            .map_err(|e| anyhow::anyhow!("Sendspin key {}: {e}", path.display()))?,
+        None => {
+            tracing::warn!(
+                "Sendspin identity is not saved (--no-config): players see a new server each start"
+            );
+            sendspin::Identity::generate()
+        }
+    };
+    let addr: SocketAddr = format!("{}:{}", args.sendspin_bind, port).parse()?;
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let name = format!("Audio Ninja on {}", host_name());
+    let server = sendspin::SendspinServer::new(clock, identity, &name);
+    if sendspin::install(server.clone()).is_err() {
+        anyhow::bail!("the Sendspin server is already running");
+    }
+    info!(
+        "Sendspin server on ws://{}{} (id {})",
+        addr,
+        sendspin::PATH,
+        server.server_id()
+    );
+    tokio::spawn(server.clone().serve(listener));
+    if args.no_mdns {
+        return Ok(None);
+    }
+    tokio::spawn(async move {
+        if let Err(e) = server.discover_players().await {
+            tracing::warn!("cannot look for Sendspin players over mDNS: {e}");
+        }
+    });
+    match sendspin::advertise(port, &name) {
+        Ok(ad) => Ok(Some(ad)),
+        Err(e) => {
+            tracing::warn!("could not announce the Sendspin server over mDNS: {e}");
+            Ok(None)
+        }
+    }
+}
+
+/// Start PTP and the AES67 stream, and announce it with SAP unless told not to.
+fn start_aes67(
+    clock: Arc<dyn audio_ninja::clock::Clock>,
+    args: &Args,
+    dest: SocketAddr,
+) -> Result<()> {
+    let source = match args.aes67_source {
+        Some(ip) => ip,
+        None => aes67::route_source(dest).map_err(|e| {
+            anyhow::anyhow!("AES67: cannot find this machine's address ({e}); give --aes67-source")
+        })?,
+    };
+    let ptp = PtpClock::start(
+        PtpConfig::multicast(args.aes67_ptp, args.aes67_ptp_domain, source),
+        clock.clone(),
+    )
+    .map_err(|e| anyhow::anyhow!("AES67: cannot start PTP: {e}"))?;
+    let mut config = aes67::Aes67Config::new(dest, args.aes67_channels, &args.aes67_name);
+    config.source = Some(source);
+    config.ttl = args.aes67_ttl;
+    config.latency_ns = args.aes67_latency_ms as i64 * 1_000_000;
+    let stream =
+        aes67::Aes67Stream::new(config, clock, ptp).map_err(|e| anyhow::anyhow!("AES67: {e}"))?;
+    aes67::describe(&stream);
+    if aes67::install(stream.clone()).is_err() {
+        anyhow::bail!("the AES67 stream is already running");
+    }
+    if !args.no_sap {
+        tokio::spawn(stream.clone().announce_forever());
+        // Withdraw the announcement on Ctrl-C, so receivers drop the stream.
+        tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                stream.withdraw();
+                std::process::exit(130);
+            }
+        });
+    }
+    Ok(())
+}
+
+/// This machine's name, for the mDNS announcement.
+fn host_name() -> String {
+    ["HOSTNAME", "COMPUTERNAME"]
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .chain(std::fs::read_to_string("/etc/hostname").ok())
+        .map(|h| h.trim().to_string())
+        .find(|h| !h.is_empty())
+        .unwrap_or_else(|| "audio-ninja".into())
 }
 
 #[tokio::main]
@@ -60,12 +317,75 @@ async fn main() -> Result<()> {
 
     info!("Audio Ninja Daemon starting...");
 
-    // Initialize engine state
-    let engine_state = EngineState::new();
-    let app_state = AppState {
-        engine: Arc::new(RwLock::new(engine_state)),
-        started_at: Instant::now(),
+    // Initialize engine state (spawns the audio engine thread)
+    info!("Audio output: {:?}", args.output);
+    let store = if args.no_config {
+        None
+    } else {
+        args.config
+            .clone()
+            .or_else(ConfigStore::default_path)
+            .map(ConfigStore::new)
     };
+    let sendspin_key = store
+        .as_ref()
+        .map(|s| s.path().with_file_name("sendspin-key"));
+    let (app_state, saved) = match store {
+        Some(store) => {
+            info!("Setup file: {}", store.path().display());
+            (AppState::with_config(args.output, store), true)
+        }
+        None => {
+            info!("Setup is not saved (--no-config, or no config directory)");
+            (AppState::new(args.output), false)
+        }
+    };
+
+    // Before restoring, so saved routes to Snapcast clients are valid.
+    let _mdns = match args.snapcast_port {
+        Some(port) => start_snapcast(&app_state, &args, port).await?,
+        None => None,
+    };
+    let _speaker_mdns = match (args.speaker_port, args.timesync_port) {
+        (Some(port), Some(ts)) => {
+            let clock = app_state.engine.read().await.audio().clock();
+            start_speakers(clock, &args, port, ts)?
+        }
+        _ => None,
+    };
+    let _sendspin_mdns = match args.sendspin_port {
+        Some(port) => {
+            let clock = app_state.engine.read().await.audio().clock();
+            start_sendspin(clock, &args, port, sendspin_key).await?
+        }
+        None => None,
+    };
+    if let Some(dest) = args.aes67_dest {
+        let clock = app_state.engine.read().await.audio().clock();
+        start_aes67(clock, &args, dest)?;
+    }
+    if saved {
+        app_state.restore().await;
+    }
+
+    if let Some(port) = args.timesync_port {
+        // Speakers on other machines must reach time sync.
+        let host = if args.speaker_port.is_some() {
+            &args.speaker_bind
+        } else {
+            &args.bind
+        };
+        let addr: SocketAddr = format!("{}:{}", host, port).parse()?;
+        let socket = tokio::net::UdpSocket::bind(addr).await?;
+        let clock: Arc<dyn audio_ninja::clock::Clock> =
+            app_state.engine.read().await.audio().clock();
+        info!("Time sync on udp://{}", addr);
+        tokio::spawn(async move {
+            if let Err(e) = audio_ninja::timesync::serve(socket, clock).await {
+                tracing::error!("time sync stopped: {e}");
+            }
+        });
+    }
 
     let allowed_origins = AllowedOrigins::new(&args.allow_origins)?;
 
@@ -74,6 +394,7 @@ async fn main() -> Result<()> {
         // Status and info
         .route("/api/v1/status", get(api::status))
         .route("/api/v1/info", get(api::info))
+        .route("/api/v1/config", get(api::get_config))
         // Speaker management
         .route("/api/v1/speakers", get(api::list_speakers))
         .route("/api/v1/speakers/discover", post(api::discover_speakers))
@@ -88,12 +409,18 @@ async fn main() -> Result<()> {
         .route("/api/v1/transport/stop", post(api::transport_stop))
         .route("/api/v1/transport/status", get(api::transport_status))
         .route("/api/v1/transport/load-file", post(api::load_audio_file))
+        .route("/api/v1/transport/load-input", post(api::load_live_input))
         .route("/api/v1/transport/mode", post(api::set_transport_mode))
         .route(
             "/api/v1/transport/playback-status",
             get(api::playback_status),
         )
         .route("/api/v1/transport/seek", post(api::transport_seek))
+        // Processing chain (loudness, DRC, headroom, binaural)
+        .route(
+            "/api/v1/processing",
+            get(api::get_processing).post(api::set_processing),
+        )
         // Input/Output management
         .route("/api/v1/input/devices", get(api::list_input_devices))
         .route("/api/v1/input/select", post(api::select_input_source))
@@ -101,10 +428,21 @@ async fn main() -> Result<()> {
         .route("/api/v1/output/devices", get(api::list_output_devices))
         .route("/api/v1/output/select", post(api::select_output_device))
         .route("/api/v1/output/status", get(api::output_status))
+        // Sinks & routing
+        .route("/api/v1/sinks", get(api::list_sinks))
+        .route("/api/v1/aes67", get(api::aes67_status))
+        .route("/api/v1/sinks/default", post(api::set_default_sink))
+        .route(
+            "/api/v1/routing",
+            get(api::get_routing).post(api::set_routing),
+        )
+        .route("/api/v1/routing/test-tone", post(api::test_tone))
         // Calibration
         .route("/api/v1/calibration/start", post(api::calibration_start))
         .route("/api/v1/calibration/status", get(api::calibration_status))
         .route("/api/v1/calibration/apply", post(api::calibration_apply))
+        .route("/api/v1/calibration/cancel", post(api::calibration_cancel))
+        .route("/api/v1/calibration/export", get(api::calibration_export))
         // Statistics and monitoring
         .route("/api/v1/stats", get(api::stats))
         .route("/api/v1/stats/network", get(api::stats_network))

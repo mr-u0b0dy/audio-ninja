@@ -1,134 +1,153 @@
 # Configuration Guide
 
-Configure Audio Ninja for your specific environment and use case.
+How to start the daemon, and how it keeps your setup between runs.
 
-## Daemon Configuration
+## Daemon options
 
-### Command-Line Options
-
-```bash
+```text
 audio-ninja-daemon [OPTIONS]
 
-OPTIONS:
-  --bind <ADDRESS>      Bind address [default: 127.0.0.1]
-  --port <PORT>         HTTP port [default: 8080]
-  --verbose             Enable verbose logging
-  --log-level <LEVEL>   Set log level: trace, debug, info, warn, error
-  --state-dir <PATH>    State directory [default: /var/lib/audio-ninja]
-  --config <FILE>       Configuration file [default: /etc/audio-ninja/daemon.toml]
+  -p, --port <PORT>            HTTP API port [default: 8080]
+  -b, --bind <ADDRESS>         Bind address [default: 127.0.0.1]
+  -v, --verbose                Debug logging
+      --allow-origin <ORIGIN>  Another browser origin allowed to call the API (repeatable)
+      --output <auto|cpal|null>
+                               Default audio output [default: auto]
+      --timesync-port <PORT>   Answer clock-sync requests from network speakers (off unless given)
+      --speaker-port <PORT>    Accept audio-ninja-speaker speakers; needs --timesync-port (off unless given)
+      --speaker-bind <ADDR>    Address speakers reach the speaker port and time sync on [default: 0.0.0.0]
+      --snapcast-port <PORT>   Act as a Snapcast server; each client is one speaker (off unless given)
+      --snapcast-bind <ADDR>   Address the Snapcast server listens on [default: 0.0.0.0]
+      --sendspin-port <PORT>   Act as a Sendspin server for players (usually 8927; off unless given)
+      --sendspin-bind <ADDR>   Address the Sendspin server listens on [default: 0.0.0.0]
+      --aes67-dest <ADDR:PORT> Send an AES67 stream to this multicast group (off unless given)
+      --aes67-channels <N>     Channels in the AES67 stream, 1-8 [default: 2]
+      --aes67-name <NAME>      Name receivers show [default: Audio Ninja]
+      --aes67-source <IPV4>    This machine's address on the audio network [default: route to the group]
+      --aes67-latency-ms <MS>  Latency the AES67 receivers are set to [default: 10]
+      --aes67-ptp <MODE>       PTP role: auto, lead or follow [default: auto]
+      --aes67-ptp-domain <N>   PTP domain [default: 0]
+      --aes67-ttl <N>          Multicast TTL of the stream [default: 32]
+      --no-sap                 Don't announce the AES67 stream with SAP
+      --no-mdns                No mDNS: no announcements, no search for Sendspin players
+      --config <FILE>          Where the setup is kept [default: see below]
+      --no-config              Neither read nor save the setup
 ```
 
-### Configuration File
+`--output auto` uses the default audio device, or discards audio at real-time pace when
+there is none. `null` always discards: use it on headless machines and in tests.
 
-Create `/etc/audio-ninja/daemon.toml`:
+## The setup file
+
+The daemon remembers your setup: the speaker layout, which sink each speaker plays on
+(with its trim and delay), the default sink, and the processing settings. It reads the
+file at start and rewrites it after every change, so a restart brings everything back.
+
+| Platform | Default location |
+|---|---|
+| Linux | `~/.config/audio-ninja/daemon.toml` (or `$XDG_CONFIG_HOME/audio-ninja/daemon.toml`) |
+| macOS | `~/Library/Application Support/audio-ninja/daemon.toml` |
+| Windows | `%APPDATA%\audio-ninja\daemon.toml` |
+
+Use `--config <FILE>` to keep it somewhere else, or `--no-config` to start fresh every
+time without saving.
+
+`audio-ninja config` (or `GET /api/v1/config`) shows where the file is, what it holds,
+and any problems the daemon had with it.
+
+### What it looks like
 
 ```toml
-[server]
-bind_address = "0.0.0.0"       # Listen on all interfaces
-port = 8080                     # HTTP API port
-verbose = true                  # Enable verbose logging
-log_level = "info"              # Logging level
+# Audio Ninja daemon setup. The daemon rewrites this file when the setup
+# changes; edit it only while the daemon is stopped.
 
-[state]
-directory = "/var/lib/audio-ninja"
+version = 1
+default_sink = "cpal:hdmi:CARD=PCH,DEV=0"
 
-[audio]
-sample_rate = 48000            # Audio sample rate (Hz)
-buffer_size = 1024             # Audio buffer size (samples)
-default_layout = "5.1"         # Default speaker layout
+[processing]
+headroom_db = 3.0
+binaural = false
+volume_db = -6.0
+loudness = "film_home"
+drc = "music"
 
-[network]
-max_speakers = 32              # Maximum connected speakers
-rtp_port = 5004                # RTP receive port
-discovery_interval = 30        # mDNS discovery interval (seconds)
+[layout]
+name = "5.1"
 
-[calibration]
-auto_calibrate = true          # Enable auto-calibration
-measurement_timeout = 300      # Measurement timeout (seconds)
+[[layout.speakers]]
+id = "FL"
+role = "FrontLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -0.5
+y = 1.0
+z = 0.0
+
+# ... one [[layout.speakers]] per speaker
+
+[[routes]]
+speaker_id = "FL"
+sink_id = "cpal:hdmi:CARD=PCH,DEV=0"
+channel = 0
+trim_db = -2.0
+delay_ms = 0.0
 ```
 
-## Speaker Configuration
+Every section is optional. Missing settings take their defaults.
 
-### Register a Speaker
+### When something cannot be restored
+
+- **A device is missing at startup.** Say the routes point at an interface that is
+  unplugged. The daemon plays with auto routing and shows a warning, but **keeps the
+  routes in the file**, so they come back when the device does. A stored default sink
+  that cannot open is treated the same way.
+- **The file cannot be read as TOML.** The daemon moves it to `daemon.toml.invalid`
+  (it never deletes it), starts with defaults, and shows a warning.
+- **The file was written by a newer version.** The daemon leaves it untouched and does
+  not save changes until you upgrade or move the file away.
+- **Saving fails** (for example, a read-only disk). The change still takes effect; the
+  daemon logs a warning, and `audio-ninja config` shows it.
+
+The file is read only at startup. Edit it by hand only while the daemon is stopped,
+because the daemon overwrites it on the next change.
+
+## Setting things up
+
+Every setting can be changed while the daemon runs, from the CLI or the API, and is
+saved straight away.
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v1/speakers \
-  -H "Content-Type: application/json" \
-  -d '{
-    "id": "speaker-001",
-    "name": "Front Left",
-    "address": "192.168.1.101",
-    "port": 5004,
-    "position": {
-      "azimuth": -30.0,
-      "elevation": 0.0,
-      "distance": 2.5
-    }
-  }'
+audio-ninja layout set 5.1
+audio-ninja sinks list
+audio-ninja routing set FL=null:8@0 FR=null:8@1 C=null:8@2 LFE=null:8@3 \
+    SL=null:8@4,delay=3 SR=null:8@5,delay=3
+audio-ninja routing tone SL            # check that SL is the speaker you think it is
+audio-ninja routing tone-off
+audio-ninja processing set --loudness film_home --drc music
 ```
 
-### Standard Layouts
+See the [CLI guide](cli-tui.md) and the [API reference](../api/reference.md) for every
+command.
 
-#### 5.1 Surround
-```
-Front Left (-30°)  |  Center (0°)  |  Front Right (30°)
-Surround Left (-110°)        Surround Right (110°)
-LFE (Subwoofer)
-```
+### Standard layouts
 
-#### 7.1 Surround
-```
-Front Left (-30°)  |  Center (0°)  |  Front Right (30°)
-Side Left (-90°)                Side Right (90°)
-Back Left (-150°)            Back Right (150°)
-LFE (Subwoofer)
+`layout set` accepts `stereo` (or `2.0`), `2.1`, `3.1`, `quad` (or `4.0`), `5.1`,
+`5.1.2`, `7.1` and `7.1.4`.
+
+```text
+5.1:  FL (-30°)  C (0°)  FR (30°)
+      SL (-110°)          SR (110°)
+      LFE
 ```
 
-## Enable Features
+## Logging
 
-### Enable VBAP Rendering
+`--verbose` switches the daemon's and engine's logs from `info` to `debug`.
 
-```bash
-# Already enabled by default
-# Configure in daemon.toml
-[rendering]
-vbap_enabled = true
-vbap_triplet_search = true
-```
+## Next steps
 
-### Enable HOA Decoding
-
-```bash
-[rendering]
-hoa_enabled = true
-hoa_orders = [1, 2, 3]  # 1st, 2nd, 3rd order support
-```
-
-### Enable HRTF Rendering
-
-```bash
-[rendering]
-hrtf_enabled = true
-hrtf_dataset = "kemar"
-headphone_profile = "flat"  # flat, closed_back, open_back, iem
-```
-
-## Environment Variables
-
-```bash
-# Logging
-RUST_LOG=audio_ninja=debug,audio_ninja_daemon=info
-
-# Audio device
-AUDIO_DEVICE=hw:0
-
-# Network
-AUDIO_NINJA_BIND=0.0.0.0
-AUDIO_NINJA_PORT=8080
-```
-
-## Next Steps
-
-- **[Spatial Audio](/spatial/)** - Configure rendering algorithms
-- **[Calibration](/processing/calibration.md)** - Optimize your room
-- **[API Reference](/deployment/api.md)** - REST API reference
+- **[Sync](/processing/sync.md)**: check and measure speaker timing
+- **[Calibration](/processing/calibration.md)**: optimise your room
+- **[API reference](/api/reference.md)**: every endpoint

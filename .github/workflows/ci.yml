@@ -158,6 +158,7 @@ jobs:
           path: |
             target/release/audio-ninja
             target/release/audio-ninja-daemon
+            target/release/audio-ninja-speaker
           retention-days: 7
 
   test:
@@ -187,9 +188,6 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
-      - name: Install cargo2junit
-        run: cargo install cargo2junit --locked
-
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -202,21 +200,32 @@ jobs:
             ${{ runner.os }}-dev-cargo-
             ${{ runner.os }}-cargo-
 
-      - name: Run tests and generate JUnit (cargo2junit)
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # Unit, integration and binary tests, except the CLI's e2e tests (they
+      # need LAN discovery). The `ci` profile in .config/nextest.toml retries
+      # a failed test twice: real-time tests fail when the runner pauses.
+      # `shell: bash` runs with pipefail, so a failing test fails the step
+      # (the log is still uploaded below).
+      - name: Run tests
+        shell: bash
         run: |
           mkdir -p target/test-results
-          cargo test --workspace --exclude audio-ninja-gui --all-features --message-format=json --lib --test '*' -- --skip e2e_ --test-threads=1 --nocapture 2>/dev/null \
-            | cargo2junit > target/test-results/test-results.xml || true
+          cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --all-features --tests -E 'not test(e2e_)' 2>&1 \
+            | tee target/test-results/test-output.txt
 
       - name: Run doc tests
         run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
 
-      - name: Upload test results (JUnit only)
+      - name: Upload test log
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-results-${{ matrix.os }}
-          path: target/test-results/test-results.xml
+          path: target/test-results/test-output.txt
           retention-days: 7
 
   benchmarks:

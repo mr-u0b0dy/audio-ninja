@@ -171,18 +171,32 @@ impl HeadroomManager {
         }
 
         let threshold = db_to_linear(self.limiting_threshold_db);
+        let lookahead = self.lookahead_samples.max(1);
+        // Indices of a decreasing run of |sample| values: the front is the
+        // maximum of the lookahead window [i, i + lookahead). O(n) per channel.
+        let mut window: std::collections::VecDeque<usize> =
+            std::collections::VecDeque::with_capacity(lookahead + 1);
 
         for channel in &mut block.channels {
             let len = channel.len();
+            window.clear();
+            let mut next = 0; // next index to enter the window
             for i in 0..len {
-                let abs_sample = channel[i].abs();
+                let end = (i + lookahead).min(len);
+                while next < end {
+                    let v = channel[next].abs();
+                    while window.back().is_some_and(|&j| channel[j].abs() <= v) {
+                        window.pop_back();
+                    }
+                    window.push_back(next);
+                    next += 1;
+                }
+                while window.front().is_some_and(|&j| j < i) {
+                    window.pop_front();
+                }
 
-                // Lookahead: inspect upcoming window for potential peaks
-                let end = (i + self.lookahead_samples).min(len);
-                let ahead_max = channel[i..end]
-                    .iter()
-                    .map(|&v| v.abs())
-                    .fold(abs_sample, f32::max);
+                // Lookahead: peak of the upcoming window (includes sample i)
+                let ahead_max = window.front().map(|&j| channel[j].abs()).unwrap_or(0.0);
 
                 if ahead_max > threshold {
                     // Calculate required gain reduction ahead of peak
@@ -269,33 +283,49 @@ impl DynamicRangeControl {
         let _attack_coeff = (1.0 / self.attack_samples.max(1) as f32).min(1.0);
         let release_coeff = (1.0 / self.release_samples.max(1) as f32).min(1.0);
 
-        for channel in &mut block.channels {
-            for sample in channel.iter_mut() {
-                let abs_sample = sample.abs();
-                // Update envelope: instant attack, smoothed release
-                if abs_sample > self.envelope {
-                    self.envelope = abs_sample;
-                } else {
-                    self.envelope += (abs_sample - self.envelope) * release_coeff;
-                }
+        // Linked detection: one envelope over all channels, frame by frame,
+        // and the same gain on every channel (so the image does not shift).
+        let frames = block.channels.iter().map(Vec::len).min().unwrap_or(0);
+        for i in 0..frames {
+            let peak = block
+                .channels
+                .iter()
+                .map(|c| c[i].abs())
+                .fold(0.0f32, f32::max);
+            // Update envelope: instant attack, smoothed release
+            if peak > self.envelope {
+                self.envelope = peak;
+            } else {
+                self.envelope += (peak - self.envelope) * release_coeff;
+            }
 
-                // Compute gain reduction from envelope
-                let over_threshold = (self.envelope / threshold).max(1.0);
-                let gain_reduction = 1.0 / (over_threshold.powf((self.ratio - 1.0) / self.ratio));
+            // Compute gain reduction from envelope
+            let over_threshold = (self.envelope / threshold).max(1.0);
+            let gain_reduction = 1.0 / (over_threshold.powf((self.ratio - 1.0) / self.ratio));
 
-                // Smooth gain towards target reduction
-                if gain_reduction < self.current_gain {
-                    // Instant attack to catch transients
-                    self.current_gain = gain_reduction;
-                } else {
-                    // Smoothed release towards unity
-                    self.current_gain =
-                        self.current_gain * (1.0 - release_coeff) + gain_reduction * release_coeff;
-                }
+            // Smooth gain towards target reduction
+            if gain_reduction < self.current_gain {
+                // Instant attack to catch transients
+                self.current_gain = gain_reduction;
+            } else {
+                // Smoothed release towards unity
+                self.current_gain =
+                    self.current_gain * (1.0 - release_coeff) + gain_reduction * release_coeff;
+            }
 
-                *sample *= self.current_gain * makeup_gain;
+            let gain = self.current_gain * makeup_gain;
+            for c in &mut block.channels {
+                c[i] *= gain;
             }
         }
+    }
+
+    /// The make-up gain (dB) that restores full scale: what the compressor
+    /// takes off a 0 dBFS peak. With instant attack, peaks up to 0 dBFS
+    /// then stay at or below 0 dBFS.
+    pub fn auto_makeup_db(ratio: f32, threshold_db: f32) -> f32 {
+        let ratio = ratio.max(1.0);
+        (-threshold_db).max(0.0) * (1.0 - 1.0 / ratio)
     }
 
     /// Get current gain reduction in dB
@@ -309,42 +339,285 @@ impl DynamicRangeControl {
     }
 }
 
-/// Loudness normalizer applies gain to reach target loudness
-#[derive(Clone, Debug, PartialEq)]
+/// The K-weighting filter of ITU-R BS.1770: a high shelf (+4 dB above
+/// about 1.7 kHz, for the head) then a high-pass (the RLB curve), as two
+/// biquads designed for any sample rate.
+#[derive(Clone, Debug)]
+pub struct KWeighting {
+    /// (b0, b1, b2, a1, a2) per stage.
+    stages: [[f64; 5]; 2],
+    /// Per stage: x₋₁, x₋₂, y₋₁, y₋₂.
+    state: [[f64; 4]; 2],
+}
+
+impl KWeighting {
+    pub fn new(sample_rate: u32) -> Self {
+        let fs = sample_rate as f64;
+        // Shelf: centre 1681.97 Hz, +4.0 dB, Q 0.7072.
+        let (f0, gain_db, q) = (1681.974450955533, 3.999843853973347, 0.7071752369554196);
+        let k = (std::f64::consts::PI * f0 / fs).tan();
+        let vh = 10f64.powf(gain_db / 20.0);
+        let vb = vh.powf(0.4996667741545416);
+        let a0 = 1.0 + k / q + k * k;
+        let shelf = [
+            (vh + vb * k / q + k * k) / a0,
+            2.0 * (k * k - vh) / a0,
+            (vh - vb * k / q + k * k) / a0,
+            2.0 * (k * k - 1.0) / a0,
+            (1.0 - k / q + k * k) / a0,
+        ];
+        // High-pass: 38.14 Hz, Q 0.5003.
+        let (f0, q) = (38.13547087602444, 0.5003270373238773);
+        let k = (std::f64::consts::PI * f0 / fs).tan();
+        let a0 = 1.0 + k / q + k * k;
+        let high_pass = [
+            1.0,
+            -2.0,
+            1.0,
+            2.0 * (k * k - 1.0) / a0,
+            (1.0 - k / q + k * k) / a0,
+        ];
+        Self {
+            stages: [shelf, high_pass],
+            state: [[0.0; 4]; 2],
+        }
+    }
+
+    /// The stages' coefficients, (b0, b1, b2, a1, a2) each.
+    pub fn coefficients(&self) -> [[f64; 5]; 2] {
+        self.stages
+    }
+
+    pub fn process(&mut self, x: f32) -> f64 {
+        let mut v = x as f64;
+        for (c, st) in self.stages.iter().zip(&mut self.state) {
+            let y = c[0] * v + c[1] * st[0] + c[2] * st[1] - c[3] * st[2] - c[4] * st[3];
+            st[1] = st[0];
+            st[0] = v;
+            st[3] = st[2];
+            st[2] = y;
+            v = y;
+        }
+        v
+    }
+}
+
+/// BS.1770 channel weights by channel count: 1.41 (+1.5 dB) for surrounds,
+/// 0 for the LFE, 1 otherwise.
+fn channel_weights(channels: usize) -> Vec<f64> {
+    crate::hrtf::virtual_speakers(channels)
+        .into_iter()
+        .map(|az| match az {
+            None => 0.0,
+            Some(a) if a.abs() >= 90.0 => 1.41,
+            Some(_) => 1.0,
+        })
+        .collect()
+}
+
+const ABSOLUTE_GATE_LUFS: f64 = -70.0;
+const RELATIVE_GATE_LU: f64 = -10.0;
+/// Histogram of block loudness for the integrated measurement: 0.1 LU bins
+/// from the absolute gate to +10 LUFS.
+const HIST_BINS: usize = 800;
+const HIST_STEP: f64 = 0.1;
+
+fn to_lufs(z: f64) -> f64 {
+    -0.691 + 10.0 * z.log10()
+}
+
+/// Streaming integrated loudness (ITU-R BS.1770-4): K-weighted, 400 ms
+/// blocks every 100 ms, absolute gate at −70 LUFS, relative gate 10 LU
+/// below the absolutely gated level. Memory is constant: block loudness is
+/// kept in a histogram, so the relative gate falls on a 0.1 LU bin edge.
+#[derive(Clone, Debug)]
+pub struct GatedLoudness {
+    sample_rate: u32,
+    filters: Vec<KWeighting>,
+    weights: Vec<f64>,
+    /// Weighted mean-square sums of the last four 100 ms steps.
+    steps: [f64; 4],
+    steps_seen: usize,
+    /// Weighted sum of squares and frames in the step being filled.
+    acc: f64,
+    acc_frames: usize,
+    step_frames: usize,
+    /// Per bin: blocks, and the sum of their mean squares.
+    hist: Vec<(u64, f64)>,
+}
+
+impl GatedLoudness {
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            sample_rate,
+            filters: Vec::new(),
+            weights: Vec::new(),
+            steps: [0.0; 4],
+            steps_seen: 0,
+            acc: 0.0,
+            acc_frames: 0,
+            step_frames: (sample_rate as usize / 10).max(1),
+            hist: vec![(0, 0.0); HIST_BINS],
+        }
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::new(self.sample_rate);
+    }
+
+    pub fn add(&mut self, block: &AudioBlock) {
+        let channels = block.channels.len();
+        if channels != self.filters.len() {
+            self.filters = (0..channels)
+                .map(|_| KWeighting::new(self.sample_rate))
+                .collect();
+            self.weights = channel_weights(channels);
+        }
+        let frames = block.channels.iter().map(Vec::len).min().unwrap_or(0);
+        for i in 0..frames {
+            let mut z = 0.0;
+            for ((c, f), w) in block
+                .channels
+                .iter()
+                .zip(&mut self.filters)
+                .zip(&self.weights)
+            {
+                let y = f.process(c[i]);
+                z += w * y * y;
+            }
+            self.acc += z;
+            self.acc_frames += 1;
+            if self.acc_frames == self.step_frames {
+                self.end_step();
+            }
+        }
+    }
+
+    fn end_step(&mut self) {
+        self.steps.rotate_left(1);
+        self.steps[3] = self.acc / self.acc_frames as f64;
+        self.acc = 0.0;
+        self.acc_frames = 0;
+        self.steps_seen += 1;
+        if self.steps_seen >= 4 {
+            let z = self.steps.iter().sum::<f64>() / 4.0;
+            let l = to_lufs(z);
+            if l > ABSOLUTE_GATE_LUFS {
+                let bin = (((l - ABSOLUTE_GATE_LUFS) / HIST_STEP) as usize).min(HIST_BINS - 1);
+                self.hist[bin].0 += 1;
+                self.hist[bin].1 += z;
+            }
+        }
+    }
+
+    /// Loudness of the last 400 ms block, if there has been one.
+    pub fn momentary(&self) -> Option<f64> {
+        (self.steps_seen >= 4).then(|| to_lufs(self.steps.iter().sum::<f64>() / 4.0))
+    }
+
+    /// Integrated loudness so far, or `None` before any block above the
+    /// absolute gate.
+    pub fn integrated(&self) -> Option<f64> {
+        let (n, sum) = self
+            .hist
+            .iter()
+            .fold((0u64, 0.0), |(n, s), &(c, z)| (n + c, s + z));
+        if n == 0 {
+            return None;
+        }
+        let gate = to_lufs(sum / n as f64) + RELATIVE_GATE_LU;
+        let first =
+            (((gate - ABSOLUTE_GATE_LUFS) / HIST_STEP).ceil().max(0.0) as usize).min(HIST_BINS);
+        let (n, sum) = self.hist[first..]
+            .iter()
+            .fold((0u64, 0.0), |(n, s), &(c, z)| (n + c, s + z));
+        (n > 0).then(|| to_lufs(sum / n as f64))
+    }
+
+    /// Seconds of audio above the absolute gate (in 400 ms blocks every 100 ms).
+    pub fn gated_seconds(&self) -> f64 {
+        self.hist.iter().map(|&(c, _)| c).sum::<u64>() as f64 * 0.1
+    }
+}
+
+/// Most boost and cut the normalizer applies.
+const MAX_BOOST_DB: f64 = 12.0;
+const MAX_CUT_DB: f64 = 24.0;
+/// How fast the gain follows the measurement: quickly while the first few
+/// seconds are measured, then slowly, so it settles instead of pumping.
+const SETTLE_SECONDS: f64 = 3.0;
+const TAU_START_S: f64 = 0.5;
+const TAU_S: f64 = 5.0;
+
+/// Loudness normalization for playback: the gain that brings the
+/// programme's integrated loudness (measured as it plays) to the target.
+/// The integrated measurement steadies within seconds and silence does not
+/// move it, so the gain settles to a constant instead of following the
+/// music's dynamics.
 pub struct LoudnessNormalizer {
-    meter: LoudnessMeter,
+    meter: GatedLoudness,
     target: LoudnessTarget,
+    sample_rate: u32,
+    gain_db: f64,
 }
 
 impl LoudnessNormalizer {
     /// Create new loudness normalizer
     pub fn new(sample_rate: u32, target: LoudnessTarget) -> Self {
         Self {
-            meter: LoudnessMeter::new(sample_rate),
+            meter: GatedLoudness::new(sample_rate),
             target,
+            sample_rate,
+            gain_db: 0.0,
         }
     }
 
-    /// Measure loudness and calculate required gain
+    /// Measure `block` and return the gain (linear) the normalizer is
+    /// heading for.
     pub fn calculate_gain(&mut self, block: &AudioBlock) -> f32 {
-        let current_loudness = self.meter.measure_integrated_loudness(block);
-        let target_loudness = self.target.as_lufs();
+        self.meter.add(block);
+        db_to_linear(self.desired_db() as f32)
+    }
 
-        let gain_db = target_loudness - current_loudness;
-        db_to_linear(gain_db)
+    fn desired_db(&self) -> f64 {
+        match self.meter.integrated() {
+            Some(l) => (self.target.as_lufs() as f64 - l).clamp(-MAX_CUT_DB, MAX_BOOST_DB),
+            None => self.gain_db,
+        }
+    }
+
+    /// Current gain in dB.
+    pub fn gain_db(&self) -> f32 {
+        self.gain_db as f32
+    }
+
+    /// The programme's integrated loudness so far (input, before the gain).
+    pub fn measured_lufs(&self) -> Option<f64> {
+        self.meter.integrated()
     }
 
     /// Normalize audio block to target loudness
     pub fn normalize(&mut self, block: &mut AudioBlock) {
-        let gain = self.calculate_gain(block);
-
-        if !gain.is_finite() || gain == 0.0 {
+        let frames = block.channels.iter().map(Vec::len).min().unwrap_or(0);
+        if frames == 0 {
             return;
         }
-
+        self.meter.add(block);
+        let desired = self.desired_db();
+        let tau = if self.meter.gated_seconds() < SETTLE_SECONDS {
+            TAU_START_S
+        } else {
+            TAU_S
+        };
+        let alpha = 1.0 - (-(frames as f64) / (tau * self.sample_rate as f64)).exp();
+        let from = db_to_linear(self.gain_db as f32);
+        self.gain_db += (desired - self.gain_db) * alpha;
+        let to = db_to_linear(self.gain_db as f32);
+        // Ramp across the block: no steps at block edges.
+        let step = (to - from) / frames as f32;
         for channel in &mut block.channels {
-            for sample in channel.iter_mut() {
-                *sample *= gain;
+            for (i, sample) in channel.iter_mut().enumerate() {
+                *sample *= from + step * (i + 1) as f32;
             }
         }
     }
@@ -357,6 +630,7 @@ impl LoudnessNormalizer {
     /// Reset normalizer state
     pub fn reset(&mut self) {
         self.meter.reset();
+        self.gain_db = 0.0;
     }
 }
 
@@ -390,6 +664,57 @@ fn linear_to_db(linear: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The original O(n·lookahead) limiter, kept as a reference.
+    fn reference_limit(mgr: &mut HeadroomManager, block: &mut AudioBlock) {
+        let threshold = db_to_linear(mgr.limiting_threshold_db);
+        for channel in &mut block.channels {
+            let len = channel.len();
+            for i in 0..len {
+                let end = (i + mgr.lookahead_samples).min(len);
+                let ahead_max = channel[i..end]
+                    .iter()
+                    .map(|&v| v.abs())
+                    .fold(channel[i].abs(), f32::max);
+                if ahead_max > threshold {
+                    mgr.limiter_gain = (threshold / ahead_max.max(0.0001)).min(mgr.limiter_gain);
+                } else {
+                    mgr.limiter_gain = (mgr.limiter_gain * 0.99 + 0.01).min(1.0);
+                }
+                channel[i] *= mgr.limiter_gain;
+            }
+        }
+    }
+
+    #[test]
+    fn test_sliding_window_limiter_matches_reference() {
+        // Deterministic pseudo-random signal with bursts over the threshold.
+        let mut seed = 12345u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+        };
+        let channels: Vec<Vec<f32>> = (0..2)
+            .map(|_| {
+                (0..3000)
+                    .map(|i| next() * if i % 700 < 100 { 1.0 } else { 0.3 })
+                    .collect()
+            })
+            .collect();
+
+        let mut fast = HeadroomManager::new(3.0, 48000);
+        let mut slow = HeadroomManager::new(3.0, 48000);
+        for _ in 0..3 {
+            let mut a = AudioBlock {
+                sample_rate: 48000,
+                channels: channels.clone(),
+            };
+            let mut b = a.clone();
+            fast.apply_limiting(&mut a);
+            reference_limit(&mut slow, &mut b);
+            assert_eq!(a, b);
+        }
+    }
 
     #[test]
     fn test_loudness_target_values() {
@@ -472,27 +797,21 @@ mod tests {
 
     #[test]
     fn test_loudness_normalizer() {
+        // A quiet tone (about -40 LUFS): after a few seconds the gain has
+        // risen toward the -23 LUFS target (+12 dB at most).
         let mut normalizer = LoudnessNormalizer::new(48000, LoudnessTarget::Television);
-
-        // Create quiet signal
-        let quiet: Vec<f32> = (0..4800)
-            .map(|i| {
-                let t = i as f32 / 48000.0;
-                (2.0 * std::f32::consts::PI * 1000.0 * t).sin() * 0.1
-            })
+        let tone: Vec<f32> = (0..4800)
+            .map(|i| (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48000.0).sin() * 0.01)
             .collect();
-
-        let mut block = AudioBlock {
-            sample_rate: 48000,
-            channels: vec![quiet.clone(), quiet],
-        };
-
-        let before_norm = block.channels[0][100];
-        normalizer.normalize(&mut block);
-        let after_norm = block.channels[0][100];
-
-        // Should have increased amplitude
-        assert!(after_norm.abs() > before_norm.abs());
+        for _ in 0..40 {
+            let mut block = AudioBlock {
+                sample_rate: 48000,
+                channels: vec![tone.clone(), tone.clone()],
+            };
+            normalizer.normalize(&mut block);
+        }
+        assert!(normalizer.measured_lufs().is_some());
+        assert!(normalizer.gain_db() > 10.0, "gain {}", normalizer.gain_db());
     }
 
     #[test]
