@@ -54,7 +54,7 @@ polling while it is down.
 | Clippy | Pass | `cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings` (the CI command) |
 | Tests | Pass | `cargo test --workspace --exclude audio-ninja-gui --all-features`: 573 passed, 0 failed (includes CLI e2e) |
 | Flakiness | Pass | `events_tests` run 11 times in a row, 3 of them with all 4 cores busy: no failures |
-| Push latency | Pass | Test asserts a `transport` event ≤ 100 ms after `POST /transport/play` (time includes the HTTP request). Live run with the real binary: 55 ms from sending the POST to receiving the event, POST included |
+| Push latency | Pass | Test asserts a `transport` event ≤ 100 ms after `POST /transport/play` returns (when the state has changed; the engine publishes before it answers). Play itself waits for the output to start, 50 ms or more, and on macOS CI the whole request took over 100 ms, so the first version of the test, which counted it, failed there. Live run with the real binary: 55 ms from sending the POST to receiving the event, POST included |
 | Live check | Pass | Real daemon (`--output null --no-config`) + a Node 22 WebSocket client: hello, state on connect, Playing after play, position 7 events in 1.5 s, meters 9 in ~2.2 s at `meter_hz=4` |
 | Origin guard | Pass | WebSocket upgrade with `Origin: http://evil.example` → 403; an allowed origin → 101; unknown topic → 400 |
 | `make dev` | Not run as-is | Fails on `main` too: the Tauri GUI crate needs `crates/gui/icons/audio-ninja-logo.png`, which is git-ignored and made by `make icons`. CI excludes the GUI crate; the CI commands above were run instead |

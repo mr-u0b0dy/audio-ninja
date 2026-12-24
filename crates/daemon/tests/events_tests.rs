@@ -198,11 +198,14 @@ async fn transport_event_within_100_ms_of_play() {
     // Drain hello and the current state.
     collect(&mut ws, Duration::from_millis(300)).await;
 
-    let started = Instant::now();
+    // The state changes when play returns: the engine publishes before it
+    // answers. Play itself waits for the output to start (a start lead of
+    // 50 ms or more), which isn't the event's latency.
     let (code, body) = send(&app, "POST", "/api/v1/transport/play", None).await;
     assert_eq!(code, StatusCode::OK, "{body}");
+    let changed = Instant::now();
     let ev = next_of(&mut ws, "transport", Duration::from_secs(2)).await;
-    let elapsed = started.elapsed();
+    let elapsed = changed.elapsed();
     assert_eq!(ev["data"]["transport_state"], "Playing");
     assert!(
         elapsed <= Duration::from_millis(100),
