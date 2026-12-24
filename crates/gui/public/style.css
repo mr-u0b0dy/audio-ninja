@@ -230,7 +230,7 @@ dl.device-info dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 .btn-tone.is-active { background: var(--signal); color: var(--bed); border-color: transparent; }
 
 /* ===== Inputs ===== */
-input[type="text"], input[type="number"], select {
+input[type="text"], input[type="number"], input[type="password"], select {
     width: 100%;
     height: 32px;
     padding: 0 var(--s-3);
