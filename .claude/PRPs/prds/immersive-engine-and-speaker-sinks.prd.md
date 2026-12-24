@@ -171,7 +171,7 @@ Play a stereo or 5.1 WAV/FLAC file from the daemon to **one local multichannel d
 | 7 | Working calibration | Sweep via sink, record via cpal input, FFT deconvolution, auto delay/trim/PEQ, apply + export | complete | with 6, 8 | 2, 5 | part 1 (maths + route EQ) done: [plan](../plans/completed/room-calibration-core.plan.md) · [report](../reports/room-calibration-core-report.md); part 2 (measurement in the engine) done: [plan](../plans/completed/room-calibration-engine.plan.md) · [report](../reports/room-calibration-engine-report.md);  part 3 (GUI, CLI, export) done: [report](../reports/room-calibration-ui-report.md). Not yet run with a real microphone |
 | 8 | Sendspin sink | Sendspin server role behind `SpeakerSink` | complete (from spec `5240573`; FLAC and PCM; not yet tried with real players; no pairing) | with 6, 7 | 3 | [plan](../plans/completed/sendspin-sink.plan.md), [report](../reports/sendspin-sink-report.md) |
 | 9 | AES67 sink (stretch) | RTP + PTP, SAP/mDNS announce | complete (software PTP, SAP only, no mDNS/RTSP; not yet tried with real AES67 gear) | - | 6 | [plan](../plans/completed/aes67-sink.plan.md), [report](../reports/aes67-sink-report.md) |
-| 10 | Stereo-zone adapter (stretch) | AirPlay 2 / DLNA fed a downmix, labelled as stereo zones | pending | with 9 | 2 | - |
+| 10 | Stereo-zone adapter (stretch) | AirPlay 2 / DLNA fed a downmix, labelled as stereo zones | moved | - | - | superseded by C1–C3 in [v0.2-platform-roadmap.prd.md](v0.2-platform-roadmap.prd.md) (DLNA, Cast, Bluetooth; AirPlay 2 dropped) |
 
 ### Phase Details
 

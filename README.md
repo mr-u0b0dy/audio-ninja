@@ -70,7 +70,10 @@ cargo run -p audio-ninja-cli --release -- status
 - In progress: libiamf/AOM integration, more codecs, expanded GUI features
 
 ## Roadmap
-- Full roadmap (including GUI Phase 2 tasks and backend milestones) lives in [docs-site/src/todo/README.md](docs-site/src/todo/README.md) with detailed task breakdowns in [docs-site/src/todo/gui-phase2-tasks.md](docs-site/src/todo/gui-phase2-tasks.md).
+- Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
+- Detailed task cards (v0.2: IAMF decode, stereo zones for Cast/DLNA/Bluetooth, receivers,
+  packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
+- Note: IAMF decoding is not implemented yet; the IAMF pipeline currently uses stubs.
 
 ## License
 
