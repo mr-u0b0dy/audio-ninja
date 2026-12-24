@@ -155,8 +155,16 @@ async fn test_seek_pause_and_stop() {
     )
     .await;
     assert_eq!(code, StatusCode::OK);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let after_seek = status(&app).await;
+    // The seek is queued to the engine, which flushes the sinks first: on a
+    // loaded machine the snapshot can show the old position for a while.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let after_seek = loop {
+        let s = status(&app).await;
+        if s["position"].as_u64().unwrap() >= 96_000 || tokio::time::Instant::now() > deadline {
+            break s;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     let pos = after_seek["position"].as_u64().unwrap();
     assert!(
         (96_000..120_000).contains(&pos),

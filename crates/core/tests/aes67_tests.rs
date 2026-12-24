@@ -114,9 +114,14 @@ async fn test_rtp_packets_are_stamped_on_ptp_time_and_sent_at_their_time() {
         assert_eq!(&p[12..15], &[0x40, 0x00, 0x00], "left 0.5 as L24");
         assert_eq!(&p[15..18], &[0xE0, 0x00, 0x00], "right -0.25 as L24");
     }
-    // Paced: the last packet left about 98 ms after the first.
-    let span = packets[98].0 - first_at;
-    assert!((90 * MS..110 * MS).contains(&span), "sent over {span} ns");
+    // Paced: the last packet also left at its own time (98 ms after the
+    // first's), never early. A late first packet is caught up, so the span
+    // between the two is not a measure.
+    let last_lateness = packets[98].0 - (pts + 98 * MS - latency);
+    assert!(
+        (-2 * MS..15 * MS).contains(&last_lateness),
+        "last packet sent {last_lateness} ns after its time"
+    );
     ptp.stop();
 }
 
