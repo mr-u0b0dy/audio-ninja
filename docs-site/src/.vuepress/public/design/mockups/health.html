@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Health</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button{font:inherit}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th,.t td{border-bottom:1px solid #C9CFC6;padding:0 10px;height:38px;text-align:left}
+.t thead th{font-size:13px;font-weight:500;color:#56605B;height:32px}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;height:800px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #C9CFC6;background:#EDF0EA;color:#18201D;display:flex;flex-direction:column;gap:4px"><div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Now playing</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sources</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Room</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sound</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Calibrate</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:#18201D;color:#EDF0EA;font-weight:600">Health</a><div style="flex-grow:1"></div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Settings</a><div style="margin:12px 12px 0;font-size:13px;color:#56605B;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#1F8A5B"></span>Living room daemon</div></nav>
+  <div style="width:1064px;display:flex;flex-direction:column">
+    <main style="flex-grow:1;box-sizing:border-box;padding:32px 40px 20px;display:flex;flex-direction:column;gap:24px">
+      <header style="display:flex;align-items:center;gap:12px">
+        <h1 style="margin:0;font-size:32px;letter-spacing:-0.02em;font-weight:800;flex-grow:1">Health</h1>
+        <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Save a diagnostics report</button>
+      </header>
+      <p style="margin:0;font-size:20px;font-weight:600">Two speakers need attention: one is missing, one is low on battery.</p>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;border-top:2px solid #18201D;padding-top:14px">
+        <div><div style="font-size:13px;color:#56605B">Worst sync error</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">1.2 ms</div><div style="font-size:13px;color:#56605B">Target under 5 ms</div></div>
+        <div><div style="font-size:13px;color:#56605B">Dropouts, last hour</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">0</div><div style="font-size:13px;color:#56605B">Engine buffer never ran dry</div></div>
+        <div><div style="font-size:13px;color:#56605B">Daemon</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">4% CPU</div><div style="font-size:13px;color:#56605B">38 MB · up 3 days</div></div>
+        <div><div style="font-size:13px;color:#56605B">Network</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">6.1 Mbit/s</div><div style="font-size:13px;color:#56605B">0.1% packets lost</div></div>
+      </div>
+      <table class="t" style="width:100%">
+        <thead><tr><th scope="col" style="width:26%">Output</th><th scope="col" style="width:16%">Speakers</th><th scope="col" style="width:13%;text-align:right">Latency</th><th scope="col" style="width:13%;text-align:right">Sync error</th><th scope="col" style="width:12%;text-align:right">Lost</th><th scope="col" style="width:20%">Status</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">This computer · HDMI</th><td>C, L, R, LFE</td><td style="text-align:right">21 ms</td><td style="text-align:right">0.1 ms</td><td style="text-align:right">—</td><td style="color:#1F7A50;font-weight:600">In sync</td></tr>
+          <tr><th scope="row">Snapcast · den-pi</th><td>SL</td><td style="text-align:right">120 ms</td><td style="text-align:right">0.8 ms</td><td style="text-align:right">0.0%</td><td style="color:#1F7A50;font-weight:600">In sync</td></tr>
+          <tr><th scope="row">Snapcast · den-pi-2</th><td>SR</td><td style="text-align:right">120 ms</td><td style="text-align:right">1.2 ms</td><td style="text-align:right">0.2%</td><td style="color:#1F7A50;font-weight:600">In sync</td></tr>
+          <tr><th scope="row">Phone speaker · Pixel 9</th><td>BL</td><td style="text-align:right">60 ms</td><td style="text-align:right">1.9 ms</td><td style="text-align:right">0.3%</td><td><span style="color:#1F7A50;font-weight:600">In sync</span> <span style="color:#56605B">· battery 72%</span></td></tr>
+          <tr><th scope="row">Audio Ninja speaker · rear-right</th><td>BR</td><td style="text-align:right">80 ms</td><td style="text-align:right">0.4 ms</td><td style="text-align:right">0.0%</td><td style="color:#1F7A50;font-weight:600">In sync</td></tr>
+          <tr><th scope="row">Sendspin · ceiling</th><td>TFL, TFR</td><td style="text-align:right">150 ms</td><td style="text-align:right">0.9 ms</td><td style="text-align:right">0.1%</td><td style="color:#1F7A50;font-weight:600">In sync</td></tr>
+          <tr style="background:#F6E3E1"><th scope="row">AES67 · amp bridge</th><td>TBL, TBR</td><td style="text-align:right">—</td><td style="text-align:right">—</td><td style="text-align:right">—</td><td><span style="color:#B3261E;font-weight:600">Channel 2 not found.</span> <a href="#">Fix</a></td></tr>
+          <tr><th scope="row">Kitchen · Google Cast</th><td>Stereo zone</td><td style="text-align:right">2.1 s</td><td style="text-align:right">~50 ms</td><td style="text-align:right">—</td><td style="color:#56605B">Stereo zone, looser sync</td></tr>
+          <tr style="background:#FBF0DC"><th scope="row">Patio · Bluetooth</th><td>Stereo zone</td><td style="text-align:right">0.2 s</td><td style="text-align:right">~20 ms</td><td style="text-align:right">—</td><td><span style="color:#B3261E;font-weight:600">Battery 18%.</span> Charge soon</td></tr>
+        </tbody>
+      </table>
+    </main>
+    
+
+<div style="width:1064px;height:64px;box-sizing:border-box;border-top:1px solid #C9CFC6;background:#F4F6F1;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <button aria-label="Pause" style="width:44px;height:44px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+  <div style="width:260px"><div style="font-size:14px;font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#56605B">The Lowlands · Spotify Connect</div></div>
+  <div style="flex-grow:1;height:4px;background:#C9CFC6;border-radius:2px"><div style="width:38%;height:4px;background:#18201D;border-radius:2px"></div></div>
+  <span style="font-size:13px;color:#56605B;font-variant-numeric:tabular-nums">1:32 / 4:05</span>
+  <label for="miniVol" style="font-size:13px;color:#56605B">Volume</label>
+  <input id="miniVol" type="range" min="0" max="100" value="62" style="width:120px;accent-color:#18201D">
+</div>
+
+  </div>
+</div>
+</body>
+</html>

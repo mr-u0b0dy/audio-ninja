@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calibrate</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button,input,select{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;height:800px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #C9CFC6;background:#EDF0EA;color:#18201D;display:flex;flex-direction:column;gap:4px"><div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Now playing</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sources</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Room</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sound</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:#18201D;color:#EDF0EA;font-weight:600">Calibrate</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Health</a><div style="flex-grow:1"></div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Settings</a><div style="margin:12px 12px 0;font-size:13px;color:#56605B;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#1F8A5B"></span>Living room daemon</div></nav>
+  <div style="width:1064px;display:flex;flex-direction:column">
+    <main style="flex-grow:1;box-sizing:border-box;padding:32px 40px 20px;display:flex;flex-direction:column;gap:24px">
+      <header style="display:flex;align-items:center;gap:12px">
+        <h1 style="margin:0;font-size:32px;letter-spacing:-0.02em;font-weight:800;flex-grow:1">Calibrate</h1>
+        <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Cancel</button>
+      </header>
+      <ol aria-label="Steps" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+        <li style="border-top:3px solid #18201D;padding-top:10px"><div style="font-size:13px;color:#56605B">Step 1 · done</div><div style="font-weight:600">Microphone</div></li>
+        <li style="border-top:3px solid #2A44E8;padding-top:10px"><div style="font-size:13px;color:#2A44E8">Step 2 · now</div><div style="font-weight:700">Measure each speaker</div></li>
+        <li style="border-top:3px solid #C9CFC6;padding-top:10px"><div style="font-size:13px;color:#56605B">Step 3</div><div style="font-weight:600">Review</div></li>
+        <li style="border-top:3px solid #C9CFC6;padding-top:10px"><div style="font-size:13px;color:#56605B">Step 4</div><div style="font-weight:600">Apply or export</div></li>
+      </ol>
+      <div style="display:flex;gap:40px">
+        <div style="width:420px;display:flex;flex-direction:column;gap:16px">
+          <div style="font-size:14px;color:#56605B">Speaker 9 of 12</div>
+          <div style="font-size:44px;font-weight:800;letter-spacing:-0.03em;line-height:1">Top front left</div>
+          <p style="margin:0;font-size:16px;line-height:1.5">A rising tone plays from this speaker for 6 seconds. Keep the room quiet and the microphone at your listening seat, pointing up.</p>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;color:#56605B"><span>Microphone level</span><span>−18 dBFS, good</span></div>
+            <div style="height:10px;background:#C9CFC6;border-radius:5px"><div style="width:58%;height:10px;background:#1F8A5B;border-radius:5px"></div></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;color:#56605B"><span>Progress</span><span>67%</span></div>
+            <div style="height:4px;background:#C9CFC6;border-radius:2px"><div style="width:67%;height:4px;background:#2A44E8;border-radius:2px"></div></div>
+          </div>
+          <div style="display:flex;gap:12px;margin-top:4px">
+            <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Measure again</button>
+            <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Skip this speaker</button>
+          </div>
+        </div>
+
+        <section aria-label="Measured so far" style="flex-grow:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+          <h2 style="margin:0;font-size:18px;font-weight:700">Measured so far</h2>
+          <div aria-label="Frequency response of measured speakers" role="img" style="position:relative;height:200px;border:1px solid #C9CFC6;border-radius:4px;background-color:#F4F6F1;background-image:linear-gradient(#E1E5DD 1px,transparent 1px),linear-gradient(90deg,#E1E5DD 1px,transparent 1px);background-size:100% 40px,64px 100%">
+            <svg width="100%" height="100%" viewBox="0 0 520 200" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0">
+              <path d="M0 140 C40 120 70 90 110 96 S180 110 220 100 S300 84 340 98 S420 120 460 104 S500 112 520 130" fill="none" stroke="#2A44E8" stroke-width="2"/>
+              <path d="M0 150 C40 128 80 100 120 104 S190 92 230 108 S310 96 350 90 S430 110 470 118 S505 126 520 140" fill="none" stroke="#2A44E8" stroke-opacity=".45" stroke-width="2"/>
+              <path d="M0 100 L520 100" stroke="#18201D" stroke-dasharray="4 4" stroke-width="1"/>
+            </svg>
+            <div style="position:absolute;left:8px;bottom:6px;font-size:12px;color:#56605B">20 Hz</div>
+            <div style="position:absolute;right:8px;bottom:6px;font-size:12px;color:#56605B">20 kHz</div>
+            <div style="position:absolute;right:8px;top:6px;font-size:12px;color:#56605B">Dashed: target</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:14px">
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">C</div><div style="color:#56605B;font-size:13px">2.41 m · 0.0 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">L</div><div style="color:#56605B;font-size:13px">2.55 m · −0.5 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">R</div><div style="color:#56605B;font-size:13px">2.54 m · −0.5 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">LFE</div><div style="color:#56605B;font-size:13px">2.10 m · +2.0 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">SL</div><div style="color:#56605B;font-size:13px">2.62 m · −1.0 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">SR</div><div style="color:#56605B;font-size:13px">2.60 m · −1.0 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">BL</div><div style="color:#56605B;font-size:13px">3.05 m · 0.0 dB</div></div>
+            <div style="padding:8px 10px;border-bottom:1px solid #C9CFC6"><div style="font-weight:600">BR</div><div style="color:#56605B;font-size:13px">3.02 m · 0.0 dB</div></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    
+
+<div style="width:1064px;height:64px;box-sizing:border-box;border-top:1px solid #C9CFC6;background:#F4F6F1;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <button aria-label="Pause" style="width:44px;height:44px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+  <div style="width:260px"><div style="font-size:14px;font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#56605B">The Lowlands · Spotify Connect</div></div>
+  <div style="flex-grow:1;height:4px;background:#C9CFC6;border-radius:2px"><div style="width:38%;height:4px;background:#18201D;border-radius:2px"></div></div>
+  <span style="font-size:13px;color:#56605B;font-variant-numeric:tabular-nums">1:32 / 4:05</span>
+  <label for="miniVol" style="font-size:13px;color:#56605B">Volume</label>
+  <input id="miniVol" type="range" min="0" max="100" value="62" style="width:120px;accent-color:#18201D">
+</div>
+
+  </div>
+</div>
+</body>
+</html>

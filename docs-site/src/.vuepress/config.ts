@@ -55,6 +55,7 @@ export default defineUserConfig({
         prefix: "/design/",
         children: [
           "README.md",
+          "ui-spec.md",
           "design-system.md",
         ],
       },
@@ -122,6 +123,7 @@ export default defineUserConfig({
           icon: "palette",
           children: [
             "README.md",
+            "ui-spec.md",
             "design-system.md",
           ],
         },

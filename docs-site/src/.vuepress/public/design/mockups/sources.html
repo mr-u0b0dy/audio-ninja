@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sources</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button,input,select{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;height:800px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #C9CFC6;background:#EDF0EA;color:#18201D;display:flex;flex-direction:column;gap:4px"><div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Now playing</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:#18201D;color:#EDF0EA;font-weight:600">Sources</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Room</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sound</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Calibrate</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Health</a><div style="flex-grow:1"></div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Settings</a><div style="margin:12px 12px 0;font-size:13px;color:#56605B;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#1F8A5B"></span>Living room daemon</div></nav>
+  <div style="width:1064px;display:flex;flex-direction:column">
+    <main style="flex-grow:1;box-sizing:border-box;padding:32px 40px;display:flex;flex-direction:column;gap:24px">
+      <header style="display:flex;align-items:center;gap:12px">
+        <h1 style="margin:0;font-size:32px;letter-spacing:-0.02em;font-weight:800;flex-grow:1">Sources</h1>
+        <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Open file</button>
+      </header>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <h2 style="margin:0;font-size:18px;font-weight:700">Phones and apps</h2>
+          <p style="margin:0;font-size:14px;color:#56605B;line-height:1.45">These apps see Audio Ninja as “Living room”. Whoever starts playing last takes over.</p>
+          <label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">Spotify Connect</span><span style="font-size:13px;color:#2A44E8">Playing now, from Pixel 9</span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+          <label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">AirPlay</span><span style="font-size:13px;color:#56605B">Ready. AirPlay 2-only apps won’t see it</span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+          <label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">UPnP / DLNA</span><span style="font-size:13px;color:#56605B">Ready</span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+          <label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">Music Assistant</span><span style="font-size:13px;color:#56605B">Off. Joins a Snapcast or Sendspin server</span></span><input type="checkbox" style="width:22px;height:22px;accent-color:#2A44E8"></label>
+          <h2 style="margin:12px 0 0;font-size:18px;font-weight:700">This computer</h2>
+          <div style="display:flex;flex-direction:column;gap:6px"><label for="capSel" style="font-size:13px;color:#56605B">Capture</label><select id="capSel" style="height:44px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 10px;color:#18201D"><option>Everything this computer plays</option></select></div>
+          <button style="align-self:flex-start;height:40px;padding:0 16px;border-radius:8px;border:none;background:#18201D;color:#EDF0EA;font-weight:600">Play this computer</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <h2 style="margin:0;font-size:18px;font-weight:700">Internet radio</h2>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">Radio Paradise, main mix</span><span style="font-size:13px;color:#56605B">FLAC · stereo</span></span><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Play</button></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">BBC Radio 3</span><span style="font-size:13px;color:#56605B">AAC · stereo</span></span><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Play</button></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6"><span style="flex-grow:1"><span style="display:block;font-weight:600">SomaFM Drone Zone</span><span style="font-size:13px;color:#56605B">MP3 · stereo</span></span><button style="height:36px;padding:0 14px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Play</button></div>
+          <div style="display:flex;flex-direction:column;gap:6px"><label for="urlIn" style="font-size:13px;color:#56605B">Add a station</label><div style="display:flex;gap:8px"><input id="urlIn" placeholder="Paste a stream URL" style="flex-grow:1;min-width:0;height:44px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 10px"><button style="height:44px;padding:0 14px;border-radius:8px;border:none;background:#18201D;color:#EDF0EA;font-weight:600">Add</button></div></div>
+          <h2 style="margin:12px 0 0;font-size:18px;font-weight:700">Recent files</h2>
+          <div style="font-size:14px;line-height:2"><div>Tidal Lines.iamf <span style="color:#56605B">· IAMF 7.1.4</span></div><div>Harbour Lights.flac <span style="color:#56605B">· stereo</span></div><div>Test tones 5.1.wav <span style="color:#56605B">· 5.1</span></div></div>
+        </div>
+
+        <section aria-label="Queue" style="display:flex;flex-direction:column;gap:10px;border-left:1px solid #C9CFC6;padding-left:28px">
+          <div style="display:flex;align-items:baseline"><h2 style="margin:0;font-size:18px;font-weight:700;flex-grow:1">Queue</h2><button style="border:none;background:transparent;color:#2A44E8;font-size:14px;padding:8px 0">Clear</button></div>
+          <div style="padding:12px;border-radius:8px;background:#18201D;color:#EDF0EA"><div style="font-size:12px;color:#B9C4BE">Playing</div><div style="font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#B9C4BE">Spotify · upmixed to 7.1.4</div></div>
+          <div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid #C9CFC6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg><span style="flex-grow:1"><span style="display:block;font-weight:600">Low Water</span><span style="font-size:13px;color:#56605B">IAMF 7.1.4 · native</span></span></div>
+          <div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid #C9CFC6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg><span style="flex-grow:1"><span style="display:block;font-weight:600">Harbour Lights</span><span style="font-size:13px;color:#56605B">FLAC stereo · upmixed</span></span></div>
+          <div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid #C9CFC6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg><span style="flex-grow:1"><span style="display:block;font-weight:600">Radio Paradise</span><span style="font-size:13px;color:#56605B">Internet radio · plays until stopped</span></span></div>
+          <p style="margin:4px 0 0;font-size:13px;color:#56605B;line-height:1.45">Drag to reorder. Drop files here to add them.</p>
+        </section>
+      </div>
+    </main>
+    
+
+<div style="width:1064px;height:64px;box-sizing:border-box;border-top:1px solid #C9CFC6;background:#F4F6F1;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <button aria-label="Pause" style="width:44px;height:44px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+  <div style="width:260px"><div style="font-size:14px;font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#56605B">The Lowlands · Spotify Connect</div></div>
+  <div style="flex-grow:1;height:4px;background:#C9CFC6;border-radius:2px"><div style="width:38%;height:4px;background:#18201D;border-radius:2px"></div></div>
+  <span style="font-size:13px;color:#56605B;font-variant-numeric:tabular-nums">1:32 / 4:05</span>
+  <label for="miniVol" style="font-size:13px;color:#56605B">Volume</label>
+  <input id="miniVol" type="range" min="0" max="100" value="62" style="width:120px;accent-color:#18201D">
+</div>
+
+  </div>
+</div>
+</body>
+</html>

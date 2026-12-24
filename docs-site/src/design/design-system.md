@@ -1,5 +1,7 @@
 # Audio Ninja GUI - Design System
 
+> This describes the current GUI. The approved redesign is in [UI spec v0.2](ui-spec.md); this page is replaced when track J of the roadmap lands.
+
 The desktop GUI looks like a piece of studio hardware: a bronze-black console with
 flat panels, and one bold element, the meter bridge. This page covers its colours,
 type, layout and behaviour.

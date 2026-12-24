@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now playing · dark theme</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#7D8CFF}a:hover{color:#A9B3FF}
+button{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;box-sizing:border-box;background:#141917;color:#E6ECE7;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #333C38;display:flex;flex-direction:column;gap:4px">
+    <div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div>
+    <a href="#" style="display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:8px;background:#E6ECE7;color:#141917;text-decoration:none;font-weight:600;font-size:15px">Now playing</a>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Sources</a>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Room</a>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Sound</a>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Calibrate</a>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Health</a>
+    <div style="flex-grow:1"></div>
+    <a href="#" style="padding:11px 12px;border-radius:8px;color:#E6ECE7;text-decoration:none;font-size:15px">Settings</a>
+    <div style="margin:12px 12px 0;font-size:13px;color:#9AA59F;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#5BC98E"></span>Living room daemon</div>
+  </nav>
+
+  <main style="flex-grow:1;display:flex;flex-direction:column;padding:36px 40px 28px;gap:24px;min-width:0">
+    <div style="display:flex;gap:40px;flex-grow:1;min-height:0">
+      <section style="width:400px;display:flex;flex-direction:column;gap:20px">
+        <div style="font-size:14px;color:#9AA59F">Spotify Connect, from Pixel 9</div>
+        <h1 style="margin:0;font-size:60px;line-height:1.0;letter-spacing:-0.035em;font-weight:800">Tidal Lines</h1>
+        <div style="font-size:20px;font-weight:500">The Lowlands</div>
+        <div style="font-size:14px;color:#9AA59F;line-height:1.5">Stereo, upmixed to your 7.1.4 room. 44.1 kHz.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <div style="height:4px;background:#333C38;border-radius:2px"><div style="width:38%;height:4px;background:#E6ECE7;border-radius:2px"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;color:#9AA59F;font-variant-numeric:tabular-nums"><span>1:32</span><span>4:05</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px">
+          <button aria-label="Previous" style="width:48px;height:48px;border-radius:50%;border:1px solid #333C38;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E6ECE7" stroke-width="2" aria-hidden="true"><path d="M6 5v14M19 5L9 12l10 7z"/></svg></button>
+          <button aria-label="Pause" style="width:68px;height:68px;border-radius:50%;border:none;background:#7D8CFF;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#141917" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+          <button aria-label="Next" style="width:48px;height:48px;border-radius:50%;border:1px solid #333C38;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E6ECE7" stroke-width="2" aria-hidden="true"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:4px">
+          <label for="volDark" style="font-size:14px;color:#9AA59F;width:56px">Volume</label>
+          <input id="volDark" type="range" min="0" max="100" value="62" style="flex-grow:1;accent-color:#E6ECE7">
+          <span style="font-size:14px;font-variant-numeric:tabular-nums;width:48px;text-align:right">−14 dB</span>
+        </div>
+      </section>
+
+      <section aria-label="Room" style="flex-grow:1;position:relative;border:1px solid #333C38;border-radius:4px;background-color:#1C2220;background-image:linear-gradient(#222A27 1px,transparent 1px),linear-gradient(90deg,#222A27 1px,transparent 1px);background-size:24px 24px;min-width:0">
+        <div style="position:absolute;left:16px;top:12px;font-size:13px;color:#9AA59F">Living room · 7.1.4 · all speakers in sync, 1.2 ms</div>
+        <div style="position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);width:460px;height:400px">
+          <div style="position:absolute;left:50%;top:50%;width:340px;height:340px;transform:translate(-50%,-50%);border:1px dashed #3E4843;border-radius:50%"></div>
+          <div style="position:absolute;left:50%;top:50%;width:180px;height:180px;transform:translate(-50%,-50%);border:1px dashed #333C38;border-radius:50%"></div>
+          <div style="position:absolute;left:230px;top:200px;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;background:#E6ECE7"></div>
+          <div style="position:absolute;left:230px;top:222px;transform:translateX(-50%);font-size:12px;color:#9AA59F">You</div>
+
+          <div style="position:absolute;left:230px;top:30px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#7D8CFF;box-shadow:0 0 0 7px rgba(125,140,255,.22),0 0 0 15px rgba(125,140,255,.10);margin:0 auto"></div><div style="font-size:12px;margin-top:10px;font-weight:600">C</div></div>
+          <div style="position:absolute;left:145px;top:53px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#7D8CFF;box-shadow:0 0 0 9px rgba(125,140,255,.22),0 0 0 19px rgba(125,140,255,.10);margin:0 auto"></div><div style="font-size:12px;margin-top:10px;font-weight:600">L</div></div>
+          <div style="position:absolute;left:315px;top:53px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#7D8CFF;box-shadow:0 0 0 8px rgba(125,140,255,.22),0 0 0 17px rgba(125,140,255,.10);margin:0 auto"></div><div style="font-size:12px;margin-top:10px;font-weight:600">R</div></div>
+          <div style="position:absolute;left:60px;top:200px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#7D8CFF;box-shadow:0 0 0 4px rgba(125,140,255,.22);margin:0 auto"></div><div style="font-size:12px;margin-top:8px;font-weight:600">SL</div></div>
+          <div style="position:absolute;left:400px;top:200px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#7D8CFF;box-shadow:0 0 0 4px rgba(125,140,255,.22);margin:0 auto"></div><div style="font-size:12px;margin-top:8px;font-weight:600">SR</div></div>
+          <div style="position:absolute;left:145px;top:347px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#141917;border:2px solid #7D8CFF;box-sizing:border-box;margin:0 auto"></div><div style="font-size:12px;margin-top:6px;font-weight:600">BL</div></div>
+          <div style="position:absolute;left:315px;top:347px;transform:translate(-50%,-50%);text-align:center"><div style="width:30px;height:30px;border-radius:50%;background:#141917;border:2px solid #7D8CFF;box-sizing:border-box;margin:0 auto"></div><div style="font-size:12px;margin-top:6px;font-weight:600">BR</div></div>
+          <div style="position:absolute;left:166px;top:136px;transform:translate(-50%,-50%);text-align:center"><div style="width:22px;height:22px;transform:rotate(45deg);background:#4CC2A6;margin:0 auto"></div><div style="font-size:11px;margin-top:6px;color:#4CC2A6;font-weight:600">TFL</div></div>
+          <div style="position:absolute;left:294px;top:136px;transform:translate(-50%,-50%);text-align:center"><div style="width:22px;height:22px;transform:rotate(45deg);background:#4CC2A6;margin:0 auto"></div><div style="font-size:11px;margin-top:6px;color:#4CC2A6;font-weight:600">TFR</div></div>
+          <div style="position:absolute;left:166px;top:264px;transform:translate(-50%,-50%);text-align:center"><div style="width:22px;height:22px;transform:rotate(45deg);border:2px solid #4CC2A6;box-sizing:border-box;margin:0 auto"></div><div style="font-size:11px;margin-top:6px;color:#4CC2A6;font-weight:600">TBL</div></div>
+          <div style="position:absolute;left:294px;top:264px;transform:translate(-50%,-50%);text-align:center"><div style="width:22px;height:22px;transform:rotate(45deg);border:2px solid #4CC2A6;box-sizing:border-box;margin:0 auto"></div><div style="font-size:11px;margin-top:6px;color:#4CC2A6;font-weight:600">TBR</div></div>
+          <div style="position:absolute;left:40px;top:40px;transform:translate(-50%,-50%);text-align:center"><div style="width:34px;height:26px;border-radius:4px;background:#D9954A;margin:0 auto"></div><div style="font-size:11px;margin-top:6px;color:#D9954A;font-weight:600">LFE</div></div>
+        </div>
+        <div style="position:absolute;right:16px;top:44px;width:200px;border:1.5px dashed #B28AE0;border-radius:4px;padding:10px 12px;background:#1C2220">
+          <div style="font-size:13px;font-weight:600">Kitchen</div>
+          <div style="font-size:12px;color:#9AA59F;margin-top:2px">Stereo zone · Google Cast · +2.1 s</div>
+        </div>
+        <div style="position:absolute;left:16px;bottom:16px;display:flex;gap:16px;font-size:12px;color:#9AA59F">
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:#7D8CFF"></span>Ear level</span>
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;transform:rotate(45deg);background:#4CC2A6"></span>Height</span>
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:9px;border-radius:2px;background:#D9954A"></span>Sub</span>
+          <span>Outline = quiet now</span>
+        </div>
+      </section>
+    </div>
+
+    <section aria-label="Up next" style="display:flex;align-items:center;gap:24px;border-top:1px solid #333C38;padding-top:18px">
+      <div style="font-size:15px;font-weight:700;width:80px">Up next</div>
+      <div style="display:flex;gap:28px;flex-grow:1;font-size:14px">
+        <div><div style="font-weight:600">Low Water</div><div style="color:#9AA59F">The Lowlands</div></div>
+        <div><div style="font-weight:600">Harbour Lights</div><div style="color:#9AA59F">The Lowlands</div></div>
+        <div><div style="font-weight:600">Radio Paradise, main mix</div><div style="color:#9AA59F">Internet radio</div></div>
+      </div>
+      <a href="#" style="font-size:14px;font-weight:600">Open queue</a>
+    </section>
+  </main>
+</div>
+</body>
+</html>

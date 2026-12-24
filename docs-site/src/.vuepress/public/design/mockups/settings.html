@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button,input,select{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;height:800px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #C9CFC6;background:#EDF0EA;color:#18201D;display:flex;flex-direction:column;gap:4px"><div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Now playing</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sources</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Room</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sound</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Calibrate</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Health</a><div style="flex-grow:1"></div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:#18201D;color:#EDF0EA;font-weight:600">Settings</a><div style="margin:12px 12px 0;font-size:13px;color:#56605B;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#1F8A5B"></span>Living room daemon</div></nav>
+  <div style="width:1064px;display:flex;flex-direction:column">
+    <main style="flex-grow:1;box-sizing:border-box;padding:32px 40px 20px;display:flex;flex-direction:column;gap:24px">
+      <h1 style="margin:0;font-size:32px;letter-spacing:-0.02em;font-weight:800">Settings</h1>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px">
+        <div style="display:flex;flex-direction:column;gap:28px">
+          <section style="display:flex;flex-direction:column;gap:12px">
+            <h2 style="margin:0;font-size:18px;font-weight:700">Phones and other computers</h2>
+            <label style="display:flex;align-items:center;gap:12px"><span style="flex-grow:1"><span style="display:block;font-weight:600">Allow control from this network</span><span style="font-size:13px;color:#56605B">Off means only this computer can control Audio Ninja.</span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+            <div style="display:flex;gap:20px;align-items:center;border-top:1px solid #C9CFC6;padding-top:14px">
+              <svg width="120" height="120" viewBox="0 0 12 12" role="img" aria-label="Pairing code to scan with the Android app" style="background:#FFFFFF;padding:6px;flex-shrink:0"><path fill="#18201D" d="M0 0h3v3H0zM9 0h3v3H9zM0 9h3v3H0zM4 0h1v1H4zM6 1h2v1H6zM4 2h1v2H4zM5 4h2v1H5zM8 4h1v2H8zM10 4h2v1h-2zM0 4h2v1H0zM1 6h2v1H1zM4 6h1v2H4zM6 6h1v1H6zM9 7h2v1H9zM5 9h2v1H5zM4 11h3v1H4zM8 9h1v3H8zM10 9h2v1h-2zM10 11h2v1h-2z"/><path fill="#FFFFFF" d="M1 1h1v1H1zM10 1h1v1h-1zM1 10h1v1H1z"/></svg>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div style="font-weight:600">Pair a phone</div>
+                <div style="font-size:14px;color:#56605B;line-height:1.45">Scan this with the Audio Ninja Android app, or type the access code.</div>
+                <div style="font-size:18px;font-weight:700;letter-spacing:0.08em;font-variant-numeric:tabular-nums">K7QM-2XRA</div>
+                <div style="display:flex;gap:10px"><button style="height:36px;padding:0 12px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Copy code</button><button style="height:36px;padding:0 12px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">New code</button></div>
+              </div>
+            </div>
+            <p style="margin:0;font-size:13px;color:#56605B">A new code signs out every paired phone and browser.</p>
+          </section>
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:18px;font-weight:700">Appearance</h2>
+            <div role="radiogroup" aria-label="Theme" style="display:flex;border:1px solid #18201D;border-radius:10px;overflow:hidden;width:max-content">
+              <button role="radio" aria-checked="true" style="height:44px;padding:0 20px;border:none;background:#18201D;color:#EDF0EA;font-weight:600">Match system</button>
+              <button role="radio" aria-checked="false" style="height:44px;padding:0 20px;border:none;background:transparent;color:#18201D">Light</button>
+              <button role="radio" aria-checked="false" style="height:44px;padding:0 20px;border:none;border-left:1px solid #C9CFC6;background:transparent;color:#18201D">Dark</button>
+            </div>
+          </section>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:28px">
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:18px;font-weight:700">Home Assistant</h2>
+            <label style="display:flex;align-items:center;gap:12px"><span style="flex-grow:1;font-weight:600">Share with Home Assistant over MQTT</span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+            <label for="broker" style="font-size:13px;color:#56605B">Broker</label>
+            <input id="broker" value="homeassistant.local:1883" style="height:44px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 10px">
+            <div style="font-size:14px;color:#1F7A50;font-weight:600">Connected. Home Assistant sees a media player and 14 sensors.</div>
+          </section>
+          <section style="display:flex;flex-direction:column;gap:10px">
+            <h2 style="margin:0;font-size:18px;font-weight:700">Saved setup</h2>
+            <p style="margin:0;font-size:14px;color:#56605B;line-height:1.45">Room, speakers, sound and sources save as you change them, and come back when the daemon restarts.</p>
+            <div style="display:flex;gap:10px"><button style="height:40px;padding:0 14px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Export setup</button><button style="height:40px;padding:0 14px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D">Import setup</button></div>
+          </section>
+          <section style="display:flex;flex-direction:column;gap:6px">
+            <h2 style="margin:0;font-size:18px;font-weight:700">About</h2>
+            <div style="font-size:14px">Audio Ninja 0.2.0 · daemon on living-room.local</div>
+            <a href="#" style="font-size:14px;font-weight:600">Check for updates</a>
+          </section>
+        </div>
+      </div>
+    </main>
+    
+
+<div style="width:1064px;height:64px;box-sizing:border-box;border-top:1px solid #C9CFC6;background:#F4F6F1;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <button aria-label="Pause" style="width:44px;height:44px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+  <div style="width:260px"><div style="font-size:14px;font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#56605B">The Lowlands · Spotify Connect</div></div>
+  <div style="flex-grow:1;height:4px;background:#C9CFC6;border-radius:2px"><div style="width:38%;height:4px;background:#18201D;border-radius:2px"></div></div>
+  <span style="font-size:13px;color:#56605B;font-variant-numeric:tabular-nums">1:32 / 4:05</span>
+  <label for="miniVol" style="font-size:13px;color:#56605B">Volume</label>
+  <input id="miniVol" type="range" min="0" max="100" value="62" style="width:120px;accent-color:#18201D">
+</div>
+
+  </div>
+</div>
+</body>
+</html>

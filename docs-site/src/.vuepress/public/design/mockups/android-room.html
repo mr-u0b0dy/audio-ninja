@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Android · Room</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button,input{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;flex-direction:column">
+  <div style="flex-grow:1;padding:24px 20px 0;display:flex;flex-direction:column;gap:12px;min-height:0">
+    <div style="display:flex;align-items:center"><h1 style="margin:0;font-size:30px;letter-spacing:-0.02em;font-weight:800;flex-grow:1">Room</h1><span style="font-size:14px;color:#56605B">7.1.4 · in sync</span></div>
+    <h2 style="margin:4px 0 0;font-size:15px;font-weight:700">Speakers</h2>
+    <div style="display:flex;flex-direction:column">
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">L</span><span style="flex-grow:1"><span style="display:block;font-size:14px">HDMI 1</span><span style="display:block;height:5px;background:#C9CFC6;border-radius:3px;margin-top:6px"><span style="display:block;width:74%;height:5px;background:#2A44E8;border-radius:3px"></span></span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">−0.5 dB</span></a>
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">C</span><span style="flex-grow:1"><span style="display:block;font-size:14px">HDMI 3</span><span style="display:block;height:5px;background:#C9CFC6;border-radius:3px;margin-top:6px"><span style="display:block;width:62%;height:5px;background:#2A44E8;border-radius:3px"></span></span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">0.0 dB</span></a>
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">R</span><span style="flex-grow:1"><span style="display:block;font-size:14px">HDMI 2</span><span style="display:block;height:5px;background:#C9CFC6;border-radius:3px;margin-top:6px"><span style="display:block;width:70%;height:5px;background:#2A44E8;border-radius:3px"></span></span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">−0.5 dB</span></a>
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">SL</span><span style="flex-grow:1"><span style="display:block;font-size:14px">Snapcast · den-pi</span><span style="display:block;height:5px;background:#C9CFC6;border-radius:3px;margin-top:6px"><span style="display:block;width:40%;height:5px;background:#2A44E8;border-radius:3px"></span></span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">−1.0 dB</span></a>
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">TFL</span><span style="flex-grow:1"><span style="display:block;font-size:14px">Sendspin · ceiling</span><span style="display:block;height:5px;background:#C9CFC6;border-radius:3px;margin-top:6px"><span style="display:block;width:36%;height:5px;background:#0F7A66;border-radius:3px"></span></span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">−2.0 dB</span></a>
+      <a href="#" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #C9CFC6;color:#18201D;text-decoration:none"><span style="width:40px;font-weight:700">TBR</span><span style="flex-grow:1"><span style="display:block;font-size:14px;color:#B3261E;font-weight:600">Not found · tap to fix</span></span><span style="font-size:13px;color:#56605B;width:56px;text-align:right">—</span></a>
+      <div style="font-size:13px;color:#56605B;padding:10px 0">6 more speakers</div>
+    </div>
+    <h2 style="margin:0;font-size:15px;font-weight:700">Stereo zones</h2>
+    <label style="display:flex;align-items:center;gap:10px;border:1.5px dashed #7A4FB0;border-radius:6px;padding:10px 12px"><span style="flex-grow:1"><span style="display:block;font-weight:600">Kitchen</span><span style="font-size:13px;color:#56605B">Google Cast · 2.1 s behind</span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+    <label style="display:flex;align-items:center;gap:10px;border:1.5px dashed #7A4FB0;border-radius:6px;padding:10px 12px"><span style="flex-grow:1"><span style="display:block;font-weight:600">Patio</span><span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#56605B">Bluetooth · <svg width="22" height="12" viewBox="0 0 22 12" role="img" aria-label="Battery 18 percent"><rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="#B3261E"/><rect x="19.5" y="3.5" width="2" height="5" rx="1" fill="#B3261E"/><rect x="2" y="2" width="3" height="8" rx="1" fill="#B3261E"/></svg><span style="color:#B3261E;font-weight:600">18%, charge soon</span></span></span><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8"></label>
+  </div>
+  <div style="height:60px;box-sizing:border-box;border-top:1px solid #C9CFC6;display:flex;align-items:center;gap:12px;padding:0 16px;background:#F4F6F1">
+    <button aria-label="Pause" style="width:40px;height:40px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+    <span style="flex-grow:1"><span style="display:block;font-size:14px;font-weight:700">Tidal Lines</span><span style="font-size:12px;color:#56605B">The Lowlands</span></span>
+  </div>
+  <nav aria-label="Views" style="height:76px;border-top:1px solid #C9CFC6;display:flex;align-items:stretch;background:#F4F6F1">
+    <a href="#" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;color:#56605B;font-size:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="#56605B" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>Now playing</a>
+    <a href="#" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;color:#56605B;font-size:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Sources</a>
+    <a href="#" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;color:#18201D;font-size:12px;font-weight:700"><span style="width:56px;height:28px;border-radius:14px;background:#18201D;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EDF0EA" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="12" cy="12" r="2"/></svg></span>Room</a>
+    <a href="#" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;color:#56605B;font-size:12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</a>
+  </nav>
+</div>
+</body>
+</html>

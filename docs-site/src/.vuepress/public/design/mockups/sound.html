@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sound</title>
+<!-- Design reference only. Not product code: do not copy inline styles; use the tokens in ui-spec. -->
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2A44E8}a:hover{color:#1A2FB0}
+button,input,select{font:inherit}
+</style>
+<style>body{font-family:'Schibsted Grotesk',sans-serif}</style>
+</head>
+<body>
+<div style="width:1280px;height:800px;background:#EDF0EA;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex">
+  <nav aria-label="Views" style="width:216px;height:800px;box-sizing:border-box;padding:28px 20px;border-right:1px solid #C9CFC6;background:#EDF0EA;color:#18201D;display:flex;flex-direction:column;gap:4px"><div style="font-weight:800;font-size:20px;letter-spacing:-0.02em;margin:0 12px 28px">Audio Ninja</div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Now playing</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Sources</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Room</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:#18201D;color:#EDF0EA;font-weight:600">Sound</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Calibrate</a><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Health</a><div style="flex-grow:1"></div><a href="#" style="padding:11px 12px;border-radius:8px;text-decoration:none;font-size:15px;background:transparent;color:#18201D;font-weight:400">Settings</a><div style="margin:12px 12px 0;font-size:13px;color:#56605B;display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#1F8A5B"></span>Living room daemon</div></nav>
+  <div style="width:1064px;display:flex;flex-direction:column">
+    <main style="flex-grow:1;box-sizing:border-box;padding:32px 40px 20px;display:flex;flex-direction:column;gap:22px">
+      <header style="display:flex;align-items:center;gap:12px">
+        <h1 style="margin:0;font-size:32px;letter-spacing:-0.02em;font-weight:800;flex-grow:1">Sound</h1>
+        <button style="height:44px;padding:0 18px;border-radius:8px;border:1px solid #C9CFC6;background:transparent;color:#18201D;font-weight:600">Reset to defaults</button>
+      </header>
+
+      <section aria-label="Listening mode" style="display:flex;flex-direction:column;gap:10px">
+        <h2 style="margin:0;font-size:18px;font-weight:700">Listening mode</h2>
+        <div role="radiogroup" style="display:flex;border:1px solid #18201D;border-radius:10px;overflow:hidden;width:max-content">
+          <button role="radio" aria-checked="false" style="height:48px;padding:0 22px;border:none;background:transparent;color:#18201D">Music</button>
+          <button role="radio" aria-checked="true" style="height:48px;padding:0 22px;border:none;background:#18201D;color:#EDF0EA;font-weight:600">Movie</button>
+          <button role="radio" aria-checked="false" style="height:48px;padding:0 22px;border:none;border-left:1px solid #C9CFC6;background:transparent;color:#18201D">Night</button>
+          <button role="radio" aria-checked="false" style="height:48px;padding:0 22px;border:none;border-left:1px solid #C9CFC6;background:transparent;color:#18201D">Clear dialogue</button>
+          <button role="radio" aria-checked="false" style="height:48px;padding:0 22px;border:none;border-left:1px solid #C9CFC6;background:transparent;color:#18201D">Custom</button>
+        </div>
+        <p style="margin:0;font-size:14px;color:#56605B">Movie keeps the full range of the mix, levels loudness between titles and gently tames peaks. Change any step below and the mode becomes Custom.</p>
+      </section>
+
+      <section aria-label="Signal chain" style="display:flex;flex-direction:column;gap:12px">
+        <h2 style="margin:0;font-size:18px;font-weight:700">What happens to the sound, in order</h2>
+        <ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:2px solid #18201D">
+          <li style="padding:16px 16px 0 0;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:#56605B">1</div>
+            <h3 style="margin:0;font-size:16px;font-weight:700">Mix</h3>
+            <label for="mixSel" style="font-size:13px;color:#56605B">IAMF mix</label>
+            <select id="mixSel" style="height:40px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 8px;color:#18201D"><option>Main mix</option></select>
+            <p style="margin:0;font-size:13px;color:#56605B;line-height:1.45">Some IAMF files carry more than one mix, such as a dialogue-forward one.</p>
+          </li>
+          <li style="padding:16px 16px 0 16px;border-left:1px solid #C9CFC6;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:#56605B">2</div>
+            <h3 style="margin:0;font-size:16px;font-weight:700">Spread</h3>
+            <label for="upSel" style="font-size:13px;color:#56605B">Stereo sources</label>
+            <select id="upSel" style="height:40px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 8px;color:#18201D"><option>Fill the room</option></select>
+            <p style="margin:0;font-size:13px;color:#56605B;line-height:1.45">How stereo radio and phone audio spread to all speakers.</p>
+          </li>
+          <li style="padding:16px 16px 0 16px;border-left:1px solid #C9CFC6;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:#56605B">3</div>
+            <h3 style="margin:0;font-size:16px;font-weight:700">Room correction</h3>
+            <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" checked style="width:22px;height:22px;accent-color:#2A44E8">On</label>
+            <p style="margin:0;font-size:13px;color:#56605B;line-height:1.45">From the calibration on 12 Dec: delays, trims and EQ for 12 speakers.</p>
+            <a href="#" style="font-size:14px;font-weight:600">Recalibrate</a>
+          </li>
+          <li style="padding:16px 16px 0 16px;border-left:1px solid #C9CFC6;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:#56605B">4</div>
+            <h3 style="margin:0;font-size:16px;font-weight:700">Loudness</h3>
+            <label for="lufs" style="font-size:13px;color:#56605B">Target, −23 LUFS</label>
+            <input id="lufs" type="range" min="-31" max="-10" value="-23" style="accent-color:#18201D">
+            <label for="drc" style="font-size:13px;color:#56605B">Compression</label>
+            <select id="drc" style="height:40px;border:1px solid #C9CFC6;border-radius:8px;background:#F4F6F1;padding:0 8px;color:#18201D"><option>Cinema, 2:1</option></select>
+          </li>
+          <li style="padding:16px 0 0 16px;border-left:1px solid #C9CFC6;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:13px;color:#56605B">5</div>
+            <h3 style="margin:0;font-size:16px;font-weight:700">Output</h3>
+            <label for="head" style="font-size:13px;color:#56605B">Headroom, −3 dB</label>
+            <input id="head" type="range" min="-12" max="0" value="-3" style="accent-color:#18201D">
+            <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" style="width:22px;height:22px;accent-color:#2A44E8">Headphones mode</label>
+            <p style="margin:0;font-size:13px;color:#56605B;line-height:1.45">Renders the room for headphones, using a measured head model.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section aria-label="Live loudness" style="display:flex;align-items:center;gap:24px;border-top:1px solid #C9CFC6;padding-top:16px">
+        <div><div style="font-size:13px;color:#56605B">Now</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">−22.6 LUFS</div></div>
+        <div><div style="font-size:13px;color:#56605B">Peak</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">−4.1 dBFS</div></div>
+        <div><div style="font-size:13px;color:#56605B">Compression</div><div style="font-size:28px;font-weight:700;font-variant-numeric:tabular-nums">−1.8 dB</div></div>
+        <p style="margin:0;font-size:13px;color:#56605B;max-width:300px;line-height:1.45">Measured from the audio leaving the engine, not estimated.</p>
+      </section>
+    </main>
+    
+
+<div style="width:1064px;height:64px;box-sizing:border-box;border-top:1px solid #C9CFC6;background:#F4F6F1;color:#18201D;font-family:'Schibsted Grotesk',sans-serif;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <button aria-label="Pause" style="width:44px;height:44px;border-radius:50%;border:none;background:#2A44E8;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+  <div style="width:260px"><div style="font-size:14px;font-weight:700">Tidal Lines</div><div style="font-size:13px;color:#56605B">The Lowlands · Spotify Connect</div></div>
+  <div style="flex-grow:1;height:4px;background:#C9CFC6;border-radius:2px"><div style="width:38%;height:4px;background:#18201D;border-radius:2px"></div></div>
+  <span style="font-size:13px;color:#56605B;font-variant-numeric:tabular-nums">1:32 / 4:05</span>
+  <label for="miniVol" style="font-size:13px;color:#56605B">Volume</label>
+  <input id="miniVol" type="range" min="0" max="100" value="62" style="width:120px;accent-color:#18201D">
+</div>
+
+  </div>
+</div>
+</body>
+</html>

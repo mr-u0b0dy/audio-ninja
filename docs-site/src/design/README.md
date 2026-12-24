@@ -4,7 +4,8 @@ This section covers the Audio Ninja GUI design system and implementation guides.
 
 ## Contents
 
-- **[Design System](design-system.md)** - Console tokens (bronze-black plates, signal orange for live state), Archivo type, layout, meter scale and accessibility
+- **[UI spec v0.2](ui-spec.md)** - The approved redesign ("Daylight plan", light and dark) for desktop, web and Android, with [mockups](/design/mockups/index.html). Built in track J of the roadmap
+- **[Design System](design-system.md)** - Current GUI (replaced when track J lands): Console tokens (bronze-black plates, signal orange for live state), Archivo type, layout, meter scale and accessibility
 - **[GUI Phase 2 Tasks](../todo/gui-phase2-tasks.md)** - Detailed implementation roadmap (see Roadmap section)
 
 ## Quick Facts
