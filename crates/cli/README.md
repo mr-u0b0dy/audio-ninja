@@ -109,6 +109,22 @@ export AUDIO_NINJA_DAEMON=http://192.168.1.100:8080
 audio-ninja status
 ```
 
+### API token
+
+A daemon on another computer asks for its API token. Show it on the daemon computer,
+then pass it with `--token` or `AUDIO_NINJA_TOKEN` (the TUI uses it too):
+
+```bash
+audio-ninja token show                 # on the daemon computer
+audio-ninja --daemon http://192.168.1.100:8080 --token <token> status
+export AUDIO_NINJA_TOKEN=<token>
+audio-ninja token rotate               # make a new token; the old one stops working
+```
+
+For a daemon on this computer the CLI needs no token. If that daemon asks for one
+(`--require-token-for-loopback`), the CLI reads it from the daemon's token file by itself.
+It never sends that file's token to another computer.
+
 ## Examples
 
 ### Complete Workflow

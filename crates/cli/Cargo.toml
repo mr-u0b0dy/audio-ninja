@@ -15,8 +15,12 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
-clap.workspace = true
+clap = { workspace = true, features = ["env"] }
+dirs = "6"
 uuid.workspace = true
 hound.workspace = true
 ratatui = "0.28"
 crossterm = { version = "0.28", features = ["events"] }
+
+[dev-dependencies]
+tempfile = "3.12"

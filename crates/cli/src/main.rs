@@ -4,6 +4,7 @@
 
 mod calibrate;
 mod setup;
+mod token;
 mod tui;
 
 use anyhow::{Context, Result};
@@ -19,6 +20,11 @@ struct Args {
     /// Daemon API URL
     #[arg(short, long, default_value = "http://127.0.0.1:8080")]
     daemon: String,
+
+    /// API token, needed when the daemon is on another computer
+    /// [default: the daemon's token file, for a daemon on this computer]
+    #[arg(long, env = "AUDIO_NINJA_TOKEN", hide_env_values = true)]
+    token: Option<String>,
 
     #[command(subcommand)]
     command: Commands,
@@ -124,6 +130,10 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// The API token other devices need to reach the daemon
+    #[command(subcommand)]
+    Token(token::TokenCommands),
 }
 
 /// Click-track settings shared by `generate` and `analyze`; both must match.
@@ -300,6 +310,12 @@ async fn read_response(response: reqwest::Response) -> Result<Value> {
     } else {
         serde_json::from_str(&text).unwrap_or(Value::String(text))
     };
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        anyhow::bail!(
+            "the daemon needs its API token: pass --token or set AUDIO_NINJA_TOKEN \
+             (run `audio-ninja token show` on the daemon computer to see it) ({status})"
+        );
+    }
     if !status.is_success() {
         match body.get("error").and_then(Value::as_str) {
             Some(msg) => anyhow::bail!("{msg} ({status})"),
@@ -312,21 +328,30 @@ async fn read_response(response: reqwest::Response) -> Result<Value> {
 pub(crate) struct ApiClient {
     base_url: String,
     client: reqwest::Client,
+    /// Sent as `Authorization: Bearer` with every request.
+    token: Option<String>,
 }
 
 impl ApiClient {
-    fn new(base_url: String) -> Self {
+    fn new(base_url: String, token: Option<String>) -> Self {
         Self {
             base_url,
             client: reqwest::Client::new(),
+            token,
+        }
+    }
+
+    fn authorized(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match &self.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
         }
     }
 
     async fn get(&self, path: &str) -> Result<Value> {
         let url = format!("{}/api/v1{}", self.base_url, path);
         let response = self
-            .client
-            .get(&url)
+            .authorized(self.client.get(&url))
             .send()
             .await
             .context("Failed to send request")?;
@@ -337,7 +362,7 @@ impl ApiClient {
     /// POST, returning the response body (`null` if it is empty).
     async fn post(&self, path: &str, body: Option<Value>) -> Result<Value> {
         let url = format!("{}/api/v1{}", self.base_url, path);
-        let mut request = self.client.post(&url);
+        let mut request = self.authorized(self.client.post(&url));
 
         if let Some(body) = body {
             request = request.json(&body);
@@ -350,28 +375,24 @@ impl ApiClient {
     async fn delete(&self, path: &str) -> Result<()> {
         let url = format!("{}/api/v1{}", self.base_url, path);
         let response = self
-            .client
-            .delete(&url)
+            .authorized(self.client.delete(&url))
             .send()
             .await
             .context("Failed to send request")?;
 
-        if !response.status().is_success() {
-            anyhow::bail!("Request failed with status: {}", response.status());
-        }
-
-        Ok(())
+        read_response(response).await.map(|_| ())
     }
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let client = ApiClient::new(args.daemon.clone());
+    let token = token::resolve(args.token.clone(), &args.daemon);
+    let client = ApiClient::new(args.daemon.clone(), token.clone());
 
     match args.command {
         Commands::Tui => {
-            run_tui(args.daemon).await?;
+            run_tui(args.daemon, token).await?;
         }
 
         Commands::Status => {
@@ -530,12 +551,13 @@ async fn main() -> Result<()> {
         Commands::Latency => setup::latency(&client).await?,
         Commands::Aes67 { json, sdp } => setup::aes67(&client, json, sdp).await?,
         Commands::Config { json } => setup::config(&client, json).await?,
+        Commands::Token(cmd) => token::run(&client, cmd).await?,
     }
 
     Ok(())
 }
 
-async fn run_tui(base_url: String) -> Result<()> {
+async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     use crossterm::{
         execute,
         terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -549,7 +571,7 @@ async fn run_tui(base_url: String) -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let client = ApiClient::new(base_url.clone());
+    let client = ApiClient::new(base_url.clone(), token);
     let mut app = tui::App::new(base_url);
 
     // Initial data load
