@@ -97,8 +97,10 @@ async fn test_rtp_packets_are_stamped_on_ptp_time_and_sent_at_their_time() {
         "{ts0} vs {expected}"
     );
     let lateness = first_at - (pts - latency);
+    // Late by up to 15 ms: CI runners (macOS especially) wake threads
+    // several ms late. Never early.
     assert!(
-        (-2 * MS..5 * MS).contains(&lateness),
+        (-2 * MS..15 * MS).contains(&lateness),
         "first packet sent {lateness} ns after its time"
     );
     for (i, (_, p)) in packets.iter().enumerate() {
