@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
   Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows
   (needs CMake 3.16+ and a C compiler). New crates `audio-ninja-iamf-sys` (raw bindings) and

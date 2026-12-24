@@ -37,8 +37,7 @@ build without the listed modules, and H4's card expects A2 to remove FEC; `contr
 removed under the phase goal. Agent Rule 6 leaves such a PR for the maintainer to merge.
 
 ## Validation
-- `make dev` (fmt, clippy, 511 tests, GUI included) passes on Linux. The GUI needs the
-  icons from PR 61, copied in for the run and not committed.
+- `make dev` (fmt, clippy, 511 tests, GUI included) passes on Linux.
 - `cargo clippy` and `cargo test --workspace --all-features` without the GUI: pass.
 - `cargo doc` with `-D warnings`, the docs site build, and `cargo check` of the fuzz crate:
   pass. The fuzz targets were compiled, not run.
