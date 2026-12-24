@@ -21,6 +21,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
+    events,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
     AppState, OutputKind,
@@ -512,6 +513,8 @@ async fn main() -> Result<()> {
         .route("/api/v1/stats/sync", get(api::stats_sync))
         .route("/api/v1/stats/audio-levels", get(api::stats_audio_levels))
         .route("/api/v1/speakers/{id}/stats", get(api::speaker_stats))
+        // Live events (WebSocket)
+        .route("/api/v1/events", get(events::events_ws))
         // API token
         .merge(auth::routes(api_auth.clone()));
     // Only the GUI (and origins passed with --allow-origin) may call the API
