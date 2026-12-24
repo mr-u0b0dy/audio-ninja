@@ -5,20 +5,20 @@ This directory contains visual assets for the Audio Ninja project.
 ## Images
 
 ### `logo.png`
-- **Dimensions**: 888 × 888 px
+- **Dimensions**: 1776 × 1776 px
 - **Format**: PNG with transparency (RGBA)
-- **File Size**: 1.2 MB
+- **File Size**: 3.8 MB
 - **Purpose**: Application logo/icon (square format)
 - **Usage**: 
   - Documentation site hero image (`docs-site/public/logo.png`)
   - README.md header
   - Website branding
-  - App icon reference
+  - Source for the app icons in `crates/gui/icons/` (regenerate with `make icons`)
 
 ### `github/banner.png`
-- **Dimensions**: 1170 × 584 px
+- **Dimensions**: 1200 × 598 px
 - **Format**: PNG (RGB)
-- **File Size**: 981 KB
+- **File Size**: 1.0 MB
 - **Purpose**: GitHub profile/repository banner (2:1 aspect ratio)
 - **Usage**: 
   - GitHub profile background
