@@ -215,7 +215,7 @@ fn dot(x: &[f32], w: &[f32]) -> f32 {
     let mut acc = [0.0f32; 4];
     let (xc, xr) = x.split_at(x.len() / 4 * 4);
     let (wc, wr) = w.split_at(xc.len());
-    for (a, b) in xc.chunks_exact(4).zip(wc.chunks_exact(4)) {
+    for (a, b) in xc.as_chunks::<4>().0.iter().zip(wc.as_chunks::<4>().0) {
         for k in 0..4 {
             acc[k] += a[k] * b[k];
         }

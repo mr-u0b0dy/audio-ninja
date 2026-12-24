@@ -3,7 +3,7 @@
 ![Audio Ninja Banner](assets/github/banner.png)
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
 [![CI](https://github.com/mr-u0b0dy/audio-ninja/workflows/CI/badge.svg)](https://github.com/mr-u0b0dy/audio-ninja/actions)
 [![codecov](https://codecov.io/gh/mr-u0b0dy/audio-ninja/branch/main/graph/badge.svg)](https://codecov.io/gh/mr-u0b0dy/audio-ninja)
 
@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 ## Quick Start
-- Prerequisites: Rust 1.70+, Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
+- Prerequisites: Rust 1.88+, Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git

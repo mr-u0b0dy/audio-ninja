@@ -4,7 +4,7 @@ Get Audio Ninja running in 5 minutes.
 
 ## Prerequisites
 
-- Rust 1.70 or later
+- Rust 1.88 or later
 - Linux (Ubuntu/Debian) or macOS
 - 200MB disk space
 
