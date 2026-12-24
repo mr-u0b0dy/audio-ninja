@@ -52,8 +52,9 @@ Add to the `protected` ruleset on `main`:
 - Cross-compiling clippy for Windows needs `clang-cl` + `llvm-lib`, and a stub `malloc.h`
   for criterion's `alloca` build script when no Windows SDK is present. Documented in
   `CONTRIBUTING.md`.
-- The claim PR (#51) and this PR both edit the A1 status row. If the claim PR merges
-  first, this branch needs a rebase with this PR's row (`complete`) kept.
+- The claim PR (#51) and this PR both edit the A1 status row. #51 merged first; this
+  branch was rebased and keeps `complete`. With several agents merging at once, auto-merge
+  waits on "branch up to date", so each PR may need more than one rebase.
 
 ## Licences
 No new dependencies.
