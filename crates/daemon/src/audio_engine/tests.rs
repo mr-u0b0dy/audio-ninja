@@ -292,8 +292,8 @@ fn test_tone_reaches_one_speaker() {
     let snap = h.snapshot();
     assert_eq!(snap.test_tone.as_deref(), Some("C"));
     assert!((snap.output_levels[3].peak_db - -20.0).abs() < 0.5);
-    for ch in 0..3 {
-        assert_eq!(snap.output_levels[ch].peak_db, -120.0, "channel {ch}");
+    for (ch, level) in snap.output_levels.iter().take(3).enumerate() {
+        assert_eq!(level.peak_db, -120.0, "channel {ch}");
     }
     assert_eq!(snap.underruns, 0);
 
