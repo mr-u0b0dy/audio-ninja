@@ -597,3 +597,26 @@ async fn test_open_refuses_rates_the_player_cannot_take() {
     assert!(err.contains("44100"), "{err}");
     assert!(server.check_rate(&id, 44_100).is_ok());
 }
+
+#[tokio::test]
+async fn test_idle_connections_count_toward_the_limit() {
+    let (_server, addr, _clock) = start().await;
+    // 64 sockets that never upgrade hold every slot until they time out.
+    let mut idle = Vec::new();
+    for _ in 0..64 {
+        idle.push(TcpStream::connect(addr).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let refused = tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio_tungstenite::connect_async(format!("ws://{addr}{PATH}")),
+    )
+    .await
+    .expect("answered at once");
+    assert!(refused.is_err(), "a 65th connection is refused");
+
+    // A slot frees when an idle socket goes away.
+    idle.pop();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    connect(addr).await;
+}

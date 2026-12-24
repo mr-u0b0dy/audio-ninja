@@ -417,6 +417,24 @@ enum Cmd {
     Flush,
 }
 
+/// One counted connection (see [`SendspinServer::take_slot`]).
+struct Slot(Arc<SendspinServer>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.connections.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// WebSocket limits for both directions: nothing a peer sends may exceed
+/// the largest Noise message (handshake text is smaller still), so a peer
+/// cannot make us buffer tungstenite's default of 64 MiB.
+fn ws_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
+    tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(proto::MAX_NOISE))
+        .max_frame_size(Some(proto::MAX_NOISE))
+}
+
 /// One player, known from its connections.
 struct Player {
     id: String,
@@ -542,6 +560,16 @@ impl SendspinServer {
         })
     }
 
+    /// Count a connection, if there is room; it is uncounted when the slot
+    /// drops.
+    fn take_slot(self: &Arc<Self>) -> Option<Slot> {
+        if self.connections.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
+            self.connections.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
+        Some(Slot(self.clone()))
+    }
+
     pub fn server_id(&self) -> String {
         self.identity.id()
     }
@@ -561,12 +589,15 @@ impl SendspinServer {
                     continue;
                 }
             };
-            if self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS {
+            // Counted from accept, so sockets that never upgrade hold a
+            // slot too (until the handshake timeout).
+            let Some(slot) = self.take_slot() else {
                 debug!("refusing sendspin connection from {addr}: too many");
                 continue;
-            }
+            };
             let server = self.clone();
             tokio::spawn(async move {
+                let _slot = slot;
                 // The error type is tungstenite's callback signature.
                 #[allow(clippy::result_large_err)]
                 let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
@@ -586,7 +617,11 @@ impl SendspinServer {
                 };
                 match tokio::time::timeout(
                     HANDSHAKE_TIMEOUT,
-                    tokio_tungstenite::accept_hdr_async(stream, check),
+                    tokio_tungstenite::accept_hdr_async_with_config(
+                        stream,
+                        check,
+                        Some(ws_config()),
+                    ),
                 )
                 .await
                 {
@@ -608,6 +643,9 @@ impl SendspinServer {
         addr: SocketAddr,
         path: &str,
     ) -> io::Result<Option<String>> {
+        let _slot = self
+            .take_slot()
+            .ok_or_else(|| io::Error::other("too many sendspin connections"))?;
         let stream = TcpStream::connect(addr).await?;
         let host = match addr.ip() {
             IpAddr::V6(ip) => format!("[{ip}]:{}", addr.port()),
@@ -617,7 +655,7 @@ impl SendspinServer {
         // No Origin header, and redirects are never followed.
         let (ws, _) = tokio::time::timeout(
             HANDSHAKE_TIMEOUT,
-            tokio_tungstenite::client_async(url.as_str(), stream),
+            tokio_tungstenite::client_async_with_config(url.as_str(), stream, Some(ws_config())),
         )
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "websocket upgrade timed out"))?
@@ -768,9 +806,7 @@ impl SendspinServer {
     where
         S: AsyncRead + AsyncWrite + Unpin,
     {
-        self.connections.fetch_add(1, Ordering::AcqRel);
         let result = self.session(ws).await;
-        self.connections.fetch_sub(1, Ordering::AcqRel);
         match result {
             Ok(reason) => reason,
             Err(e) => {
@@ -1220,6 +1256,9 @@ impl Channel {
                 Message::Close(_) => return Err(SessionError::Closed),
                 _ => continue, // ping/pong
             };
+            if data.len() > proto::MAX_NOISE {
+                return Err(protocol("transport message too large"));
+            }
             let mut plain = vec![0u8; data.len()];
             let n = self.noise.read_message(&data, &mut plain)?;
             match self.reassembler.push(&plain[..n]).map_err(protocol)? {
