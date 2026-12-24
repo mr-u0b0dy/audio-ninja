@@ -437,3 +437,24 @@ async fn oversized_message_closes_the_stream() {
     // The daemon drops the connection rather than reading it.
     assert!(next(&mut ws, Duration::from_secs(2)).await.is_none());
 }
+
+#[tokio::test]
+async fn a_browser_sending_the_token_as_a_subprotocol_gets_it_picked() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    let addr = serve(app()).await;
+    let mut req = format!("ws://{addr}/api/v1/events")
+        .into_client_request()
+        .unwrap();
+    req.headers_mut().insert(
+        "sec-websocket-protocol",
+        "audio-ninja, bearer.s3cret".parse().unwrap(),
+    );
+    // The client refuses a handshake that picks none of its protocols.
+    let (mut ws, response) = tokio_tungstenite::connect_async(req).await.unwrap();
+    assert_eq!(
+        response.headers()["sec-websocket-protocol"],
+        "bearer.s3cret"
+    );
+    next_of(&mut ws, "hello", Duration::from_secs(2)).await;
+}

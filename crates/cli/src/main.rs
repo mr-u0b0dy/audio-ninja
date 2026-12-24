@@ -596,7 +596,7 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     }
 
     // Live updates; poll only while the event stream is down.
-    let mut events = tui::events::spawn(&base_url_for_events);
+    let mut events = tui::events::spawn(&base_url_for_events, token);
     let mut last_poll = std::time::Instant::now();
 
     let result = loop {

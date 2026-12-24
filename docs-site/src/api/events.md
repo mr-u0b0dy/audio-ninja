@@ -98,6 +98,17 @@ The stream follows the same rules as the rest of the API. A browser page from
 an origin the daemon doesn't know gets `403 Forbidden` when it tries to open the
 WebSocket (see [CORS](reference.md#cors)).
 
+When the daemon asks for its API token (requests from other devices, or from
+this computer with `--require-token-for-loopback`), send it with the upgrade
+request in one of three ways:
+
+- `Authorization: Bearer <token>`, from clients that can set headers (the TUI does)
+- a `bearer.<token>` entry in `Sec-WebSocket-Protocol`, which browsers can send:
+  `new WebSocket(url, ['bearer.' + token])`. The daemon picks that entry as the
+  connection's protocol (the GUI does this)
+- `?access_token=<token>` in the URL. This works too, but the token can end up in
+  logs, so prefer the other two
+
 ## Example (browser or Node 22)
 
 ```javascript

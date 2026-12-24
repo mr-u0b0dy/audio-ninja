@@ -25,7 +25,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Query, State,
     },
-    http::StatusCode,
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -483,6 +483,7 @@ impl Drop for MeterGuard<'_> {
 pub async fn events_ws(
     State(state): State<AppState>,
     Query(q): Query<EventsQuery>,
+    headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
     let names: Option<Vec<String>> = q
@@ -500,9 +501,28 @@ pub async fn events_ws(
         )
             .into_response();
     }
+    // A browser that sent its token as a `bearer.<token>` subprotocol (see
+    // auth.rs) drops the connection unless the server picks a protocol it
+    // offered, so pick that one.
+    let ws = match bearer_protocol(&headers) {
+        Some(p) => ws.protocols([p]),
+        None => ws,
+    };
     ws.max_message_size(MAX_CLIENT_MESSAGE)
         .max_frame_size(MAX_CLIENT_MESSAGE)
         .on_upgrade(move |socket| client(state, socket, sub))
+}
+
+/// The `bearer.<token>` entry a client offered in `Sec-WebSocket-Protocol`.
+fn bearer_protocol(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .find(|p| p.starts_with("bearer."))
+        .map(str::to_string)
 }
 
 async fn send_text(socket: &mut WebSocket, text: &str) -> bool {

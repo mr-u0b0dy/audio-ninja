@@ -46,14 +46,33 @@ pub fn events_url(base_url: &str) -> String {
     format!("{ws}/api/v1/events?topics={TOPICS}")
 }
 
+/// The upgrade request, with the API token when there is one.
+fn request(
+    url: &str,
+    token: Option<&str>,
+) -> Option<tokio_tungstenite::tungstenite::handshake::client::Request> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
+    let mut req = url.into_client_request().ok()?;
+    if let Some(token) = token {
+        let value = HeaderValue::from_str(&format!("Bearer {token}")).ok()?;
+        req.headers_mut().insert("authorization", value);
+    }
+    Some(req)
+}
+
 /// Start the background task. It stops when the receiver is dropped.
-pub fn spawn(base_url: &str) -> mpsc::Receiver<Update> {
+pub fn spawn(base_url: &str, token: Option<String>) -> mpsc::Receiver<Update> {
     let (tx, rx) = mpsc::channel(QUEUE);
     let url = events_url(base_url);
     tokio::spawn(async move {
         let mut delay = Duration::from_secs(1);
         loop {
-            if let Ok((mut ws, _)) = tokio_tungstenite::connect_async(url.as_str()).await {
+            let connected = match request(&url, token.as_deref()) {
+                Some(req) => tokio_tungstenite::connect_async(req).await.ok(),
+                None => None,
+            };
+            if let Some((mut ws, _)) = connected {
                 delay = Duration::from_secs(1);
                 if tx.send(Update::Connected(true)).await.is_err() {
                     return;

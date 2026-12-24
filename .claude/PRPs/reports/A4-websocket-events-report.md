@@ -82,22 +82,13 @@ network, sync, latency stages) every 3 s, and now only while Monitor is shown
 and the window is visible. They are not part of these topics; a `health`
 topic could replace them later (suggest J2 or H2 decide).
 
-## How A3 (token auth) should hook in
-- `/api/v1/events` is an ordinary route in the main router, so A3's
-  `auth::secure` wrapper (PR #56) and the Origin guard apply to the upgrade
-  request. The handler does no auth itself.
-- Browsers cannot set `Authorization` on a WebSocket. With A3 as written, a
-  browser or the GUI on another device cannot open the stream (it falls back to
-  polling, which can send the header). The local GUI is fine while loopback is
-  exempt.
-- Suggested follow-up in `auth.rs` (A3's file, so not done here): for
-  `GET /api/v1/events` only, also accept the token as `?access_token=<token>`
-  or as a `Sec-WebSocket-Protocol` entry `bearer.<token>` (the server must then
-  echo the chosen protocol). Then pass it from `app.js` (`openEventStream`) and
-  the TUI (`tui/events.rs`, `events_url`).
-- Merge note: A3 and A4 both add lines right after the
-  `/api/v1/speakers/{id}/stats` route in `main.rs`; whichever merges second
-  has a one-line conflict to resolve (keep both).
+## Token auth (A3)
+- A3 (PR #56) merged first and already accepts the token for
+  `/api/v1/events` as `?access_token=` or a `bearer.<token>` subprotocol.
+- After rebasing onto it: the handler picks the offered `bearer.<token>`
+  subprotocol (browsers drop the connection otherwise), the GUI sends the saved
+  token that way, and the TUI sends `Authorization: Bearer` with `--token`.
+  Test: `a_browser_sending_the_token_as_a_subprotocol_gets_it_picked`.
 
 ## Files Changed
 

@@ -1867,7 +1867,10 @@ function openEventStream() {
     const url = DAEMON_API.replace(/^http/, 'ws') + '/events?topics=' + EVENT_TOPICS.join(',');
     let ws;
     try {
-        ws = new WebSocket(url);
+        // Browsers can't set Authorization on a WebSocket; the daemon takes
+        // the token as a `bearer.<token>` subprotocol instead.
+        const token = apiToken();
+        ws = token ? new WebSocket(url, [`bearer.${token}`]) : new WebSocket(url);
     } catch {
         scheduleEventStream();
         return;
