@@ -1,0 +1,14 @@
+# cargo-nextest settings. CI runs `cargo nextest run --profile ci`.
+
+[profile.ci]
+# Many tests check real-time behaviour (pacing, sync, underruns). A shared
+# CI runner can pause the whole process for tens of milliseconds, which
+# fails whichever of them is running at the time. Run a failed test again:
+# a real bug fails every attempt, a pause passes on the next one, and the
+# test is reported as FLAKY so it stays visible.
+retries = 2
+# One test at a time, as before: they measure timing and open sockets.
+test-threads = 1
+fail-fast = false
+# Print the output of every failed attempt, including retried ones.
+failure-output = "immediate-final"

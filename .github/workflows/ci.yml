@@ -200,17 +200,22 @@ jobs:
             ${{ runner.os }}-dev-cargo-
             ${{ runner.os }}-cargo-
 
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # Unit, integration and binary tests, except the CLI's e2e tests (they
+      # need LAN discovery). The `ci` profile in .config/nextest.toml retries
+      # a failed test twice: real-time tests fail when the runner pauses.
       # `shell: bash` runs with pipefail, so a failing test fails the step
       # (the log is still uploaded below).
       - name: Run tests
         shell: bash
         run: |
           mkdir -p target/test-results
-          cargo test --workspace --exclude audio-ninja-gui --all-features --no-fail-fast --lib --test '*' -- --skip e2e_ --test-threads=1 2>&1 \
+          cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --all-features --tests -E 'not test(e2e_)' 2>&1 \
             | tee target/test-results/test-output.txt
-
-      - name: Run binary unit tests
-        run: cargo test -p audio-ninja-cli -p audio-ninja-speaker --bins
 
       - name: Run doc tests
         run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
