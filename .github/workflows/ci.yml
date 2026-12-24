@@ -71,10 +71,17 @@ jobs:
         run: cargo fmt --all -- --check
 
   clippy:
-    name: Clippy Lints
-    runs-on: ubuntu-latest
+    # The Linux job keeps the plain name "Clippy Lints": it is a required
+    # check in the `main` ruleset, and renaming it would block every merge.
+    # Other OSes get the OS in brackets, like the build and test jobs.
+    name: ${{ matrix.os == 'ubuntu-latest' && 'Clippy Lints' || format('Clippy Lints ({0})', matrix.os) }}
+    runs-on: ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -110,13 +117,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         profile: [dev, release]
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
           - os: macos-latest
             target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -155,10 +164,15 @@ jobs:
         if: matrix.profile == 'release'
         with:
           name: binaries-${{ matrix.os }}-${{ matrix.target }}
+          # Windows binaries end in .exe; each OS uploads the names it has.
           path: |
             target/release/audio-ninja
             target/release/audio-ninja-daemon
             target/release/audio-ninja-speaker
+            target/release/audio-ninja.exe
+            target/release/audio-ninja-daemon.exe
+            target/release/audio-ninja-speaker.exe
+          if-no-files-found: error
           retention-days: 7
 
   test:
@@ -169,12 +183,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
           - os: macos-latest
             target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
