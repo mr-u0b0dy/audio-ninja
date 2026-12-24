@@ -544,7 +544,7 @@ pub struct SendspinServer {
     connections: AtomicUsize,
     next_conn: AtomicU64,
     /// Close a session that sends nothing, not even a Pong, for this long,
-    /// in ms. Pings go out at a third of it.
+    /// in ms. A session quiet for a third of it is pinged.
     idle_timeout_ms: AtomicU64,
 }
 
@@ -984,10 +984,15 @@ impl SendspinServer {
         loop {
             tokio::select! {
                 _ = ping.tick() => {
-                    if chan.last_heard.elapsed() > idle {
+                    // Only a quiet session is pinged: a working player
+                    // sends time-sync bursts at least every 10 s.
+                    let quiet = chan.last_heard.elapsed();
+                    if quiet > idle {
                         return Err(SessionError::Timeout);
                     }
-                    ws.send(Message::Ping(Default::default())).await?;
+                    if quiet >= idle / 3 {
+                        ws.send(Message::Ping(Default::default())).await?;
+                    }
                 }
                 msg = chan.recv(ws) => {
                     let received = self.now_us();
