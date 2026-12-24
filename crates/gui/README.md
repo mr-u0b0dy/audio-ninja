@@ -68,6 +68,31 @@ cd crates/gui
 cargo tauri build
 ```
 
+## Icons
+
+> **The committed icons are placeholders**, generated from `assets/logo.png`.
+> They stand in until the final app icon is ready.
+
+Tauri compiles the files listed under `bundle.icon` in `tauri.conf.json` into the
+app, so `crates/gui/icons/` has to be in the repository for the GUI to build.
+
+To swap in the final icon (a square PNG, 512×512 or larger, with a transparent
+background), run this from the repository root and commit the result. It needs
+ImageMagick:
+
+```bash
+make icons SOURCE=path/to/icon.png
+```
+
+**Known issue, now fixed:** the icons used to be git-ignored, and
+`scripts/generate-icons.sh` had been deleted, so on a fresh clone the GUI didn't
+compile and `make dev` failed. CI didn't notice because it leaves out
+`audio-ninja-gui`.
+
+**Updating an older clone:** if you still have your own images in
+`crates/gui/icons/`, copy them somewhere else before you pull. Git overwrites
+ignored files without asking, so the placeholders would replace them.
+
 ## Usage
 
 1. **Configure Audio Processing**

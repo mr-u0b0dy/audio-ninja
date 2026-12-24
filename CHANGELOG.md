@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
+- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. Placeholder icons are now in the repo, and `make icons` works again
 
 ## [0.1.0] - 2025-12-28
 

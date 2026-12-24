@@ -6,9 +6,6 @@ Cargo.lock
 
 # GUI build artifacts
 /crates/gui/dist/
-/crates/gui/icons/*.png
-/crates/gui/icons/*.ico
-/crates/gui/icons/*.icns
 /crates/gui/.tauri/
 
 # IDE files

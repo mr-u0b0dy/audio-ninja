@@ -164,7 +164,7 @@ icons:
 	@if [ -z "$(SOURCE)" ]; then \
 		echo "Error: SOURCE variable not set"; \
 		echo "Usage: make icons SOURCE=path/to/icon.png"; \
-		echo "Icon should be 1024x1024 PNG with transparent background"; \
+		echo "Icon should be a square PNG, 512x512 or larger, with transparent background"; \
 		exit 1; \
 	fi
 	@echo "Generating icons from $(SOURCE)..."
