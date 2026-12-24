@@ -362,8 +362,10 @@ async function checkDaemonConnection() {
         uptimeBase = { secs: data.uptime_secs, at: Date.now() };
         showUptime();
         document.getElementById('meterBridge').classList.remove('is-offline');
-        if (!wasConnected) loadFromDaemon();
-        openEventStream();
+        // Read everything first, then let events take over, so an older
+        // reply can't land on top of a newer event.
+        if (!wasConnected) loadFromDaemon().finally(openEventStream);
+        else openEventStream();
     } catch {
         appState.daemon_connected = false;
         daemonEl.textContent = 'Disconnected';
@@ -1832,6 +1834,33 @@ let eventRetryDelay = 1000;
 let eventRetryTimer = null;
 let lastTransport = null;
 let metersSubscribed = false;
+let eventWatchdog = null;
+// The daemon sends a heartbeat every 15 s: this long without any message
+// means the connection is dead even though it hasn't closed.
+const EVENT_SILENCE_MS = 45000;
+
+function feedEventWatchdog(ws) {
+    clearTimeout(eventWatchdog);
+    eventWatchdog = setTimeout(() => ws.close(), EVENT_SILENCE_MS);
+}
+
+// Run `load` after an event; if one is already running, run it once more
+// when it ends, so replies land in order and the last one is current.
+const refetchState = new Map();
+async function refetch(load) {
+    const s = refetchState.get(load) || { running: false, again: false };
+    refetchState.set(load, s);
+    if (s.running) { s.again = true; return; }
+    s.running = true;
+    try {
+        do {
+            s.again = false;
+            await load();
+        } while (s.again);
+    } finally {
+        s.running = false;
+    }
+}
 
 function openEventStream() {
     if (eventSocket || eventRetryTimer) return;
@@ -1848,13 +1877,16 @@ function openEventStream() {
     ws.onopen = () => {
         eventRetryDelay = 1000;
         appState.eventsLive = true;
+        feedEventWatchdog(ws);
     };
     ws.onmessage = (msg) => {
+        feedEventWatchdog(ws);
         let ev;
         try { ev = JSON.parse(msg.data); } catch { return; }
         handleEvent(ev);
     };
     ws.onclose = () => {
+        clearTimeout(eventWatchdog);
         eventSocket = null;
         const wasLive = appState.eventsLive;
         appState.eventsLive = false;
@@ -1907,7 +1939,7 @@ function handleEvent(ev) {
             renderAudioLevels(data);
             break;
         case 'sinks':
-            loadSinks();
+            refetch(loadSinks);
             break;
         case 'speakers': {
             const tone = data.test_tone || null;
@@ -1918,22 +1950,22 @@ function handleEvent(ev) {
             }
             // Don't throw away wiring the user is editing.
             const editing = document.getElementById('routingBody').contains(document.activeElement);
-            if (!appState.routingDirty && !editing) loadLayoutAndRouting();
+            if (!appState.routingDirty && !editing) refetch(loadLayoutAndRouting);
             break;
         }
         case 'calibration':
             renderCalibration(data);
             break;
         case 'config': {
-            loadConfigView();
+            refetch(loadConfigView);
             const editing = document.getElementById('view-processing').contains(document.activeElement);
-            if (!processingTimer && !editing) loadProcessing();
+            if (!processingTimer && !editing) refetch(loadProcessing);
             break;
         }
         case 'lagged':
             loadFromDaemon();
             break;
         default:
-            break;   // hello, subscribed, error
+            break;   // hello, subscribed, heartbeat, error
     }
 }

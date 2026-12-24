@@ -382,3 +382,55 @@ async fn reconnecting_client_gets_state_again() {
     let mut ws = connect(addr, "?topics=transport").await;
     next_of(&mut ws, "transport", Duration::from_secs(2)).await;
 }
+
+#[tokio::test]
+async fn pausing_sends_a_position_event_with_the_new_state() {
+    let app = app();
+    let addr = serve(app.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    load(&app, &dir, 5.0).await;
+    let mut ws = connect(addr, "?topics=position").await;
+    collect(&mut ws, Duration::from_millis(200)).await;
+
+    send(&app, "POST", "/api/v1/transport/play", None).await;
+    collect(&mut ws, Duration::from_millis(400)).await;
+    send(&app, "POST", "/api/v1/transport/pause", None).await;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let ev = next_of(&mut ws, "position", deadline - Instant::now()).await;
+        if ev["data"]["transport_state"] == "Paused" {
+            break;
+        }
+    }
+    send(&app, "POST", "/api/v1/transport/stop", None).await;
+}
+
+#[tokio::test]
+async fn too_many_clients_get_503() {
+    let addr = serve(app()).await;
+    let mut open = Vec::new();
+    for _ in 0..events::MAX_CLIENTS {
+        open.push(connect(addr, "?topics=calibration").await);
+    }
+    // Every socket is counted once its hello has gone out.
+    for ws in &mut open {
+        next_of(ws, "hello", Duration::from_secs(2)).await;
+    }
+    let url = format!("ws://{addr}/api/v1/events");
+    match tokio_tungstenite::connect_async(url).await.unwrap_err() {
+        tokio_tungstenite::tungstenite::Error::Http(resp) => {
+            assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE)
+        }
+        other => panic!("expected HTTP 503, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn oversized_message_closes_the_stream() {
+    let addr = serve(app()).await;
+    let mut ws = connect(addr, "?topics=calibration").await;
+    collect(&mut ws, Duration::from_millis(200)).await;
+    let _ = ws.send(Message::text("x".repeat(64 * 1024))).await;
+    // The daemon drops the connection rather than reading it.
+    assert!(next(&mut ws, Duration::from_secs(2)).await.is_none());
+}

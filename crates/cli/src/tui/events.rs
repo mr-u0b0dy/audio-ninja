@@ -16,6 +16,14 @@ use tokio_tungstenite::tungstenite::Message;
 /// Topics the TUI shows. Meters are left out: the TUI has no meter view.
 pub const TOPICS: &str = "transport,position,sinks,speakers,calibration,config";
 
+/// The daemon sends a heartbeat every 15 s; this long without any message
+/// means the connection is dead even if it hasn't closed.
+pub const SILENCE_LIMIT: Duration = Duration::from_secs(45);
+
+/// Events waiting for the TUI loop. When full, reading from the socket
+/// waits, so a flood can't grow memory.
+const QUEUE: usize = 256;
+
 /// What the background task reports.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
@@ -39,27 +47,27 @@ pub fn events_url(base_url: &str) -> String {
 }
 
 /// Start the background task. It stops when the receiver is dropped.
-pub fn spawn(base_url: &str) -> mpsc::UnboundedReceiver<Update> {
-    let (tx, rx) = mpsc::unbounded_channel();
+pub fn spawn(base_url: &str) -> mpsc::Receiver<Update> {
+    let (tx, rx) = mpsc::channel(QUEUE);
     let url = events_url(base_url);
     tokio::spawn(async move {
         let mut delay = Duration::from_secs(1);
         loop {
             if let Ok((mut ws, _)) = tokio_tungstenite::connect_async(url.as_str()).await {
                 delay = Duration::from_secs(1);
-                if tx.send(Update::Connected(true)).is_err() {
+                if tx.send(Update::Connected(true)).await.is_err() {
                     return;
                 }
-                while let Some(Ok(msg)) = ws.next().await {
+                while let Ok(Some(Ok(msg))) = tokio::time::timeout(SILENCE_LIMIT, ws.next()).await {
                     let Message::Text(text) = msg else { continue };
                     let Ok(value) = serde_json::from_str::<Value>(&text) else {
                         continue;
                     };
-                    if tx.send(Update::Event(value)).is_err() {
+                    if tx.send(Update::Event(value)).await.is_err() {
                         return;
                     }
                 }
-                if tx.send(Update::Connected(false)).is_err() {
+                if tx.send(Update::Connected(false)).await.is_err() {
                     return;
                 }
             }

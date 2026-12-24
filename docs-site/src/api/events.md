@@ -9,7 +9,11 @@ ws://127.0.0.1:8080/api/v1/events
 ```
 
 Every message is JSON with a `type` and a `seq`. `seq` counts up across the
-whole daemon, so a client can tell whether it has seen an event.
+whole daemon, so a client can tell whether it has seen an event of a topic.
+Control messages (`hello`, `subscribed`, `heartbeat`, `lagged`, `error`) carry
+the latest `seq` at the time they were sent; the current state sent after them
+can have lower numbers, so don't use a control message's `seq` to skip topic
+events.
 
 ```json
 { "type": "transport", "seq": 42, "ts_ms": 1767225600123, "data": { "transport_state": "Playing", "...": "..." } }
@@ -25,7 +29,7 @@ you get every topic except `meters`.
 | Topic | Sent when | `data` |
 |-------|-----------|--------|
 | `transport` | Play state, file, live input, loaded media, mode or last error changes | Same as [`GET /transport/playback-status`](reference.md#transport-control) |
-| `position` | The position moves: at most 4 times a second while playing, once when it stops | `position`, `total_samples`, `sample_rate`, `transport_state`, `timeline_error_ms`, `underruns` |
+| `position` | The position moves (at most 4 times a second while playing), playback stops or pauses, or the loaded media changes | `position`, `total_samples`, `sample_rate`, `transport_state`, `timeline_error_ms`, `underruns` |
 | `meters` | Continuously, at your `meter_hz` (1 to 20, default 10) | Same as [`GET /stats/audio-levels`](reference.md#statistics) |
 | `sinks` | A sink opens or closes, its channel count or master role changes, or the default sink changes | `default_sink`, `active` (each `id`, `channels`, `master`) |
 | `speakers` | The layout, the routes, the test tone or the discovered speakers change | `layout_speakers`, `routing_mode`, `routes`, `test_tone`, `discovered` |
@@ -66,10 +70,17 @@ Besides the topics above:
 
 | `type` | Meaning |
 |--------|---------|
-| `hello` | First message. `data`: `version`, `topics` (all of them), `subscribed`, `meter_hz`. Its `seq` is the last event sent so far. |
+| `hello` | First message. `data`: `version`, `topics` (all of them), `subscribed`, `meter_hz`. |
 | `subscribed` | Reply to a subscribe message. `data`: `topics`, `meter_hz`. |
+| `heartbeat` | Every 15 seconds, with empty `data`. If nothing at all arrives for 45 seconds, treat the connection as dead and reconnect. |
 | `lagged` | You fell behind and `data.missed` events were dropped. The daemon then resends the current state of your topics; reread anything else you keep. |
 | `error` | A message could not be read or asked for an unknown topic. `data.message` says why. Your subscription is unchanged and the stream stays open. |
+
+## Limits
+
+- At most 64 clients at once; more get `503 Service Unavailable`.
+- Messages from a client may be at most 4 KB; a larger one closes the
+  connection.
 
 ## Timing
 

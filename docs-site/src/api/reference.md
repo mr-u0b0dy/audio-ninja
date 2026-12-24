@@ -732,8 +732,8 @@ Upgrades to a WebSocket that pushes state changes as JSON events with `type` and
 ```
 
 Change topics with `{"type": "subscribe", "topics": ["transport", "meters"], "meter_hz": 20}`.
-An unknown topic or `meter_hz` in the query returns `400`. See [Live Events](events.md) for every
-event and message.
+An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients get `503`. A
+`heartbeat` arrives every 15 s. See [Live Events](events.md) for every event and message.
 
 ## Audio Output
 

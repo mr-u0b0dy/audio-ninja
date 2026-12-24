@@ -46,6 +46,13 @@ pub const DEFAULT_METER_HZ: u32 = 10;
 pub const MAX_METER_HZ: u32 = 20;
 /// Events a slow client may fall behind by before it is told it lagged.
 const CHANNEL_CAPACITY: usize = 256;
+/// Most clients connected at once; more get `503`.
+pub const MAX_CLIENTS: usize = 64;
+/// Largest message a client may send (a subscribe message is tiny).
+const MAX_CLIENT_MESSAGE: usize = 4096;
+/// A `heartbeat` goes to each client this often, so a client can tell a
+/// dead connection from a quiet one.
+pub const HEARTBEAT: Duration = Duration::from_secs(15);
 
 /// What a client can subscribe to. The name is also the event's `type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -225,7 +232,8 @@ impl EventHub {
 #[derive(Default)]
 struct Sent {
     keys: HashMap<Topic, Value>,
-    position: Option<(u64, Instant)>,
+    /// What the last position event said, and when it went out.
+    position: Option<(Value, Instant)>,
     meters_at: Option<Instant>,
 }
 
@@ -293,34 +301,41 @@ async fn sample(state: &AppState, sent: &mut Sent) {
 
     // Transport: everything but the fields that move on their own.
     let transport = crate::api::playback_status_view(&mode, &snap);
+    // Position and timeline error go out as `position` events.
     let key = without(
         transport.clone(),
-        &["position", "underruns", "timeline_error_ms", "live"],
+        &["position", "timeline_error_ms", "live"],
     );
-    // A live input's stats move; only its device matters for "changed".
+    // A live input's stats move all the time; its device is what matters.
     let key = json!({ "t": key, "live": snap.live.as_ref().map(|l| &l.device) });
     publish_if_changed(hub, sent, Topic::Transport, key, transport);
 
-    // Position: at most 4 Hz while playing, and once when it stops moving.
-    let moved = sent.position.map(|(p, _)| p) != Some(snap.position);
+    // Position: at most 4 Hz while playing; at once when it stops, or when
+    // the state or media changes at the same frame.
+    let media = snap.media.as_ref();
+    let position = json!({
+        "position": snap.position,
+        "total_samples": media.and_then(|m| m.total_frames).unwrap_or(0),
+        "sample_rate": media.map(|m| m.sample_rate).unwrap_or(48000),
+        "transport_state": snap.state,
+        "timeline_error_ms": snap.timeline_error_ms,
+        "underruns": snap.underruns,
+    });
+    let key = without(position.clone(), &["timeline_error_ms"]);
+    let last = sent.position.as_ref().map(|(k, _)| k);
+    let changed = last != Some(&key);
+    let only_moved = last.is_some_and(|k| {
+        without(k.clone(), &["position", "underruns"])
+            == without(key.clone(), &["position", "underruns"])
+    });
     let due = sent
         .position
-        .is_none_or(|(_, at)| now.duration_since(at) >= POSITION_INTERVAL);
+        .as_ref()
+        .is_none_or(|(_, at)| now.duration_since(*at) >= POSITION_INTERVAL);
     let playing = snap.state == PlayState::Playing;
-    if moved && (due || !playing) {
-        sent.position = Some((snap.position, now));
-        let media = snap.media.as_ref();
-        hub.publish(
-            Topic::Position,
-            json!({
-                "position": snap.position,
-                "total_samples": media.and_then(|m| m.total_frames).unwrap_or(0),
-                "sample_rate": media.map(|m| m.sample_rate).unwrap_or(48000),
-                "transport_state": snap.state,
-                "timeline_error_ms": snap.timeline_error_ms,
-                "underruns": snap.underruns,
-            }),
-        );
+    if changed && (due || !playing || !only_moved) {
+        sent.position = Some((key, now));
+        hub.publish(Topic::Position, position);
     }
 
     // Meters: at the fastest rate any client takes; each client thins them
@@ -398,6 +413,9 @@ impl Subscription {
     fn new(topics: Option<&[String]>, meter_hz: Option<u32>) -> Result<Self, String> {
         let topics = match topics {
             None => Topic::defaults(),
+            Some(names) if names.len() > 2 * Topic::ALL.len() => {
+                return Err(format!("too many topics ({})", names.len()));
+            }
             Some(names) => {
                 let mut out = Vec::new();
                 for n in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
@@ -471,10 +489,20 @@ pub async fn events_ws(
         .topics
         .as_deref()
         .map(|t| t.split(',').map(str::to_string).collect());
-    match Subscription::new(names.as_deref(), q.meter_hz) {
-        Ok(sub) => ws.on_upgrade(move |socket| client(state, socket, sub)),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    let sub = match Subscription::new(names.as_deref(), q.meter_hz) {
+        Ok(sub) => sub,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    };
+    if state.events.clients() >= MAX_CLIENTS {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": format!("too many event clients (at most {MAX_CLIENTS})") })),
+        )
+            .into_response();
     }
+    ws.max_message_size(MAX_CLIENT_MESSAGE)
+        .max_frame_size(MAX_CLIENT_MESSAGE)
+        .on_upgrade(move |socket| client(state, socket, sub))
 }
 
 async fn send_text(socket: &mut WebSocket, text: &str) -> bool {
@@ -484,16 +512,21 @@ async fn send_text(socket: &mut WebSocket, text: &str) -> bool {
         .is_ok()
 }
 
-/// Send the latest state of `topics`; returns the highest `seq` sent.
-async fn send_latest(hub: &EventHub, socket: &mut WebSocket, topics: &[Topic]) -> Option<u64> {
-    let mut max = 0;
+/// Send the latest state of `topics`, noting in `sent` the `seq` sent per
+/// topic. Returns false if the client is gone.
+async fn send_latest(
+    hub: &EventHub,
+    socket: &mut WebSocket,
+    topics: &[Topic],
+    sent: &mut HashMap<Topic, u64>,
+) -> bool {
     for ev in hub.latest_for(topics) {
         if !send_text(socket, &ev.json).await {
-            return None;
+            return false;
         }
-        max = max.max(ev.seq);
+        sent.insert(ev.topic, ev.seq);
     }
-    Some(max)
+    true
 }
 
 async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
@@ -520,14 +553,23 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
     if !send_text(&mut socket, &hello).await {
         return;
     }
-    // Live events at or below this were already sent as state.
-    let Some(mut sent_up_to) = send_latest(&hub, &mut socket, &sub.topics).await else {
+    // Per topic, live events at or below this were already sent as state.
+    let mut sent_up_to: HashMap<Topic, u64> = HashMap::new();
+    if !send_latest(&hub, &mut socket, &sub.topics, &mut sent_up_to).await {
         return;
-    };
+    }
     let mut next_meter: Option<Instant> = None;
+    let mut heartbeat =
+        tokio::time::interval_at(tokio::time::Instant::now() + HEARTBEAT, HEARTBEAT);
 
     loop {
         tokio::select! {
+            _ = heartbeat.tick() => {
+                let beat = envelope("heartbeat", hub.current_seq(), json!({}));
+                if !send_text(&mut socket, &beat).await {
+                    break;
+                }
+            }
             msg = socket.recv() => {
                 let text = match msg {
                     Some(Ok(Message::Text(t))) => t,
@@ -554,9 +596,8 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
                         if !send_text(&mut socket, &reply).await {
                             break;
                         }
-                        match send_latest(&hub, &mut socket, &added).await {
-                            Some(s) => sent_up_to = sent_up_to.max(s),
-                            None => break,
+                        if !send_latest(&hub, &mut socket, &added, &mut sent_up_to).await {
+                            break;
                         }
                     }
                     Err(e) => {
@@ -569,7 +610,9 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
             }
             ev = rx.recv() => match ev {
                 Ok(ev) => {
-                    if !sub.wants(ev.topic) || ev.seq <= sent_up_to {
+                    if !sub.wants(ev.topic)
+                        || sent_up_to.get(&ev.topic).is_some_and(|s| ev.seq <= *s)
+                    {
                         continue;
                     }
                     if ev.topic == Topic::Meters {
@@ -598,9 +641,8 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
                     if !send_text(&mut socket, &lagged).await {
                         break;
                     }
-                    match send_latest(&hub, &mut socket, &sub.topics).await {
-                        Some(s) => sent_up_to = sent_up_to.max(s),
-                        None => break,
+                    if !send_latest(&hub, &mut socket, &sub.topics, &mut sent_up_to).await {
+                        break;
                     }
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
@@ -642,6 +684,8 @@ mod tests {
         assert!(Subscription::new(Some(&["nope".into()]), None).is_err());
         assert!(Subscription::new(None, Some(0)).is_err());
         assert!(Subscription::new(None, Some(21)).is_err());
+        let many: Vec<String> = (0..100).map(|_| "transport".to_string()).collect();
+        assert!(Subscription::new(Some(&many), None).is_err());
         // An empty list is allowed: hello and replies only.
         assert!(Subscription::new(Some(&[]), None)
             .unwrap()

@@ -850,7 +850,8 @@ paths:
         (at most 4 Hz while playing), `meters` (same data as
         `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
         `calibration` (same data as `/calibration/status`) and `config`.
-        Control messages: `hello`, `subscribed`, `lagged`, `error`.
+        Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
+        `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
 
         Change topics by sending
         `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`.
@@ -879,6 +880,12 @@ paths:
           description: Switching to the WebSocket protocol
         '400':
           description: Unknown topic or meter_hz out of range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Too many event clients
           content:
             application/json:
               schema:
@@ -928,11 +935,11 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, lagged, error, transport, position, meters, sinks, speakers, calibration, config]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config]
         seq:
           type: integer
           format: int64
-          description: Counts up across the daemon; for hello, subscribed, lagged and error, the last event sent
+          description: Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
           example: 42
         ts_ms:
           type: integer

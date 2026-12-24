@@ -62,6 +62,17 @@ polling while it is down.
 
 All timing: tested in simulation / loopback only (null output).
 
+## After review (Sourcery, Dec 24)
+- Fixed: per-topic replay marks (a resubscribe could drop a queued event of a
+  kept topic); position events also fire when the state or media changes at
+  the same frame; `underruns` changes now send `transport`; at most 64 clients
+  (`503`) and 4 KB client messages; a `heartbeat` every 15 s, and the GUI and
+  TUI reconnect after 45 s of silence; the TUI queue is bounded; GUI refetches
+  after events run one at a time per view, and the first reads finish before
+  events take over.
+- Not changed: plain `ws://` (the API is plain HTTP on the LAN by design; TLS
+  is a non-goal) and authentication of the stream (A3's, see below).
+
 ## GUI polling
 While the stream is open the GUI no longer fetches transport/playback status,
 meters, calibration status or `/status` on a timer. Sinks, routing and config
