@@ -80,6 +80,7 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
             discrete_channels: true,
             max_channels,
             sample_rates: rates,
+            stereo_zone: false,
         },
         is_default,
     })

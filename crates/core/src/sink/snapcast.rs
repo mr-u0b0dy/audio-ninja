@@ -358,6 +358,7 @@ fn sink_info(client_id: &str, label: &str, connected: bool) -> SinkInfo {
             discrete_channels: true,
             max_channels: 1,
             sample_rates: SAMPLE_RATES.to_vec(),
+            stereo_zone: false,
         },
         // Clients follow the server clock through the protocol's time sync.
         clock_domain: "snapcast".to_string(),

@@ -509,6 +509,7 @@ fn sink_info(id: &str, name: &str, connected: bool, problem: Option<&str>) -> Si
             discrete_channels: true,
             max_channels: 1,
             sample_rates: SAMPLE_RATES.to_vec(),
+            stereo_zone: false,
         },
         // Players follow the server clock through the protocol's time sync.
         clock_domain: "sendspin".to_string(),
