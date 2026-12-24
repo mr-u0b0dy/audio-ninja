@@ -102,7 +102,7 @@ Base URL: `http://127.0.0.1:8080/api/v1`
 ### Speaker Management
 
 - **GET** `/speakers` - List all discovered speakers
-- **POST** `/speakers/discover` - Start speaker discovery
+- **POST** `/speakers/discover` - Deprecated, does nothing: speakers join by themselves (see `/sinks`)
 - **GET** `/speakers/:id` - Get single speaker info
 - **DELETE** `/speakers/:id` - Remove speaker
 
@@ -170,11 +170,8 @@ cargo run -- --verbose
 # Test endpoint
 curl http://127.0.0.1:8080/api/v1/status
 
-# Discover speakers
-curl -X POST http://127.0.0.1:8080/api/v1/speakers/discover
-
-# Get speakers
-curl http://127.0.0.1:8080/api/v1/speakers
+# List the outputs, network speakers included
+curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
 ## Future Plans

@@ -119,9 +119,10 @@ pub async fn list_speakers(State(state): State<AppState>) -> Json<Vec<SpeakerInf
 }
 
 /// POST /api/v1/speakers/discover
-pub async fn discover_speakers(State(state): State<AppState>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    engine.start_discovery();
+///
+/// Deprecated, does nothing: network speakers join by themselves and appear in
+/// `GET /sinks`. Kept so that existing clients don't get an error.
+pub async fn discover_speakers() -> StatusCode {
     StatusCode::ACCEPTED
 }
 

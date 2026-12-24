@@ -5,7 +5,6 @@
 use audio_ninja::decode::MediaInfo;
 use audio_ninja::{
     input::{InputManager, InputSource},
-    network::SpeakerDiscovery,
     output::{OutputDevice, OutputManager},
     SpeakerLayout,
 };
@@ -59,7 +58,6 @@ pub struct EngineState {
     pub layout: Option<SpeakerLayout>,
     pub transport_mode: TransportMode,
     pub speaker_stats: HashMap<Uuid, SpeakerStats>,
-    discovery: Option<SpeakerDiscovery>,
 
     // Audio I/O managers
     pub input_manager: InputManager,
@@ -89,7 +87,6 @@ impl EngineState {
             layout: None,
             transport_mode: TransportMode::FilePlayback,
             speaker_stats: HashMap::new(),
-            discovery: None,
             input_manager: InputManager::new(),
             output_manager: OutputManager::new(),
             active_input_source: None,
@@ -101,12 +98,6 @@ impl EngineState {
     /// Handle for sending commands to the audio engine and reading its state.
     pub fn audio(&self) -> AudioEngineHandle {
         self.audio.handle()
-    }
-
-    pub fn start_discovery(&mut self) {
-        if self.discovery.is_none() {
-            self.discovery = Some(SpeakerDiscovery::new());
-        }
     }
 
     pub fn add_speaker(&mut self, speaker: SpeakerInfo) {

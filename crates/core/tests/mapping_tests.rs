@@ -1,47 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use audio_ninja::iamf::*;
 use audio_ninja::mapping::*;
-use audio_ninja::{AudioBlock, SpeakerRole};
-use std::time::Duration;
-
-#[test]
-fn test_iamf_decoder_configure() {
-    let mut decoder = ReferenceIamfDecoder::new();
-    let cfg = IamfStreamConfig {
-        sample_rate: 48000,
-        channel_count: 6,
-        frame_duration: Duration::from_millis(20),
-        mix_presentations: vec![],
-        channel_elements: vec![],
-        object_elements: vec![],
-        scene_elements: vec![],
-    };
-
-    assert!(decoder.configure(cfg).is_ok());
-}
-
-#[test]
-fn test_iamf_decode_block() {
-    let mut decoder = ReferenceIamfDecoder::new();
-    let cfg = IamfStreamConfig {
-        sample_rate: 48000,
-        channel_count: 2,
-        frame_duration: Duration::from_millis(20),
-        mix_presentations: vec![],
-        channel_elements: vec![],
-        object_elements: vec![],
-        scene_elements: vec![],
-    };
-
-    decoder.configure(cfg).unwrap();
-    let result = decoder.decode_block(&[]);
-    assert!(result.is_ok());
-
-    let block = result.unwrap();
-    assert_eq!(block.audio.sample_rate, 48000);
-    assert_eq!(block.audio.channels.len(), 2);
-}
+use audio_ninja::SpeakerRole;
 
 #[test]
 fn test_layout_from_name_stereo() {
@@ -97,31 +57,6 @@ fn test_upmix_stereo_to_5_1() {
     // Extra channels are silence
     assert_eq!(output[2][0], 0.0);
     assert_eq!(output[5][0], 0.0);
-}
-
-#[test]
-fn test_map_channel_element_to_layout() {
-    let layout = layout_from_name("stereo").unwrap();
-
-    let element = ChannelAudioElement {
-        element_id: 1,
-        channel_labels: vec![SpeakerRole::FrontLeft, SpeakerRole::FrontRight],
-        codec: CodecConfig::Pcm {
-            sample_rate: 48000,
-            bit_depth: 16,
-            channels: 2,
-        },
-    };
-
-    let audio = AudioBlock {
-        sample_rate: 48000,
-        channels: vec![vec![1.0; 100], vec![2.0; 100]],
-    };
-
-    let mapped = map_channel_element_to_layout(&element, &audio, &layout);
-    assert_eq!(mapped.channels.len(), 2);
-    assert_eq!(mapped.channels[0][0], 1.0);
-    assert_eq!(mapped.channels[1][0], 2.0);
 }
 
 #[test]

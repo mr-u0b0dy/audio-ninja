@@ -182,7 +182,7 @@ enum SpeakerCommands {
     /// List all speakers
     List,
 
-    /// Discover speakers on the network
+    /// Show how network speakers join
     Discover,
 
     /// Get information about a specific speaker
@@ -391,8 +391,8 @@ async fn main() -> Result<()> {
             }
 
             SpeakerCommands::Discover => {
-                client.post("/speakers/discover", None).await?;
-                println!("Speaker discovery started");
+                println!("Network speakers join by themselves once they are running.");
+                println!("To list the outputs, run: audio-ninja sinks list");
             }
 
             SpeakerCommands::Get { id } => {
