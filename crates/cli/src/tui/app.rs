@@ -35,6 +35,8 @@ pub struct App {
     pub stats: Option<Value>,
     pub error_message: Option<String>,
     pub selected_index: usize,
+    /// The daemon's event stream is open, so nothing is polled.
+    pub events_live: bool,
 }
 
 impl App {
@@ -56,6 +58,7 @@ impl App {
             stats: None,
             error_message: None,
             selected_index: 0,
+            events_live: false,
         }
     }
 
