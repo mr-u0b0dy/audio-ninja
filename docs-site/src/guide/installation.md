@@ -10,6 +10,7 @@ Complete guide for installing Audio Ninja on your system.
 # Build dependencies
 sudo apt-get install -y \
   build-essential \
+  cmake \
   rustup \
   pkg-config \
   libssl-dev \
@@ -23,7 +24,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ```bash
 # Using Homebrew
-brew install rust pkg-config openssl
+brew install rust pkg-config openssl cmake
 
 # Or using rustup
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -32,6 +33,9 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ### Windows
 
 Audio Ninja is not currently supported on Windows. Use WSL2 with Ubuntu or Docker.
+
+CMake (3.16 or later) and a C compiler build the bundled IAMF decoder
+(libiamf); see [IAMF Decoder](/processing/iamf_decoder.md).
 
 ## Clone Repository
 

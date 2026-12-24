@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
+  Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows
+  (needs CMake 3.16+ and a C compiler). New crates `audio-ninja-iamf-sys` (raw bindings) and
+  `audio-ninja-iamf` (safe streaming decoder: Opus, FLAC and LPCM to any libiamf layout).
+  AAC-LC is not built (fdk-aac licence) and libiamf's binaural renderer is left out.
+  Not yet wired into playback (B2). Third-party notices in the new `NOTICE` file.
 - **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
   - Magma/dark orange theme with CSS custom properties and smooth transitions
   - Audio level meters (input L/R, output L/R) with dBFS display

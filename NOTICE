@@ -1,0 +1,52 @@
+Audio Ninja
+Copyright Audio Ninja Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software, built from source and linked into
+the audio-ninja-iamf-sys crate. Its licence and patent texts are in the
+directories listed below and must be distributed with any binary that
+includes it.
+
+--------------------------------------------------------------------------------
+libiamf (AOM IAMF reference decoder), v2.0.1
+https://github.com/AOMediaCodec/libiamf
+Copyright (c) 2022-2025, Alliance for Open Media
+BSD 3-Clause Clear License: crates/iamf-sys/vendor/libiamf/LICENSE
+Alliance for Open Media Patent License 1.0: crates/iamf-sys/vendor/libiamf/PATENTS
+  Includes the Speex resampler (Copyright (C) 2007-2008 Jean-Marc Valin,
+  Copyright (C) 2008 Thorvald Natvig), BSD 3-Clause:
+  crates/iamf-sys/vendor/libiamf/src/iamf_dec/resample.license
+  Includes a WAV writer from opencore-amr (Copyright (C) 2009 Martin Storsjo),
+  Apache License 2.0:
+  crates/iamf-sys/vendor/libiamf/dep_external/src/wav/dep_wavwriter.license
+
+--------------------------------------------------------------------------------
+oar (AOM Open Audio Renderer), as used by libiamf v2.0.1
+https://github.com/AOMediaCodec/oar
+Copyright (c) 2022-2025, Alliance for Open Media
+BSD 3-Clause Clear License: crates/iamf-sys/vendor/libiamf/dep_external/src/oar/LICENSE
+Alliance for Open Media Patent License 1.0:
+  crates/iamf-sys/vendor/libiamf/dep_external/src/oar/PATENTS
+
+--------------------------------------------------------------------------------
+Opus, v1.4
+https://opus-codec.org/
+Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin,
+Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding,
+Erik de Castro Lopo, and others
+BSD 3-Clause License: crates/iamf-sys/vendor/opus/COPYING
+Patent licences: crates/iamf-sys/vendor/opus/LICENSE_PLEASE_READ.txt
+
+--------------------------------------------------------------------------------
+libFLAC, v1.4.3
+https://xiph.org/flac/
+Copyright (C) 2000-2009 Josh Coalson, Copyright (C) 2011-2023 Xiph.Org Foundation
+BSD 3-Clause License: crates/iamf-sys/vendor/flac/COPYING.Xiph
+  md5.c is in the public domain (Colin Plumb).
+
+--------------------------------------------------------------------------------
+Test data: crates/iamf/tests/data/test_000003, test_000032, test_000072 and
+test_000076 are AOM IAMF conformance vectors and reference renders from libiamf
+v2.0.1 (tests/), Copyright (c) Alliance for Open Media, BSD 3-Clause Clear
+License (crates/iamf-sys/vendor/libiamf/LICENSE).

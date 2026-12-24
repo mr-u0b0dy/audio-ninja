@@ -1,0 +1,20 @@
+[package]
+name = "audio-ninja-iamf"
+description = "Safe Rust wrapper around the AOM IAMF reference decoder (libiamf)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+audio-ninja-iamf-sys = { path = "../iamf-sys" }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+hound = { workspace = true }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
