@@ -6,7 +6,7 @@ use super::app::App;
 use crossterm::event::{self, Event, KeyCode};
 
 pub async fn handle_input(app: &mut App) -> bool {
-    if crossterm::event::poll(std::time::Duration::from_millis(250)).unwrap_or(false) {
+    if crossterm::event::poll(std::time::Duration::from_millis(100)).unwrap_or(false) {
         if let Ok(Event::Key(key)) = event::read() {
             match key.code {
                 KeyCode::Char('q') | KeyCode::Esc => {

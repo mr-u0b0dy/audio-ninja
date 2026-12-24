@@ -182,7 +182,8 @@ audio-ninja tui
 
 - **Memory**: ~5-10 MB
 - **CPU**: <1% idle usage
-- **Refresh Rate**: 60 FPS capable (250ms input poll)
+- **Refresh Rate**: 60 FPS capable (100ms input poll)
+- **Updates**: live from the daemon's [event stream](../api/events.md); the footer shows `live`, or `polling` (every 2 s) while the stream is down
 - **Network**: Non-blocking async API calls
 
 ## Architecture
@@ -207,7 +208,6 @@ The TUI is built with three main components:
 ## Future Enhancements
 
 Potential additions for future versions:
-- Auto-refresh with configurable intervals
 - Latency graphs and visualizations
 - Level metering displays
 - Interactive speaker configuration

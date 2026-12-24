@@ -716,6 +716,26 @@ to check the wiring. Send `null` to stop it. A loaded file keeps its position.
 Returns `404` for a speaker not in the layout, `409` while playing, and `400` in auto mode
 when the speaker's index has no channel on the default sink.
 
+### Live Events
+
+#### `GET /api/v1/events` (WebSocket)
+
+Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
+`transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
+`speakers`, `calibration` and `config`. Each topic's current state is sent on subscribe.
+
+**Query Parameters:**
+- `topics` (optional): comma-separated topics; default is all but `meters`
+- `meter_hz` (optional): meter rate, 1–20, default 10
+
+```json
+{ "type": "transport", "seq": 42, "ts_ms": 1767225600123, "data": { "transport_state": "Playing" } }
+```
+
+Change topics with `{"type": "subscribe", "topics": ["transport", "meters"], "meter_hz": 20}`.
+An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients get `503`. A
+`heartbeat` arrives every 15 s. See [Live Events](events.md) for every event and message.
+
 ## Audio Output
 
 The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).

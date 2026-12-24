@@ -220,7 +220,7 @@ fn draw_transport(f: &mut Frame, area: Rect, app: &App) {
     ))];
 
     if let Some(status) = &app.transport_status {
-        text.push(Line::from(format!("{}", status)));
+        text.extend(transport_lines(status));
     } else {
         text.push(Line::from(Span::styled(
             "Loading...",
@@ -235,6 +235,44 @@ fn draw_transport(f: &mut Frame, area: Rect, app: &App) {
         .block(Block::default().borders(Borders::LEFT))
         .wrap(Wrap { trim: true });
     f.render_widget(para, inner);
+}
+
+/// State, source and position from a `transport` event or
+/// `GET /transport/playback-status`.
+fn transport_lines(status: &serde_json::Value) -> Vec<Line<'static>> {
+    let state = status["transport_state"].as_str().unwrap_or("Stopped");
+    let source = status["file"]
+        .as_str()
+        .map(|f| f.rsplit(['/', '\\']).next().unwrap_or(f).to_string())
+        .or_else(|| {
+            status["live"]["device"]
+                .as_str()
+                .map(|d| format!("Live: {d}"))
+        })
+        .unwrap_or_else(|| "nothing loaded".into());
+    let rate = status["sample_rate"].as_u64().unwrap_or(48_000).max(1);
+    let clock = |frames: u64| {
+        let s = frames / rate;
+        format!("{}:{:02}", s / 60, s % 60)
+    };
+    let position = clock(status["position"].as_u64().unwrap_or(0));
+    let total = status["total_samples"].as_u64().unwrap_or(0);
+    let mut lines = vec![
+        Line::from(format!("State:    {state}")),
+        Line::from(format!("Source:   {source}")),
+        Line::from(if total > 0 {
+            format!("Position: {position} / {}", clock(total))
+        } else {
+            format!("Position: {position}")
+        }),
+    ];
+    if let Some(e) = status["last_error"].as_str() {
+        lines.push(Line::from(Span::styled(
+            format!("Last error: {e}"),
+            Style::default().fg(Color::Red),
+        )));
+    }
+    lines
 }
 
 fn draw_calibration(f: &mut Frame, area: Rect, app: &App) {
@@ -287,7 +325,12 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             Span::styled("[q]", Style::default().fg(Color::Yellow)),
             Span::raw(" Quit • "),
             Span::styled("[r]", Style::default().fg(Color::Yellow)),
-            Span::raw(" Refresh"),
+            Span::raw(" Refresh • "),
+            if app.events_live {
+                Span::styled("live", Style::default().fg(Color::Green))
+            } else {
+                Span::styled("polling", Style::default().fg(Color::Yellow))
+            },
         ])
     };
 

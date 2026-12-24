@@ -162,6 +162,7 @@ export default defineUserConfig({
           children: [
             "README.md",
             "reference.md",
+            "events.md",
             "api_usage.md",
             "daemon_workflow.md",
             "release.md",

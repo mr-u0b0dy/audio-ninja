@@ -843,6 +843,58 @@ paths:
         '500':
           description: The new token could not be saved; the old one still works
 
+  /events:
+    get:
+      summary: Live events over a WebSocket
+      description: |
+        Upgrades to a WebSocket (send the usual `Upgrade: websocket` headers).
+        The daemon sends JSON events (see `Event`): first `hello`, then the
+        current state of each subscribed topic, then changes. Topics:
+        `transport` (same data as `/transport/playback-status`), `position`
+        (at most 4 Hz while playing), `meters` (same data as
+        `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
+        `calibration` (same data as `/calibration/status`) and `config`.
+        Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
+        `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
+
+        Change topics by sending
+        `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`.
+        OpenAPI 3.0 cannot describe WebSocket messages; see the Live Events
+        page in the docs for every event.
+      tags: [Events]
+      parameters:
+        - name: topics
+          in: query
+          required: false
+          description: Comma-separated topics. Default is every topic except `meters`.
+          schema:
+            type: string
+            example: transport,position,meters
+        - name: meter_hz
+          in: query
+          required: false
+          description: Meter events per second
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        '101':
+          description: Switching to the WebSocket protocol
+        '400':
+          description: Unknown topic or meter_hz out of range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Too many event clients
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -880,6 +932,26 @@ components:
         format: uuid
 
   schemas:
+    Event:
+      type: object
+      description: One message on the `/events` WebSocket
+      required: [type, seq, ts_ms, data]
+      properties:
+        type:
+          type: string
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config]
+        seq:
+          type: integer
+          format: int64
+          description: Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
+          example: 42
+        ts_ms:
+          type: integer
+          format: int64
+          description: When the daemon sent it, in milliseconds since 1970 (UTC)
+        data:
+          type: object
+          description: Depends on `type`
     StatusResponse:
       type: object
       required: [status, version, uptime_secs]
@@ -1848,3 +1920,5 @@ tags:
     description: System, network, latency, sync, and audio level statistics
   - name: Audio I/O
     description: Input source and output device management
+  - name: Events
+    description: Live events over a WebSocket

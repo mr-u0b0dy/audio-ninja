@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CLI**: `--token` / `AUDIO_NINJA_TOKEN`, `audio-ninja token show` and `token rotate`;
   the TUI sends the token too
 - **GUI**: API token field under Sources, sent with every daemon request
+- **Daemon**: live events over a WebSocket at `GET /api/v1/events`: transport, position (up to 4 Hz),
+  meters (1–20 Hz, opt-in), sinks, speakers, calibration and config, each with a daemon-wide `seq`.
+  Clients pick topics with `?topics=` or a subscribe message and get each topic's current state first
+- **GUI**: transport, meters, calibration, routing and config update from the event stream; polling
+  only runs while the stream is down
+- **TUI**: live transport and calibration from the event stream (footer shows `live`/`polling`); polls
+  every 2 s while the stream is down
 - **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
   - Magma/dark orange theme with CSS custom properties and smooth transitions
   - Audio level meters (input L/R, output L/R) with dBFS display
