@@ -53,6 +53,11 @@ The daemon is safe by default for outside users.
 | Config migration | Pass | Fixture is the exact file a v1 daemon (current `main`) saved, generated from `main` |
 
 ## Edge cases and decisions
+- For A4: `/api/v1/events` (only) also accepts the token as `?access_token=` or a
+  `bearer.<token>` entry in `Sec-WebSocket-Protocol`, because browsers can't set
+  `Authorization` on a WebSocket. A browser that offers a subprotocol fails the handshake
+  unless the server answers with one it offered, so A4's upgrade should select a
+  protocol (e.g. its own name, listed alongside `bearer.<token>`) when one is offered.
 - `persistence_tests::test_newer_file_is_never_overwritten` hard-coded `version = 2` as
   "newer"; it now uses `CONFIG_VERSION + 1`.
 - The token file is loaded even when remote access is off, so `token rotate` and later

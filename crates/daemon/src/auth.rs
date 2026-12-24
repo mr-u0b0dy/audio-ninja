@@ -15,6 +15,11 @@
 //! set, which matters when a reverse proxy on the same machine forwards
 //! requests from the network.
 //!
+//! Browsers can't set `Authorization` on a WebSocket, so the live events
+//! stream (`/api/v1/events`, and only it) also takes the token as an
+//! `access_token` query parameter or a `bearer.<token>` entry in
+//! `Sec-WebSocket-Protocol`.
+//!
 //! This sits behind the Origin guard (`origin_guard.rs`), which still refuses
 //! web pages the daemon doesn't know, token or not.
 
@@ -32,6 +37,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use crate::origin_guard::{reject_unknown_origins, AllowedOrigins};
+
+/// The one route that may carry the token outside `Authorization`.
+pub const EVENTS_PATH: &str = "/api/v1/events";
 
 /// Name of the token file, kept next to the setup file.
 pub const TOKEN_FILE_NAME: &str = "api-token";
@@ -196,10 +204,16 @@ impl ApiAuth {
     /// Whether a request from `peer` (unknown: `None`) with this
     /// `Authorization` header may go through.
     pub fn allows(&self, peer: Option<IpAddr>, authorization: Option<&HeaderValue>) -> bool {
+        self.allows_token(peer, authorization.and_then(bearer))
+    }
+
+    /// Like [`ApiAuth::allows`], with the token already taken from the
+    /// request.
+    pub fn allows_token(&self, peer: Option<IpAddr>, given: Option<&str>) -> bool {
         if self.loopback_exempt && peer.is_some_and(is_loopback) {
             return true;
         }
-        let (Some(expected), Some(given)) = (self.token(), authorization.and_then(bearer)) else {
+        let (Some(expected), Some(given)) = (self.token(), given) else {
             return false;
         };
         same_bytes(expected.as_bytes(), given.as_bytes())
@@ -230,6 +244,30 @@ fn bearer(value: &HeaderValue) -> Option<&str> {
         .filter(|t| !t.is_empty())
 }
 
+/// The token a WebSocket client sent the browser way: `?access_token=` or a
+/// `bearer.<token>` entry in `Sec-WebSocket-Protocol`.
+fn websocket_token(request: &Request) -> Option<String> {
+    let from_query = request.uri().query().and_then(|q| {
+        q.split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(k, _)| *k == "access_token")
+            .map(|(_, v)| v.to_string())
+    });
+    from_query
+        .or_else(|| {
+            request
+                .headers()
+                .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|v| v.split(','))
+                .map(str::trim)
+                .find_map(|p| p.strip_prefix("bearer."))
+                .map(str::to_string)
+        })
+        .filter(|t| !t.is_empty())
+}
+
 /// Compare without stopping at the first difference, so the time taken says
 /// nothing about how much of a guess was right.
 fn same_bytes(a: &[u8], b: &[u8]) -> bool {
@@ -247,7 +285,17 @@ pub async fn require_token(
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(addr)| addr.ip());
-    if auth.allows(peer, request.headers().get(header::AUTHORIZATION)) {
+    let header_token = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(bearer)
+        .map(str::to_string);
+    let token = header_token.or_else(|| {
+        (request.uri().path() == EVENTS_PATH)
+            .then(|| websocket_token(&request))
+            .flatten()
+    });
+    if auth.allows_token(peer, token.as_deref()) {
         return next.run(request).await;
     }
     let message = if request.headers().contains_key(header::AUTHORIZATION) {

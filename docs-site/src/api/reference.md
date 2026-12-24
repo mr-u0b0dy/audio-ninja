@@ -27,6 +27,10 @@ The daemon listens on `127.0.0.1` unless remote access is on (`--bind`, or `bind
 curl -H "Authorization: Bearer $AUDIO_NINJA_TOKEN" http://192.168.1.20:8080/api/v1/status
 ```
 
+Browsers can't set `Authorization` on a WebSocket, so the live events stream
+(`/api/v1/events`, and no other route) also takes the token as `?access_token=<token>` or
+as a `bearer.<token>` entry in `Sec-WebSocket-Protocol`.
+
 #### `POST /auth/token/rotate`
 
 Make a new token. The old one stops working at once, and the new one is saved to the

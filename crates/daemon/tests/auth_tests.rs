@@ -30,6 +30,8 @@ fn app(auth: Arc<ApiAuth>) -> Router {
     let routes = Router::new()
         .route("/api/v1/status", get(api::status))
         .route("/api/v1/transport/play", post(api::transport_play))
+        // Stand-in for A4's WebSocket route: only the token check matters here.
+        .route(auth::EVENTS_PATH, get(|| async { "events" }))
         .merge(auth::routes(auth.clone()));
     let origins = AllowedOrigins::new(Vec::<String>::new()).unwrap();
     auth::secure(routes, auth, &origins).with_state(AppState::new(OutputKind::Null))
@@ -256,4 +258,57 @@ async fn rotating_the_token_retires_the_old_one() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     let response = Call::get("/api/v1/status").token(&new).send(app).await;
     assert_eq!(response.status(), StatusCode::OK);
+}
+
+async fn status_of(app: Router, uri: &str, protocol: Option<&str>) -> StatusCode {
+    let mut request = Request::builder().uri(uri);
+    if let Some(p) = protocol {
+        request = request.header(header::SEC_WEBSOCKET_PROTOCOL, p);
+    }
+    let mut request = request.body(Body::empty()).unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(LAN_PEER.parse::<SocketAddr>().unwrap()));
+    app.oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn the_events_stream_takes_the_token_the_websocket_way() {
+    let app = app(remote_access("s3cret"));
+    let events = auth::EVENTS_PATH;
+    assert_eq!(
+        status_of(app.clone(), events, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        status_of(app.clone(), &format!("{events}?access_token=s3cret"), None).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        status_of(
+            app.clone(),
+            &format!("{events}?topics=transport&access_token=nope"),
+            None
+        )
+        .await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        status_of(app.clone(), events, Some("audio-ninja, bearer.s3cret")).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        status_of(app.clone(), events, Some("bearer.nope")).await,
+        StatusCode::UNAUTHORIZED
+    );
+    // Only the events stream: other routes still need the header.
+    assert_eq!(
+        status_of(
+            app,
+            "/api/v1/status?access_token=s3cret",
+            Some("bearer.s3cret")
+        )
+        .await,
+        StatusCode::UNAUTHORIZED
+    );
 }

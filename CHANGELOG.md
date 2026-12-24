@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Authorization: Bearer <token>`, or get `401`. The daemon makes a random token on first
   use and keeps it in `api-token` next to the setup file (owner-only on Unix). Requests
   from the daemon's own computer stay token-free unless `--require-token-for-loopback`
-  is set. The Origin guard is unchanged. Tested in simulation and loopback only.
+  is set. The live events WebSocket also takes the token as `?access_token=` or a
+  `bearer.<token>` `Sec-WebSocket-Protocol` entry. The Origin guard is unchanged.
+  Tested in simulation and loopback only.
 
 ### Added
 - **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`

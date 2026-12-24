@@ -10,6 +10,9 @@ info:
     own computer don't, unless it runs with `--require-token-for-loopback`.
     A request without the token where one is needed gets 401 with
     `WWW-Authenticate: Bearer`. Show the token with `audio-ninja token show`.
+    The live events WebSocket (`/events`, and only it) also takes the token
+    as `?access_token=<token>` or a `bearer.<token>` entry in
+    `Sec-WebSocket-Protocol`, because browsers can't set headers there.
   version: 0.1.0
   license:
     name: Apache 2.0
