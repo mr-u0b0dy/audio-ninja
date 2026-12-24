@@ -233,7 +233,8 @@ mod tests {
                 buffer_ms: 1500,
             }],
             zones: vec!["http:kitchen".into()],
-            ..DaemonConfig::default()
+            // Zones (a plain array) after routes (tables) must still be valid TOML.
+            ..sample()
         };
         store.save(&cfg).unwrap();
         assert_eq!(store.load().unwrap().unwrap(), cfg);

@@ -742,6 +742,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /zones:
+    get:
+      summary: Stereo-zone sinks playing a downmix of the whole layout
+      tags: [Streams]
+      responses:
+        '200':
+          description: Current zones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zones'
+    post:
+      summary: Replace the stereo-zone sinks (empty list = none)
+      description: >
+        Each sink must report `capabilities.stereo_zone`. Zones play next to
+        the routed speakers (or the default sink in auto routing) and always
+        carry the whole layout folded into stereo; speakers are never routed
+        to them one by one.
+      tags: [Streams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Zones'
+      responses:
+        '200':
+          description: Zones applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zones'
+        '400':
+          description: Unknown sink, a sink that is not a stereo zone, or a sink listed twice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: A sink cannot open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /streams:
+    get:
+      summary: List the HTTP audio streams (http:<name> sinks)
+      description: >
+        Each stream lists its paths with the stream's share token, and full
+        URLs built from the request's Host header. Anyone with a URL can
+        listen, so treat it like a password.
+      tags: [Streams]
+      responses:
+        '200':
+          description: Streams
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  streams:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HttpStream'
+    post:
+      summary: Make an HTTP audio stream (saved in the setup)
+      tags: [Streams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 1-32 of a-z, 0-9, '-' and '_'; the sink id is http:<name>
+                  example: kitchen
+                buffer_ms:
+                  type: integer
+                  description: How much the players are expected to buffer (0-30000)
+                  default: 1000
+      responses:
+        '201':
+          description: Stream made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpStream'
+        '400':
+          description: Invalid name or buffer_ms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: A stream with that name exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /streams/{name}:
+    delete:
+      summary: Remove an HTTP audio stream (and take it out of the zones)
+      tags: [Streams]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed; its listeners' connections end
+        '404':
+          description: No such stream
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /stream/{file}:
+    servers:
+      - url: http://127.0.0.1:8080
+        description: Local daemon (outside /api/v1)
+    get:
+      summary: The audio stream itself
+      description: >
+        `{file}` is `<sink-id>.<ext>`: `wav` (16-bit PCM, sizes unknown),
+        `l16` (`audio/L16`, big-endian, no header) or `flac`. The stream token
+        `t` is the only access check (no bearer token), so renderers the
+        daemon instructs can fetch it. While nothing plays, the stream
+        carries silence. HEAD returns the headers only. A sample-rate change
+        ends the connection; reconnect to get the new rate.
+      tags: [Streams]
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+            example: http:kitchen.flac
+        - name: t
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: An endless audio stream
+          content:
+            audio/wav: {}
+            audio/flac: {}
+            audio/L16: {}
+        '403':
+          description: Missing, wrong or expired stream token
+        '404':
+          description: No such stream, or an unknown format
+
   /processing:
     get:
       summary: Get processing chain settings
@@ -1501,7 +1663,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67]
+          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream]
         channels:
           type: integer
           description: Default channel count; routes may use up to max_channels
@@ -1518,6 +1680,9 @@ components:
               type: array
               items:
                 type: integer
+            stereo_zone:
+              type: boolean
+              description: The sink plays a stereo downmix of the whole layout; add it to /zones instead of routing speakers to it
         clock_domain:
           type: string
         is_default:
@@ -1559,6 +1724,66 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LatencyStage'
+
+    Zones:
+      type: object
+      required: [zones]
+      properties:
+        zones:
+          type: array
+          items:
+            type: string
+          example: ["http:kitchen"]
+
+    HttpStream:
+      type: object
+      properties:
+        name:
+          type: string
+          example: kitchen
+        sink_id:
+          type: string
+          example: http:kitchen
+        sample_rate:
+          type: integer
+        buffer_ms:
+          type: integer
+          description: How much the players are expected to buffer
+        compensated_ms:
+          type: integer
+          description: The part of buffer_ms made up by sending audio early (at most 200)
+        latency_ms:
+          type: integer
+          description: How long after the other outputs the stream is heard (buffer_ms - compensated_ms)
+        clients:
+          type: integer
+        connects:
+          type: integer
+        disconnects:
+          type: integer
+        in_use:
+          type: boolean
+          description: The engine is feeding the stream (it is a zone and audio is playing or paused)
+        formats:
+          type: array
+          items:
+            type: string
+            enum: [wav, l16, flac]
+        paths:
+          $ref: '#/components/schemas/StreamUrls'
+        urls:
+          $ref: '#/components/schemas/StreamUrls'
+
+    StreamUrls:
+      type: object
+      properties:
+        wav:
+          type: string
+          example: /stream/http:kitchen.wav?t=4f1c...
+        l16:
+          type: string
+        flac:
+          type: string
 
     Route:
       type: object
@@ -1746,6 +1971,8 @@ tags:
     description: Loudness, DRC, headroom and binaural processing
   - name: Routing
     description: Sinks, speaker-to-channel routing and the test tone
+  - name: Streams
+    description: HTTP audio streams and stereo zones
   - name: Calibration
     description: Room calibration
   - name: Statistics

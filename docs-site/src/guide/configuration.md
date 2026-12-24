@@ -63,6 +63,7 @@ and any problems the daemon had with it.
 
 version = 1
 default_sink = "cpal:hdmi:CARD=PCH,DEV=0"
+zones = ["http:kitchen"]
 
 [processing]
 headroom_db = 3.0
@@ -93,6 +94,12 @@ sink_id = "cpal:hdmi:CARD=PCH,DEV=0"
 channel = 0
 trim_db = -2.0
 delay_ms = 0.0
+
+# HTTP audio streams; `zones` above lists the stereo zones playing the
+# whole layout (see HTTP audio streams).
+[[http_streams]]
+name = "kitchen"
+buffer_ms = 1000
 ```
 
 Every section is optional. Missing settings take their defaults.

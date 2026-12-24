@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **HTTP audio streams (roadmap A5)**: the stereo-zone sink `http:<name>` serves the whole
+  layout folded into stereo at `/stream/http:<name>.wav|.l16|.flac` (16-bit WAV, raw
+  `audio/L16`, FLAC) for players that pull a URL; DLNA and Cast outputs will reuse it.
+  Stream tokens in the URL (renderer tokens bound to one address), silence while idle,
+  reconnects, and the player's buffering reported as latency (`latency_ms`,
+  `device_latency_ms`). New `--http-stream`, `GET/POST /api/v1/streams`,
+  `DELETE /api/v1/streams/{name}`. Tested in simulation / loopback only.
+- **Stereo zones**: `GET/POST /api/v1/zones`; sinks with `capabilities.stereo_zone` play a
+  downmix of the whole layout next to the routed speakers. Streams and zones are saved in
+  the setup (older setup files load unchanged).
 - **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
   - Magma/dark orange theme with CSS custom properties and smooth transitions
   - Audio level meters (input L/R, output L/R) with dBFS display
