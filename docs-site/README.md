@@ -84,7 +84,6 @@ docs-site/src/
     ├── loudness.md           # Loudness normalization (ITU-R BS.1770)
     ├── drc.md                # Dynamic Range Control
     ├── codecs.md             # Codec support and formats
-    ├── codec_integration.md  # FFmpeg and codec integration guide
     └── firmware_update.md    # Firmware update mechanism
 ```
 

@@ -39,7 +39,6 @@ When using Audio Ninja:
    - Validate speaker identity before pairing
 
 2. **Access Control**
-   - Restrict BLE pairing to authorized devices
    - Use secure WiFi passwords
    - Implement firewall rules for UDP/RTP ports
 
@@ -60,12 +59,7 @@ When using Audio Ninja:
    - Consider IPsec or VPN for sensitive audio
    - Packet injection could affect audio quality
 
-2. **BLE Control**
-   - Pairing uses standard BLE security
-   - Physical proximity required for initial pairing
-   - Monitor for unauthorized connection attempts
-
-3. **Room Calibration**
+2. **Room Calibration**
    - Calibration sweeps can be loud
    - Verify speaker configuration before measurement
    - Store calibration data securely

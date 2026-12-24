@@ -99,7 +99,7 @@ The main overview screen showing:
 Speaker management interface:
 - List of connected speakers with details
 - Speaker capabilities and status
-- Press `[d]` to discover new speakers on the network
+- Network speakers join by themselves; `audio-ninja sinks list` shows them
 
 ### Layout
 

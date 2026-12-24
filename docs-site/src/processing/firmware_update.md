@@ -1,5 +1,10 @@
 # Firmware Update Mechanism Guide
 
+::: warning Not built
+This page is a design sketch. Audio Ninja has no firmware update system today, no Bluetooth
+control channel, and the `transport.rs` module this page extends has been removed.
+:::
+
 This guide covers implementing over-the-air (OTA) firmware update capability for Audio Ninja speakers and connected devices.
 
 ## Overview

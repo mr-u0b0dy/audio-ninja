@@ -87,7 +87,7 @@ Response:
 ```json
 {
   "version": "0.1.0",
-  "features": ["iamf", "rtp", "ble", "calibration", "vbap", "hoa", "hrtf"]
+  "features": ["IAMF", "VBAP", "HOA", "RTP Transport", "Room Calibration"]
 }
 ```
 
