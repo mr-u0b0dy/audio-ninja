@@ -21,6 +21,9 @@ uuid.workspace = true
 hound.workspace = true
 ratatui = "0.28"
 crossterm = { version = "0.28", features = ["events"] }
+# Already built for the core library (Sendspin); MIT.
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3"
 
 [dev-dependencies]
 tempfile = "3.12"

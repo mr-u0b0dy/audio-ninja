@@ -571,7 +571,8 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let client = ApiClient::new(base_url.clone(), token);
+    let client = ApiClient::new(base_url.clone(), token.clone());
+    let base_url_for_events = base_url.clone();
     let mut app = tui::App::new(base_url);
 
     // Initial data load
@@ -584,7 +585,7 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     if let Ok(layout) = client.get("/layout").await {
         app.layout = Some(layout);
     }
-    if let Ok(transport) = client.get("/transport/status").await {
+    if let Ok(transport) = client.get("/transport/playback-status").await {
         app.transport_status = Some(transport);
     }
     if let Ok(calibration) = client.get("/calibration/status").await {
@@ -593,6 +594,10 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     if let Ok(stats) = client.get("/stats").await {
         app.stats = Some(stats);
     }
+
+    // Live updates; poll only while the event stream is down.
+    let mut events = tui::events::spawn(&base_url_for_events, token);
+    let mut last_poll = std::time::Instant::now();
 
     let result = loop {
         terminal.draw(|f| {
@@ -605,6 +610,45 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
 
         if !app.running {
             break Ok(());
+        }
+
+        let mut refetch = tui::events::Refetch::default();
+        while let Ok(update) = events.try_recv() {
+            match update {
+                tui::events::Update::Connected(live) => {
+                    app.events_live = live;
+                    // Catch up on anything missed while it was down.
+                    refetch.speakers |= live;
+                    refetch.outputs |= live;
+                }
+                tui::events::Update::Event(ev) => {
+                    let r = tui::events::apply(&mut app, &ev);
+                    refetch.speakers |= r.speakers;
+                    refetch.outputs |= r.outputs;
+                }
+            }
+        }
+        if refetch.speakers {
+            if let Ok(v) = client.get("/speakers").await {
+                app.speakers = Some(v);
+            }
+            if let Ok(v) = client.get("/layout").await {
+                app.layout = Some(v);
+            }
+        }
+        if refetch.outputs {
+            if let Ok(v) = client.get("/output/status").await {
+                app.output_status = Some(v);
+            }
+        }
+        if !app.events_live && last_poll.elapsed() >= std::time::Duration::from_secs(2) {
+            last_poll = std::time::Instant::now();
+            if let Ok(v) = client.get("/transport/playback-status").await {
+                app.transport_status = Some(v);
+            }
+            if let Ok(v) = client.get("/calibration/status").await {
+                app.calibration_status = Some(v);
+            }
         }
     };
 

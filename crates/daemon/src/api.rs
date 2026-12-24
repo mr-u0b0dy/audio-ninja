@@ -236,18 +236,21 @@ pub async fn transport_play(State(state): State<AppState>) -> Result<StatusCode,
         .await
         .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| error_response(StatusCode::CONFLICT, e))?;
+    state.events.nudge();
     Ok(StatusCode::OK)
 }
 
 /// POST /api/v1/transport/pause
 pub async fn transport_pause(State(state): State<AppState>) -> StatusCode {
     state.engine.read().await.audio().pause();
+    state.events.nudge();
     StatusCode::OK
 }
 
 /// POST /api/v1/transport/stop
 pub async fn transport_stop(State(state): State<AppState>) -> StatusCode {
     state.engine.read().await.audio().stop();
+    state.events.nudge();
     StatusCode::OK
 }
 
@@ -687,7 +690,11 @@ pub async fn aes67_status() -> Json<serde_json::Value> {
 /// The `*_db_*` and `per_speaker_db` values are peak dBFS; `channels` also
 /// carries RMS. Silence and "nothing playing" read -120 dBFS.
 pub async fn stats_audio_levels(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let snap = snapshot(&state).await;
+    Json(audio_levels_view(&snapshot(&state).await))
+}
+
+/// The body of `GET /stats/audio-levels`; also the `meters` event.
+pub fn audio_levels_view(snap: &EngineSnapshot) -> serde_json::Value {
     let peak = |levels: &[audio_ninja::meter::ChannelLevels], i: usize| -> f32 {
         levels
             .get(i)
@@ -705,7 +712,7 @@ pub async fn stats_audio_levels(State(state): State<AppState>) -> Json<serde_jso
             .collect()
     };
 
-    Json(serde_json::json!({
+    serde_json::json!({
         "input_db_left": peak(&snap.input_levels, 0),
         "input_db_right": peak(&snap.input_levels, 1),
         "output_db_left": peak(&snap.output_levels, 0),
@@ -716,7 +723,7 @@ pub async fn stats_audio_levels(State(state): State<AppState>) -> Json<serde_jso
         "input_channels": snap.input_levels,
         "clipping": snap.clipped,
         "source": "engine",
-    }))
+    })
 }
 
 /// GET /api/v1/speakers/:id/stats
@@ -1048,6 +1055,7 @@ pub async fn transport_seek(
         return StatusCode::BAD_REQUEST;
     }
     audio.seek(req.position);
+    state.events.nudge();
     StatusCode::OK
 }
 
@@ -1057,10 +1065,17 @@ pub async fn transport_seek(
 pub async fn playback_status(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
     let snap = engine.audio().snapshot();
-    let media = snap.media.as_ref();
+    Json(playback_status_view(&engine.transport_mode, &snap))
+}
 
-    Json(serde_json::json!({
-        "mode": format!("{:?}", engine.transport_mode),
+/// The body of `GET /transport/playback-status`; also the `transport` event.
+pub fn playback_status_view(
+    mode: &crate::engine::TransportMode,
+    snap: &EngineSnapshot,
+) -> serde_json::Value {
+    let media = snap.media.as_ref();
+    serde_json::json!({
+        "mode": format!("{:?}", mode),
         "file": snap.file.as_ref().map(|p| p.to_string_lossy()),
         "live": snap.live,
         "position": snap.position,
@@ -1072,7 +1087,7 @@ pub async fn playback_status(State(state): State<AppState>) -> Json<serde_json::
         "output": snap.output_name,
         "timeline_error_ms": snap.timeline_error_ms,
         "last_error": snap.last_error,
-    }))
+    })
 }
 
 /// GET /api/v1/processing - Current processing settings

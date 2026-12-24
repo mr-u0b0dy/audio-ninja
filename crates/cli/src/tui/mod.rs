@@ -3,6 +3,7 @@
 //! Terminal User Interface (TUI) module using Ratatui
 
 pub mod app;
+pub mod events;
 pub mod handler;
 pub mod ui;
 

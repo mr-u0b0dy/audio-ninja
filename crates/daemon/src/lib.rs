@@ -9,6 +9,7 @@ pub mod audio_engine;
 pub mod auth;
 pub mod calibrate;
 pub mod engine;
+pub mod events;
 pub mod origin_guard;
 pub mod persist;
 pub mod processing;
@@ -31,6 +32,8 @@ pub struct AppState {
     /// The setup file; `None` when nothing is persisted.
     pub config: Option<Arc<ConfigHandle>>,
     pub calibration: Arc<calibrate::CalibrationService>,
+    /// Live events for `GET /api/v1/events`.
+    pub events: Arc<events::EventHub>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -76,6 +79,7 @@ impl AppState {
             calibration: Arc::new(calibrate::CalibrationService::new(
                 calibrate::system_recorder(),
             )),
+            events: Arc::new(events::EventHub::new()),
         }
     }
 
@@ -166,6 +170,7 @@ impl AppState {
     /// reported, not returned: the change is already live.
     pub async fn remember(&self, change: impl FnOnce(&mut DaemonConfig) + Send + 'static) {
         let Some(handle) = self.config.clone() else {
+            self.events.nudge();
             return;
         };
         let result = tokio::task::spawn_blocking(move || {
@@ -184,6 +189,7 @@ impl AppState {
         if let Ok(Err(e)) | Err(e) = result.map_err(|_| "config task failed") {
             warn!("{e}");
         }
+        self.events.nudge();
     }
 
     pub fn config_view(&self) -> Option<ConfigView> {
