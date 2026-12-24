@@ -10,6 +10,39 @@ See [openapi.yaml](openapi.yaml) for the complete OpenAPI 3.0 specification.
 http://127.0.0.1:8080/api/v1
 ```
 
+## Authentication
+
+The daemon listens on `127.0.0.1` unless remote access is on (`--bind`, or `bind` under
+`[api]` in the setup file; see [Remote access](../guide/configuration.md#remote-access-and-the-api-token)).
+
+- Requests from **other devices** must send the API token:
+  `Authorization: Bearer <token>`. Show it on the daemon computer with
+  `audio-ninja token show`.
+- Requests from the **daemon's own computer** need no token, unless the daemon runs with
+  `--require-token-for-loopback` (or `require_token_for_loopback = true` under `[api]`).
+- A request without the token where one is needed, or with a wrong one, gets
+  `401 Unauthorized` with `WWW-Authenticate: Bearer` and an `error` message.
+
+```bash
+curl -H "Authorization: Bearer $AUDIO_NINJA_TOKEN" http://192.168.1.20:8080/api/v1/status
+```
+
+#### `POST /auth/token/rotate`
+
+Make a new token. The old one stops working at once, and the new one is saved to the
+`api-token` file next to the setup file.
+
+**Response:**
+```json
+{
+  "token": "3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c",
+  "saved": true
+}
+```
+
+`saved` is `false` when the daemon runs with `--no-config`: the token then lasts until
+the daemon stops.
+
 ## Endpoints
 
 ### Status & Info
@@ -780,6 +813,7 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
 All endpoints may return standard HTTP error codes:
 
 - `400 Bad Request`: Invalid request parameters
+- `401 Unauthorized`: The API token is missing or wrong (see [Authentication](#authentication))
 - `404 Not Found`: Resource not found
 - `409 Conflict`: The request conflicts with the engine's state (e.g. Play with no file loaded)
 - `500 Internal Server Error`: Server error
@@ -794,7 +828,7 @@ Error response format:
 
 ## CORS
 
-The API has no authentication, so browsers are limited to known origins. Requests from the bundled GUI (`tauri://localhost`, or `http://tauri.localhost` on Windows) and from native clients that send no `Origin` header, such as the CLI or `curl`, are accepted. A request from any other web page gets `403 Forbidden`.
+Requests from the daemon's own computer don't need the token by default, so browsers are limited to known origins. Requests from the bundled GUI (`tauri://localhost`, or `http://tauri.localhost` on Windows) and from native clients that send no `Origin` header, such as the CLI or `curl`, are accepted. A request from any other web page gets `403 Forbidden`.
 
 To call the API from another browser origin, such as a local dev server, start the daemon with `--allow-origin`, once per origin:
 
