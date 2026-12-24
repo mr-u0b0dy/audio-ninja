@@ -37,7 +37,7 @@ All tracks run in parallel.
 | E. Integration | Home Assistant via MQTT | Planned |
 | F. Packaging | .deb/.rpm + systemd, AUR, Flatpak, Homebrew, .dmg, MSI, winget | Planned |
 | G. Validation | Sync, interop and calibration measured on real hardware; a timed first-install walkthrough | Planned |
-| H. Docs | README and roadmap rewrite; full docs and API reference audit; a rebuilt docs site with an honest homepage, sections by task, the new app look and link checks | Planned |
+| H. Docs | README and roadmap rewrite; full docs and API reference audit; a docs site rebuilt on new tech (Astro + Starlight) with the new app look, an honest homepage, sections by task and link checks | Planned |
 | Could | Measured HRTFs (SOFA), now-playing metadata and artwork | Planned |
 
 ## Not planned
