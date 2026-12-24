@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The open sinks, the router feeding them, and the write path.
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
+use audio_ninja::latency::LatencyBudget;
+use audio_ninja::meter::ChannelLevels;
+use audio_ninja::router::ChannelRouter;
+use audio_ninja::sink::{time_origin, SpeakerSink};
+use audio_ninja::AudioBlock;
+
+use super::{LatencyStageMs, SinkStatus, SpeakerLevel, BLOCK_FRAMES, FLUSH_TIMEOUT};
+
+/// The open sinks and, in manual mode, the router feeding them.
+pub(super) struct Outputs {
+    /// `sinks[0]` is the master.
+    pub(super) sinks: Vec<Box<dyn SpeakerSink>>,
+    pub(super) rate: u32,
+    pub(super) router: Option<ChannelRouter>,
+    pub(super) blocks: Vec<AudioBlock>,
+    /// When each frame of the current run is due; set when output starts.
+    pub(super) timeline: Option<MediaTimeline>,
+    /// Frames written since the timeline was anchored.
+    pub(super) emitted: u64,
+    /// Each sink's `frames_played` when the current run started.
+    pub(super) run_start: Vec<u64>,
+    /// Sinks whose start has been aligned to the timeline in this run.
+    pub(super) aligned: Vec<bool>,
+    /// Each sink's smoothed timeline error (ms) for drift slips.
+    pub(super) drift_ms: Vec<Option<f64>>,
+    /// Frames each sink skipped (+) or repeated (−) this run to follow the
+    /// timeline.
+    pub(super) slipped: Vec<i64>,
+    /// When drift is next checked, on the engine clock.
+    pub(super) next_drift_ns: i64,
+}
+
+/// Start errors beyond this are left alone: something else is wrong.
+const MAX_ALIGN_MS: f64 = 250.0;
+/// How often each sink's drift from the timeline is checked.
+const DRIFT_CHECK_NS: i64 = 100_000_000;
+/// A smoothed error past this is walked back by slipping single frames.
+const DRIFT_TOLERANCE_MS: f64 = 0.3;
+/// Weight of a new measurement in the smoothed error.
+const DRIFT_SMOOTHING: f64 = 0.2;
+/// Most frames slipped per check: 4 every 100 ms is over 800 ppm at
+/// 48 kHz, far beyond any crystal.
+const MAX_SLIP_FRAMES: i64 = 4;
+
+impl Outputs {
+    pub(super) fn master(&self) -> &dyn SpeakerSink {
+        self.sinks[0].as_ref()
+    }
+
+    pub(super) fn ids(&self) -> Vec<String> {
+        self.sinks.iter().map(|s| s.id().to_string()).collect()
+    }
+
+    pub(super) fn set_running(&self, on: bool) {
+        for s in &self.sinks {
+            s.shared().running.store(on, Ordering::Release);
+        }
+    }
+
+    pub(super) fn set_draining(&self, on: bool) {
+        for s in &self.sinks {
+            s.shared().draining.store(on, Ordering::Release);
+        }
+    }
+
+    /// Drop queued audio everywhere. False if a consumer did not respond.
+    pub(super) fn flush(&mut self) -> bool {
+        if let Some(r) = &mut self.router {
+            r.reset();
+        }
+        self.sinks
+            .iter()
+            .all(|s| s.shared().flush_and_wait(FLUSH_TIMEOUT))
+    }
+
+    pub(super) fn frames_played(&self) -> u64 {
+        self.master().shared().frames_played.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn queued_frames(&self) -> usize {
+        self.master().queued_frames()
+    }
+
+    /// The longest lead any open sink needs (network sinks send ahead).
+    pub(super) fn lead_ns(&self) -> i64 {
+        self.sinks.iter().map(|s| s.lead_ns()).max().unwrap_or(0)
+    }
+
+    /// Frames to keep queued: ~100 ms, so meters and seek track what is
+    /// heard, or more when a sink needs audio further ahead; never more than
+    /// the master can hold, or filling would never stop.
+    pub(super) fn target_fill(&self) -> usize {
+        let lead = (self.lead_ns().max(0) as u128 * self.rate as u128 / 1_000_000_000) as usize;
+        let master = self.master();
+        let capacity = master.queued_frames() + master.free_frames();
+        (self.rate as usize / 10)
+            .max(2 * BLOCK_FRAMES)
+            .max(lead + BLOCK_FRAMES)
+            .min(capacity)
+    }
+
+    pub(super) fn needs_fill(&self) -> bool {
+        self.queued_frames() < self.target_fill()
+    }
+
+    /// Mark the start of a run: from here on, frames are measured against
+    /// the timeline.
+    pub(super) fn begin_run(&mut self) {
+        self.run_start = self
+            .sinks
+            .iter()
+            .map(|s| {
+                let sh = s.shared();
+                sh.align_frames.store(0, Ordering::Release);
+                sh.frames_played.load(Ordering::Relaxed)
+            })
+            .collect();
+        self.aligned = vec![false; self.sinks.len()];
+        self.drift_ms = vec![None; self.sinks.len()];
+        self.slipped = vec![0; self.sinks.len()];
+        self.next_drift_ns = 0;
+    }
+
+    /// How far sink `i` is behind (+) or ahead (−) of the timeline, in ms;
+    /// `None` unless it is running and has reported when a frame of this
+    /// run is heard.
+    ///
+    /// Compares the latest frame the sink knows the hearing time of with
+    /// the frame the timeline has due at that time, so the size of the
+    /// device's buffers does not show up as error.
+    pub(super) fn sink_timeline_error_ms(&self, i: usize, clock: &MonotonicClock) -> Option<f64> {
+        let timeline = self.timeline?;
+        let sh = self.sinks.get(i)?.shared();
+        let start = *self.run_start.get(i)?;
+        if !sh.running.load(Ordering::Acquire) {
+            return None;
+        }
+        let at_ns = sh.heard_at_ns.load(Ordering::Acquire);
+        let frame = sh.heard_frame.load(Ordering::Relaxed);
+        if at_ns <= 0 || frame < start {
+            return None;
+        }
+        let heard_at = clock.ns_at(time_origin() + Duration::from_nanos(at_ns as u64));
+        let due = timeline.frames_due(heard_at) as f64;
+        Some((due - (frame - start) as f64) * 1000.0 / self.rate as f64)
+    }
+
+    pub(super) fn timeline_error_ms(&self, clock: &MonotonicClock) -> Option<f64> {
+        self.sink_timeline_error_ms(0, clock)
+    }
+
+    /// Once per run, as soon as a sink reports its first heard frame, skip
+    /// or hold back the frames it starts late or early by. Devices start on
+    /// their next callback after the scheduled moment; this takes that
+    /// granularity out.
+    ///
+    /// After that, each device's clock drifts from the timeline (the
+    /// system clock, which network sinks follow): the error is smoothed and
+    /// walked back by skipping or repeating single frames, a few at a time.
+    pub(super) fn align(&mut self, clock: &MonotonicClock) {
+        let now = clock.now_ns();
+        let check_drift = now >= self.next_drift_ns;
+        if check_drift {
+            self.next_drift_ns = now + DRIFT_CHECK_NS;
+        }
+        for i in 0..self.sinks.len() {
+            if self.aligned.get(i) == Some(&true) {
+                if check_drift {
+                    self.follow_drift(i, clock);
+                }
+                continue;
+            }
+            if self.aligned.get(i).is_none() {
+                continue;
+            }
+            let Some(err) = self.sink_timeline_error_ms(i, clock) else {
+                continue;
+            };
+            self.aligned[i] = true;
+            let frames = (err * self.rate as f64 / 1000.0).round() as i64;
+            if frames != 0 && err.abs() <= MAX_ALIGN_MS {
+                self.sinks[i]
+                    .shared()
+                    .align_frames
+                    .store(frames, Ordering::Release);
+            }
+        }
+    }
+
+    /// Slip sink `i` toward the timeline once its smoothed error passes
+    /// [`DRIFT_TOLERANCE_MS`]. Errors past [`MAX_ALIGN_MS`] are left alone.
+    /// Network sinks paced by the timeline (a lead time) play their audio
+    /// at its stamped time already and ignore slips.
+    fn follow_drift(&mut self, i: usize, clock: &MonotonicClock) {
+        if self.sinks[i].lead_ns() > 0 {
+            return;
+        }
+        let Some(err) = self.sink_timeline_error_ms(i, clock) else {
+            return;
+        };
+        if err.abs() > MAX_ALIGN_MS {
+            return;
+        }
+        let e = match self.drift_ms.get(i).copied().flatten() {
+            Some(prev) => prev + DRIFT_SMOOTHING * (err - prev),
+            None => err,
+        };
+        let mut e2 = e;
+        if e.abs() > DRIFT_TOLERANCE_MS {
+            let frames =
+                ((e.abs() * self.rate as f64 / 1000.0 / 8.0) as i64).clamp(1, MAX_SLIP_FRAMES);
+            let frames = if e > 0.0 { frames } else { -frames };
+            self.sinks[i]
+                .shared()
+                .align_frames
+                .store(frames, Ordering::Release);
+            if let Some(s) = self.slipped.get_mut(i) {
+                *s += frames;
+            }
+            // The slip moves the error by this much; do not count it twice.
+            e2 = e - frames as f64 * 1000.0 / self.rate as f64;
+        }
+        if let Some(d) = self.drift_ms.get_mut(i) {
+            *d = Some(e2);
+        }
+    }
+
+    pub(super) fn status(&self, clock: &MonotonicClock) -> Vec<SinkStatus> {
+        self.sinks
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let sh = s.shared();
+                let device = Duration::from_nanos(sh.device_latency_ns.load(Ordering::Relaxed));
+                let budget = LatencyBudget::new()
+                    .with("block", frames_to_duration(BLOCK_FRAMES, self.rate))
+                    .with("queue", frames_to_duration(s.queued_frames(), self.rate))
+                    .with("device", device);
+                SinkStatus {
+                    id: s.id().to_string(),
+                    channels: s.channels(),
+                    sample_rate: s.sample_rate(),
+                    queued_frames: s.queued_frames(),
+                    underruns: sh.underruns.load(Ordering::Relaxed),
+                    overruns: sh.overruns.load(Ordering::Relaxed),
+                    device_errors: sh.device_errors.load(Ordering::Relaxed),
+                    master: i == 0,
+                    timeline_error_ms: self.sink_timeline_error_ms(i, clock),
+                    slipped_frames: self.slipped.get(i).copied().unwrap_or(0),
+                    device_latency_ms: ms(device),
+                    total_latency_ms: ms(budget.total()),
+                    latency: budget
+                        .stages()
+                        .iter()
+                        .map(|st| LatencyStageMs {
+                            name: st.name.clone(),
+                            ms: ms(st.latency),
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+}
+
+/// Interleave `block` and queue it; frames that do not fit are overruns.
+pub(super) fn write_block(
+    sink: &mut dyn SpeakerSink,
+    block: &AudioBlock,
+    pts_ns: i64,
+    scratch: &mut Vec<f32>,
+) {
+    let frames = block.frame_len();
+    scratch.clear();
+    for i in 0..frames {
+        for ch in &block.channels {
+            scratch.push(ch[i]);
+        }
+    }
+    let written = sink.write_timed(pts_ns, scratch);
+    if written < frames {
+        sink.shared()
+            .overruns
+            .fetch_add((frames - written) as u64, Ordering::Relaxed);
+    }
+}
+
+/// Pair layout speakers with levels by index, reusing the vector.
+pub(super) fn update_speaker_levels(
+    dst: &mut Vec<SpeakerLevel>,
+    speakers: &[String],
+    src: &[ChannelLevels],
+) {
+    if dst.len() != speakers.len() || dst.iter().zip(speakers).any(|(d, s)| d.speaker_id != *s) {
+        *dst = speakers
+            .iter()
+            .map(|s| SpeakerLevel {
+                speaker_id: s.clone(),
+                levels: ChannelLevels::default(),
+            })
+            .collect();
+    }
+    for (i, d) in dst.iter_mut().enumerate() {
+        d.levels = src.get(i).copied().unwrap_or_default();
+    }
+}
+
+fn frames_to_duration(frames: usize, rate: u32) -> Duration {
+    Duration::from_nanos((frames as u64).saturating_mul(1_000_000_000) / rate.max(1) as u64)
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}

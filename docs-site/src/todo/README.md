@@ -23,7 +23,7 @@ Audio Ninja is a wireless immersive audio platform with IAMF support. This roadm
 | **REST API** | ✅ Complete | 100% | Integration |
 | **CLI/TUI** | ✅ Complete | 100% | Maintenance |
 | **GUI** | 🚧 In Progress | 60% | Phase 2c |
-| **Audio Backends** | ⏳ Planned | 0% | Phase 3 |
+| **Audio Backends** | 🚧 In Progress | — | Phase 3: cpal devices (ALSA/PulseAudio/PipeWire via ALSA, CoreAudio, WASAPI), WAV/FLAC decode and live input are in; hardware validation pending |
 
 **Recent Achievements**:
 - ✅ Fixed all CI/CD pipeline issues

@@ -11,11 +11,17 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
 
 ## Highlights
 - Daemon exposes a REST API on port 8080; GUI (Tauri) and CLI are thin clients
-- 3D spatial rendering: IAMF, VBAP, HOA, and HRTF binaural downmix
-- UDP/RTP transport with PTP/NTP clock sync, jitter buffer, and XOR FEC
-- Calibration and DSP: sweeps, IR analysis, delays, trims, EQ, loudness, and DRC
-- Built-in discovery (mDNS), BLE control plane, and flexible speaker layouts (2.0 to 9.1.6+)
-- CI-backed workspace with fuzzing, benches, and 250+ tests
+- Real-time playback engine: WAV/FLAC files or a live input (line-in, loopback), played to
+  local audio devices (cpal) and network speakers at the same time, kept in sync by one
+  clock with per-output drift following
+- Network speakers: the bundled `audio-ninja-speaker` receiver (RTP), Snapcast clients,
+  Sendspin players (partial: player role, PCM/FLAC) and AES67 receivers (software PTP,
+  SAP announcement)
+- 3D spatial rendering: IAMF, VBAP, HOA, and a modelled binaural downmix
+- Measured room calibration: per-speaker sweeps give trims, delays and EQ
+- Processing: DRC, BS.1770 loudness normalisation, limiter and volume
+- Built-in discovery (mDNS) and flexible speaker layouts (2.0 to 9.1.6+)
+- CI-backed workspace with fuzz-style parser tests, benches, and 500+ tests
 
 ## Architecture
 ```mermaid
@@ -57,8 +63,11 @@ cargo run -p audio-ninja-cli --release -- status
 - **Core**: [crates/core/](crates/core/) - Audio processing library
 
 ## Status
-- Completed: IAMF pipeline, VBAP/HOA/HRTF, calibration + DSP, UDP/RTP transport, CLI/GUI clients
-- In progress: libiamf/AOM integration, FFmpeg bindings, expanded GUI features
+- Completed: IAMF pipeline, VBAP/HOA, real-time engine with device and network-speaker
+  outputs, live input, calibration + DSP, CLI/GUI clients
+- Tested against loopback and simulated devices only so far: real-hardware validation of
+  network speakers, AES67, Sendspin, live capture and calibration is still to do
+- In progress: libiamf/AOM integration, more codecs, expanded GUI features
 
 ## Roadmap
 - Full roadmap (including GUI Phase 2 tasks and backend milestones) lives in [docs-site/src/todo/README.md](docs-site/src/todo/README.md) with detailed task breakdowns in [docs-site/src/todo/gui-phase2-tasks.md](docs-site/src/todo/gui-phase2-tasks.md).

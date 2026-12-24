@@ -5,16 +5,206 @@
 //! This provides the API and engine state for testing.
 
 pub mod api;
+pub mod audio_engine;
+pub mod calibrate;
 pub mod engine;
 pub mod origin_guard;
+pub mod persist;
+pub mod processing;
 
+pub use audio_engine::OutputKind;
 pub use engine::EngineState;
 
-use std::{sync::Arc, time::Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
 use tokio::sync::RwLock;
+use tracing::{info, warn};
+
+use persist::{ConfigError, ConfigStore, DaemonConfig};
 
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Arc<RwLock<EngineState>>,
     pub started_at: Instant,
+    /// The setup file; `None` when nothing is persisted.
+    pub config: Option<Arc<ConfigHandle>>,
+    pub calibration: Arc<calibrate::CalibrationService>,
+}
+
+/// The setup as the user chose it, and the file it is kept in.
+pub struct ConfigHandle {
+    store: ConfigStore,
+    desired: Mutex<DaemonConfig>,
+    /// Saving is off when the file must not be overwritten (it is newer, or
+    /// could not be read).
+    writable: bool,
+    warnings: Mutex<Vec<String>>,
+}
+
+/// What `GET /config` shows.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ConfigView {
+    pub path: String,
+    pub persistent: bool,
+    pub config: DaemonConfig,
+    pub warnings: Vec<String>,
+}
+
+impl ConfigHandle {
+    fn warn(&self, message: String) {
+        warn!("{message}");
+        if let Ok(mut w) = self.warnings.lock() {
+            w.push(message);
+        }
+    }
+
+    fn desired(&self) -> DaemonConfig {
+        self.desired.lock().map(|d| d.clone()).unwrap_or_default()
+    }
+}
+
+impl AppState {
+    /// Create the shared state with an audio engine using `output`. Nothing
+    /// is read from or written to disk.
+    pub fn new(output: OutputKind) -> Self {
+        Self {
+            engine: Arc::new(RwLock::new(EngineState::with_output(output))),
+            started_at: Instant::now(),
+            config: None,
+            calibration: Arc::new(calibrate::CalibrationService::new(
+                calibrate::system_recorder(),
+            )),
+        }
+    }
+
+    /// Record calibration sweeps with `recorder` instead of the system's
+    /// input devices.
+    pub fn with_recorder(mut self, recorder: calibrate::RecorderFactory) -> Self {
+        self.calibration = Arc::new(calibrate::CalibrationService::new(recorder));
+        self
+    }
+
+    /// Like [`AppState::new`], keeping the setup in `store`. Call
+    /// [`AppState::restore`] to apply what the file holds.
+    pub fn with_config(output: OutputKind, store: ConfigStore) -> Self {
+        let mut warnings = Vec::new();
+        let (desired, writable) = match store.load() {
+            Ok(Some(cfg)) => (cfg, true),
+            Ok(None) => (DaemonConfig::default(), true),
+            Err(e @ ConfigError::Invalid { .. }) => {
+                warnings.push(e.to_string());
+                (DaemonConfig::default(), true)
+            }
+            Err(e) => {
+                warnings.push(format!("{e}; changes will not be saved"));
+                (DaemonConfig::default(), false)
+            }
+        };
+        for w in &warnings {
+            warn!("{w}");
+        }
+        Self {
+            config: Some(Arc::new(ConfigHandle {
+                store,
+                desired: Mutex::new(desired),
+                writable,
+                warnings: Mutex::new(warnings),
+            })),
+            ..Self::new(output)
+        }
+    }
+
+    /// Apply the stored setup to the engine. A section that cannot be
+    /// applied is reported and kept in the file.
+    pub async fn restore(&self) {
+        let Some(handle) = self.config.clone() else {
+            return;
+        };
+        let cfg = handle.desired();
+        info!("Restoring setup from {}", handle.store.path().display());
+        let audio = self.engine.read().await.audio();
+
+        match cfg.processing.validate() {
+            Ok(()) => audio.set_processing(cfg.processing.clone()),
+            Err(e) => handle.warn(format!("stored processing settings ignored: {e}")),
+        }
+
+        if let Some(layout) = cfg.layout.clone() {
+            let ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
+            self.engine.write().await.set_layout(layout);
+            let a = audio.clone();
+            if let Err(e) = run_blocking(move || a.set_layout(ids)).await {
+                handle.warn(format!("stored layout not applied to the engine: {e}"));
+            }
+        }
+
+        if let Some(id) = cfg.default_sink.clone() {
+            let a = audio.clone();
+            let sink = id.clone();
+            if let Err(e) = run_blocking(move || a.set_default_sink(sink)).await {
+                handle.warn(format!(
+                    "stored default sink {id} is not available ({e}); kept for next time"
+                ));
+            }
+        }
+
+        if !cfg.routes.is_empty() {
+            let a = audio.clone();
+            let routes = cfg.routes.clone();
+            if let Err(e) = run_blocking(move || a.set_routing(routes)).await {
+                handle.warn(format!(
+                    "stored routing not applied ({e}); playing with auto routing, \
+                     the routes are kept for next time"
+                ));
+            }
+        }
+    }
+
+    /// Record a change to the setup and save it. Saving problems are
+    /// reported, not returned: the change is already live.
+    pub async fn remember(&self, change: impl FnOnce(&mut DaemonConfig) + Send + 'static) {
+        let Some(handle) = self.config.clone() else {
+            return;
+        };
+        let result = tokio::task::spawn_blocking(move || {
+            let mut desired = handle.desired.lock().map_err(|_| "config lock poisoned")?;
+            change(&mut desired);
+            if handle.writable {
+                // Saved under the lock so writes land in order.
+                if let Err(e) = handle.store.save(&desired) {
+                    drop(desired);
+                    handle.warn(format!("could not save the setup: {e}"));
+                }
+            }
+            Ok::<_, &str>(())
+        })
+        .await;
+        if let Ok(Err(e)) | Err(e) = result.map_err(|_| "config task failed") {
+            warn!("{e}");
+        }
+    }
+
+    pub fn config_view(&self) -> Option<ConfigView> {
+        let handle = self.config.as_ref()?;
+        Some(ConfigView {
+            path: handle.store.path().display().to_string(),
+            persistent: handle.writable,
+            config: handle.desired(),
+            warnings: handle
+                .warnings
+                .lock()
+                .map(|w| w.clone())
+                .unwrap_or_default(),
+        })
+    }
+}
+
+async fn run_blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, audio_engine::ControlError> + Send + 'static,
+) -> Result<T, String> {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(r) => r.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }

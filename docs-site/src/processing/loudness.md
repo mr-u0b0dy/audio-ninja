@@ -1,50 +1,60 @@
 # Loudness and ITU-R BS.1770
 
-Professional loudness management for audio normalization and mastering.
+Audio Ninja measures loudness as ITU-R BS.1770-4 defines it, and can bring playback
+to a target loudness.
 
-## What is Loudness?
+## What is loudness?
 
-Loudness is measured in **LUFS** (Loudness Units relative to Full Scale), using K-weighting to match human hearing.
+Loudness is measured in **LUFS** (Loudness Units relative to Full Scale). The signal
+is K-weighted, which boosts high frequencies a little for the head and cuts the
+lowest bass, then averaged in 400 ms blocks. Surround channels count 1.5 dB more,
+and the LFE does not count. Blocks quieter than −70 LUFS are ignored, as are blocks
+more than 10 LU below the average of the rest. Silence and quiet passages therefore
+do not drag the result down.
 
-## Target Loudness Levels
-
-| Standard | Target | Use Case |
-|----------|--------|----------|
-| Television | -23 LUFS | Broadcast TV, streaming video |
-| Streaming Music | -14 LUFS | Spotify, Apple Music |
-| Film Theatrical | -27 LUFS | Cinema distribution |
-| Film Home | -20 LUFS | Blu-ray, streaming film |
-
-## Loudness Measurement
+## Measuring a file
 
 ```bash
-# Measure loudness of audio file
-audio-ninja loudness /path/to/audio.wav
-
-# Output:
-# Integrated Loudness: -18.5 LUFS
-# Short-Term Loudness: -16.2 LUFS
-# Loudness Range: 8.5 LU
+audio-ninja loudness song.flac --target streaming_music
 ```
 
-## Loudness Normalization
+```
+song.flac (44100 Hz, 2 ch, 214.3 s)
+Integrated:     -9.8 LUFS
+Loudest 400 ms: -6.1 LUFS
+Sample peak:    -0.1 dBFS
+Gain to -14.0 LUFS: -4.2 dB
+```
 
-Automatically adjust audio to target loudness:
+This works without the daemon. `--json` prints the same figures as JSON.
+
+## Normalizing playback
 
 ```bash
-# Normalize to streaming music loudness
-audio-ninja normalize /path/to/audio.wav --target-loudness -14.0
-
-# Apply and save
-audio-ninja normalize /path/to/audio.wav --target-loudness -14.0 --output normalized.wav
+audio-ninja processing set --loudness streaming_music   # or television, -18, off
 ```
 
-## See Also
+| Target | LUFS | Use |
+|--------|------|-----|
+| `television` | −23 | Broadcast (EBU R 128) |
+| `streaming_music` | −14 | Music streaming services |
+| `film_theatrical` | −27 | Cinema mixes |
+| `film_home` | −20 | Home film |
+
+The daemon measures each file as it plays and sets the gain that brings it to the
+target:
+
+- The gain follows the measurement quickly for the first few seconds, then slowly.
+  It settles on one value for the track instead of riding the music's dynamics, so
+  quiet passages stay quiet.
+- Silence does not move the gain.
+- The gain is held between −24 dB and +12 dB. The limiter (`--headroom`) catches
+  peaks a boost pushes too high.
+
+The measurement starts again for each file. The first second or two of a track
+can be louder or quieter than the rest while the gain settles.
+
+## See also
 
 - [DRC (Dynamic Range Control)](/processing/drc.md)
-- [Calibration Guide](/processing/calibration.md)
 - [Configuration Guide](/guide/configuration.md)
-
----
-
-

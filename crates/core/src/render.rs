@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::hrtf::{BinauralRenderer, HeadphoneProfile, HrtfDatabase, HrtfDataset, HrtfPosition};
+use crate::hrtf::{HeadphoneProfile, SphericalHeadVirtualizer};
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};
 use crate::{AudioBlock, SpeakerLayout};
 use std::time::Duration;
@@ -68,8 +68,7 @@ pub struct ReferenceRenderer {
     loudness_normalizer: Option<LoudnessNormalizer>,
     headroom_manager: HeadroomManager,
     drc: Option<DynamicRangeControl>,
-    binaural_renderer: Option<BinauralRenderer>,
-    current_binaural_position: Option<HrtfPosition>,
+    binaural: Option<SphericalHeadVirtualizer>,
     sample_rate: u32,
 }
 
@@ -80,8 +79,7 @@ impl ReferenceRenderer {
             loudness_normalizer: None,
             headroom_manager: HeadroomManager::new(3.0, sample_rate),
             drc: None,
-            binaural_renderer: None,
-            current_binaural_position: None,
+            binaural: None,
             sample_rate,
         }
     }
@@ -117,10 +115,9 @@ impl ReferenceRenderer {
             self.sample_rate,
         ));
 
-        // Set makeup gain to compensate for reduction
+        // Make up what the compression takes off full scale.
         if let Some(drc) = &mut self.drc {
-            let makeup_gain = (threshold_db * (ratio - 1.0)) / ratio;
-            drc.set_makeup_gain(makeup_gain);
+            drc.set_makeup_gain(DynamicRangeControl::auto_makeup_db(ratio, threshold_db));
         }
     }
 
@@ -146,87 +143,68 @@ impl ReferenceRenderer {
             .set_lookahead_ms(self.sample_rate, lookahead_ms);
     }
 
-    /// Enable binaural rendering for headphone playback
-    /// Sets default position to front (0°, 0°) at 1 meter distance
-    pub fn enable_binaural(&mut self, headphone_profile: HeadphoneProfile) -> anyhow::Result<()> {
-        let db = HrtfDatabase::new(HrtfDataset::Kemar, self.sample_rate);
-        self.binaural_renderer = Some(BinauralRenderer::new(db, headphone_profile));
-        // Set default position (front-center at 1m)
-        self.current_binaural_position = Some(HrtfPosition::new(0.0, 0.0, 1.0));
+    /// Enable binaural rendering for headphone playback: each channel
+    /// plays from its virtual loudspeaker through a spherical-head model.
+    /// Headphone EQ profiles are accepted but not applied yet.
+    pub fn enable_binaural(&mut self, _headphone_profile: HeadphoneProfile) -> anyhow::Result<()> {
+        self.binaural = Some(SphericalHeadVirtualizer::new(self.sample_rate));
         Ok(())
     }
 
     /// Disable binaural rendering
     pub fn disable_binaural(&mut self) {
-        self.binaural_renderer = None;
-        self.current_binaural_position = None;
+        self.binaural = None;
     }
 
-    /// Set spatial position for binaural rendering (front-left virtual speaker for now)
-    pub fn set_binaural_position(&mut self, azimuth_deg: f32, elevation_deg: f32, distance_m: f32) {
-        self.current_binaural_position =
-            Some(HrtfPosition::new(azimuth_deg, elevation_deg, distance_m));
+    /// Turn the virtual loudspeakers: `azimuth_deg` positive to the left.
+    /// Elevation and distance are not modelled.
+    pub fn set_binaural_position(
+        &mut self,
+        azimuth_deg: f32,
+        _elevation_deg: f32,
+        _distance_m: f32,
+    ) {
+        if let Some(b) = &mut self.binaural {
+            b.set_rotation(azimuth_deg);
+        }
     }
 
     /// Check if binaural rendering is enabled
     pub fn has_binaural(&self) -> bool {
-        self.binaural_renderer.is_some()
+        self.binaural.is_some()
     }
 }
 
 impl Renderer for ReferenceRenderer {
     fn render(&mut self, mut input: AudioBlock, opts: &RenderOptions) -> AudioBlock {
+        let frames = input.frame_len();
+
         // Apply DRC if enabled
         if let Some(drc) = &mut self.drc {
             drc.process(&mut input);
         }
 
-        // Apply loudness normalization if configured
-        if let Some(loudness) = &mut self.loudness_normalizer {
-            loudness.normalize(&mut input);
-        } else if let Some(target) = &opts.target_loudness {
-            // Use option if normalizer not explicitly configured
-            let mut normalizer = LoudnessNormalizer::new(input.sample_rate, target.clone());
-            normalizer.normalize(&mut input);
-        }
-
-        // Apply headroom protection (always enabled)
-        self.headroom_manager.apply_limiting(&mut input);
-
-        // Apply binaural downmix if enabled
-        if let (Some(binaural), Some(position)) =
-            (&self.binaural_renderer, &self.current_binaural_position)
-        {
-            // For simplicity, use first channel or mix all channels
-            let mono_input: Vec<f32> = if input.channels.len() == 1 {
-                input.channels[0].clone()
-            } else if input.channels.len() == 2 {
-                // Mix L+R to mono for binaural processing
-                input.channels[0]
-                    .iter()
-                    .zip(input.channels[1].iter())
-                    .map(|(l, r)| (l + r) * 0.5)
-                    .collect()
-            } else {
-                // Mix all channels to mono
-                let len = input.channels.iter().map(|ch| ch.len()).max().unwrap_or(0);
-                (0..len)
-                    .map(|i| {
-                        input
-                            .channels
-                            .iter()
-                            .filter_map(|ch| ch.get(i))
-                            .sum::<f32>()
-                            / input.channels.len().max(1) as f32
-                    })
-                    .collect()
-            };
-
-            // Render binaural
-            if let Ok((left, right)) = binaural.render(&mono_input, position) {
-                input.channels = vec![left, right];
+        // Loudness normalization: the configured target, else the option's.
+        // The normalizer measures the programme as it plays, so it is kept.
+        if self.loudness_normalizer.is_none() {
+            if let Some(target) = &opts.target_loudness {
+                self.loudness_normalizer =
+                    Some(LoudnessNormalizer::new(self.sample_rate, target.clone()));
             }
         }
+        if let Some(loudness) = &mut self.loudness_normalizer {
+            loudness.normalize(&mut input);
+        }
+
+        // Binaural: every channel to its virtual speaker, then the two ears.
+        if let Some(binaural) = &mut self.binaural {
+            let (left, right) = binaural.process(&input.channels);
+            input.channels = vec![left, right];
+        }
+
+        // Apply headroom protection (always enabled), on the final channels.
+        self.headroom_manager.apply_limiting(&mut input);
+        debug_assert_eq!(input.frame_len(), frames);
 
         input
     }
@@ -235,6 +213,25 @@ impl Renderer for ReferenceRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_binaural_keeps_block_length() {
+        let mut renderer = ReferenceRenderer::new(48000);
+        renderer
+            .enable_binaural(HeadphoneProfile::Flat)
+            .expect("binaural");
+        let input = AudioBlock {
+            sample_rate: 48000,
+            channels: vec![vec![0.1; 1024], vec![0.1; 1024]],
+        };
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        let out = renderer.render(input, &opts);
+        assert_eq!(out.channels.len(), 2);
+        assert_eq!(out.frame_len(), 1024);
+    }
 
     #[test]
     fn test_render_options_default() {
@@ -351,18 +348,24 @@ mod tests {
     fn test_renderer_apply_drc_preset() {
         let mut renderer = ReferenceRenderer::new(48000);
         renderer.apply_drc_preset(DRCPreset::Speech);
+        renderer.set_headroom_db(0.1); // keep the limiter out of the way
 
         let block = AudioBlock {
             sample_rate: 48000,
             channels: vec![vec![0.5; 480]],
         };
 
-        let opts = RenderOptions::default();
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
         let output = renderer.render(block, &opts);
 
         assert_eq!(output.sample_rate, 48000);
-        // Output should have reduced peaks compared to input due to compression
-        assert!(output.channels[0].iter().all(|&s| s.abs() <= 0.5));
+        // -6 dBFS is 10 dB over the -16 dB threshold: 3:1 takes 6.7 dB off
+        // and the make-up adds 10.7 dB back, so it plays at about -2 dBFS.
+        let db = 20.0 * output.channels[0][479].abs().log10();
+        assert!((db - (-2.0)).abs() < 0.1, "{db} dBFS");
     }
 
     #[test]
@@ -378,20 +381,31 @@ mod tests {
     }
 
     #[test]
-    fn test_renderer_binaural_position() {
+    fn test_renderer_binaural_rotation_moves_a_centre_source() {
+        let block = || AudioBlock {
+            sample_rate: 48000,
+            channels: vec![(0..4800)
+                .map(|i| 0.3 * (i as f32 * 2.0 * std::f32::consts::PI * 4000.0 / 48000.0).sin())
+                .collect()],
+        };
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        let energy = |x: &[f32]| x[1000..].iter().map(|v| v * v).sum::<f32>();
         let mut renderer = ReferenceRenderer::new(48000);
-        renderer
-            .enable_binaural(HeadphoneProfile::ClosedBack)
-            .unwrap();
+        renderer.enable_binaural(HeadphoneProfile::Flat).unwrap();
+        let out = renderer.render(block(), &opts);
+        let (l, r) = (energy(&out.channels[0]), energy(&out.channels[1]));
+        assert!(
+            (l / r - 1.0).abs() < 1e-3,
+            "a centre source is equal in both ears"
+        );
 
-        renderer.set_binaural_position(0.0, 0.0, 1.0);
-        assert!(renderer.current_binaural_position.is_some());
-
-        if let Some(pos) = &renderer.current_binaural_position {
-            assert_eq!(pos.azimuth, 0.0);
-            assert_eq!(pos.elevation, 0.0);
-            assert_eq!(pos.distance, 1.0);
-        }
+        renderer.set_binaural_position(60.0, 0.0, 1.0); // turn it to the left
+        let out = renderer.render(block(), &opts);
+        let (l, r) = (energy(&out.channels[0]), energy(&out.channels[1]));
+        assert!(l > 4.0 * r, "turned left: left {l}, right {r}");
     }
 
     #[test]
@@ -439,24 +453,5 @@ mod tests {
             !output.channels.is_empty(),
             "Should have at least 1 channel"
         );
-    }
-
-    #[test]
-    fn test_renderer_binaural_without_position() {
-        let mut renderer = ReferenceRenderer::new(48000);
-        renderer.enable_binaural(HeadphoneProfile::IEM).unwrap();
-        // Note: disable position to test fallback
-        renderer.current_binaural_position = None;
-
-        let block = AudioBlock {
-            sample_rate: 48000,
-            channels: vec![vec![0.5; 480]],
-        };
-
-        let opts = RenderOptions::default();
-        let output = renderer.render(block, &opts);
-
-        // Should pass through without binaural processing since no position set
-        assert_eq!(output.channels.len(), 1);
     }
 }

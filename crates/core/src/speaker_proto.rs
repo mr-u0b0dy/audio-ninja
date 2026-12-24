@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Audio Ninja speaker protocol, version 1.
+//!
+//! **Control** (UDP, speaker → daemon): a 6-byte header (`ANSP`, version,
+//! 0) followed by a JSON [`Control`] message. A speaker sends `hello` every
+//! second; the daemon answers `welcome` and streams to the address the
+//! hellos come from. A speaker that stays silent for a few seconds is
+//! forgotten; `bye` forgets it at once.
+//!
+//! **Media** (UDP, daemon → speaker): RTP version 2, payload type 96, one
+//! channel of 16-bit big-endian PCM (L16). The RTP timestamp counts frames.
+//! A one-byte header extension (RFC 8285, profile `0xBEDE`) carries element
+//! 1, 16 bytes, big-endian:
+//!
+//! | bytes | field |
+//! |---|---|
+//! | 0–7 | presentation time of the first frame, daemon clock, ns |
+//! | 8–11 | sample rate |
+//! | 12–13 | epoch: changes when queued audio must be dropped (seek, pause) |
+//! | 14–15 | reserved, zero |
+//!
+//! The daemon clock is the one its time-sync service (see
+//! [`crate::timesync`]) answers with.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+pub const MAGIC: [u8; 4] = *b"ANSP";
+pub const VERSION: u8 = 1;
+pub const CONTROL_HEADER_LEN: usize = 6;
+/// Larger control datagrams are refused.
+pub const MAX_CONTROL_LEN: usize = 1024;
+pub const PAYLOAD_TYPE: u8 = 96;
+/// 10 ms at 48 kHz; 960 payload bytes keep packets well inside an MTU.
+pub const FRAMES_PER_PACKET: usize = 480;
+/// Larger media payloads are refused.
+pub const MAX_FRAMES_PER_PACKET: usize = 2048;
+const RTP_HEADER_LEN: usize = 12;
+const EXT_PROFILE: u16 = 0xBEDE;
+const EXT_ID: u8 = 1;
+const EXT_DATA_LEN: usize = 16;
+/// Element header + data, padded to whole 32-bit words.
+const EXT_WORDS: usize = (1 + EXT_DATA_LEN).div_ceil(4);
+const MAX_ID_LEN: usize = 64;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ProtoError {
+    #[error("not an Audio Ninja speaker packet")]
+    BadMagic,
+    #[error("unsupported protocol version {0}")]
+    Version(u8),
+    #[error("packet too short or too long")]
+    Length,
+    #[error("malformed control message: {0}")]
+    Control(String),
+    #[error("not an Audio Ninja media packet: {0}")]
+    Media(&'static str),
+}
+
+/// Control messages.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Control {
+    Hello {
+        id: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        version: String,
+    },
+    Welcome {
+        /// Port of the daemon's time-sync service (same host).
+        timesync_port: u16,
+        /// Rate the stream currently runs at, if one is open.
+        #[serde(default)]
+        sample_rate: Option<u32>,
+    },
+    Bye {
+        id: String,
+    },
+}
+
+/// A speaker id is safe to show and to put in a sink id: 1–64 characters
+/// of letters, digits, `-`, `_` and `.`.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_LEN
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+pub fn encode_control(msg: &Control) -> Vec<u8> {
+    let mut out = Vec::with_capacity(64);
+    out.extend_from_slice(&MAGIC);
+    out.push(VERSION);
+    out.push(0);
+    serde_json::to_writer(&mut out, msg).expect("control messages serialise");
+    out
+}
+
+pub fn decode_control(b: &[u8]) -> Result<Control, ProtoError> {
+    if b.len() < CONTROL_HEADER_LEN || b.len() > MAX_CONTROL_LEN {
+        return Err(ProtoError::Length);
+    }
+    if b[..4] != MAGIC {
+        return Err(ProtoError::BadMagic);
+    }
+    if b[4] != VERSION {
+        return Err(ProtoError::Version(b[4]));
+    }
+    let msg: Control = serde_json::from_slice(&b[CONTROL_HEADER_LEN..])
+        .map_err(|e| ProtoError::Control(e.to_string()))?;
+    match &msg {
+        Control::Hello { id, .. } | Control::Bye { id } if !valid_id(id) => {
+            Err(ProtoError::Control(format!("invalid speaker id {id:?}")))
+        }
+        _ => Ok(msg),
+    }
+}
+
+/// One media packet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaPacket {
+    pub sequence: u16,
+    /// Frames since the stream started (wraps).
+    pub timestamp: u32,
+    pub ssrc: u32,
+    /// Set on the first packet after a flush.
+    pub marker: bool,
+    /// When the first frame is heard, daemon clock, ns.
+    pub pts_ns: i64,
+    pub sample_rate: u32,
+    pub epoch: u16,
+    pub samples: Vec<i16>,
+}
+
+impl MediaPacket {
+    pub fn encode(&self, out: &mut Vec<u8>) {
+        out.clear();
+        out.push(0x80 | 0x10); // version 2, extension
+        out.push(u8::from(self.marker) << 7 | PAYLOAD_TYPE);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.extend_from_slice(&self.timestamp.to_be_bytes());
+        out.extend_from_slice(&self.ssrc.to_be_bytes());
+        out.extend_from_slice(&EXT_PROFILE.to_be_bytes());
+        out.extend_from_slice(&(EXT_WORDS as u16).to_be_bytes());
+        out.push(EXT_ID << 4 | (EXT_DATA_LEN as u8 - 1));
+        out.extend_from_slice(&self.pts_ns.to_be_bytes());
+        out.extend_from_slice(&self.sample_rate.to_be_bytes());
+        out.extend_from_slice(&self.epoch.to_be_bytes());
+        out.extend_from_slice(&[0, 0]);
+        out.resize(RTP_HEADER_LEN + 4 + EXT_WORDS * 4, 0);
+        for s in &self.samples {
+            out.extend_from_slice(&s.to_be_bytes());
+        }
+    }
+
+    pub fn decode(b: &[u8]) -> Result<Self, ProtoError> {
+        if b.len() < RTP_HEADER_LEN + 4 {
+            return Err(ProtoError::Length);
+        }
+        if b[0] >> 6 != 2 {
+            return Err(ProtoError::Media("not RTP version 2"));
+        }
+        if b[0] & 0x10 == 0 {
+            return Err(ProtoError::Media("no header extension"));
+        }
+        let csrc = (b[0] & 0x0F) as usize * 4;
+        if b[1] & 0x7F != PAYLOAD_TYPE {
+            return Err(ProtoError::Media("unexpected payload type"));
+        }
+        let be16 = |i: usize| u16::from_be_bytes([b[i], b[i + 1]]);
+        let be32 = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+        let ext = RTP_HEADER_LEN + csrc;
+        if b.len() < ext + 4 || be16(ext) != EXT_PROFILE {
+            return Err(ProtoError::Media("no one-byte header extension"));
+        }
+        let ext_end = ext + 4 + be16(ext + 2) as usize * 4;
+        if b.len() < ext_end {
+            return Err(ProtoError::Length);
+        }
+
+        let mut i = ext + 4;
+        let mut data = None;
+        while i < ext_end {
+            let h = b[i];
+            if h == 0 {
+                i += 1; // padding
+                continue;
+            }
+            let (id, len) = (h >> 4, (h & 0x0F) as usize + 1);
+            if id == 15 || i + 1 + len > ext_end {
+                break;
+            }
+            if id == EXT_ID && len == EXT_DATA_LEN {
+                data = Some(i + 1);
+            }
+            i += 1 + len;
+        }
+        let d = data.ok_or(ProtoError::Media("no presentation time"))?;
+
+        let payload = &b[ext_end..];
+        if !payload.len().is_multiple_of(2) || payload.len() / 2 > MAX_FRAMES_PER_PACKET {
+            return Err(ProtoError::Length);
+        }
+        let mut pts = [0u8; 8];
+        pts.copy_from_slice(&b[d..d + 8]);
+        Ok(Self {
+            sequence: be16(2),
+            timestamp: be32(4),
+            ssrc: be32(8),
+            marker: b[1] & 0x80 != 0,
+            pts_ns: i64::from_be_bytes(pts),
+            sample_rate: be32(d + 8),
+            epoch: be16(d + 12),
+            samples: payload
+                .chunks_exact(2)
+                .map(|c| i16::from_be_bytes([c[0], c[1]]))
+                .collect(),
+        })
+    }
+}
+
+/// An `f32` sample as L16.
+pub fn to_l16(x: f32) -> i16 {
+    (x.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16
+}
+
+pub fn from_l16(x: i16) -> f32 {
+    x as f32 / i16::MAX as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packet() -> MediaPacket {
+        MediaPacket {
+            sequence: 65_535,
+            timestamp: 4_000_000_000,
+            ssrc: 0xDEAD_BEEF,
+            marker: true,
+            pts_ns: -1_234_567_890_123,
+            sample_rate: 48_000,
+            epoch: 7,
+            samples: vec![0, 1, -1, i16::MAX, i16::MIN],
+        }
+    }
+
+    #[test]
+    fn test_media_round_trip_and_layout() {
+        let mut buf = Vec::new();
+        packet().encode(&mut buf);
+        assert_eq!(buf[0], 0x90);
+        assert_eq!(buf[1], 0x80 | 96);
+        assert_eq!(&buf[12..16], &[0xBE, 0xDE, 0, 5]);
+        assert_eq!(buf[16], 0x1F);
+        assert_eq!(buf.len(), 12 + 4 + 20 + 10);
+        assert_eq!(&buf[36..38], &[0, 0], "payload is big-endian");
+        assert_eq!(MediaPacket::decode(&buf).unwrap(), packet());
+    }
+
+    #[test]
+    fn test_media_rejects_bad_packets() {
+        let mut buf = Vec::new();
+        packet().encode(&mut buf);
+        for (i, v, why) in [
+            (0, 0x40, "version"),
+            (0, 0x80, "no extension"),
+            (1, 97, "payload type"),
+            (12, 0x00, "profile"),
+        ] {
+            let mut b = buf.clone();
+            b[i] = v;
+            assert!(MediaPacket::decode(&b).is_err(), "{why}");
+        }
+        assert!(
+            MediaPacket::decode(&buf[..buf.len() - 1]).is_err(),
+            "odd payload"
+        );
+        assert!(MediaPacket::decode(&buf[..20]).is_err(), "truncated");
+        let mut b = buf.clone();
+        b[16] = 0x2F; // element id 2, not ours
+        assert_eq!(
+            MediaPacket::decode(&b),
+            Err(ProtoError::Media("no presentation time"))
+        );
+    }
+
+    #[test]
+    fn test_control_round_trip() {
+        let hello = Control::Hello {
+            id: "kitchen-left".into(),
+            name: "Kitchen left".into(),
+            version: "0.1.0".into(),
+        };
+        let b = encode_control(&hello);
+        assert_eq!(&b[..6], b"ANSP\x01\x00");
+        assert_eq!(decode_control(&b).unwrap(), hello);
+        let welcome = Control::Welcome {
+            timesync_port: 9123,
+            sample_rate: Some(48_000),
+        };
+        assert_eq!(decode_control(&encode_control(&welcome)).unwrap(), welcome);
+    }
+
+    #[test]
+    fn test_control_rejects_bad_messages() {
+        assert_eq!(decode_control(b"ANTS\x01\x00{}"), Err(ProtoError::BadMagic));
+        assert_eq!(
+            decode_control(b"ANSP\x02\x00{}"),
+            Err(ProtoError::Version(2))
+        );
+        assert!(decode_control(b"ANSP\x01\x00{\"type\":\"dance\"}").is_err());
+        let bad_id = encode_control(&Control::Bye { id: "a/b".into() });
+        assert!(decode_control(&bad_id).is_err());
+        assert!(decode_control(&vec![b'A'; 2000]).is_err());
+        assert!(valid_id("living.room_2-L"));
+        assert!(!valid_id("") && !valid_id(&"x".repeat(65)) && !valid_id("a b"));
+    }
+
+    #[test]
+    fn test_l16() {
+        assert_eq!(to_l16(2.0), i16::MAX);
+        assert_eq!(to_l16(-0.5), -16384);
+        assert!((from_l16(to_l16(0.25)) - 0.25).abs() < 1e-4);
+    }
+}

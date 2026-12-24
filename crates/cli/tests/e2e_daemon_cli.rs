@@ -37,6 +37,10 @@ fn spawn_daemon(port: u16) -> Child {
             "127.0.0.1",
             "--port",
             &port.to_string(),
+            // Never touch the user's setup file or play through a device.
+            "--no-config",
+            "--output",
+            "null",
         ])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -89,6 +93,19 @@ fn e2e_transport_flow() {
     let mut daemon = spawn_daemon(port);
     let base = format!("http://127.0.0.1:{}", port);
 
+    // A short file to play, written by the CLI itself.
+    let wav = std::env::temp_dir().join(format!("audio-ninja-e2e-{port}.wav"));
+    let wav_path = wav.to_str().unwrap();
+    run_cli(&[
+        "measure-sync",
+        "generate",
+        wav_path,
+        "--channels",
+        "2",
+        "--rounds",
+        "2",
+    ]);
+    run_cli(&["--daemon", &base, "transport", "load-file", wav_path]);
     run_cli(&["--daemon", &base, "transport", "play"]);
     let s1 = run_cli(&["--daemon", &base, "transport", "status"]);
     assert!(s1.contains("\"Playing\""));
@@ -100,6 +117,7 @@ fn e2e_transport_flow() {
     run_cli(&["--daemon", &base, "transport", "stop"]);
     let s3 = run_cli(&["--daemon", &base, "transport", "status"]);
     assert!(s3.contains("\"Stopped\""));
+    let _ = std::fs::remove_file(&wav);
 
     let _ = daemon.kill();
     let _ = daemon.wait();
@@ -143,6 +161,46 @@ fn e2e_stats() {
 
     let stats = run_cli(&["--daemon", &base, "stats"]);
     assert!(stats.contains("uptime") || stats.contains("transport_state"));
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+}
+
+#[test]
+fn e2e_setup_commands() {
+    let port = pick_free_port();
+    let mut daemon = spawn_daemon(port);
+    let base = format!("http://127.0.0.1:{}", port);
+    let cli = |args: &[&str]| {
+        let mut all = vec!["--daemon", base.as_str()];
+        all.extend_from_slice(args);
+        run_cli(&all)
+    };
+
+    let sinks = cli(&["sinks", "list"]);
+    assert!(sinks.contains("null:8"), "{sinks}");
+
+    cli(&["layout", "set", "stereo"]);
+    let routing = cli(&[
+        "routing",
+        "set",
+        "FL=null:8@0,trim=-3",
+        "FR=null:8@1,delay=2.5",
+    ]);
+    assert!(routing.contains("Mode: manual"), "{routing}");
+    assert!(routing.contains("-3.0"), "{routing}");
+    assert!(routing.contains("2.50"), "{routing}");
+    assert!(cli(&["routing", "auto"]).contains("auto"));
+
+    let processing = cli(&["processing", "set", "--drc", "music", "--loudness", "-18"]);
+    assert!(processing.contains("DRC:       music"), "{processing}");
+    assert!(processing.contains("-18 LUFS"), "{processing}");
+    let processing = cli(&["processing", "off"]);
+    assert!(processing.contains("DRC:       off"), "{processing}");
+
+    assert!(cli(&["config"]).contains("not saved"));
+    assert!(cli(&["levels"]).contains("nothing is playing") || cli(&["levels"]).contains("peak"));
+    assert!(cli(&["latency"]).contains("No sink") || cli(&["latency"]).contains("ms"));
 
     let _ = daemon.kill();
     let _ = daemon.wait();

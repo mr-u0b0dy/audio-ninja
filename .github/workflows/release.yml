@@ -113,13 +113,24 @@ jobs:
           fi
         shell: bash
 
+      - name: Build speaker
+        run: |
+          cargo build -p audio-ninja-speaker --release --target ${{ matrix.target }}
+          if [ "${{ runner.os }}" == "Windows" ]; then
+            mv "target/${{ matrix.target }}/release/audio-ninja-speaker.exe" "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}.exe"
+          else
+            mv "target/${{ matrix.target }}/release/audio-ninja-speaker" "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}"
+          fi
+        shell: bash
+
       - name: Create archive (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
           cd target/${{ matrix.target }}/release
           tar -czf ${{ matrix.asset_name }}.tar.gz \
             audio-ninja-daemon-${{ matrix.asset_name }} \
-            audio-ninja-cli-${{ matrix.asset_name }}
+            audio-ninja-cli-${{ matrix.asset_name }} \
+            audio-ninja-speaker-${{ matrix.asset_name }}
 
       - name: Create archive (Windows)
         if: runner.os == 'Windows'
@@ -127,7 +138,7 @@ jobs:
         run: |
           cd "target\${{ matrix.target }}\release"
           $compress = @{
-            Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe"
+            Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe", "audio-ninja-speaker-${{ matrix.asset_name }}.exe"
             DestinationPath = "${{ matrix.asset_name }}.zip"
           }
           Compress-Archive @compress
@@ -138,10 +149,12 @@ jobs:
           if [ "${{ runner.os }}" == "Windows" ]; then
             cp "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}.exe" artifacts/
             cp "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}.exe" artifacts/
+            cp "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}.exe" artifacts/
             [ -f "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.zip" ] && cp "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.zip" artifacts/
           else
             cp "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}" artifacts/
             cp "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}" artifacts/
+            cp "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}" artifacts/
             [ -f "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.tar.gz" ] && cp "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.tar.gz" artifacts/
           fi
         shell: bash

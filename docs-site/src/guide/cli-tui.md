@@ -15,6 +15,41 @@ cargo run -p audio-ninja-cli --release -- tui
 ./target/release/audio-ninja tui
 ```
 
+## Commands
+
+Besides the TUI, every engine setting has a command. `--daemon <URL>` picks the daemon
+(default `http://127.0.0.1:8080`); `audio-ninja <command> --help` explains each one.
+
+| Command | What it does |
+|---|---|
+| `transport load-file <path>`, `play`, `pause`, `stop`, `seek <frames>`, `status` | Playback |
+| `transport load-input [--device D] [--rate R]` | Play a live input (line in, or system audio through a loopback or monitor device) instead of a file; then `transport play` |
+| `layout set <preset>`, `layout get` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) |
+| `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
+| `sinks default <sink>` | The sink auto routing plays to |
+| `routing show` | Which speaker plays on which sink channel |
+| `routing set SPEAKER=SINK@CHANNEL[,trim=DB][,delay=MS] ...` | Wire speakers by hand, replacing the current routes |
+| `routing load <file.json>` | Routes from a file (a list, or saved `routing show --json`) |
+| `routing auto` | Drop the routes: everything plays to the default sink |
+| `routing tone <speaker>`, `routing tone-off` | 1 kHz test tone on one speaker |
+| `processing show`, `processing set [--volume DB] [--loudness ...] [--drc ...] [--headroom DB] [--binaural BOOL]`, `processing off` | Volume (−80 silent … 0 full), loudness, DRC, headroom, binaural. `set` changes only what you pass |
+| `levels [--watch]` | Peak and RMS per speaker, with a bar |
+| `latency` | Each sink's latency budget and the timeline error |
+| `aes67` | The AES67 stream and its PTP clock; `--sdp` prints only the SDP for a receiver |
+| `volume [DB]` | Show or set the playback volume: `volume -12`, `volume mute`, `volume 0` |
+| `loudness FILE [--target T] [--json]` | A file's integrated loudness (BS.1770), loudest 400 ms and peak; works without a daemon |
+| `config [--json]` | Where the setup is saved, what it holds, and any warnings |
+| `measure-sync generate`, `measure-sync analyze` | Click-track sync measurement; works without a daemon (see [Sync](../processing/sync.md)) |
+
+```bash
+audio-ninja layout set 5.1
+audio-ninja routing set FL=cpal:hdmi:CARD=PCH,DEV=0@0 FR=cpal:hdmi:CARD=PCH,DEV=0@1,trim=-1.5
+audio-ninja levels --watch
+```
+
+Sink ids can contain colons and commas, so the channel follows the last `@`, and the
+options come after the channel.
+
 ## Features
 
 - **5 Interactive Screens**: Dashboard, Speakers, Layout, Transport, Calibration

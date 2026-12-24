@@ -1,0 +1,70 @@
+# Sendspin players
+
+Audio Ninja can act as a server for [Sendspin](https://www.sendspin-audio.com) players.
+Each connected player becomes a one-channel output, `sendspin:<player id>`, which you
+route a speaker of your layout to, as with [Snapcast speakers](snapcast.md) and
+[network speakers](network-speakers.md).
+
+::: warning Experimental
+This support is written from the Sendspin specification alone (core version 1, commit
+`5240573`). It is tested against a player written for those tests, not yet against
+real Sendspin players. Please report what works and what doesn't.
+:::
+
+## Start the daemon
+
+```bash
+audio-ninja-daemon --sendspin-port 8927
+```
+
+- Players that find servers themselves connect to `ws://<this machine>:8927/sendspin`.
+  The daemon announces itself over mDNS as `_sendspin-server._tcp`.
+- The daemon also looks for players that wait to be found (`_sendspin._tcp`) and
+  connects to them, and reconnects when they drop.
+- `--sendspin-bind` limits the interfaces it listens on (default: all). `--no-mdns`
+  turns off both the announcement and the search: then players must be told the address.
+
+Your firewall must let players reach TCP 8927 (and UDP 5353 for mDNS).
+
+The daemon keeps its Sendspin identity in `sendspin-key` next to the setup file, so
+players recognise it after a restart. With `--no-config` it makes a new one each start.
+
+## Allow the player to play
+
+Sendspin connections are encrypted. Players and servers can be paired so they trust each
+other; Audio Ninja does not support pairing yet. A player must therefore have
+**unpaired access** turned on to play from Audio Ninja (how depends on the player).
+
+A connected player is idle until you route a speaker to it: that choice is what
+approves it. When you unroute it, it is released again. A player without unpaired
+access is listed as "needs pairing" and plays nothing.
+
+## Route a speaker to it
+
+```bash
+audio-ninja sinks list
+audio-ninja layout set stereo
+audio-ninja routing set FL=cpal:default@0 FR=sendspin:<player id>@0
+```
+
+The player id is long (it is the player's public key): copy it from `sinks list`.
+
+Or open **Speakers → Wiring** in the GUI and pick the player as the output. Routes to a
+player are kept while it is away; it plays again when it reconnects.
+
+## What is supported
+
+| | |
+|---|---|
+| Connections | both directions; mDNS announcement and search |
+| Encryption | Noise `KKpsk2`, both cipher suites, unpaired sessions only |
+| Roles | `player@v1` only; other roles are never activated |
+| Audio | FLAC or PCM, 16- or 24-bit, mono or stereo (the channel on both sides), at 44.1 or 48 kHz (files at other rates are resampled); the player's preferred format, else the first it lists that Audio Ninja produces |
+| Timing | clock sync answered on the daemon clock; audio sent 300 ms ahead in 20 ms chunks, more when a player asks for a larger buffer (up to 450 ms; a player needing more is listed with the reason) |
+
+Not yet supported: pairing, Opus, volume and mute control, metadata, artwork, and the
+controller and visualizer roles. A player that lists no FLAC or PCM format at 44.1 or
+48 kHz is not activated, and is listed with the reason.
+
+Sendspin is a trademark of the Open Home Foundation. Audio Ninja is not affiliated with
+or endorsed by it.

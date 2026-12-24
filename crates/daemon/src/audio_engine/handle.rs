@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The engine's public face: commands, the published snapshot, and the
+//! handle the REST API uses to drive the engine thread.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Sender, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use audio_ninja::clock::MonotonicClock;
+use audio_ninja::decode::MediaInfo;
+use audio_ninja::live::{LiveInput, LiveStats};
+use audio_ninja::meter::ChannelLevels;
+use audio_ninja::router::Route;
+use audio_ninja::sink::SinkError;
+use serde::Serialize;
+
+use super::{EngineThread, REPLY_TIMEOUT};
+use crate::processing::ProcessingConfig;
+
+/// Which sink auto routing starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum OutputKind {
+    /// The default audio device if one opens, otherwise the null sink.
+    Auto,
+    /// The default audio device (fails if there is none).
+    Cpal,
+    /// Discards audio at real-time pace. For headless machines and tests.
+    Null,
+}
+
+/// Why the engine refused a request; the API maps it to a status code.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ControlError {
+    /// The named speaker or sink does not exist (404).
+    NotFound(String),
+    /// The request is malformed or out of range (400).
+    Invalid(String),
+    /// The request conflicts with the engine's state, or a device failed (409).
+    Conflict(String),
+}
+
+impl std::fmt::Display for ControlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound(m) | Self::Invalid(m) | Self::Conflict(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<SinkError> for ControlError {
+    fn from(e: SinkError) -> Self {
+        match e {
+            SinkError::NotFound(_) => Self::NotFound(e.to_string()),
+            SinkError::Open { .. } => Self::Conflict(e.to_string()),
+        }
+    }
+}
+
+pub(super) type Reply<T> = SyncSender<Result<T, ControlError>>;
+
+pub enum Command {
+    Load(PathBuf, Reply<MediaInfo>),
+    LoadLive(Box<LiveInput>, Reply<MediaInfo>),
+    Play(Reply<()>),
+    Pause,
+    Stop,
+    Seek(u64),
+    SetProcessing(ProcessingConfig),
+    SetLayout(Vec<String>, Reply<()>),
+    SetRouting(Vec<Route>, Reply<()>),
+    SetDefaultSink(String, Reply<()>),
+    TestTone(Option<String>, Reply<()>),
+    OutputRate(Reply<u32>),
+    PlaySignal(SignalPlan, Reply<()>),
+    SetTap(Option<OutputTap>),
+    Shutdown,
+}
+
+/// A signal played on several speakers in turn, for measuring them.
+#[derive(Clone, Debug)]
+pub struct SignalPlan {
+    pub signal: Arc<Vec<f32>>,
+    /// Each speaker and the frame its copy of the signal starts at.
+    pub steps: Vec<(String, u64)>,
+    /// Frames the plan lasts, silence after the last signal included.
+    pub total_frames: u64,
+}
+
+/// How far a [`SignalPlan`] has been played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct MeasurementProgress {
+    pub played_frames: u64,
+    pub total_frames: u64,
+}
+
+/// What the engine wrote to its sinks while the tap was installed: per
+/// sink id, one sample vector per channel.
+#[derive(Clone, Debug, Default)]
+pub struct TapData {
+    pub sinks: Vec<(String, Vec<Vec<f32>>)>,
+}
+
+/// Shared with the engine thread by [`AudioEngineHandle::set_tap`].
+pub type OutputTap = Arc<Mutex<TapData>>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum PlayState {
+    #[default]
+    Stopped,
+    Playing,
+    Paused,
+}
+
+/// Health of one open sink.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SinkStatus {
+    pub id: String,
+    pub channels: usize,
+    pub sample_rate: u32,
+    pub queued_frames: usize,
+    pub underruns: u64,
+    pub overruns: u64,
+    pub device_errors: u64,
+    /// The master sink paces the engine and defines the position.
+    pub master: bool,
+    /// How far this sink is behind (+) or ahead (−) of the timeline.
+    pub timeline_error_ms: Option<f64>,
+    /// Frames skipped (+) or repeated (−) in this run to follow the
+    /// timeline as the device's clock drifts.
+    pub slipped_frames: i64,
+    /// Time the device takes to play what it is handed, as it reports it.
+    pub device_latency_ms: f64,
+    /// Where the time goes from decoding a frame to hearing it.
+    pub latency: Vec<LatencyStageMs>,
+    pub total_latency_ms: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LatencyStageMs {
+    pub name: String,
+    pub ms: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SpeakerLevel {
+    pub speaker_id: String,
+    #[serde(flatten)]
+    pub levels: ChannelLevels,
+}
+
+/// State published by the engine thread for the API to read.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct EngineSnapshot {
+    pub state: PlayState,
+    pub file: Option<PathBuf>,
+    /// The live input being played instead of a file.
+    pub live: Option<LiveStatus>,
+    pub media: Option<MediaInfo>,
+    /// Frames played (audible position).
+    pub position: u64,
+    pub input_levels: Vec<ChannelLevels>,
+    /// Channels of the master sink.
+    pub output_levels: Vec<ChannelLevels>,
+    /// One entry per layout speaker (after trim and delay in manual mode).
+    pub speaker_levels: Vec<SpeakerLevel>,
+    pub clipped: bool,
+    /// Sum over open sinks.
+    pub underruns: u64,
+    /// Open sinks, comma separated; the master first.
+    pub output_name: Option<String>,
+    pub sinks: Vec<SinkStatus>,
+    pub default_sink: Option<String>,
+    pub routes: Vec<Route>,
+    pub layout_speakers: Vec<String>,
+    /// Speaker currently playing the test tone.
+    pub test_tone: Option<String>,
+    /// Progress of the signal plan being played, if any.
+    pub measurement: Option<MeasurementProgress>,
+    /// How far the master sink is behind (+) or ahead (−) of the
+    /// presentation timeline, while audio is running.
+    pub timeline_error_ms: Option<f64>,
+    pub processing: ProcessingConfig,
+    pub last_error: Option<String>,
+}
+
+/// A live input source and how it is doing.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LiveStatus {
+    pub device: String,
+    #[serde(flatten)]
+    pub stats: LiveStats,
+}
+
+impl EngineSnapshot {
+    pub fn routing_mode(&self) -> &'static str {
+        if self.routes.is_empty() {
+            "auto"
+        } else {
+            "manual"
+        }
+    }
+}
+
+/// Cheap, cloneable access to the engine thread.
+#[derive(Clone)]
+pub struct AudioEngineHandle {
+    tx: Sender<Command>,
+    snapshot: Arc<Mutex<EngineSnapshot>>,
+    clock: Arc<MonotonicClock>,
+}
+
+impl AudioEngineHandle {
+    fn request<T>(&self, make: impl FnOnce(Reply<T>) -> Command) -> Result<T, ControlError> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        self.tx
+            .send(make(reply_tx))
+            .map_err(|_| ControlError::Conflict("audio engine is not running".into()))?;
+        reply_rx
+            .recv_timeout(REPLY_TIMEOUT)
+            .map_err(|_| ControlError::Conflict("audio engine did not respond".into()))?
+    }
+
+    /// Open a file. Blocks until the engine has probed it.
+    pub fn load(&self, path: PathBuf) -> Result<MediaInfo, String> {
+        self.request(|r| Command::Load(path, r))
+            .map_err(|e| e.to_string())
+    }
+
+    /// Play a live input instead of a file (stopped until Play).
+    pub fn load_live(&self, input: LiveInput) -> Result<MediaInfo, String> {
+        self.request(|r| Command::LoadLive(Box::new(input), r))
+            .map_err(|e| e.to_string())
+    }
+
+    /// Start playback. Blocks until the output is running.
+    pub fn play(&self) -> Result<(), String> {
+        self.request(Command::Play).map_err(|e| e.to_string())
+    }
+
+    pub fn pause(&self) {
+        let _ = self.tx.send(Command::Pause);
+    }
+
+    pub fn stop(&self) {
+        let _ = self.tx.send(Command::Stop);
+    }
+
+    pub fn seek(&self, frame: u64) {
+        let _ = self.tx.send(Command::Seek(frame));
+    }
+
+    pub fn set_processing(&self, cfg: ProcessingConfig) {
+        // Reflect the new settings immediately so a following GET sees them.
+        if let Ok(mut snap) = self.snapshot.lock() {
+            snap.processing = cfg.clone();
+        }
+        let _ = self.tx.send(Command::SetProcessing(cfg));
+    }
+
+    /// Tell the engine the layout's speaker ids, in order. Routes for
+    /// speakers that are gone are dropped.
+    pub fn set_layout(&self, speakers: Vec<String>) -> Result<(), ControlError> {
+        self.request(|r| Command::SetLayout(speakers, r))
+    }
+
+    /// Replace the routes. An empty list returns to auto routing.
+    pub fn set_routing(&self, routes: Vec<Route>) -> Result<(), ControlError> {
+        self.request(|r| Command::SetRouting(routes, r))
+    }
+
+    /// Choose the sink used by auto routing.
+    pub fn set_default_sink(&self, id: String) -> Result<(), ControlError> {
+        self.request(|r| Command::SetDefaultSink(id, r))
+    }
+
+    /// Play the test tone on one speaker, or stop it with `None`.
+    pub fn test_tone(&self, speaker: Option<String>) -> Result<(), ControlError> {
+        self.request(|r| Command::TestTone(speaker, r))
+    }
+
+    /// The sample rate the outputs run at, opening them if needed. A
+    /// signal for [`AudioEngineHandle::play_signal`] must be at this rate.
+    pub fn output_rate(&self) -> Result<u32, ControlError> {
+        self.request(Command::OutputRate)
+    }
+
+    /// Play a signal plan with every route's trim, delay and EQ bypassed.
+    /// Like the test tone it needs playback paused or stopped, and it ends
+    /// with `test_tone(None)`.
+    pub fn play_signal(&self, plan: SignalPlan) -> Result<(), ControlError> {
+        self.request(|r| Command::PlaySignal(plan, r))
+    }
+
+    /// Copy everything written to the sinks into `tap` until it is
+    /// replaced or removed with `None`.
+    pub fn set_tap(&self, tap: Option<OutputTap>) {
+        let _ = self.tx.send(Command::SetTap(tap));
+    }
+
+    /// The engine clock that presentation timestamps are measured on.
+    pub fn clock(&self) -> Arc<MonotonicClock> {
+        self.clock.clone()
+    }
+
+    pub fn snapshot(&self) -> EngineSnapshot {
+        self.snapshot.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+}
+
+/// Owns the engine thread; dropping it shuts the thread down.
+pub struct AudioEngine {
+    handle: AudioEngineHandle,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl AudioEngine {
+    pub fn spawn(kind: OutputKind) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let snapshot = Arc::new(Mutex::new(EngineSnapshot::default()));
+        let thread_snapshot = snapshot.clone();
+        let clock = Arc::new(MonotonicClock::new());
+        let thread_clock = clock.clone();
+        let thread = std::thread::Builder::new()
+            .name("audio-ninja-engine".into())
+            .spawn(move || EngineThread::new(kind, rx, thread_snapshot, thread_clock).run())
+            .expect("spawn audio engine thread");
+        Self {
+            handle: AudioEngineHandle {
+                tx,
+                snapshot,
+                clock,
+            },
+            thread: Some(thread),
+        }
+    }
+
+    pub fn handle(&self) -> AudioEngineHandle {
+        self.handle.clone()
+    }
+}
+
+impl Drop for AudioEngine {
+    fn drop(&mut self) {
+        let _ = self.handle.tx.send(Command::Shutdown);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}

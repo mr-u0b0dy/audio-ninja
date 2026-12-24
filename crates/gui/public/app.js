@@ -1,301 +1,255 @@
 // Audio Ninja GUI - Frontend Application
-const { invoke } = window.__TAURI__.core;
+// Talks to the daemon's HTTP API. Runs in the Tauri webview, or in a plain
+// browser for preview (start the daemon with --allow-origin for that).
+const { invoke } = window.__TAURI__?.core ?? { invoke: async (cmd) => { throw new Error(cmd + ' needs the desktop app'); } };
 
-// Daemon API base URL
 const DAEMON_API = 'http://127.0.0.1:8080/api/v1';
 
-// Application state
-let appState = {
-    config: {
-        sample_rate: 48000,
-        drc_preset: 'Music',
-        loudness_target: 'StreamingMusic',
-        headroom_db: 3.0,
-        headroom_lookahead_ms: 3.0,
-        binaural_enabled: false,
-        binaural_profile: 'ClosedBack',
-        binaural_azimuth: 0.0,
-        binaural_elevation: 0.0,
-        binaural_distance: 1.0,
-    },
-    input_devices: [],
-    output_devices: [],
-    current_input: null,
-    current_output: null,
-    playback_state: 'idle',
-    latency_history: [],
-    bandwidth_history: [],
+// ===== State =====
+const appState = {
     daemon_connected: false,
+    playback_state: 'idle',          // 'playing' | 'paused' | 'idle', synced from the daemon
+    input_devices: [],
+    current_input: null,
+    sinks: [],                       // GET /sinks .sinks
+    activeSinks: [],                 // GET /sinks .active
+    defaultSink: null,
+    engineLayout: null,              // GET /layout (null when none)
+    routing: null,                   // GET /routing
+    routingDirty: false,
+    toneSpeaker: null,
+    speakerLevels: [],
+    processing: null,
+    lastSync: {},
+    lastError: undefined,           // undefined until the first status read
+    playback_total_samples: 0,
+    playback_total_duration: 0,
 };
+let restored = {};
 
-// Speaker layout presets with positions (azimuth, elevation)
+// Preview positions for presets that are not applied yet (azimuth/elevation in degrees).
 const LAYOUT_PRESETS = {
-    'stereo':   { name: '2.0 Stereo', speakers: [{n:'L',az:-30,el:0},{n:'R',az:30,el:0}] },
-    '2.1':      { name: '2.1', speakers: [{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LFE',az:0,el:-30}] },
-    '3.1':      { name: '3.1', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LFE',az:0,el:-30}] },
-    'quad':     { name: '4.0 Quad', speakers: [{n:'FL',az:-45,el:0},{n:'FR',az:45,el:0},{n:'RL',az:-135,el:0},{n:'RR',az:135,el:0}] },
-    '5.1':      { name: '5.1 Surround', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LS',az:-110,el:0},{n:'RS',az:110,el:0},{n:'LFE',az:0,el:-30}] },
-    '5.1.2':    { name: '5.1.2', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LS',az:-110,el:0},{n:'RS',az:110,el:0},{n:'LFE',az:0,el:-30},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45}] },
-    '7.1':      { name: '7.1 Surround', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LS',az:-90,el:0},{n:'RS',az:90,el:0},{n:'LB',az:-135,el:0},{n:'RB',az:135,el:0},{n:'LFE',az:0,el:-30}] },
-    '7.1.4':    { name: '7.1.4 Atmos', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'LS',az:-90,el:0},{n:'RS',az:90,el:0},{n:'LB',az:-135,el:0},{n:'RB',az:135,el:0},{n:'LFE',az:0,el:-30},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
-    '9.1.6':    { name: '9.1.6 Immersive', speakers: [{n:'C',az:0,el:0},{n:'L',az:-30,el:0},{n:'R',az:30,el:0},{n:'WL',az:-60,el:0},{n:'WR',az:60,el:0},{n:'LS',az:-90,el:0},{n:'RS',az:90,el:0},{n:'LB',az:-135,el:0},{n:'RB',az:135,el:0},{n:'LFE',az:0,el:-30},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TSL',az:-90,el:45},{n:'TSR',az:90,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
+    'stereo': { name: '2.0 stereo', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0}] },
+    '2.1':    { name: '2.1', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'LFE',az:0,el:0,lfe:true}] },
+    '3.1':    { name: '3.1', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true}] },
+    'quad':   { name: '4.0 quad', speakers: [{n:'FL',az:-45,el:0},{n:'FR',az:45,el:0},{n:'RL',az:-135,el:0},{n:'RR',az:135,el:0}] },
+    '5.1':    { name: '5.1 surround', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-110,el:0},{n:'SR',az:110,el:0}] },
+    '5.1.2':  { name: '5.1.2', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-110,el:0},{n:'SR',az:110,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45}] },
+    '7.1':    { name: '7.1 surround', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0}] },
+    '7.1.4':  { name: '7.1.4 immersive', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
+    '9.1.6':  { name: '9.1.6 immersive', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'WL',az:-60,el:0},{n:'WR',az:60,el:0},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TSL',az:-90,el:45},{n:'TSR',az:90,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
+};
+const PRESET_ALIASES = { '2.0': 'stereo', '4.0': 'quad' };
+
+const DRC_INFO = {
+    '': 'Compression is off.',
+    speech: 'For podcasts and audiobooks: 3:1 above −16 dB, 5 ms attack, 80 ms release.',
+    music: 'For streaming and mixed content: 4:1 above −18 dB, 10 ms attack, 100 ms release.',
+    cinema: 'For film: 2:1 above −14 dB, 20 ms attack, 150 ms release.',
+};
+const LOUDNESS_INFO = {
+    '': 'Loudness normalisation is off.',
+    television: 'Broadcast TV and streaming video.',
+    streaming_music: 'Music streaming services.',
+    film_theatrical: 'Cinema distribution.',
+    film_home: 'Home video and streaming films.',
+    custom: 'Your own integrated loudness target.',
+};
+const MODE_HELP = {
+    file: 'Play audio from a loaded file.',
+    stream: 'Play live audio: choose the device under Input and click Play this input.',
+    mixed: 'Playing a file and a live input together is not supported yet; the file plays alone.',
 };
 
-// DRC preset info
-const drcPresetInfo = {
-    '': 'DRC disabled',
-    'Speech': 'Speech: 3:1 ratio, -16dB threshold, 5ms/80ms attack/release (podcasts, audiobooks)',
-    'Music': 'Music: 4:1 ratio, -18dB threshold, 10ms/100ms attack/release (streaming, mixed)',
-    'Cinema': 'Cinema: 2:1 ratio, -14dB threshold, 20ms/150ms attack/release (film distribution)',
-};
+// ===== Daemon helpers =====
+async function readError(res, path) {
+    try {
+        const body = await res.json();
+        if (body && body.error) return body.error;
+    } catch { /* not JSON */ }
+    return `${path} returned ${res.status}`;
+}
 
-// Loudness target info
-const loudnessInfo = {
-    '': 'Loudness normalization disabled',
-    'Television': 'Television: -23 LUFS (broadcast TV, streaming video)',
-    'StreamingMusic': 'Streaming Music: -14 LUFS (Spotify, Apple Music, YouTube Music)',
-    'FilmTheatrical': 'Film Theatrical: -27 LUFS (cinema distribution)',
-    'FilmHome': 'Film Home: -20 LUFS (home video, Blu-ray, streaming films)',
-};
+async function daemonGet(path) {
+    const res = await fetch(`${DAEMON_API}${path}`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(await readError(res, path));
+    return res.json();
+}
+
+async function daemonPost(path, body) {
+    const res = await fetch(`${DAEMON_API}${path}`, {
+        method: 'POST',
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new Error(await readError(res, path));
+    const text = await res.text();
+    try { return text ? JSON.parse(text) : null; } catch { return null; }
+}
 
 // ===== Initialization =====
 document.addEventListener('DOMContentLoaded', () => {
     loadState();
-    setupTabNavigation();
+    setupViewNavigation();
     setupEventListeners();
     setupKeyboardShortcuts();
     setupDragDrop();
-    initializeRenderer();
-    updateUIFromState();
-    loadDevices();
-    drawLayoutCanvas('5.1');
-    drawIRCanvas();
-    drawFilterCanvas();
-    drawLatencyCanvas();
-    drawBandwidthCanvas();
-    setupLayoutCanvasDrag();
+    setupMeterBridge();
+    applyRestoredState();
+    document.fonts.ready.then(() => { readTheme(); redrawCanvasesIn(currentView); });
+    new ResizeObserver(() => requestAnimationFrame(() => redrawCanvasesIn(currentView)))
+        .observe(document.querySelector('.workspace'));
     startStatusPolling();
     checkDaemonConnection();
+    requestAnimationFrame(renderMeters);
 });
+
+// Everything that comes from the daemon, loaded once connected (and on reconnect).
+async function loadFromDaemon() {
+    await Promise.allSettled([
+        loadDevices(),
+        loadSinks(),
+        loadProcessing(),
+        loadLayoutAndRouting(),
+        loadConfigView(),
+        updatePlaybackStatus(),
+        updateStats(),
+    ]);
+}
+
+// ===== Views =====
+const VIEWS = ['monitor', 'sources', 'processing', 'speakers', 'calibration'];
+const LEGACY_TAB_TO_VIEW = { status: 'monitor', stats: 'monitor', config: 'processing', io: 'sources', transport: 'sources', layout: 'speakers', calibration: 'calibration' };
+let currentView = 'monitor';
+
+function showView(name, { focus = false } = {}) {
+    if (!VIEWS.includes(name)) name = 'monitor';
+    currentView = name;
+    document.querySelectorAll('.rail-btn').forEach(b => {
+        const on = b.dataset.view === name;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+        if (on && focus) b.focus();
+    });
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-' + name));
+    redrawCanvasesIn(name);
+    if (name === 'calibration') loadCalibrationStatus();
+    saveState();
+}
+
+function setupViewNavigation() {
+    const rail = document.querySelector('.rail');
+    rail.querySelectorAll('.rail-btn').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.view)));
+    rail.addEventListener('keydown', (e) => {
+        const i = VIEWS.indexOf(currentView);
+        let next = null;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = VIEWS[(i + 1) % VIEWS.length];
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = VIEWS[(i - 1 + VIEWS.length) % VIEWS.length];
+        else if (e.key === 'Home') next = VIEWS[0];
+        else if (e.key === 'End') next = VIEWS[VIEWS.length - 1];
+        if (next) { e.preventDefault(); e.stopPropagation(); showView(next, { focus: true }); }
+    });
+}
 
 // ===== Keyboard Shortcuts =====
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
-        // Don't capture when user is typing in an input
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
-
-        switch (e.key) {
-            case ' ':
-                e.preventDefault();
-                if (appState.playback_state === 'playing') transportPause();
-                else transportPlay();
-                break;
-            case 'Escape':
-                transportStop();
-                break;
-            case '1': case '2': case '3': case '4': case '5': case '6': case '7':
-                if (!e.ctrlKey && !e.metaKey) {
-                    const tabs = document.querySelectorAll('.tab-btn');
-                    const idx = parseInt(e.key) - 1;
-                    if (idx < tabs.length) tabs[idx].click();
-                }
-                break;
-        }
-
-        // Ctrl+O for file picker
-        if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
             e.preventDefault();
             selectAudioFile();
+            return;
+        }
+        if (e.target.closest('input, select, textarea, [contenteditable]')) return;
+        if (e.key === ' ') {
+            if (e.target.closest('button, a, canvas')) return;   // Space activates the focused control
+            e.preventDefault();
+            if (appState.playback_state === 'playing') transportPause(); else transportPlay();
+        } else if (e.key === 'Escape') {
+            transportStop();
+        } else if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            showView(VIEWS[+e.key - 1]);
         }
     });
 }
 
-// ===== Drag & Drop File Loading =====
+// ===== Drag & Drop (Tauri 2 native file drop) =====
 function setupDragDrop() {
-    const transportPanel = document.getElementById('tab-transport');
-    if (!transportPanel) return;
-
-    // Create drop overlay
+    const wv = window.__TAURI__?.webview?.getCurrentWebview?.();
+    if (!wv) return;   // browser preview
     const overlay = document.createElement('div');
     overlay.className = 'drop-overlay';
-    overlay.textContent = 'Drop audio file here';
-    transportPanel.style.position = 'relative';
-    transportPanel.appendChild(overlay);
-
-    let dragCounter = 0;
-
-    transportPanel.addEventListener('dragenter', (e) => {
-        e.preventDefault();
-        dragCounter++;
-        overlay.classList.add('active');
-    });
-
-    transportPanel.addEventListener('dragleave', () => {
-        dragCounter--;
-        if (dragCounter <= 0) { dragCounter = 0; overlay.classList.remove('active'); }
-    });
-
-    transportPanel.addEventListener('dragover', (e) => e.preventDefault());
-
-    transportPanel.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dragCounter = 0;
-        overlay.classList.remove('active');
-
-        const files = e.dataTransfer.files;
-        if (files.length > 0) {
-            const filePath = files[0].path || files[0].name;
-            document.getElementById('audioFile').value = filePath;
-            loadAudioFile(filePath);
+    overlay.textContent = 'Drop an audio file to load it';
+    document.body.appendChild(overlay);
+    wv.onDragDropEvent(({ payload }) => {
+        overlay.classList.toggle('active', payload.type === 'enter' || payload.type === 'over');
+        if (payload.type === 'drop' && payload.paths?.length) {
+            document.getElementById('audioFile').value = payload.paths[0];
+            loadAudioFile(payload.paths[0]);
         }
     });
 }
 
-// ===== localStorage Persistence =====
+// ===== localStorage (UI-only state; the daemon keeps the real setup) =====
 function saveState() {
     const persist = {
-        activeTab: document.querySelector('.tab-btn.active')?.dataset.tab || 'status',
+        activeView: currentView,
         inputDevice: appState.current_input,
-        outputDevice: appState.current_output,
-        transportMode: document.getElementById('transportMode')?.value,
         layoutPreset: document.getElementById('layoutPreset')?.value,
-        config: appState.config,
     };
-    try { localStorage.setItem('audioNinjaState', JSON.stringify(persist)); } catch {}
+    try { localStorage.setItem('audioNinjaState', JSON.stringify(persist)); } catch { /* storage full or blocked */ }
 }
 
 function loadState() {
     try {
-        const saved = JSON.parse(localStorage.getItem('audioNinjaState'));
-        if (!saved) return;
-
-        // Restore active tab
-        if (saved.activeTab) {
-            setTimeout(() => {
-                const btn = document.querySelector(`.tab-btn[data-tab="${saved.activeTab}"]`);
-                if (btn) btn.click();
-            }, 0);
-        }
-
-        // Restore config settings
-        if (saved.config) {
-            Object.assign(appState.config, saved.config);
-        }
-
-        // Restore device selections after devices load
-        if (saved.inputDevice) appState.current_input = saved.inputDevice;
-        if (saved.outputDevice) appState.current_output = saved.outputDevice;
-
-        // Restore transport mode
-        if (saved.transportMode) {
-            setTimeout(() => {
-                const sel = document.getElementById('transportMode');
-                if (sel) sel.value = saved.transportMode;
-            }, 100);
-        }
-
-        // Restore layout preset
-        if (saved.layoutPreset) {
-            setTimeout(() => {
-                const sel = document.getElementById('layoutPreset');
-                if (sel) { sel.value = saved.layoutPreset; drawLayoutCanvas(saved.layoutPreset); }
-            }, 100);
-        }
-    } catch {}
+        restored = JSON.parse(localStorage.getItem('audioNinjaState')) || {};
+        if (restored.inputDevice) appState.current_input = restored.inputDevice;
+    } catch { restored = {}; }
 }
 
-// ===== Tab Navigation =====
-function setupTabNavigation() {
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('.tab-btn').forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-selected', 'false');
-            });
-            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-            btn.classList.add('active');
-            btn.setAttribute('aria-selected', 'true');
-            document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-            saveState();
-        });
-    });
+function applyRestoredState() {
+    if (restored.layoutPreset && LAYOUT_PRESETS[restored.layoutPreset]) {
+        document.getElementById('layoutPreset').value = restored.layoutPreset;
+    }
+    showView(restored.activeView || LEGACY_TAB_TO_VIEW[restored.activeTab] || 'monitor');
+    renderLayout();
 }
 
 // ===== Event Listeners =====
 function setupEventListeners() {
-    // DRC
-    document.getElementById('drcPreset').addEventListener('change', (e) => {
-        appState.config.drc_preset = e.target.value;
-        document.getElementById('drcInfo').textContent = drcPresetInfo[e.target.value] || '';
-    });
-
-    // Loudness
-    document.getElementById('loudnessTarget').addEventListener('change', (e) => {
-        appState.config.loudness_target = e.target.value;
-        document.getElementById('loudnessInfo').textContent = loudnessInfo[e.target.value] || '';
-    });
-
-    // Headroom
+    // Processing: applied as you change it
+    document.getElementById('drcPreset').addEventListener('change', () => applyProcessing());
+    document.getElementById('loudnessTarget').addEventListener('change', () => applyProcessing());
+    document.getElementById('loudnessCustom').addEventListener('change', () => applyProcessing());
     document.getElementById('headroomDb').addEventListener('input', (e) => {
-        appState.config.headroom_db = parseFloat(e.target.value);
-        document.getElementById('headroomDbValue').textContent = e.target.value;
+        document.getElementById('headroomDbValue').textContent = parseFloat(e.target.value).toFixed(1) + ' dB';
+        applyProcessing({ debounce: true });
     });
-
-    document.getElementById('headroomLookahead').addEventListener('input', (e) => {
-        appState.config.headroom_lookahead_ms = parseFloat(e.target.value);
-        document.getElementById('headroomLookaheadValue').textContent = e.target.value;
+    document.getElementById('binauralEnabled').addEventListener('change', () => applyProcessing());
+    document.getElementById('volumeDb').addEventListener('input', (e) => {
+        document.getElementById('volumeDbValue').textContent = fmtVolume(parseFloat(e.target.value));
+        applyProcessing({ debounce: true });
     });
+    document.getElementById('resetBtn').addEventListener('click', resetProcessing);
 
-    // Binaural
-    document.getElementById('binauralEnabled').addEventListener('change', (e) => {
-        appState.config.binaural_enabled = e.target.checked;
-        const controls = document.getElementById('binauralControls');
-        controls.classList.toggle('hidden', !e.target.checked);
+    // Sources
+    document.getElementById('refreshDevicesBtn').addEventListener('click', async () => {
+        await Promise.allSettled([loadDevices({ userInitiated: true }), loadSinks()]);
     });
-
-    document.getElementById('binauralProfile').addEventListener('change', (e) => {
-        appState.config.binaural_profile = e.target.value;
-    });
-
-    document.getElementById('binauralAzimuth').addEventListener('input', (e) => {
-        appState.config.binaural_azimuth = parseFloat(e.target.value);
-        document.getElementById('binauralAzimuthValue').textContent = e.target.value + '\u00B0';
-        updateSpatialViz();
-    });
-
-    document.getElementById('binauralElevation').addEventListener('input', (e) => {
-        appState.config.binaural_elevation = parseFloat(e.target.value);
-        document.getElementById('binauralElevationValue').textContent = e.target.value + '\u00B0';
-        updateSpatialViz();
-    });
-
-    document.getElementById('binauralDistance').addEventListener('input', (e) => {
-        appState.config.binaural_distance = parseFloat(e.target.value);
-        document.getElementById('binauralDistanceValue').textContent = parseFloat(e.target.value).toFixed(1);
-    });
-
-    // Config buttons
-    document.getElementById('applyConfigBtn').addEventListener('click', applyConfiguration);
-    document.getElementById('processAudioBtn').addEventListener('click', processAudio);
-    document.getElementById('resetBtn').addEventListener('click', resetToDefaults);
-
-    // I/O Controls
-    document.getElementById('refreshDevicesBtn').addEventListener('click', loadDevices);
     document.getElementById('inputDevice').addEventListener('change', selectInputDevice);
-    document.getElementById('inputSource').addEventListener('change', selectInputSource);
-    document.getElementById('outputDevice').addEventListener('change', selectOutputDevice);
-
-    // Transport Controls
-    document.getElementById('playBtn').addEventListener('click', transportPlay);
-    document.getElementById('pauseBtn').addEventListener('click', transportPause);
-    document.getElementById('stopBtn').addEventListener('click', transportStop);
+    document.getElementById('inputSource').addEventListener('change', selectInputDevice);
+    document.getElementById('playInputBtn').addEventListener('click', playInput);
+    document.getElementById('defaultSink').addEventListener('change', selectDefaultSink);
     document.getElementById('selectFileBtn').addEventListener('click', selectAudioFile);
     document.getElementById('transportMode').addEventListener('change', setTransportMode);
 
-    // Seek Slider
+    // Transport
+    document.getElementById('playBtn').addEventListener('click', transportPlay);
+    document.getElementById('pauseBtn').addEventListener('click', transportPause);
+    document.getElementById('stopBtn').addEventListener('click', transportStop);
+
     const seekSlider = document.getElementById('seekSlider');
-    seekSlider.addEventListener('mousedown', () => { isSeeking = true; });
-    seekSlider.addEventListener('touchstart', () => { isSeeking = true; });
+    seekSlider.addEventListener('pointerdown', () => { isSeeking = true; });
     seekSlider.addEventListener('input', () => {
         if (appState.playback_total_duration) {
             const pos = (seekSlider.value / 1000) * appState.playback_total_duration;
@@ -305,87 +259,71 @@ function setupEventListeners() {
     seekSlider.addEventListener('change', () => {
         isSeeking = false;
         if (appState.playback_total_samples) {
-            const seekSample = Math.round((seekSlider.value / 1000) * appState.playback_total_samples);
-            seekToPosition(seekSample);
+            seekToPosition(Math.round((seekSlider.value / 1000) * appState.playback_total_samples));
         }
     });
 
-    // Transport mode help text
-    const modeHelp = { 'FileOnly': 'Play audio from a loaded file', 'StreamOnly': 'Capture live audio from input devices', 'Mixed': 'Play file and capture live input simultaneously' };
-    document.getElementById('transportMode').addEventListener('change', (e) => {
-        document.getElementById('transportModeHelp').textContent = modeHelp[e.target.value] || '';
-    });
-
-    // Input device change updates info card
-    document.getElementById('inputDevice').addEventListener('change', () => {
-        const device = appState.input_devices.find(d => d.id === document.getElementById('inputDevice').value);
-        updateDeviceInfoCard('input', device);
-    });
-    document.getElementById('outputDevice').addEventListener('change', () => {
-        const device = appState.output_devices.find(d => d.id === document.getElementById('outputDevice').value);
-        updateDeviceInfoCard('output', device);
-    });
-
-    // Layout Controls
-    document.getElementById('layoutPreset').addEventListener('change', (e) => {
-        layoutDragState.presetKey = e.target.value;
-        drawLayoutCanvas(e.target.value);
-    });
+    // Speakers
+    document.getElementById('layoutPreset').addEventListener('change', () => { renderLayout(); saveState(); });
     document.getElementById('applyLayoutBtn').addEventListener('click', applyLayout);
-    document.getElementById('testVBAPBtn').addEventListener('click', testVBAPSignal);
+    document.getElementById('routingSaveBtn').addEventListener('click', saveRouting);
+    document.getElementById('routingAutoBtn').addEventListener('click', useAutoRouting);
+    document.getElementById('toneOffBtn').addEventListener('click', () => setTestTone(null));
 
-    // Calibration Controls
+    // Calibration
     document.getElementById('sweepDuration').addEventListener('input', (e) => {
-        document.getElementById('sweepDurationValue').textContent = parseFloat(e.target.value).toFixed(1) + 's';
+        document.getElementById('sweepDurationValue').textContent = parseFloat(e.target.value).toFixed(1) + ' s';
     });
-    document.getElementById('filterTaps').addEventListener('input', (e) => {
-        document.getElementById('filterTapsValue').textContent = e.target.value;
+    document.getElementById('sweepLevel').addEventListener('input', (e) => {
+        document.getElementById('sweepLevelValue').textContent = `${e.target.value.replace('-', '−')} dBFS`;
     });
     document.getElementById('startCalBtn').addEventListener('click', startCalibration);
     document.getElementById('stopCalBtn').addEventListener('click', stopCalibration);
     document.getElementById('applyCalBtn').addEventListener('click', applyCalibration);
-    document.getElementById('designFilterBtn').addEventListener('click', designFilter);
-    document.getElementById('exportFilterBtn').addEventListener('click', exportFilter);
+    document.getElementById('exportFilterBtn').addEventListener('click', exportCalibration);
+    document.getElementById('copyExportBtn').addEventListener('click', copyExport);
+    document.getElementById('calResponseSpeaker').addEventListener('change', drawResponseCanvas);
 }
 
 // ===== Daemon Connection with Retry =====
 let connectionRetryDelay = 1000;
 const MAX_RETRY_DELAY = 30000;
+let reconnectTimer = null;
 
 async function checkDaemonConnection() {
     const dot = document.getElementById('connDot');
     const text = document.getElementById('connText');
+    const daemonEl = document.getElementById('statusDaemon');
     try {
-        const response = await fetch(`${DAEMON_API}/status`, { signal: AbortSignal.timeout(3000) });
-        if (response.ok) {
-            const data = await response.json();
-            appState.daemon_connected = true;
-            connectionRetryDelay = 1000; // reset retry
-            const el = document.getElementById('statusDaemon');
-            el.textContent = 'Connected (v' + data.version + ')';
-            el.classList.remove('status-off');
-            el.classList.add('status-on');
-            document.getElementById('statusUptime').textContent = formatUptime(data.uptime_secs);
-            // Connection indicator
-            dot.className = 'conn-dot conn-online';
-            text.textContent = 'Online';
-        }
+        const data = await daemonGet('/status');
+        const wasConnected = appState.daemon_connected;
+        appState.daemon_connected = true;
+        connectionRetryDelay = 1000;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        dot.className = 'conn-dot conn-online';
+        text.textContent = 'Connected';
+        text.title = 'Daemon v' + data.version;
+        daemonEl.textContent = 'Connected (v' + data.version + ')';
+        document.getElementById('statusUptime').textContent = formatUptime(data.uptime_secs);
+        document.getElementById('meterBridge').classList.remove('is-offline');
+        if (!wasConnected) loadFromDaemon();
     } catch {
         appState.daemon_connected = false;
-        const el = document.getElementById('statusDaemon');
-        el.textContent = 'Disconnected';
-        el.classList.remove('status-on');
-        el.classList.add('status-off');
-        // Connection indicator with retry
-        dot.className = 'conn-dot conn-offline';
-        text.textContent = 'Offline';
-        // Exponential backoff retry
-        setTimeout(async () => {
+        daemonEl.textContent = 'Disconnected';
+        silenceMeters();
+        document.getElementById('meterBridge').classList.add('is-offline');
+        if (connectionRetryDelay >= MAX_RETRY_DELAY) {
+            dot.className = 'conn-dot conn-offline';
+            text.textContent = 'Offline';
+        } else {
             dot.className = 'conn-dot conn-retry';
-            text.textContent = 'Retrying...';
-            await checkDaemonConnection();
-        }, connectionRetryDelay);
-        connectionRetryDelay = Math.min(connectionRetryDelay * 2, MAX_RETRY_DELAY);
+            text.textContent = `Reconnecting in ${Math.round(connectionRetryDelay / 1000)}s`;
+        }
+        if (!reconnectTimer) {
+            reconnectTimer = setTimeout(() => { reconnectTimer = null; checkDaemonConnection(); }, connectionRetryDelay);
+            connectionRetryDelay = Math.min(connectionRetryDelay * 2, MAX_RETRY_DELAY);
+        }
     }
 }
 
@@ -398,448 +336,376 @@ function formatUptime(secs) {
     return `${s}s`;
 }
 
-// ===== Initialize Renderer =====
-async function initializeRenderer() {
-    try {
-        const result = await invoke('initialize_renderer', { sampleRate: 48000 });
-        showResult('Renderer initialized successfully', 'success');
-    } catch (error) {
-        showResult('Renderer init: ' + error, 'error');
-    }
-}
-
-// ===== Apply Configuration =====
-async function applyConfiguration() {
-    const btn = document.getElementById('applyConfigBtn');
-    btn.disabled = true;
-    btn.classList.add('loading');
-
-    try {
-        const config = {
-            ...appState.config,
-            drc_preset: appState.config.drc_preset || null,
-            loudness_target: appState.config.loudness_target || null,
-            binaural_profile: appState.config.binaural_profile || null,
-        };
-
-        const result = await invoke('apply_config', { config });
-        updateStatusDisplay(result);
-        showResult(
-            'Configuration applied successfully\n' +
-            '  DRC: ' + (result.drc_enabled ? 'Enabled' : 'Disabled') + '\n' +
-            '  Loudness: ' + (result.loudness_enabled ? 'Enabled' : 'Disabled') + '\n' +
-            '  Binaural: ' + (result.binaural_enabled ? 'Enabled' : 'Disabled'),
-            'success'
-        );
-    } catch (error) {
-        showResult('Failed to apply configuration: ' + error, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.classList.remove('loading');
-    }
-}
-
-// ===== Process Audio =====
-async function processAudio() {
-    const btn = document.getElementById('processAudioBtn');
-    btn.disabled = true;
-    btn.classList.add('loading');
-
-    try {
-        const result = await invoke('process_audio', { channels: 2, numSamples: 48000 });
-        showResult(
-            'Audio processed successfully\n' +
-            '  Channels: ' + result.channels + '\n' +
-            '  Samples: ' + result.samples + '\n' +
-            '  Message: ' + result.message,
-            'success'
-        );
-    } catch (error) {
-        showResult('Failed to process audio: ' + error, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.classList.remove('loading');
-    }
-}
-
-// ===== Reset to Defaults =====
-function resetToDefaults() {
-    appState.config = {
-        sample_rate: 48000,
-        drc_preset: 'Music',
-        loudness_target: 'StreamingMusic',
-        headroom_db: 3.0,
-        headroom_lookahead_ms: 3.0,
-        binaural_enabled: false,
-        binaural_profile: 'ClosedBack',
-        binaural_azimuth: 0.0,
-        binaural_elevation: 0.0,
-        binaural_distance: 1.0,
-    };
-    updateUIFromState();
-    showResult('Reset to default configuration', 'success');
-}
-
-// ===== Update UI From State =====
-function updateUIFromState() {
-    document.getElementById('drcPreset').value = appState.config.drc_preset;
-    document.getElementById('drcInfo').textContent = drcPresetInfo[appState.config.drc_preset];
-    document.getElementById('loudnessTarget').value = appState.config.loudness_target;
-    document.getElementById('loudnessInfo').textContent = loudnessInfo[appState.config.loudness_target];
-    document.getElementById('headroomDb').value = appState.config.headroom_db;
-    document.getElementById('headroomDbValue').textContent = appState.config.headroom_db.toFixed(1);
-    document.getElementById('headroomLookahead').value = appState.config.headroom_lookahead_ms;
-    document.getElementById('headroomLookaheadValue').textContent = appState.config.headroom_lookahead_ms.toFixed(1);
-    document.getElementById('binauralEnabled').checked = appState.config.binaural_enabled;
-    document.getElementById('binauralControls').classList.toggle('hidden', !appState.config.binaural_enabled);
-    document.getElementById('binauralProfile').value = appState.config.binaural_profile;
-    document.getElementById('binauralAzimuth').value = appState.config.binaural_azimuth;
-    document.getElementById('binauralAzimuthValue').textContent = appState.config.binaural_azimuth + '\u00B0';
-    document.getElementById('binauralElevation').value = appState.config.binaural_elevation;
-    document.getElementById('binauralElevationValue').textContent = appState.config.binaural_elevation + '\u00B0';
-    document.getElementById('binauralDistance').value = appState.config.binaural_distance;
-    document.getElementById('binauralDistanceValue').textContent = appState.config.binaural_distance.toFixed(1);
-    updateSpatialViz();
-}
-
-// ===== Status Display =====
-function updateStatusDisplay(status) {
-    document.getElementById('statusSampleRate').textContent = status.sample_rate + ' Hz';
-
-    setStatusIndicator('statusDRC', status.drc_enabled, 'Active', 'Inactive');
-    setStatusIndicator('statusLoudness', status.loudness_enabled, 'Active', 'Inactive');
-    setStatusIndicator('statusBinaural', status.binaural_enabled, 'Active', 'Inactive');
-}
-
+// ===== Feedback =====
 function setStatusIndicator(id, active, onText, offText) {
     const el = document.getElementById(id);
+    if (!el) return;
     el.textContent = active ? onText : offText;
     el.classList.toggle('status-on', active);
     el.classList.toggle('status-off', !active);
 }
 
-// ===== Spatial Visualization =====
-function updateSpatialViz() {
-    const azimuth = appState.config.binaural_azimuth;
-    const elevation = appState.config.binaural_elevation;
-    const radius = 50;
-    const angle = (azimuth + 90) * Math.PI / 180;
-    const elevation_factor = (90 - elevation) / 180;
-    const x = 100 + radius * elevation_factor * Math.cos(angle);
-    const y = 100 - radius * elevation_factor * Math.sin(angle);
-    const soundSource = document.getElementById('soundSource');
-    if (soundSource) {
-        soundSource.setAttribute('cx', x);
-        soundSource.setAttribute('cy', y);
-    }
-}
-
-// ===== Toast Notification System =====
 function showToast(message, type = 'success') {
     let container = document.getElementById('toastContainer');
     if (!container) {
         container = document.createElement('div');
         container.id = 'toastContainer';
         container.className = 'toast-container';
+        container.setAttribute('role', 'status');
         document.body.appendChild(container);
     }
-
     const toast = document.createElement('div');
     toast.className = 'toast toast-' + type;
-
-    const icons = { success: '\u2713', error: '\u2717', warning: '\u26A0', info: '\u2139' };
-    toast.textContent = (icons[type] || '') + ' ' + message;
+    toast.textContent = message;
     toast.addEventListener('click', () => toast.remove());
-
     container.appendChild(toast);
-    setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3000);
+    setTimeout(() => toast.remove(), type === 'error' ? 6000 : 3000);
 }
 
-// ===== Show Results (also fires toast) =====
-function showResult(message, type = 'success') {
-    const resultsContent = document.getElementById('resultsContent');
-    if (resultsContent) {
-        resultsContent.textContent = message;
-        resultsContent.className = 'results-content ' + type;
-    }
+function showResult(message, type = 'success', { silent = false } = {}) {
+    if (silent && type !== 'error') return;
     showToast(message, type);
 }
 
-// ===== I/O Device Management =====
-async function loadDevices() {
+function clearChildren(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+function cell(text, className) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (className) td.className = className;
+    return td;
+}
+
+function emptyRow(tbody, cols, text) {
+    clearChildren(tbody);
+    const tr = document.createElement('tr');
+    const td = cell(text, 'empty');
+    td.colSpan = cols;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+}
+
+function fmtMs(v, digits = 1) {
+    return Number.isFinite(v) ? v.toFixed(digits) + ' ms' : '—';
+}
+
+// ===== Input devices =====
+async function loadDevices({ userInitiated = false } = {}) {
     try {
-        const inputResp = await fetch(`${DAEMON_API}/input/devices`);
-        if (inputResp.ok) {
-            const data = await inputResp.json();
-            appState.input_devices = Array.isArray(data) ? data : (data.devices || []);
-            updateInputDeviceList();
-        }
-
-        const outputResp = await fetch(`${DAEMON_API}/output/devices`);
-        if (outputResp.ok) {
-            const data = await outputResp.json();
-            appState.output_devices = Array.isArray(data) ? data : (data.devices || []);
-            updateOutputDeviceList();
-        }
-
-        // Also populate calibration mic dropdown
+        const data = await daemonGet('/input/devices');
+        appState.input_devices = Array.isArray(data) ? data : (data.devices || []);
+        updateInputDeviceList();
         populateCalMicDevices();
-
-        showResult('Devices loaded successfully', 'success');
+        showResult('Devices refreshed', 'success', { silent: !userInitiated });
     } catch (error) {
-        showResult('Failed to load devices (daemon may be offline)', 'error');
+        showResult('Could not load input devices: ' + error.message, userInitiated ? 'error' : 'warning', { silent: !userInitiated });
     }
 }
 
 function updateInputDeviceList() {
     const select = document.getElementById('inputDevice');
-    select.innerHTML = '';
+    clearChildren(select);
     if (appState.input_devices.length === 0) {
-        select.innerHTML = '<option value="">No devices available</option>';
-        updateDeviceInfoCard('input', null);
+        select.appendChild(new Option('No input devices found', ''));
+        updateInputInfo(null);
         return;
-    }
-    if (appState.input_devices.length === 1) {
-        // Auto-select single device
-        appState.current_input = appState.input_devices[0].id;
     }
     appState.input_devices.forEach(device => {
-        const option = document.createElement('option');
-        option.value = device.id;
-        option.textContent = device.name + ' (' + (device.device_type || device.type || 'unknown') + ')';
-        if (!device.available) option.textContent += ' [Unavailable]';
-        option.disabled = !device.available;
+        const option = new Option(device.name + (device.available === false ? ' (unavailable)' : ''), device.id);
+        option.disabled = device.available === false;
         select.appendChild(option);
     });
-    updateDeviceInfoCard('input', appState.input_devices[0]);
+    const current = appState.input_devices.find(d => d.id === appState.current_input) || appState.input_devices[0];
+    select.value = current.id;
+    updateInputInfo(current);
 }
 
-function updateOutputDeviceList() {
-    const select = document.getElementById('outputDevice');
-    select.innerHTML = '';
-    if (appState.output_devices.length === 0) {
-        select.innerHTML = '<option value="">No devices available</option>';
-        updateDeviceInfoCard('output', null);
-        return;
-    }
-    if (appState.output_devices.length === 1) {
-        appState.current_output = appState.output_devices[0].id;
-    }
-    appState.output_devices.forEach(device => {
-        const option = document.createElement('option');
-        option.value = device.id;
-        option.textContent = device.name + ' (' + (device.device_type || 'unknown') + ', ' + (device.max_channels || 2) + 'ch)';
-        if (device.is_default) option.textContent += ' [Default]';
-        if (!device.available) option.textContent += ' [Unavailable]';
-        option.disabled = !device.available;
-        select.appendChild(option);
-    });
-    // Auto-select default
-    const defaultDev = appState.output_devices.find(d => d.is_default) || appState.output_devices[0];
-    if (defaultDev) {
-        select.value = defaultDev.id;
-        updateDeviceInfoCard('output', defaultDev);
-    }
-}
-
-function updateDeviceInfoCard(type, device) {
-    if (type === 'input') {
-        document.getElementById('inputChannels').textContent = device ? (device.max_channels || 2) : '-';
-        document.getElementById('inputSampleRate').textContent = device ? (device.default_sample_rate || '48000') + ' Hz' : '-';
-        document.getElementById('inputType').textContent = device ? (device.device_type || 'unknown') : '-';
-        const avail = document.getElementById('inputAvailability');
-        if (device) {
-            avail.className = 'io-availability ' + (device.available !== false ? 'available' : 'unavailable');
-        } else {
-            avail.className = 'io-availability';
-        }
-    } else {
-        document.getElementById('outputChannels').textContent = device ? (device.max_channels || 2) : '-';
-        document.getElementById('outputSampleRate').textContent = device ? (device.default_sample_rate || '48000') + ' Hz' : '-';
-        document.getElementById('outputType').textContent = device ? (device.device_type || 'unknown') : '-';
-        document.getElementById('outputIsDefault').textContent = device ? (device.is_default ? 'Yes' : 'No') : '-';
-        const avail = document.getElementById('outputAvailability');
-        if (device) {
-            avail.className = 'io-availability ' + (device.available !== false ? 'available' : 'unavailable');
-        } else {
-            avail.className = 'io-availability';
-        }
-    }
+function updateInputInfo(device) {
+    document.getElementById('inputChannels').textContent = device ? (device.max_channels || 2) : '—';
+    document.getElementById('inputSampleRate').textContent = device ? (device.default_sample_rate || 48000) + ' Hz' : '—';
+    document.getElementById('inputType').textContent = device ? (device.device_type || 'unknown') : '—';
+    document.getElementById('inputAvailability').className =
+        'io-availability' + (device ? (device.available !== false ? ' available' : ' unavailable') : '');
 }
 
 function populateCalMicDevices() {
     const select = document.getElementById('calMicDevice');
-    select.innerHTML = '<option value="">Select measurement mic...</option>';
-    appState.input_devices.forEach(device => {
-        const option = document.createElement('option');
-        option.value = device.id;
-        option.textContent = device.name;
-        select.appendChild(option);
-    });
+    clearChildren(select);
+    select.appendChild(new Option('System default input', ''));
+    appState.input_devices.forEach(d => select.appendChild(new Option(d.name, d.id)));
 }
 
 async function selectInputDevice() {
     const deviceId = document.getElementById('inputDevice').value;
     const sourceType = document.getElementById('inputSource').value;
     const device = appState.input_devices.find(d => d.id === deviceId);
-    updateDeviceInfoCard('input', device);
+    updateInputInfo(device);
     try {
-        const response = await fetch(`${DAEMON_API}/input/select`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ source_id: deviceId, source: sourceType }),
-        });
-        if (response.ok) {
-            appState.current_input = deviceId;
-            const name = device ? device.name : deviceId;
-            setStatusIndicator('inputStatus', true, 'Active: ' + name, 'No input selected');
-            showResult('Input device selected: ' + name, 'success');
-            saveState();
-        }
+        await daemonPost('/input/select', { source_id: deviceId, source: sourceType });
+        appState.current_input = deviceId;
+        setStatusIndicator('inputStatus', true, 'Using ' + (device ? device.name : deviceId), 'No input selected');
+        saveState();
     } catch (error) {
-        showResult('Failed to select input: ' + error.message, 'error');
+        showResult('Could not select the input: ' + error.message, 'error');
     }
 }
 
-async function selectInputSource() { await selectInputDevice(); }
-
-async function selectOutputDevice() {
-    const deviceId = document.getElementById('outputDevice').value;
-    const device = appState.output_devices.find(d => d.id === deviceId);
-    updateDeviceInfoCard('output', device);
+async function playInput() {
+    const deviceId = document.getElementById('inputDevice').value;
+    const btn = document.getElementById('playInputBtn');
+    btn.disabled = true;
     try {
-        const response = await fetch(`${DAEMON_API}/output/select`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ device_id: deviceId }),
-        });
-        if (response.ok) {
-            appState.current_output = deviceId;
-            const name = device ? device.name : deviceId;
-            setStatusIndicator('outputStatus', true, 'Active: ' + name, 'No output selected');
-            showResult('Output device selected: ' + name, 'success');
-            saveState();
-        }
+        const r = await daemonPost('/transport/load-input', { device: deviceId || null });
+        await daemonPost('/transport/play');
+        showResult('Playing ' + (r.device || 'the input'), 'success');
     } catch (error) {
-        showResult('Failed to select output: ' + error.message, 'error');
+        showResult('Could not play the input: ' + error.message, 'error');
+    } finally {
+        btn.disabled = false;
     }
 }
 
-// ===== Transport Controls =====
+// ===== Sinks (outputs) =====
+async function loadSinks() {
+    try {
+        const data = await daemonGet('/sinks');
+        const before = appState.sinks.map(s => s.id).join('|') + '/' + appState.activeSinks.map(s => s.id + s.channels).join('|');
+        appState.sinks = data.sinks || [];
+        appState.activeSinks = data.active || [];
+        const after = appState.sinks.map(s => s.id).join('|') + '/' + appState.activeSinks.map(s => s.id + s.channels).join('|');
+        // The wiring table lists outputs and their channels: redraw it when they change,
+        // unless the user is mid-edit.
+        const editing = document.getElementById('routingBody').contains(document.activeElement);
+        if (before !== after && appState.routing && !appState.routingDirty && !editing) renderRouting();
+        appState.defaultSink = data.default_sink || null;
+        if (document.activeElement !== document.getElementById('defaultSink')) renderDefaultSink();
+        renderActiveSinks();
+    } catch (error) {
+        console.warn('loadSinks', error);
+    }
+}
+
+function sinkLabel(sink) {
+    return sink.name === sink.id ? sink.id : `${sink.name} (${sink.id})`;
+}
+
+function renderDefaultSink() {
+    const select = document.getElementById('defaultSink');
+    clearChildren(select);
+    if (appState.sinks.length === 0) {
+        select.appendChild(new Option('No outputs found', ''));
+    }
+    appState.sinks.forEach(s => select.appendChild(new Option(sinkLabel(s), s.id)));
+    if (appState.defaultSink) {
+        if (!appState.sinks.some(s => s.id === appState.defaultSink)) {
+            select.appendChild(new Option(appState.defaultSink + ' (not found)', appState.defaultSink));
+        }
+        select.value = appState.defaultSink;
+    }
+    const sink = appState.sinks.find(s => s.id === select.value);
+    document.getElementById('sinkChannels').textContent = sink ? `${sink.channels} (up to ${sink.capabilities?.max_channels ?? sink.channels})` : '—';
+    document.getElementById('sinkKind').textContent = sink ? sink.kind.replace(/_/g, ' ') : '—';
+    document.getElementById('sinkClock').textContent = sink ? sink.clock_domain : '—';
+}
+
+function renderActiveSinks() {
+    const tbody = document.getElementById('activeSinksBody');
+    if (appState.activeSinks.length === 0) {
+        emptyRow(tbody, 5, 'None open. Outputs open when audio starts.');
+        return;
+    }
+    clearChildren(tbody);
+    appState.activeSinks.forEach(s => {
+        const tr = document.createElement('tr');
+        tr.appendChild(cell(s.id + (s.master ? ' (clock master)' : '')));
+        tr.appendChild(cell(String(s.channels), 'num'));
+        tr.appendChild(cell(fmtMs(s.total_latency_ms), 'num'));
+        const timing = cell(fmtMs(s.timeline_error_ms, 2), 'num');
+        if (s.slipped_frames) timing.title = `${s.slipped_frames} samples slipped to follow drift`;
+        tr.appendChild(timing);
+        tr.appendChild(cell(String(s.underruns), 'num'));
+        tbody.appendChild(tr);
+    });
+}
+
+async function selectDefaultSink() {
+    const id = document.getElementById('defaultSink').value;
+    if (!id) return;
+    try {
+        await daemonPost('/sinks/default', { sink_id: id });
+        appState.defaultSink = id;
+        showResult('Default output set to ' + id, 'success');
+        await Promise.allSettled([loadSinks(), loadRouting()]);
+    } catch (error) {
+        showResult('Could not use that output: ' + error.message, 'error');
+        renderDefaultSink();
+    }
+}
+
+// ===== Saved setup =====
+async function loadConfigView() {
+    try {
+        const data = await daemonGet('/config');
+        document.getElementById('configPath').textContent = data.path || 'Not saved (daemon started with --no-config)';
+        document.getElementById('configPersistent').textContent = data.persistent ? 'On' : 'Off';
+        const warnings = data.warnings || [];
+        const list = document.getElementById('configWarnings');
+        clearChildren(list);
+        warnings.forEach(w => {
+            const li = document.createElement('li');
+            li.textContent = w;
+            list.appendChild(li);
+        });
+        document.getElementById('configNotice').hidden = warnings.length === 0;
+    } catch (error) {
+        console.warn('loadConfigView', error);
+    }
+}
+
+// ===== Transport =====
 async function selectAudioFile() {
-    try {
-        const filePath = await invoke('select_file');
-        if (filePath) {
-            document.getElementById('audioFile').value = filePath;
-            await loadAudioFile(filePath);
+    let filePath = null;
+    if (window.__TAURI__) {
+        try { filePath = await invoke('select_file'); } catch (error) {
+            showResult('Could not open the file picker: ' + error, 'error');
+            return;
         }
-    } catch {
-        const path = prompt('Enter audio file path:');
-        if (path) {
-            document.getElementById('audioFile').value = path;
-            await loadAudioFile(path);
-        }
+    } else {
+        filePath = prompt('Path of an audio file on the daemon machine:');
+    }
+    if (filePath) {
+        document.getElementById('audioFile').value = filePath;
+        await loadAudioFile(filePath);
     }
 }
 
 async function loadAudioFile(filePath) {
     try {
-        const response = await fetch(`${DAEMON_API}/transport/load-file`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ file_path: filePath }),
-        });
-        if (response.ok) {
-            document.getElementById('currentFile').textContent = filePath.split('/').pop();
-            showResult('File loaded: ' + filePath, 'success');
-            await updatePlaybackStatus();
-        }
+        await daemonPost('/transport/load-file', { file_path: filePath });
+        const name = filePath.split(/[\\/]/).pop();
+        document.getElementById('currentFile').textContent = name;
+        const bridgeFile = document.getElementById('bridgeFile');
+        bridgeFile.textContent = name;
+        bridgeFile.title = filePath;
+        showResult('Loaded ' + name, 'success');
+        await updatePlaybackStatus();
     } catch (error) {
-        showResult('Failed to load file: ' + error.message, 'error');
+        showResult('Could not load the file: ' + error.message, 'error');
     }
 }
 
 async function setTransportMode() {
     const mode = document.getElementById('transportMode').value;
+    document.getElementById('transportModeHelp').textContent = MODE_HELP[mode] || '';
     try {
-        const map = { 'FileOnly': 'file', 'StreamOnly': 'stream', 'Mixed': 'mixed' };
-        await fetch(`${DAEMON_API}/transport/mode`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: map[mode] || mode }),
-        });
-        showResult('Transport mode set to: ' + mode, 'success');
-        saveState();
+        await daemonPost('/transport/mode', { mode });
     } catch (error) {
-        showResult('Failed to set mode: ' + error.message, 'error');
+        showResult('Could not change the mode: ' + error.message, 'error');
     }
 }
 
 async function transportPlay() {
     try {
-        await fetch(`${DAEMON_API}/transport/play`, { method: 'POST' });
+        await daemonPost('/transport/play');
         appState.playback_state = 'playing';
-        showResult('Playback started', 'success');
         await updatePlaybackStatus();
     } catch (error) {
-        showResult('Failed to play: ' + error.message, 'error');
+        showResult('Could not play: ' + error.message, 'error');
     }
 }
 
 async function transportPause() {
     try {
-        await fetch(`${DAEMON_API}/transport/pause`, { method: 'POST' });
+        await daemonPost('/transport/pause');
         appState.playback_state = 'paused';
-        showResult('Playback paused', 'success');
         await updatePlaybackStatus();
+        updateAudioLevels();
     } catch (error) {
-        showResult('Failed to pause: ' + error.message, 'error');
+        showResult('Could not pause: ' + error.message, 'error');
     }
 }
 
 async function transportStop() {
     try {
-        await fetch(`${DAEMON_API}/transport/stop`, { method: 'POST' });
+        await daemonPost('/transport/stop');
         appState.playback_state = 'idle';
-        showResult('Playback stopped', 'success');
-        document.getElementById('playbackProgress').style.width = '0%';
+        document.getElementById('seekSlider').value = 0;
         document.getElementById('playbackPosition').textContent = '0:00';
         await updatePlaybackStatus();
+        updateAudioLevels();
     } catch (error) {
-        showResult('Failed to stop: ' + error.message, 'error');
+        showResult('Could not stop: ' + error.message, 'error');
     }
 }
+
+const MODE_LABELS = { FilePlayback: 'File', LiveStream: 'Live input', Mixed: 'File and live' };
+const MODE_VALUES = { FilePlayback: 'file', LiveStream: 'stream', Mixed: 'mixed' };
 
 let isSeeking = false;
 async function updatePlaybackStatus() {
     try {
-        const response = await fetch(`${DAEMON_API}/transport/playback-status`);
-        if (response.ok) {
-            const data = await response.json();
-            const state = data.transport_state || data.state || 'Idle';
-            document.getElementById('playbackState').textContent = state;
-            document.getElementById('playbackSampleRate').textContent = data.sample_rate ? data.sample_rate + ' Hz' : '-';
-            document.getElementById('playbackMode').textContent = data.mode || 'File';
+        const data = await daemonGet('/transport/playback-status');
+        const state = data.transport_state || 'Stopped';
+        appState.playback_state = state === 'Playing' ? 'playing' : (state === 'Paused' ? 'paused' : 'idle');
+        const playing = state === 'Playing';
 
-            setStatusIndicator('statusTransport', state === 'Playing', state, state);
+        const stateEl = document.getElementById('playbackState');
+        stateEl.textContent = state;
+        stateEl.classList.toggle('is-playing', playing);
+        document.getElementById('playBtn').classList.toggle('is-active', playing);
+        setStatusIndicator('statusTransport', playing, state, state);
+        document.getElementById('statusTransport').classList.toggle('is-playing', playing);
 
-            if (data.total_samples && data.sample_rate && data.total_samples > 0) {
-                const totalDuration = data.total_samples / data.sample_rate;
-                const position = (data.position || 0) / data.sample_rate;
-                document.getElementById('playbackPosition').textContent = formatTime(position);
-                document.getElementById('playbackDuration').textContent = formatTime(totalDuration);
-                // Update seek slider unless user is dragging
-                if (!isSeeking) {
-                    const slider = document.getElementById('seekSlider');
-                    slider.value = Math.round((position / totalDuration) * 1000);
-                }
-                // Store for seek calculation
-                appState.playback_total_duration = totalDuration;
-                appState.playback_sample_rate = data.sample_rate;
-                appState.playback_total_samples = data.total_samples;
+        const rate = data.sample_rate ? (data.sample_rate / 1000) + ' kHz' : '—';
+        document.getElementById('playbackSampleRate').textContent = rate;
+        document.getElementById('statusSampleRate').textContent = rate;
+        document.getElementById('playbackMode').textContent = MODE_LABELS[data.mode] || data.mode || 'File';
+        const modeSelect = document.getElementById('transportMode');
+        if (MODE_VALUES[data.mode] && document.activeElement !== modeSelect) {
+            modeSelect.value = MODE_VALUES[data.mode];
+            document.getElementById('transportModeHelp').textContent = MODE_HELP[modeSelect.value];
+        }
+
+        if (data.live && !data.file) {
+            const bridgeFile = document.getElementById('bridgeFile');
+            const name = 'Live: ' + data.live.device;
+            if (bridgeFile.textContent !== name) {
+                bridgeFile.textContent = name;
+                bridgeFile.title = name;
+                document.getElementById('currentFile').textContent = name;
             }
         }
-    } catch { /* daemon offline */ }
+
+        if (data.file) {
+            const bridgeFile = document.getElementById('bridgeFile');
+            if (bridgeFile.title !== data.file) {
+                const name = String(data.file).split(/[\\/]/).pop();
+                bridgeFile.textContent = name;
+                bridgeFile.title = data.file;
+                document.getElementById('currentFile').textContent = name;
+                document.getElementById('audioFile').value = data.file;
+            }
+        }
+
+        if (data.total_samples > 0 && data.sample_rate) {
+            const totalDuration = data.total_samples / data.sample_rate;
+            const position = (data.position || 0) / data.sample_rate;
+            if (!isSeeking) {
+                document.getElementById('playbackPosition').textContent = formatTime(position);
+                document.getElementById('seekSlider').value = Math.round((position / totalDuration) * 1000);
+            }
+            document.getElementById('playbackDuration').textContent = formatTime(totalDuration);
+            appState.playback_total_duration = totalDuration;
+            appState.playback_total_samples = data.total_samples;
+        }
+        if (Number.isFinite(data.underruns)) document.getElementById('statUnderruns').textContent = data.underruns;
+        document.getElementById('statTimeline').textContent = fmtMs(data.timeline_error_ms, 2);
+        // Report engine errors that happen while the GUI is open, not ones from before.
+        if (appState.lastError !== undefined && data.last_error && data.last_error !== appState.lastError) {
+            showResult(data.last_error, 'error');
+        }
+        appState.lastError = data.last_error;
+    } catch { /* daemon offline: the connection check reports it */ }
 }
 
 function formatTime(secs) {
@@ -848,782 +714,1015 @@ function formatTime(secs) {
     return m + ':' + s.toString().padStart(2, '0');
 }
 
-// ===== Seek to Position =====
 async function seekToPosition(samplePosition) {
     try {
-        await fetch(`${DAEMON_API}/transport/seek`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ position: samplePosition }),
-        });
-    } catch { /* seek not supported yet, silently ignore */ }
+        await daemonPost('/transport/seek', { position: samplePosition });
+        await updatePlaybackStatus();
+    } catch (error) {
+        showResult('Could not seek: ' + error.message, 'error');
+    }
 }
 
-// ===== Speaker Layout Visualization =====
-function drawLayoutCanvas(presetKey) {
-    const canvas = document.getElementById('layoutCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
+// ===== Processing =====
+async function loadProcessing() {
+    try {
+        appState.processing = await daemonGet('/processing');
+        renderProcessing();
+    } catch (error) {
+        console.warn('loadProcessing', error);
+    }
+}
+
+function renderProcessing() {
+    const p = appState.processing;
+    if (!p) return;
+    document.getElementById('drcPreset').value = p.drc || '';
+    let loudness = '';
+    if (typeof p.loudness === 'string') loudness = p.loudness;
+    else if (p.loudness && p.loudness.custom) {
+        loudness = 'custom';
+        document.getElementById('loudnessCustom').value = p.loudness.custom.lufs;
+    }
+    document.getElementById('loudnessTarget').value = loudness;
+    document.getElementById('headroomDb').value = p.headroom_db;
+    document.getElementById('headroomDbValue').textContent = Number(p.headroom_db).toFixed(1) + ' dB';
+    document.getElementById('binauralEnabled').checked = !!p.binaural;
+    const volume = Number.isFinite(p.volume_db) ? p.volume_db : 0;
+    document.getElementById('volumeDb').value = volume;
+    document.getElementById('volumeDbValue').textContent = fmtVolume(volume);
+    updateProcessingHelp();
+}
+
+function fmtVolume(db) {
+    return db <= -80 ? 'Muted' : db.toFixed(1) + ' dB';
+}
+
+function updateProcessingHelp() {
+    const drc = document.getElementById('drcPreset').value;
+    const loudness = document.getElementById('loudnessTarget').value;
+    document.getElementById('drcInfo').textContent = DRC_INFO[drc] || '';
+    document.getElementById('loudnessInfo').textContent = LOUDNESS_INFO[loudness] || '';
+    document.getElementById('loudnessCustomField').hidden = loudness !== 'custom';
+}
+
+function processingFromForm() {
+    const loudnessValue = document.getElementById('loudnessTarget').value;
+    let loudness = null;
+    if (loudnessValue === 'custom') {
+        loudness = { custom: { lufs: parseFloat(document.getElementById('loudnessCustom').value) } };
+    } else if (loudnessValue) {
+        loudness = loudnessValue;
+    }
+    return {
+        drc: document.getElementById('drcPreset').value || null,
+        loudness,
+        headroom_db: parseFloat(document.getElementById('headroomDb').value),
+        binaural: document.getElementById('binauralEnabled').checked,
+        volume_db: parseFloat(document.getElementById('volumeDb').value),
+    };
+}
+
+let processingTimer = null;
+function applyProcessing({ debounce = false } = {}) {
+    updateProcessingHelp();
+    clearTimeout(processingTimer);
+    processingTimer = setTimeout(sendProcessing, debounce ? 250 : 0);
+}
+
+async function sendProcessing() {
+    const status = document.getElementById('processingStatus');
+    try {
+        appState.processing = await daemonPost('/processing', processingFromForm());
+        status.textContent = 'Applied to the engine.';
+    } catch (error) {
+        status.textContent = 'Not applied: ' + error.message;
+        showResult('Could not apply processing: ' + error.message, 'error');
+        await loadProcessing();
+    }
+}
+
+async function resetProcessing() {
+    try {
+        // Reset the processing, not the volume: a reset should not get louder.
+        const volume_db = parseFloat(document.getElementById('volumeDb').value);
+        appState.processing = await daemonPost('/processing', { volume_db });
+        renderProcessing();
+        document.getElementById('processingStatus').textContent = 'Reset to defaults.';
+    } catch (error) {
+        showResult('Could not reset processing: ' + error.message, 'error');
+    }
+}
+
+// ===== Speaker layout =====
+function engineLayoutKey() {
+    if (!appState.engineLayout) return null;
+    return PRESET_ALIASES[appState.engineLayout.name] || appState.engineLayout.name;
+}
+
+async function loadLayoutAndRouting() {
+    try {
+        appState.engineLayout = await daemonGet('/layout');
+    } catch {
+        appState.engineLayout = null;   // 404: no layout yet
+    }
+    const key = engineLayoutKey();
+    document.getElementById('engineLayoutName').textContent = key ? (LAYOUT_PRESETS[key]?.name || key) : 'no layout';
+    if (key && LAYOUT_PRESETS[key]) document.getElementById('layoutPreset').value = key;
+    renderLayout();
+    await loadRouting();
+}
+
+// Engine speakers come as Cartesian positions (x right, y front, z up).
+function engineSpeakers() {
+    return (appState.engineLayout?.speakers || []).map(s => {
+        const { x, y, z } = s.position;
+        const lfe = s.role === 'Subwoofer' || /^(lfe|sub)/i.test(s.id);
+        return {
+            n: s.id,
+            az: lfe ? 0 : Math.round(Math.atan2(x, y) * 180 / Math.PI),
+            el: lfe ? 0 : Math.round(Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI),
+            lfe,
+        };
+    });
+}
+
+function currentLayoutView() {
+    const key = document.getElementById('layoutPreset').value;
+    if (engineLayoutKey() === key) {
+        return { speakers: engineSpeakers(), name: LAYOUT_PRESETS[key]?.name || key, applied: true };
+    }
+    const preset = LAYOUT_PRESETS[key];
+    return { speakers: preset ? preset.speakers : [], name: (preset ? preset.name : key) + ' (preview)', applied: false };
+}
+
+function renderLayout() {
+    const view = currentLayoutView();
+    const speakers = view.speakers;
+    document.getElementById('layoutSpeakerCount').textContent = speakers.length;
+    document.getElementById('layoutName').textContent = view.name;
+    setStatusIndicator('layoutLFE', speakers.some(s => s.lfe), 'Yes', 'No');
+    setStatusIndicator('layoutHeight', speakers.some(s => s.el > 0), 'Yes', 'No');
+    const applyBtn = document.getElementById('applyLayoutBtn');
+    applyBtn.textContent = view.applied ? 'Applied' : 'Apply layout';
+    applyBtn.disabled = view.applied;
+    applyBtn.classList.toggle('btn-primary', !view.applied);
+
+    const tbody = document.getElementById('speakerTableBody');
+    clearChildren(tbody);
+    speakers.forEach(sp => {
+        const tr = document.createElement('tr');
+        tr.appendChild(cell(sp.n, 'speaker-name'));
+        tr.appendChild(cell(sp.lfe ? '—' : sp.az + '°', 'num'));
+        tr.appendChild(cell(sp.lfe ? '—' : sp.el + '°', 'num'));
+        const role = document.createElement('td');
+        const chip = document.createElement('span');
+        const kind = sp.lfe ? 'lfe' : (sp.el > 0 ? 'height' : 'ear');
+        chip.className = 'role-chip role-' + kind;
+        chip.textContent = sp.lfe ? 'LFE' : (sp.el > 0 ? 'Height' : 'Ear level');
+        role.appendChild(chip);
+        tr.appendChild(role);
+        tbody.appendChild(tr);
+    });
+    drawLayout(speakers);
+}
+
+function drawLayout(speakers) {
+    const f = fitCanvas('layoutCanvas');
+    if (!f) return;
+    const { ctx, w, h } = f;
+    const cx = w / 2, cy = h / 2;
     const radius = Math.min(w, h) * 0.38;
 
-    ctx.clearRect(0, 0, w, h);
-
-    // Draw room circle
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.3)';
+    ctx.strokeStyle = THEME.seam;
     ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - radius - 8); ctx.lineTo(cx, cy + radius + 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - radius - 8, cy); ctx.lineTo(cx + radius + 8, cy); ctx.stroke();
 
-    // Draw inner circle
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)';
-    ctx.stroke();
-
-    // Draw crosshairs
-    ctx.strokeStyle = 'rgba(255, 140, 0, 0.15)';
-    ctx.beginPath(); ctx.moveTo(cx, cy - radius - 10); ctx.lineTo(cx, cy + radius + 10); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - radius - 10, cy); ctx.lineTo(cx + radius + 10, cy); ctx.stroke();
-
-    // Draw listener position
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.5)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFD580';
-    ctx.fill();
-
-    // Direction indicators
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.5)';
-    ctx.font = '11px sans-serif';
+    ctx.fillStyle = THEME.muted;
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = THEME.font(11);
     ctx.textAlign = 'center';
-    ctx.fillText('Front', cx, cy - radius - 15);
-    ctx.fillText('Rear', cx, cy + radius + 22);
-    ctx.fillText('L', cx - radius - 18, cy + 4);
-    ctx.fillText('R', cx + radius + 18, cy + 4);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Front', cx, cy - radius - 18);
+    ctx.fillText('Rear', cx, cy + radius + 18);
 
-    // Get preset
-    const preset = LAYOUT_PRESETS[presetKey];
-    if (!preset) return;
-
-    // Update layout info
-    const speakers = preset.speakers;
-    const hasLFE = speakers.some(s => s.n === 'LFE');
-    const hasHeight = speakers.some(s => s.el > 0);
-    document.getElementById('layoutSpeakerCount').textContent = speakers.length;
-    document.getElementById('layoutName').textContent = preset.name;
-    setStatusIndicator('layoutLFE', hasLFE, 'Yes', 'No');
-    setStatusIndicator('layoutHeight', hasHeight, 'Yes', 'No');
-
-    // Draw speakers
-    const tbody = document.getElementById('speakerTableBody');
-    tbody.innerHTML = '';
-
+    const levels = new Map(appState.speakerLevels.map(l => [l.speaker_id, l.peak_db]));
     speakers.forEach(sp => {
-        // Convert azimuth to canvas position (0=front/top, positive=right)
         const azRad = (sp.az - 90) * Math.PI / 180;
-        const dist = sp.n === 'LFE' ? radius * 0.3 : radius * 0.85;
+        const dist = sp.lfe ? radius * 0.3 : (sp.el > 0 ? radius * 0.62 : radius * 0.85);
         const sx = cx + dist * Math.cos(azRad);
         const sy = cy + dist * Math.sin(azRad);
-
-        // Speaker circle
-        const isHeight = sp.el > 0;
-        const isLFE = sp.n === 'LFE';
+        const live = (levels.get(sp.n) ?? -120) > METER_FLOOR_DB || appState.toneSpeaker === sp.n;
         ctx.beginPath();
-        ctx.arc(sx, sy, isLFE ? 10 : (isHeight ? 8 : 10), 0, Math.PI * 2);
-        ctx.fillStyle = isLFE ? '#FF8C00' : (isHeight ? '#2196F3' : '#E65100');
+        ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+        ctx.fillStyle = live ? THEME.signal : (sp.lfe ? THEME.lfe : (sp.el > 0 ? THEME.height : THEME.ink));
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 213, 128, 0.6)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        // Height indicator (diamond)
-        if (isHeight) {
-            ctx.beginPath();
-            ctx.moveTo(sx, sy - 13); ctx.lineTo(sx + 5, sy - 8);
-            ctx.lineTo(sx, sy - 3); ctx.lineTo(sx - 5, sy - 8);
-            ctx.closePath();
-            ctx.fillStyle = 'rgba(33, 150, 243, 0.7)';
-            ctx.fill();
-        }
-
-        // Label
-        ctx.fillStyle = '#F5F5F5';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(sp.n, sx, sy + (isHeight ? 22 : 20));
-
-        // Add to table
-        const tr = document.createElement('tr');
-        tr.innerHTML = '<td>' + sp.n + '</td>'
-            + '<td>' + sp.az + '\u00B0</td>'
-            + '<td>' + sp.el + '\u00B0</td>'
-            + '<td>1.0m</td>'
-            + '<td>' + (isLFE ? 'LFE' : (isHeight ? 'Height' : 'Ear Level')) + '</td>';
-        tbody.appendChild(tr);
+        ctx.fillStyle = THEME.bed;
+        ctx.font = THEME.font(speakers.length > 12 ? 9 : 10, 700);
+        ctx.fillText(sp.n, sx, sy + 0.5);
     });
 }
 
 async function applyLayout() {
     const preset = document.getElementById('layoutPreset').value;
+    const btn = document.getElementById('applyLayoutBtn');
+    btn.classList.add('loading');
     try {
-        const response = await fetch(`${DAEMON_API}/layout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ preset: preset === '5.1' ? '5.1' : preset }),
-        });
-        if (response.ok) {
-            showResult('Layout applied: ' + preset, 'success');
-        } else {
-            showResult('Layout not supported by daemon yet', 'error');
-        }
+        await daemonPost('/layout', { preset });
+        showResult('Layout applied: ' + (LAYOUT_PRESETS[preset]?.name || preset), 'success');
+        await loadLayoutAndRouting();
     } catch (error) {
-        showResult('Failed to apply layout: ' + error.message, 'error');
+        showResult('Could not apply the layout: ' + error.message, 'error');
+    } finally {
+        btn.classList.remove('loading');
     }
 }
 
-async function testVBAPSignal() {
-    showResult('VBAP test signal routing... (requires running daemon with real audio output)', 'success');
+// ===== Wiring (routing) =====
+async function loadRouting() {
+    try {
+        appState.routing = await daemonGet('/routing');
+        appState.routingDirty = false;
+        renderRouting();
+    } catch (error) {
+        console.warn('loadRouting', error);
+    }
 }
 
-// ===== Layout Canvas Drag Interactivity =====
-let layoutDragState = { dragging: false, speakerIdx: -1, speakers: null, presetKey: '5.1' };
-
-function setupLayoutCanvasDrag() {
-    const canvas = document.getElementById('layoutCanvas');
-    if (!canvas) return;
-
-    canvas.addEventListener('mousedown', (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
-        const my = (e.clientY - rect.top) * (canvas.height / rect.height);
-        const preset = LAYOUT_PRESETS[layoutDragState.presetKey];
-        if (!preset) return;
-
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-        const radius = Math.min(canvas.width, canvas.height) * 0.38;
-
-        // Find the closest speaker within 15px
-        let closest = -1, closestDist = 20;
-        preset.speakers.forEach((sp, i) => {
-            const azRad = (sp.az - 90) * Math.PI / 180;
-            const dist = sp.n === 'LFE' ? radius * 0.3 : radius * 0.85;
-            const sx = cx + dist * Math.cos(azRad);
-            const sy = cy + dist * Math.sin(azRad);
-            const d = Math.hypot(mx - sx, my - sy);
-            if (d < closestDist) { closestDist = d; closest = i; }
-        });
-
-        if (closest >= 0) {
-            layoutDragState.dragging = true;
-            layoutDragState.speakerIdx = closest;
-            layoutDragState.speakers = preset.speakers.map(s => ({...s}));
-            canvas.style.cursor = 'grabbing';
-        }
-    });
-
-    canvas.addEventListener('mousemove', (e) => {
-        if (!layoutDragState.dragging) {
-            // Hover cursor hint
-            const rect = canvas.getBoundingClientRect();
-            const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
-            const my = (e.clientY - rect.top) * (canvas.height / rect.height);
-            const preset = LAYOUT_PRESETS[layoutDragState.presetKey];
-            if (!preset) return;
-            const cx = canvas.width / 2;
-            const cy = canvas.height / 2;
-            const radius = Math.min(canvas.width, canvas.height) * 0.38;
-            let near = false;
-            preset.speakers.forEach(sp => {
-                const azRad = (sp.az - 90) * Math.PI / 180;
-                const dist = sp.n === 'LFE' ? radius * 0.3 : radius * 0.85;
-                const sx = cx + dist * Math.cos(azRad);
-                const sy = cy + dist * Math.sin(azRad);
-                if (Math.hypot(mx - sx, my - sy) < 15) near = true;
-            });
-            canvas.style.cursor = near ? 'grab' : 'default';
-            return;
-        }
-
-        const rect = canvas.getBoundingClientRect();
-        const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
-        const my = (e.clientY - rect.top) * (canvas.height / rect.height);
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-
-        // Convert mouse position back to azimuth
-        const dx = mx - cx;
-        const dy = my - cy;
-        const az = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-        const normalizedAz = ((az % 360) + 360) % 360;
-        const finalAz = normalizedAz > 180 ? normalizedAz - 360 : normalizedAz;
-
-        layoutDragState.speakers[layoutDragState.speakerIdx].az = Math.round(finalAz);
-
-        // Redraw with modified positions
-        drawLayoutCanvasCustom(layoutDragState.speakers, layoutDragState.presetKey);
-    });
-
-    canvas.addEventListener('mouseup', () => {
-        if (layoutDragState.dragging) {
-            layoutDragState.dragging = false;
-            canvas.style.cursor = 'default';
-            // Persist modified positions to preset
-            const preset = LAYOUT_PRESETS[layoutDragState.presetKey];
-            if (preset && layoutDragState.speakers) {
-                preset.speakers = layoutDragState.speakers;
-            }
-            // Save to localStorage
-            saveState();
-        }
-    });
-
-    canvas.addEventListener('mouseleave', () => {
-        if (layoutDragState.dragging) {
-            layoutDragState.dragging = false;
-            canvas.style.cursor = 'default';
-        }
-    });
+// Channels a route may use: an open sink's channel count, else what the device allows.
+function sinkChannelCount(sinkId) {
+    const open = appState.activeSinks.find(s => s.id === sinkId);
+    if (open) return open.channels;
+    const sink = appState.sinks.find(s => s.id === sinkId);
+    if (!sink) return 0;
+    return Math.min(sink.capabilities?.max_channels ?? sink.channels, 32);
 }
 
-function drawLayoutCanvasCustom(speakers, presetKey) {
-    const canvas = document.getElementById('layoutCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const radius = Math.min(w, h) * 0.38;
+function fillChannelSelect(select, sinkId, value) {
+    clearChildren(select);
+    const n = sinkChannelCount(sinkId);
+    if (!sinkId || n === 0) {
+        select.appendChild(new Option('—', ''));
+        select.disabled = true;
+        return;
+    }
+    select.disabled = false;
+    for (let c = 0; c < n; c++) select.appendChild(new Option('Ch ' + (c + 1), String(c)));
+    select.value = String(Number.isInteger(value) && value < n ? value : 0);
+}
 
-    ctx.clearRect(0, 0, w, h);
+function renderRouting() {
+    const r = appState.routing;
+    const tbody = document.getElementById('routingBody');
+    const modeEl = document.getElementById('routingMode');
+    const manual = !!r && r.mode !== 'auto';
+    modeEl.textContent = manual ? 'Manual' : 'Auto';
+    modeEl.classList.toggle('is-manual', manual);
+    document.getElementById('routingHelp').textContent = manual
+        ? 'Each speaker plays on the output and channel below. Speakers left not wired are silent.'
+        : `Auto wiring plays every speaker on the default output (${r?.default_sink || 'none'}), in layout order. Pick an output for each speaker and save to wire them yourself.`;
+    document.getElementById('routingSaveBtn').disabled = !appState.routingDirty;
 
-    // Room circle + grid
-    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.3)'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)'; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 140, 0, 0.15)';
-    ctx.beginPath(); ctx.moveTo(cx, cy - radius - 10); ctx.lineTo(cx, cy + radius + 10); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - radius - 10, cy); ctx.lineTo(cx + radius + 10, cy); ctx.stroke();
-
-    // Listener
-    ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.5)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFD580'; ctx.fill();
-
-    // Direction labels
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.5)';
-    ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('Front', cx, cy - radius - 15);
-    ctx.fillText('Rear', cx, cy + radius + 22);
-    ctx.fillText('L', cx - radius - 18, cy + 4);
-    ctx.fillText('R', cx + radius + 18, cy + 4);
-
-    // Update info
-    const preset = LAYOUT_PRESETS[presetKey];
-    const hasLFE = speakers.some(s => s.n === 'LFE');
-    const hasHeight = speakers.some(s => s.el > 0);
-    document.getElementById('layoutSpeakerCount').textContent = speakers.length;
-    document.getElementById('layoutName').textContent = preset ? preset.name : 'Custom';
-    setStatusIndicator('layoutLFE', hasLFE, 'Yes', 'No');
-    setStatusIndicator('layoutHeight', hasHeight, 'Yes', 'No');
-
-    const tbody = document.getElementById('speakerTableBody');
-    tbody.innerHTML = '';
-
-    speakers.forEach((sp, idx) => {
-        const azRad = (sp.az - 90) * Math.PI / 180;
-        const dist = sp.n === 'LFE' ? radius * 0.3 : radius * 0.85;
-        const sx = cx + dist * Math.cos(azRad);
-        const sy = cy + dist * Math.sin(azRad);
-
-        const isHeight = sp.el > 0;
-        const isLFE = sp.n === 'LFE';
-        const isDragged = layoutDragState.dragging && layoutDragState.speakerIdx === idx;
-
-        ctx.beginPath();
-        ctx.arc(sx, sy, isLFE ? 10 : (isHeight ? 8 : 10), 0, Math.PI * 2);
-        ctx.fillStyle = isDragged ? '#FFD580' : (isLFE ? '#FF8C00' : (isHeight ? '#2196F3' : '#E65100'));
-        ctx.fill();
-        ctx.strokeStyle = isDragged ? '#FFF' : 'rgba(255, 213, 128, 0.6)';
-        ctx.lineWidth = isDragged ? 3 : 2;
-        ctx.stroke();
-
-        if (isHeight) {
-            ctx.beginPath();
-            ctx.moveTo(sx, sy - 13); ctx.lineTo(sx + 5, sy - 8);
-            ctx.lineTo(sx, sy - 3); ctx.lineTo(sx - 5, sy - 8);
-            ctx.closePath();
-            ctx.fillStyle = 'rgba(33, 150, 243, 0.7)'; ctx.fill();
-        }
-
-        ctx.fillStyle = '#F5F5F5'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(sp.n, sx, sy + (isHeight ? 22 : 20));
-
+    if (!r || !r.speakers || r.speakers.length === 0) {
+        emptyRow(tbody, 7, 'Apply a layout to wire its speakers.');
+        renderSpeakerMeters();
+        return;
+    }
+    clearChildren(tbody);
+    r.speakers.forEach(id => {
+        const route = (r.routes || []).find(x => x.speaker_id === id);
         const tr = document.createElement('tr');
-        tr.innerHTML = '<td>' + sp.n + '</td><td>' + sp.az + '&deg;</td><td>' + sp.el + '&deg;</td><td>1.0m</td><td>' + (isLFE ? 'LFE' : (isHeight ? 'Height' : 'Ear Level')) + '</td>';
+        tr.dataset.speaker = id;
+        tr.appendChild(cell(id, 'speaker-name'));
+
+        const sinkTd = document.createElement('td');
+        const sinkSel = document.createElement('select');
+        sinkSel.className = 'route-sink';
+        sinkSel.setAttribute('aria-label', 'Output for ' + id);
+        sinkSel.appendChild(new Option('Not wired', ''));
+        appState.sinks.forEach(s => sinkSel.appendChild(new Option(sinkLabel(s), s.id)));
+        if (route && !appState.sinks.some(s => s.id === route.sink_id)) {
+            sinkSel.appendChild(new Option(route.sink_id + ' (not found)', route.sink_id));
+        }
+        sinkSel.value = route ? route.sink_id : '';
+        sinkTd.appendChild(sinkSel);
+        tr.appendChild(sinkTd);
+
+        const chTd = document.createElement('td');
+        const chSel = document.createElement('select');
+        chSel.className = 'route-channel';
+        chSel.setAttribute('aria-label', 'Channel for ' + id);
+        fillChannelSelect(chSel, sinkSel.value, route ? route.channel : 0);
+        chTd.appendChild(chSel);
+        tr.appendChild(chTd);
+
+        const numInput = (cls, val, min, max, step, label) => {
+            const td = document.createElement('td');
+            td.className = 'num';
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.className = cls;
+            input.min = min; input.max = max; input.step = step;
+            input.value = val;
+            input.setAttribute('aria-label', label);
+            td.appendChild(input);
+            return td;
+        };
+        tr.appendChild(numInput('route-trim', route ? route.trim_db : 0, -60, 12, 0.5, 'Trim for ' + id + ' in dB'));
+        tr.appendChild(numInput('route-delay', route ? route.delay_ms : 0, 0, 500, 0.1, 'Delay for ' + id + ' in ms'));
+
+        const levelTd = document.createElement('td');
+        levelTd.appendChild(makeSpeakerMeter(id, false));
+        tr.appendChild(levelTd);
+
+        const toneTd = document.createElement('td');
+        const toneBtn = document.createElement('button');
+        toneBtn.className = 'btn btn-tone';
+        toneBtn.textContent = 'Tone';
+        toneBtn.setAttribute('aria-label', 'Play a test tone on ' + id);
+        toneBtn.setAttribute('aria-pressed', String(appState.toneSpeaker === id));
+        toneBtn.classList.toggle('is-active', appState.toneSpeaker === id);
+        toneBtn.addEventListener('click', () => setTestTone(appState.toneSpeaker === id ? null : id));
+        toneTd.appendChild(toneBtn);
+        tr.appendChild(toneTd);
+
+        sinkSel.addEventListener('change', () => { fillChannelSelect(chSel, sinkSel.value, 0); markRoutingDirty(); });
+        [chSel, tr.querySelector('.route-trim'), tr.querySelector('.route-delay')]
+            .forEach(el => el.addEventListener('change', markRoutingDirty));
         tbody.appendChild(tr);
     });
+    renderSpeakerMeters();
 }
 
-// ===== Sync Error Visualization =====
-async function updateSyncViz() {
-    try {
-        const resp = await fetch(`${DAEMON_API}/stats/sync`);
-        if (!resp.ok) return;
-        const data = await resp.json();
-        drawSyncCanvas(data);
-        document.getElementById('syncOverall').textContent = data.overall_status || 'No speakers';
-        const maxDrift = data.speakers && data.speakers.length > 0
-            ? Math.max(...data.speakers.map(s => Math.abs(s.sync_error_ms || 0))).toFixed(1) + ' ms'
-            : '- ms';
-        document.getElementById('syncMaxDrift').textContent = maxDrift;
-    } catch {}
+function markRoutingDirty() {
+    appState.routingDirty = true;
+    document.getElementById('routingSaveBtn').disabled = false;
 }
 
-function drawSyncCanvas(data) {
-    const canvas = document.getElementById('syncCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const radius = Math.min(w, h) * 0.38;
-
-    ctx.clearRect(0, 0, w, h);
-
-    // Concentric rings for severity
-    [1.0, 0.66, 0.33].forEach((scale, i) => {
-        ctx.beginPath(); ctx.arc(cx, cy, radius * scale, 0, Math.PI * 2);
-        const colors = ['rgba(244, 67, 54, 0.15)', 'rgba(255, 193, 7, 0.15)', 'rgba(76, 175, 80, 0.15)'];
-        ctx.fillStyle = colors[i]; ctx.fill();
-        ctx.strokeStyle = colors[i].replace('0.15', '0.4'); ctx.lineWidth = 1; ctx.stroke();
+function routesFromTable() {
+    const routes = [];
+    document.querySelectorAll('#routingBody tr[data-speaker]').forEach(tr => {
+        const sink = tr.querySelector('.route-sink').value;
+        if (!sink) return;
+        routes.push({
+            speaker_id: tr.dataset.speaker,
+            sink_id: sink,
+            channel: parseInt(tr.querySelector('.route-channel').value, 10) || 0,
+            trim_db: parseFloat(tr.querySelector('.route-trim').value) || 0,
+            delay_ms: parseFloat(tr.querySelector('.route-delay').value) || 0,
+        });
     });
+    return routes;
+}
 
-    // Labels
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.4)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('<5ms', cx, cy - radius * 0.33 + 12);
-    ctx.fillText('<20ms', cx, cy - radius * 0.66 + 12);
-    ctx.fillText('>20ms', cx, cy - radius + 12);
-
-    // Center dot
-    ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFD580'; ctx.fill();
-
-    if (!data.speakers || data.speakers.length === 0) {
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.3)'; ctx.font = '14px sans-serif';
-        ctx.fillText('No speakers connected', cx, cy + radius + 30);
+async function saveRouting() {
+    const routes = routesFromTable();
+    if (routes.length === 0) {
+        showResult('Pick an output for at least one speaker, or use auto wiring.', 'warning');
         return;
     }
-
-    // Plot speakers
-    const angleStep = (2 * Math.PI) / data.speakers.length;
-    data.speakers.forEach((sp, i) => {
-        const angle = -Math.PI / 2 + i * angleStep;
-        const err = Math.abs(sp.sync_error_ms || 0);
-        const dist = Math.min(err / 30, 1.0) * radius; // 30ms = edge
-        const sx = cx + dist * Math.cos(angle);
-        const sy = cy + dist * Math.sin(angle);
-
-        const color = err < 5 ? '#4CAF50' : (err < 20 ? '#FFC107' : '#F44336');
-        ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2);
-        ctx.fillStyle = color; ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
-
-        ctx.fillStyle = '#F5F5F5'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(sp.name || ('S' + (i + 1)), sx, sy + 20);
-        ctx.fillText(err.toFixed(1) + 'ms', sx, sy + 32);
-    });
-}
-
-// ===== Calibration =====
-async function startCalibration() {
     try {
-        const response = await fetch(`${DAEMON_API}/calibration/start`, { method: 'POST' });
-        if (response.ok || response.status === 202) {
-            document.getElementById('startCalBtn').disabled = true;
-            document.getElementById('stopCalBtn').disabled = false;
-            setStatusIndicator('calStatus', true, 'Measuring...', 'Ready');
-            pollCalibrationProgress();
-            showResult('Calibration measurement started', 'success');
-        }
+        appState.routing = await daemonPost('/routing', { routes });
+        appState.routingDirty = false;
+        renderRouting();
+        showResult('Wiring saved', 'success');
     } catch (error) {
-        showResult('Failed to start calibration: ' + error.message, 'error');
+        showResult('Could not save the wiring: ' + error.message, 'error');
     }
 }
 
-async function stopCalibration() {
-    document.getElementById('startCalBtn').disabled = false;
-    document.getElementById('stopCalBtn').disabled = true;
-    setStatusIndicator('calStatus', false, 'Measuring...', 'Stopped');
-    showResult('Calibration stopped', 'success');
-}
-
-async function applyCalibration() {
+async function useAutoRouting() {
     try {
-        const response = await fetch(`${DAEMON_API}/calibration/apply`, { method: 'POST' });
-        if (response.ok) {
-            showResult('Calibration filters applied successfully', 'success');
-        } else {
-            showResult('Failed to apply calibration (no measurements)', 'error');
-        }
+        appState.routing = await daemonPost('/routing', { routes: [] });
+        appState.routingDirty = false;
+        renderRouting();
+        showResult('Using auto wiring', 'success');
     } catch (error) {
-        showResult('Failed to apply calibration: ' + error.message, 'error');
+        showResult('Could not switch to auto wiring: ' + error.message, 'error');
     }
 }
 
-let calPollInterval = null;
-function pollCalibrationProgress() {
-    if (calPollInterval) clearInterval(calPollInterval);
-    calPollInterval = setInterval(async () => {
-        try {
-            const response = await fetch(`${DAEMON_API}/calibration/status`);
-            if (response.ok) {
-                const data = await response.json();
-                const progress = (data.progress || 0) * 100;
-                document.getElementById('calProgress').style.width = progress + '%';
-                document.getElementById('calProgressText').textContent = Math.round(progress) + '% complete';
-                document.getElementById('irMeasurements').textContent = data.measurements || 0;
-
-                if (!data.running) {
-                    clearInterval(calPollInterval);
-                    document.getElementById('startCalBtn').disabled = false;
-                    document.getElementById('stopCalBtn').disabled = true;
-                    document.getElementById('applyCalBtn').disabled = false;
-                    document.getElementById('designFilterBtn').disabled = false;
-                    setStatusIndicator('calStatus', false, 'Measuring...', 'Complete');
-                    drawIRCanvas(true); // Redraw with simulated data
-                }
-            }
-        } catch { clearInterval(calPollInterval); }
-    }, 500);
-}
-
-function designFilter() {
-    showResult('Filter designed (preview updated)', 'success');
-    drawFilterCanvas(true);
-    document.getElementById('exportFilterBtn').disabled = false;
-}
-
-function exportFilter() {
-    const format = document.getElementById('exportFormat').value;
-    showResult('Filter exported in ' + format.toUpperCase() + ' format (check daemon output)', 'success');
-}
-
-// ===== Canvas Drawing: Impulse Response =====
-function drawIRCanvas(hasData) {
-    const canvas = document.getElementById('irCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Grid
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)';
-    ctx.lineWidth = 1;
-    for (let y = 0; y < h; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-
-    // Zero line
-    ctx.strokeStyle = 'rgba(255, 140, 0, 0.3)';
-    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
-
-    if (hasData) {
-        // Simulated IR data
-        ctx.strokeStyle = '#E65100';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        for (let x = 0; x < w; x++) {
-            const t = x / w;
-            const decay = Math.exp(-t * 6);
-            const noise = (Math.random() - 0.5) * 2;
-            const peak = t < 0.05 ? Math.sin(t * 200) * 4 : 0;
-            const y = h / 2 + (noise * decay + peak * decay) * (h * 0.4);
-            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        document.getElementById('irDelay').textContent = '2.3 ms';
-        document.getElementById('irRT60').textContent = '0.42 s';
-    } else {
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.3)';
-        ctx.font = '14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('No measurement data - run calibration sweep first', w / 2, h / 2);
+async function setTestTone(speakerId) {
+    try {
+        await daemonPost('/routing/test-tone', { speaker_id: speakerId });
+        appState.toneSpeaker = speakerId;
+    } catch (error) {
+        appState.lastError = error.message;   // the engine reports the same error; show it once
+        showResult('Could not play the test tone: ' + error.message, 'error');
     }
-}
-
-// ===== Canvas Drawing: Filter Response =====
-function drawFilterCanvas(hasData) {
-    const canvas = document.getElementById('filterCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Grid
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)';
-    ctx.lineWidth = 1;
-    for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-
-    // 0dB line
-    ctx.strokeStyle = 'rgba(255, 140, 0, 0.3)';
-    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
-
-    if (hasData) {
-        // Simulated correction curve
-        ctx.strokeStyle = '#4CAF50';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let x = 0; x < w; x++) {
-            const freq = 20 * Math.pow(1000, x / w); // 20Hz to 20kHz log scale
-            let db = 0;
-            db -= 3 * Math.exp(-Math.pow((freq - 80) / 40, 2)); // Bass cut
-            db += 2 * Math.exp(-Math.pow((freq - 3000) / 1500, 2)); // Presence boost
-            db -= 4 * Math.exp(-Math.pow((freq - 8000) / 2000, 2)); // High-freq dip
-            const y = h / 2 - (db / 12) * h;
-            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Labels
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.5)';
-        ctx.font = '10px sans-serif';
-        ctx.fillText('20Hz', 5, h - 5);
-        ctx.fillText('20kHz', w - 35, h - 5);
-        ctx.fillText('+6dB', 5, 15);
-        ctx.fillText('-6dB', 5, h - 15);
-    } else {
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.3)';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('No filter designed yet', w / 2, h / 2);
-    }
-}
-
-// ===== Canvas Drawing: Latency History =====
-function drawLatencyCanvas() {
-    const canvas = document.getElementById('latencyCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Grid
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)';
-    for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-
-    // Labels
-    ctx.fillStyle = 'rgba(255, 213, 128, 0.4)';
-    ctx.font = '10px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('0 ms', 5, h - 5);
-    ctx.fillText('50 ms', 5, 12);
-
-    const data = appState.latency_history;
-    if (data.length < 2) {
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.3)';
-        ctx.font = '14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Latency data will appear when speakers are connected', w / 2, h / 2);
-        return;
-    }
-
-    ctx.strokeStyle = '#E65100';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    data.forEach((val, i) => {
-        const x = (i / (data.length - 1)) * w;
-        const y = h - (val / 50) * h;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    if (!appState.toneSpeaker) updateAudioLevels();
+    document.getElementById('toneOffBtn').disabled = !appState.toneSpeaker;
+    document.querySelectorAll('#routingBody tr[data-speaker]').forEach(tr => {
+        const btn = tr.querySelector('.btn-tone');
+        const on = tr.dataset.speaker === appState.toneSpeaker;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', String(on));
     });
-    ctx.stroke();
 }
 
-// ===== Canvas Drawing: Bandwidth =====
-function drawBandwidthCanvas() {
-    const canvas = document.getElementById('bandwidthCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    ctx.strokeStyle = 'rgba(230, 81, 0, 0.15)';
-    for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-
-    const data = appState.bandwidth_history;
-    if (data.length < 2) {
-        ctx.fillStyle = 'rgba(255, 213, 128, 0.3)';
-        ctx.font = '14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Bandwidth data will appear when streaming is active', w / 2, h / 2);
-        return;
-    }
-
-    ctx.strokeStyle = '#2196F3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const maxVal = Math.max(...data, 1);
-    data.forEach((val, i) => {
-        const x = (i / (data.length - 1)) * w;
-        const y = h - (val / maxVal) * (h * 0.9);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-}
-
-// ===== Stats Dashboard =====
+// ===== Monitor =====
 async function updateStats() {
-    try {
-        const response = await fetch(`${DAEMON_API}/stats`);
-        if (response.ok) {
-            const data = await response.json();
-            document.getElementById('statusSpeakers').textContent = data.online_speakers + '/' + data.total_speakers;
-            setStatusIndicator('statusTransport', data.transport_state === 'Playing', data.transport_state, data.transport_state);
-        }
-
-        // Fetch detailed stats sub-endpoints
-        await Promise.allSettled([
-            updateNetworkStats(),
-            updateLatencyStats(),
-            updateDaemonStats(),
-            updateAudioLevels(),
-            updateSyncViz(),
-        ]);
-    } catch { /* daemon offline */ }
-}
-
-async function updateNetworkStats() {
-    try {
-        const resp = await fetch(`${DAEMON_API}/stats/network`);
-        if (resp.ok) {
-            const data = await resp.json();
-            const bwEl = document.getElementById('statBandwidth');
-            if (bwEl) bwEl.textContent = data.sent_kbps.toFixed(1) + ' kbps';
-            appState.bandwidth_history.push(data.sent_kbps);
-            if (appState.bandwidth_history.length > 60) appState.bandwidth_history.shift();
-            drawBandwidthCanvas();
-        }
-    } catch {}
+    await Promise.allSettled([
+        updateLatencyStats(),
+        updateDaemonStats(),
+        updateNetworkStats(),
+        updateSyncViz(),
+        loadSinks(),
+    ]);
 }
 
 async function updateLatencyStats() {
     try {
-        const resp = await fetch(`${DAEMON_API}/stats/latency`);
-        if (resp.ok) {
-            const data = await resp.json();
-            const latEl = document.getElementById('statLatency');
-            if (latEl) latEl.textContent = data.mean_ms.toFixed(1) + ' ms';
-            if (data.samples && data.samples.length > 0) {
-                appState.latency_history = data.samples;
-                drawLatencyCanvas();
-            }
-        }
-    } catch {}
+        const data = await daemonGet('/stats/latency');
+        document.getElementById('statLatency').textContent = fmtMs(data.output_latency_ms, 0);
+        document.getElementById('statTimeline').textContent = fmtMs(data.timeline_error_ms, 2);
+        renderLatency(data.sinks || []);
+    } catch { /* offline */ }
+}
+
+function renderLatency(sinks) {
+    const body = document.getElementById('latencyBody');
+    clearChildren(body);
+    if (sinks.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'empty';
+        p.textContent = 'Latency appears once an output is open. Press play or send a test tone.';
+        body.appendChild(p);
+        return;
+    }
+    const max = Math.max(...sinks.map(s => s.total_ms || 0), 1);
+    sinks.forEach(s => {
+        const row = document.createElement('div');
+        row.className = 'latency-row';
+        const name = document.createElement('span');
+        name.className = 'latency-name';
+        name.textContent = s.id + (s.master ? ' (master)' : '');
+        name.title = name.textContent;
+        const bar = document.createElement('div');
+        bar.className = 'latency-bar';
+        (s.stages || []).forEach(st => {
+            const seg = document.createElement('div');
+            seg.className = 'latency-seg seg-' + st.name;
+            seg.style.width = (st.ms / max * 100) + '%';
+            seg.title = `${st.name}: ${st.ms.toFixed(1)} ms`;
+            bar.appendChild(seg);
+        });
+        const total = document.createElement('span');
+        total.className = 'latency-total';
+        total.textContent = fmtMs(s.total_ms);
+        row.append(name, bar, total);
+        body.appendChild(row);
+    });
+    const key = document.createElement('p');
+    key.className = 'latency-key';
+    ['block', 'queue', 'device'].forEach(k => {
+        const span = document.createElement('span');
+        span.className = 'k-' + k;
+        span.textContent = k[0].toUpperCase() + k.slice(1);
+        key.appendChild(span);
+    });
+    body.appendChild(key);
 }
 
 async function updateDaemonStats() {
     try {
-        const resp = await fetch(`${DAEMON_API}/stats/daemon`);
-        if (resp.ok) {
-            const data = await resp.json();
-            const cpuEl = document.getElementById('statCpu');
-            const memEl = document.getElementById('statMemory');
-            if (cpuEl) cpuEl.textContent = data.cpu_percent.toFixed(1) + '%';
-            if (memEl) memEl.textContent = data.memory_mb.toFixed(1) + ' MB';
+        const data = await daemonGet('/stats/daemon');
+        document.getElementById('statCpu').textContent = data.cpu_percent.toFixed(1) + '%';
+        document.getElementById('statMemory').textContent = data.memory_mb.toFixed(0) + ' MB';
+    } catch { /* offline */ }
+}
+
+async function updateNetworkStats() {
+    try {
+        const data = await daemonGet('/stats/network');
+        document.getElementById('netSent').textContent = Number.isFinite(data.sent_kbps) ? data.sent_kbps.toFixed(1) + ' kbps' : '—';
+        document.getElementById('netReceived').textContent = Number.isFinite(data.received_kbps) ? data.received_kbps.toFixed(1) + ' kbps' : '—';
+    } catch { /* offline */ }
+}
+
+async function updateSyncViz() {
+    try {
+        const data = await daemonGet('/stats/sync');
+        appState.lastSync = data;
+        drawSyncCanvas(data);
+        const speakers = data.speakers || [];
+        document.getElementById('syncOverall').textContent = speakers.length ? (data.overall_status || '—') : 'No speakers';
+        document.getElementById('syncMaxDrift').textContent = speakers.length
+            ? Math.max(...speakers.map(s => Math.abs(s.sync_error_ms || 0))).toFixed(1) + ' ms'
+            : '—';
+        const tbody = document.getElementById('speakerStatsBody');
+        if (speakers.length === 0) {
+            emptyRow(tbody, 5, 'No speakers on the network yet. They appear here once they announce themselves to the daemon.');
+        } else {
+            clearChildren(tbody);
+            speakers.forEach(s => {
+                const tr = document.createElement('tr');
+                tr.appendChild(cell(s.name || s.id || 'Speaker'));
+                tr.appendChild(cell(s.status || '—'));
+                tr.appendChild(cell(fmtMs(s.latency_ms), 'num'));
+                tr.appendChild(cell(fmtMs(s.jitter_ms), 'num'));
+                tr.appendChild(cell(Number.isFinite(s.packet_loss) ? (s.packet_loss * 100).toFixed(1) + '%' : '—', 'num'));
+                tbody.appendChild(tr);
+            });
         }
-    } catch {}
+    } catch (error) {
+        console.warn('updateSyncViz', error);
+    }
+}
+
+function drawSyncCanvas(data) {
+    const f = fitCanvas('syncCanvas');
+    if (!f) return;
+    const { ctx, w, h } = f;
+    const cx = w / 2, cy = h / 2;
+    const radius = Math.min(w, h) * 0.4;
+    [[1.0, THEME.clip], [0.66, THEME.hot], [0.33, THEME.safe]].forEach(([scale, color]) => {
+        ctx.beginPath(); ctx.arc(cx, cy, radius * scale, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.12; ctx.fillStyle = color; ctx.fill();
+        ctx.globalAlpha = 0.35; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = THEME.muted;
+    ctx.font = THEME.font(10);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('5 ms', cx, cy - radius * 0.33 + 9);
+    ctx.fillText('20 ms', cx, cy - radius * 0.66 + 9);
+    ctx.fillStyle = THEME.ink;
+    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+
+    const speakers = data.speakers || [];
+    if (speakers.length === 0) {
+        ctx.fillStyle = THEME.muted;
+        ctx.font = THEME.font(12);
+        ctx.fillText('No speakers connected', cx, cy + radius * 0.5);
+        return;
+    }
+    const step = (2 * Math.PI) / speakers.length;
+    speakers.forEach((sp, i) => {
+        const angle = -Math.PI / 2 + i * step;
+        const err = Math.abs(sp.sync_error_ms || 0);
+        const dist = Math.min(err / 30, 1) * radius;
+        const sx = cx + dist * Math.cos(angle), sy = cy + dist * Math.sin(angle);
+        ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = err < 5 ? THEME.safe : (err < 20 ? THEME.hot : THEME.clip);
+        ctx.fill();
+        ctx.strokeStyle = THEME.bed; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = THEME.ink;
+        ctx.font = THEME.font(10, 700);
+        ctx.fillText(sp.name || ('S' + (i + 1)), sx, sy + 15);
+    });
+}
+
+// ===== Calibration =====
+let calPollInterval = null;
+
+async function startCalibration() {
+    const body = {
+        sweep_seconds: parseFloat(document.getElementById('sweepDuration').value),
+        level_db: parseFloat(document.getElementById('sweepLevel').value),
+    };
+    const mic = document.getElementById('calMicDevice').value;
+    if (mic) body.input_device = mic;
+    try {
+        renderCalibration(await daemonPost('/calibration/start', body));
+        pollCalibration();
+    } catch (error) {
+        showResult('Could not start the measurement: ' + error.message, 'error');
+    }
+}
+
+async function stopCalibration() {
+    try {
+        await daemonPost('/calibration/cancel');
+    } catch (error) {
+        showResult('Could not stop the measurement: ' + error.message, 'error');
+    }
+}
+
+async function applyCalibration() {
+    try {
+        const routing = await daemonPost('/calibration/apply');
+        const n = routing && routing.routes ? routing.routes.length : 0;
+        showResult(`Corrections applied to ${n} routes`, 'success');
+        loadCalibrationStatus();
+        loadRouting();
+    } catch (error) {
+        showResult('Could not apply the corrections: ' + error.message, 'error');
+    }
+}
+
+async function exportCalibration() {
+    try {
+        const res = await fetch(`${DAEMON_API}/calibration/export`, { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) throw new Error(await readError(res, '/calibration/export'));
+        const pre = document.getElementById('exportText');
+        pre.textContent = await res.text();
+        pre.hidden = false;
+        document.getElementById('copyExportBtn').hidden = false;
+    } catch (error) {
+        showResult('Could not export the corrections: ' + error.message, 'error');
+    }
+}
+
+async function copyExport() {
+    try {
+        await navigator.clipboard.writeText(document.getElementById('exportText').textContent);
+        showResult('CamillaDSP config copied', 'success');
+    } catch {
+        showResult('Copying is not allowed here; select the text and copy it instead.', 'warning');
+    }
+}
+
+function pollCalibration() {
+    clearInterval(calPollInterval);
+    calPollInterval = setInterval(async () => {
+        try {
+            const status = await daemonGet('/calibration/status');
+            renderCalibration(status);
+            if (!status.running) clearInterval(calPollInterval);
+        } catch {
+            clearInterval(calPollInterval);
+        }
+    }, 300);
+}
+
+async function loadCalibrationStatus() {
+    try {
+        const status = await daemonGet('/calibration/status');
+        renderCalibration(status);
+        if (status.running) pollCalibration();
+    } catch { /* offline: keep what is shown */ }
+}
+
+const CAL_STATE_TEXT = {
+    idle: 'Ready', measuring: 'Measuring', analyzing: 'Analysing',
+    done: 'Measured', failed: 'Failed', cancelled: 'Stopped',
+};
+
+function renderCalibration(status) {
+    if (!status) return;
+    appState.calibration = status;
+    const running = !!status.running;
+    const done = status.state === 'done';
+    const pct = Math.round((status.progress || 0) * 100);
+    const label = CAL_STATE_TEXT[status.state] || 'Ready';
+    setStatusIndicator('calStatus', running || done, label, label);
+    document.getElementById('calProgress').style.width = pct + '%';
+
+    let text = 'Not started';
+    if (status.state === 'measuring') {
+        text = status.current_speaker
+            ? `Playing the sweep on ${status.current_speaker} (${pct}%)`
+            : `Starting (${pct}%)`;
+    } else if (status.state === 'analyzing') {
+        text = 'Working out the corrections…';
+    } else if (done) {
+        text = status.applied
+            ? 'The corrections are applied to the routes.'
+            : `Measured ${status.measurements} speakers. Check the corrections below, then apply them.`;
+    } else if (status.state === 'failed') {
+        text = 'The measurement failed: ' + (status.error || 'unknown error');
+    } else if (status.state === 'cancelled') {
+        text = 'Stopped before it finished.';
+    }
+    document.getElementById('calProgressText').textContent = text;
+    document.getElementById('startCalBtn').disabled = running;
+    document.getElementById('stopCalBtn').disabled = !running;
+    document.getElementById('applyCalBtn').disabled = !done || status.applied;
+    document.getElementById('exportFilterBtn').disabled = !done;
+
+    const warnings = status.warnings || [];
+    const list = document.getElementById('calWarnings');
+    clearChildren(list);
+    warnings.forEach(w => {
+        const li = document.createElement('li');
+        li.textContent = w;
+        list.appendChild(li);
+    });
+    list.hidden = warnings.length === 0;
+    renderCalibrationResults(status);
+}
+
+function renderCalibrationResults(status) {
+    const results = status.results || [];
+    const body = document.getElementById('calResultsBody');
+    clearChildren(body);
+    if (!results.length) {
+        const td = body.insertRow().insertCell();
+        td.colSpan = 5;
+        td.className = 'empty';
+        td.textContent = status.running ? 'Measuring…' : 'No measurement yet.';
+    }
+    results.forEach(r => {
+        const tr = body.insertRow();
+        tr.insertCell().textContent = r.speaker_id;
+        [
+            `${r.delay_ms.toFixed(2)} ms`,
+            `${r.trim_db.toFixed(1)} dB`,
+            r.snr_db == null ? '–' : `${Math.round(r.snr_db)} dB`,
+        ].forEach(t => {
+            const td = tr.insertCell();
+            td.className = 'num';
+            td.textContent = t;
+        });
+        tr.insertCell().textContent = r.peq.length
+            ? r.peq.map(b => `${Math.round(b.freq_hz)} Hz ${b.gain_db.toFixed(1)} dB`).join(', ')
+            : 'None needed';
+    });
+    document.getElementById('calDrift').textContent = status.drift_ppm == null
+        ? ''
+        : `The microphone's clock ran ${Math.abs(status.drift_ppm).toFixed(1)} ppm ${status.drift_ppm < 0 ? 'slow' : 'fast'}; timing is corrected for it.`;
+
+    // Rebuild the speaker list only when it changes, so an open list stays open.
+    const select = document.getElementById('calResponseSpeaker');
+    const ids = results.map(r => r.speaker_id).join(',');
+    if (select.dataset.ids !== ids) {
+        const keep = select.value;
+        clearChildren(select);
+        if (!results.length) select.appendChild(new Option('—', ''));
+        results.forEach(r => select.appendChild(new Option(r.speaker_id, r.speaker_id)));
+        if (results.some(r => r.speaker_id === keep)) select.value = keep;
+        select.disabled = !results.length;
+        select.dataset.ids = ids;
+    }
+    drawResponseCanvas();
+}
+
+/** Gain of one RBJ peaking band at `freq`, in dB (same formula as the engine). */
+function peqResponseDb(band, freq, rate) {
+    const A = Math.pow(10, band.gain_db / 40);
+    const w0 = 2 * Math.PI * band.freq_hz / rate;
+    const alpha = Math.sin(w0) / (2 * band.q);
+    const cos = Math.cos(w0);
+    const w = 2 * Math.PI * freq / rate;
+    const mag2 = (c0, c1, c2) => {
+        const re = c0 + c1 * Math.cos(w) + c2 * Math.cos(2 * w);
+        const im = c1 * Math.sin(w) + c2 * Math.sin(2 * w);
+        return re * re + im * im;
+    };
+    return 10 * Math.log10(mag2(1 + alpha * A, -2 * cos, 1 - alpha * A) / mag2(1 + alpha / A, -2 * cos, 1 - alpha / A));
+}
+
+function drawResponseCanvas() {
+    const f = fitCanvas('responseCanvas');
+    if (!f) return;
+    const { ctx, w, h } = f;
+    const top = 18, bottom = -24;
+    const x = freq => Math.log(freq / 20) / Math.log(1000) * w;
+    const y = db => (top - Math.max(bottom, Math.min(top, db))) / (top - bottom) * h;
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = THEME.seam;
+    ctx.fillStyle = THEME.muted;
+    ctx.font = THEME.font(10);
+    ctx.textBaseline = 'alphabetic';
+    for (let db = top - 6; db > bottom; db -= 6) {
+        ctx.globalAlpha = db === 0 ? 1 : 0.6;
+        ctx.beginPath(); ctx.moveTo(0, y(db)); ctx.lineTo(w, y(db)); ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillText(`${db > 0 ? '+' : ''}${db} dB`, 6, y(db) - 3);
+    }
+    ctx.globalAlpha = 1;
+    [[50, ''], [100, '100 Hz'], [200, ''], [500, ''], [1000, '1 kHz'], [2000, ''], [5000, ''], [10000, '10 kHz']].forEach(([freq, label]) => {
+        ctx.globalAlpha = label ? 0.8 : 0.35;
+        ctx.beginPath(); ctx.moveTo(x(freq), 0); ctx.lineTo(x(freq), h); ctx.stroke();
+        if (label) { ctx.textAlign = 'center'; ctx.fillText(label, x(freq), h - 6); }
+    });
+    ctx.globalAlpha = 1;
+
+    const status = appState.calibration || {};
+    const id = document.getElementById('calResponseSpeaker').value;
+    const r = (status.results || []).find(res => res.speaker_id === id);
+    if (!r) {
+        drawEmpty(ctx, w, h, 'Run a measurement to see how each speaker sounds at your seat.');
+        return;
+    }
+    const rate = status.sample_rate || 48000;
+    const plot = (dbAt, color, width) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        r.response.freqs.forEach((freq, i) => {
+            const px = x(freq), py = y(dbAt(i, freq));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+    };
+    const measured = i => r.response.db[i] - r.level_db;
+    plot(measured, THEME.muted, 1.25);
+    if (r.peq.length) {
+        plot((i, freq) => measured(i) + r.peq.reduce((sum, b) => sum + peqResponseDb(b, freq, rate), 0), THEME.signal, 2);
+    }
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.font = THEME.font(11, 600);
+    ctx.fillStyle = THEME.muted;
+    ctx.fillText('Measured', w - 8, 8);
+    if (r.peq.length) {
+        ctx.fillStyle = THEME.signal;
+        ctx.fillText('With room EQ', w - 8, 24);
+    }
+}
+
+function drawGrid(ctx, w, h, step) {
+    ctx.strokeStyle = THEME.seam;
+    ctx.lineWidth = 1;
+    for (let y = step; y < h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = THEME.muted;
+    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+
+function drawEmpty(ctx, w, h, text) {
+    ctx.fillStyle = THEME.muted;
+    ctx.font = THEME.font(13);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 - 20);
+}
+
+// ===== Theme bridge and HiDPI canvases =====
+let THEME = null;
+function readTheme() {
+    const s = getComputedStyle(document.documentElement);
+    const v = (n) => s.getPropertyValue(n).trim();
+    THEME = {
+        bed: v('--bed'), plate: v('--plate'), seam: v('--seam'), ink: v('--ink'), muted: v('--ink-muted'),
+        signal: v('--signal'), ember: v('--ember'), safe: v('--meter-safe'), hot: v('--meter-hot'), clip: v('--meter-clip'),
+        height: v('--tone-height'), lfe: v('--tone-lfe'),
+        font: (px, weight = 500) => `${weight} semi-condensed ${px}px Archivo, sans-serif`,
+    };
+}
+
+function fitCanvas(id) {
+    if (!THEME) return null;
+    const c = document.getElementById(id);
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;   // hidden view
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, w: r.width, h: r.height };
+}
+
+function redrawCanvasesIn(view) {
+    if (view === 'monitor') drawSyncCanvas(appState.lastSync || {});
+    else if (view === 'speakers') renderLayout();
+    else if (view === 'calibration') drawResponseCanvas();
+}
+
+// ===== Meter Bridge =====
+const METER_FLOOR_DB = -60;
+const METER_RELEASE_DB_PER_S = 20;
+const PEAK_HOLD_MS = 1500;
+const METER_IDS = { inputL: 'meterInputL', inputR: 'meterInputR', outputL: 'meterOutputL', outputR: 'meterOutputR' };
+const meters = {};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let lastMeterFrame = 0;
+
+function dbToPct(db) {
+    if (!Number.isFinite(db) || db <= METER_FLOOR_DB) return 0;
+    return Math.min(100, (1 - db / METER_FLOOR_DB) * 100);
+}
+
+function setMeterTarget(key, db) {
+    (meters[key] ??= { target: -Infinity, shown: -Infinity, peak: -Infinity, peakAt: 0, frame: 0 }).target = db;
+}
+
+function stepMeter(m, now, dt) {
+    if (m.frame === now) return;   // a speaker has two meters on screen; step it once per frame
+    m.frame = now;
+    if (reduceMotion.matches || m.target >= m.shown || !Number.isFinite(m.shown)) m.shown = m.target;
+    else m.shown = Math.max(m.target, m.shown - METER_RELEASE_DB_PER_S * dt);
+    if (m.shown >= m.peak || now - m.peakAt > PEAK_HOLD_MS) { m.peak = m.shown; m.peakAt = now; }
+}
+
+function paintMeter(fill, readout, m) {
+    fill.style.setProperty('--level', dbToPct(m.shown) + '%');
+    const peakEl = fill.nextElementSibling;
+    if (peakEl) {
+        const pct = dbToPct(m.peak);
+        peakEl.style.left = pct + '%';
+        peakEl.hidden = pct === 0;   // no tick while silent: orange means live
+    }
+    if (readout) readout.textContent = Number.isFinite(m.shown) && m.shown > METER_FLOOR_DB ? m.shown.toFixed(1) : '—';
+}
+
+function renderMeters(now) {
+    const dt = lastMeterFrame ? (now - lastMeterFrame) / 1000 : 0;
+    lastMeterFrame = now;
+    for (const [key, fillId] of Object.entries(METER_IDS)) {
+        const m = meters[key];
+        const fill = document.getElementById(fillId);
+        if (!m || !fill) continue;
+        stepMeter(m, now, dt);
+        paintMeter(fill, document.getElementById(fillId + 'Db'), m);
+    }
+    document.querySelectorAll('[data-speaker-meter]').forEach(el => {
+        const m = meters['spk:' + el.dataset.speakerMeter];
+        if (!m) return;
+        stepMeter(m, now, dt);
+        paintMeter(el.querySelector('.meter-fill'), el.querySelector('.meter-db'), m);
+    });
+    requestAnimationFrame(renderMeters);
+}
+
+function silenceMeters() {
+    Object.keys(METER_IDS).forEach(k => setMeterTarget(k, -Infinity));
+    Object.keys(meters).filter(k => k.startsWith('spk:')).forEach(k => setMeterTarget(k, -Infinity));
+}
+
+function setupMeterBridge() {
+    silenceMeters();
+    document.getElementById('meterClip').addEventListener('click', (e) => e.currentTarget.setAttribute('aria-pressed', 'false'));
+    document.getElementById('bridgeFile').addEventListener('click', selectAudioFile);
+    document.querySelectorAll('.meter-scale [data-db]').forEach(t => { t.style.left = dbToPct(+t.dataset.db) + '%'; });
+}
+
+function makeSpeakerMeter(id, withLabel) {
+    const wrap = document.createElement('div');
+    wrap.className = withLabel ? 'spk-meter' : 'spk-meter no-label';
+    wrap.dataset.speakerMeter = id;
+    wrap.setAttribute('aria-label', 'Level of ' + id);
+    if (withLabel) {
+        const label = document.createElement('span');
+        label.className = 'meter-label';
+        label.textContent = id;
+        wrap.appendChild(label);
+    }
+    const track = document.createElement('div');
+    track.className = 'meter-track';
+    const fill = document.createElement('div');
+    fill.className = 'meter-fill';
+    const peak = document.createElement('div');
+    peak.className = 'meter-peak';
+    track.append(fill, peak);
+    const db = document.createElement('output');
+    db.className = 'meter-db';
+    db.textContent = '—';
+    wrap.append(track, db);
+    setMeterTarget('spk:' + id, meters['spk:' + id]?.target ?? -Infinity);
+    return wrap;
+}
+
+function renderSpeakerMeters() {
+    const box = document.getElementById('speakerMeters');
+    const ids = appState.routing?.speakers || [];
+    const current = [...box.querySelectorAll('[data-speaker-meter]')].map(e => e.dataset.speakerMeter);
+    if (ids.length && current.join('|') === ids.join('|')) return;
+    clearChildren(box);
+    if (ids.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'empty';
+        p.textContent = 'Apply a speaker layout to see a level for each speaker.';
+        box.appendChild(p);
+        return;
+    }
+    ids.forEach(id => box.appendChild(makeSpeakerMeter(id, true)));
 }
 
 async function updateAudioLevels() {
     try {
-        const resp = await fetch(`${DAEMON_API}/stats/audio-levels`);
-        if (resp.ok) {
-            const data = await resp.json();
-            // Convert dBFS to 0-1 range: level = 10^(db/20)
-            const toLinear = (db) => Math.max(0, Math.min(1, Math.pow(10, db / 20)));
-            setMeter('meterInputL', 'meterInputLDb', toLinear(data.input_db_left));
-            setMeter('meterInputR', 'meterInputRDb', toLinear(data.input_db_right));
-            setMeter('meterOutputL', 'meterOutputLDb', toLinear(data.output_db_left));
-            setMeter('meterOutputR', 'meterOutputRDb', toLinear(data.output_db_right));
-            return; // Real data available, skip simulation
-        }
-    } catch {}
-    // Fallback to simulation if endpoint unavailable
-    updateMetersSimulated();
-}
-
-// ===== Audio Level Meters =====
-function updateMeters() {
-    // Real levels fetched from daemon via updateAudioLevels() in updateStats.
-    // This function only runs as fallback when daemon is offline.
-    if (!appState.daemon_connected) {
-        updateMetersSimulated();
+        const data = await daemonGet('/stats/audio-levels');
+        setMeterTarget('inputL', data.input_db_left);
+        setMeterTarget('inputR', data.input_db_right);
+        setMeterTarget('outputL', data.output_db_left);
+        setMeterTarget('outputR', data.output_db_right);
+        appState.speakerLevels = data.speakers || [];
+        appState.speakerLevels.forEach(l => setMeterTarget('spk:' + l.speaker_id, l.peak_db));
+        if (data.clipping) document.getElementById('meterClip').setAttribute('aria-pressed', 'true');
+        if (currentView === 'speakers') drawLayout(currentLayoutView().speakers);
+    } catch {
+        silenceMeters();
     }
-}
-
-function updateMetersSimulated() {
-    // Simulated levels when playing
-    if (appState.playback_state === 'playing') {
-        const baseLevel = 0.4 + Math.random() * 0.3;
-        setMeter('meterInputL', 'meterInputLDb', baseLevel + (Math.random() - 0.5) * 0.1);
-        setMeter('meterInputR', 'meterInputRDb', baseLevel + (Math.random() - 0.5) * 0.1);
-        setMeter('meterOutputL', 'meterOutputLDb', baseLevel * 0.9 + (Math.random() - 0.5) * 0.1);
-        setMeter('meterOutputR', 'meterOutputRDb', baseLevel * 0.9 + (Math.random() - 0.5) * 0.1);
-    } else {
-        setMeter('meterInputL', 'meterInputLDb', 0);
-        setMeter('meterInputR', 'meterInputRDb', 0);
-        setMeter('meterOutputL', 'meterOutputLDb', 0);
-        setMeter('meterOutputR', 'meterOutputRDb', 0);
-    }
-}
-
-function setMeter(fillId, dbId, level) {
-    level = Math.max(0, Math.min(1, level));
-    document.getElementById(fillId).style.width = (level * 100) + '%';
-    const db = level > 0.001 ? (20 * Math.log10(level)).toFixed(1) : '-inf';
-    document.getElementById(dbId).textContent = db + ' dB';
 }
 
 // ===== Polling =====
 function startStatusPolling() {
-    // Fast poll (100ms) for meters
+    // Meters at 10 Hz while sound is (or may be) coming out.
     setInterval(() => {
-        updateMeters();
+        if (appState.daemon_connected && (appState.playback_state === 'playing' || appState.toneSpeaker)) updateAudioLevels();
     }, 100);
 
-    // Medium poll (100ms) for playback status during playback
-    setInterval(async () => {
-        if (appState.playback_state === 'playing') {
-            await updatePlaybackStatus();
-        }
-    }, 100);
-
-    // Slower poll (1s) for playback status when paused
-    setInterval(async () => {
-        if (appState.playback_state === 'paused') {
-            await updatePlaybackStatus();
-        }
+    // Playback position: 4 Hz while playing, 1 Hz otherwise.
+    setInterval(() => {
+        if (appState.daemon_connected && appState.playback_state === 'playing') updatePlaybackStatus();
+    }, 250);
+    setInterval(() => {
+        if (appState.daemon_connected && appState.playback_state !== 'playing') updatePlaybackStatus();
     }, 1000);
 
-    // Slow poll (3s) for daemon status and stats
+    // Connection and engine stats every 3 s.
     setInterval(async () => {
         await checkDaemonConnection();
-        await updateStats();
+        if (appState.daemon_connected) await updateStats();
     }, 3000);
 }

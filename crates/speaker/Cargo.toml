@@ -1,0 +1,23 @@
+[package]
+name = "audio-ninja-speaker"
+description = "Reference network speaker for Audio Ninja: plays one channel in sync with the daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "audio-ninja-speaker"
+path = "src/main.rs"
+
+[features]
+default = ["audio-backends"]
+audio-backends = ["audio-ninja/audio-backends"]
+
+[dependencies]
+audio-ninja.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+serde_json.workspace = true

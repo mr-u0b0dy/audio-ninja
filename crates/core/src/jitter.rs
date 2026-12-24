@@ -57,8 +57,8 @@ impl JitterBuffer {
         // Check if packet is too old
         if let Some(last_seq) = self.last_popped {
             let seq_diff = seq.wrapping_sub(last_seq);
-            if seq_diff > 32768 {
-                // Packet is from the past (considering wraparound)
+            if seq_diff == 0 || seq_diff > 32768 {
+                // Already played, or from the past (considering wraparound)
                 self.packets_late += 1;
                 return Err(JitterBufferError::TooOld);
             }
@@ -79,8 +79,17 @@ impl JitterBuffer {
             return Err(JitterBufferError::Underrun);
         }
 
-        // Get the oldest packet
-        let (&seq, _) = self.buffer.iter().next().unwrap();
+        // The oldest packet in sequence order, across the 65535 → 0 wrap:
+        // the one closest after the last played (or after any buffered one).
+        let reference = match self.last_popped {
+            Some(last) => last.wrapping_add(1),
+            None => *self.buffer.keys().next().unwrap(),
+        };
+        let seq = *self
+            .buffer
+            .keys()
+            .min_by_key(|&&k| k.wrapping_sub(reference) as i16)
+            .unwrap();
         let packet = self.buffer.remove(&seq).unwrap();
 
         self.last_popped = Some(seq);

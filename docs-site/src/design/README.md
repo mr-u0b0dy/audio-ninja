@@ -4,7 +4,7 @@ This section covers the Audio Ninja GUI design system and implementation guides.
 
 ## Contents
 
-- **[Design System](design-system.md)** - Magma Orange color scheme, CSS components, responsive design, and accessibility standards
+- **[Design System](design-system.md)** - Console tokens (bronze-black plates, signal orange for live state), Archivo type, layout, meter scale and accessibility
 - **[GUI Phase 2 Tasks](../todo/gui-phase2-tasks.md)** - Detailed implementation roadmap (see Roadmap section)
 
 ## Quick Facts
@@ -74,12 +74,11 @@ The Audio Ninja GUI follows these principles:
 
 The design system includes:
 
-- **10 Core Colors**: Magma theme with background, text, accent, and status colors
-- **Typography**: Clear hierarchy with 14px-24px font sizes
-- **Spacing**: 8px grid system for consistent layout
-- **Components**: Buttons, inputs, selects, panels, cards
-- **Icons**: Material-style icons for all actions
-- **Animations**: Smooth 200ms transitions on state changes
+- **13 colour tokens** in `crates/gui/public/tokens.css`: three plate steps, ink, signal orange for live state, meter zones, speaker tones
+- **Typography**: Archivo (bundled), 11–28px, sentence-case labels, tabular numbers
+- **Spacing**: 4/8/12/16/24/32px scale on a 12-column panel grid
+- **Meters**: −60…0 dBFS, linear in dB, 1.5 s peak hold, latched clip LED
+- **Motion**: only in answer to state; reduced motion respected
 
 For complete specifications, see [Design System](design-system.md).
 

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Early clock scaffolding, kept for compatibility.
+//!
+//! These clocks take a one-shot offset and do not track drift. New code
+//! should use [`crate::clock`] (`ClockEstimator`, `MediaTimeline`) and
+//! [`crate::timesync`] (the NTP-style exchange) instead.
+
 use crate::transport::{ClockSource, ClockTimestamp};
 use std::time::Duration;
 

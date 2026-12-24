@@ -2,6 +2,8 @@
 
 //! Audio Ninja CLI - Command-line interface for daemon control
 
+mod calibrate;
+mod setup;
 mod tui;
 
 use anyhow::{Context, Result};
@@ -53,12 +55,126 @@ enum Commands {
     #[command(subcommand)]
     Output(OutputCommands),
 
-    /// Calibration
+    /// Calibration: measure the speakers with a microphone and correct them
     #[command(subcommand)]
-    Calibration(CalibrationCommands),
+    Calibration(calibrate::CalibrationCommands),
 
     /// Show statistics
     Stats,
+
+    /// Measure speaker sync acoustically with a click track (works offline)
+    #[command(subcommand)]
+    MeasureSync(MeasureSyncCommands),
+
+    /// Output sinks
+    #[command(subcommand)]
+    Sinks(setup::SinkCommands),
+
+    /// Speaker-to-sink wiring, trims, delays and test tone
+    #[command(subcommand)]
+    Routing(setup::RoutingCommands),
+
+    /// Volume, loudness, DRC, headroom and binaural settings
+    #[command(subcommand)]
+    Processing(setup::ProcessingCommands),
+
+    /// Live levels per speaker (or per output channel)
+    Levels {
+        /// Keep refreshing until interrupted
+        #[arg(long, short)]
+        watch: bool,
+    },
+
+    /// Output latency budget and timeline error
+    Latency,
+
+    /// Show or set the playback volume in dB (-80 is silent, 0 is full)
+    Volume {
+        /// New volume, e.g. -12; `mute` for silence. Omit to show it.
+        #[arg(allow_hyphen_values = true)]
+        db: Option<String>,
+    },
+
+    /// Measure a file's loudness (ITU-R BS.1770); works without a daemon
+    Loudness {
+        /// Audio file (WAV, FLAC, ...)
+        file: std::path::PathBuf,
+        /// Also show the gain to reach this target: television,
+        /// streaming_music, film_theatrical, film_home or a LUFS value
+        #[arg(long, allow_hyphen_values = true)]
+        target: Option<String>,
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// The AES67 stream, its PTP clock and SDP
+    Aes67 {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+        /// Print only the SDP, to give to a receiver
+        #[arg(long, conflicts_with = "json")]
+        sdp: bool,
+    },
+
+    /// The stored setup and where the daemon keeps it
+    Config {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Click-track settings shared by `generate` and `analyze`; both must match.
+#[derive(clap::Args, Debug, Clone, Copy)]
+struct ClickTrackArgs {
+    /// Number of channels (speakers) in the track
+    #[arg(long, default_value = "2")]
+    channels: usize,
+    /// Time between consecutive clicks, in ms; offsets must be under half
+    #[arg(long, default_value = "500")]
+    spacing_ms: f64,
+    /// How many times each channel clicks
+    #[arg(long, default_value = "8")]
+    rounds: usize,
+}
+
+impl ClickTrackArgs {
+    fn track(&self, sample_rate: u32) -> audio_ninja::measure::ClickTrack {
+        audio_ninja::measure::ClickTrack {
+            spacing_s: self.spacing_ms / 1000.0,
+            rounds: self.rounds,
+            ..audio_ninja::measure::ClickTrack::new(sample_rate, self.channels)
+        }
+    }
+}
+
+#[derive(Subcommand, Debug)]
+enum MeasureSyncCommands {
+    /// Write a click-track WAV in which each channel clicks in turn
+    Generate {
+        /// Output WAV file
+        output: std::path::PathBuf,
+        #[command(flatten)]
+        track: ClickTrackArgs,
+        /// Sample rate of the track
+        #[arg(long, default_value = "48000")]
+        rate: u32,
+    },
+    /// Report each channel's offset from channel 0 in a recording of the track
+    Analyze {
+        /// Recording WAV file (start recording before playback)
+        recording: std::path::PathBuf,
+        #[command(flatten)]
+        track: ClickTrackArgs,
+        /// Channel of the recording to analyse
+        #[arg(long, default_value = "0")]
+        input_channel: usize,
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -120,6 +236,24 @@ enum TransportCommands {
         file_path: String,
     },
 
+    /// Play a live input (line in, or system audio through a loopback or
+    /// monitor device) instead of a file; then `transport play`
+    LoadInput {
+        /// An id from `input list` (input_N) or a device name; default: the
+        /// selected input, else the system default
+        #[arg(long)]
+        device: Option<String>,
+        /// Capture rate (default: 48000, else 44100)
+        #[arg(long)]
+        rate: Option<u32>,
+    },
+
+    /// Jump to a position, in frames from the start
+    Seek {
+        /// Position in frames (sample rate × seconds)
+        frames: u64,
+    },
+
     /// Set transport mode (file/stream/mixed)
     Mode {
         /// Transport mode: file (file playback only), stream (live input only), mixed (both)
@@ -157,19 +291,25 @@ enum OutputCommands {
     Status,
 }
 
-#[derive(Subcommand, Debug)]
-enum CalibrationCommands {
-    /// Start calibration
-    Start,
-
-    /// Show calibration status
-    Status,
-
-    /// Apply calibration results
-    Apply,
+/// The JSON body of a response, or an error carrying the daemon's message.
+async fn read_response(response: reqwest::Response) -> Result<Value> {
+    let status = response.status();
+    let text = response.text().await.context("Failed to read response")?;
+    let body: Value = if text.trim().is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    };
+    if !status.is_success() {
+        match body.get("error").and_then(Value::as_str) {
+            Some(msg) => anyhow::bail!("{msg} ({status})"),
+            None => anyhow::bail!("Request failed with status: {status}"),
+        }
+    }
+    Ok(body)
 }
 
-struct ApiClient {
+pub(crate) struct ApiClient {
     base_url: String,
     client: reqwest::Client,
 }
@@ -191,15 +331,11 @@ impl ApiClient {
             .await
             .context("Failed to send request")?;
 
-        if !response.status().is_success() {
-            anyhow::bail!("Request failed with status: {}", response.status());
-        }
-
-        let json = response.json().await.context("Failed to parse JSON")?;
-        Ok(json)
+        read_response(response).await
     }
 
-    async fn post(&self, path: &str, body: Option<Value>) -> Result<()> {
+    /// POST, returning the response body (`null` if it is empty).
+    async fn post(&self, path: &str, body: Option<Value>) -> Result<Value> {
         let url = format!("{}/api/v1{}", self.base_url, path);
         let mut request = self.client.post(&url);
 
@@ -208,12 +344,7 @@ impl ApiClient {
         }
 
         let response = request.send().await.context("Failed to send request")?;
-
-        if !response.status().is_success() {
-            anyhow::bail!("Request failed with status: {}", response.status());
-        }
-
-        Ok(())
+        read_response(response).await
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
@@ -320,6 +451,23 @@ async fn main() -> Result<()> {
                 println!("Audio file loaded: {}", file_path);
             }
 
+            TransportCommands::LoadInput { device, rate } => {
+                let body = serde_json::json!({ "device": device, "sample_rate": rate });
+                let r = client.post("/transport/load-input", Some(body)).await?;
+                println!(
+                    "Live input loaded: {} ({} Hz, {} ch); run `audio-ninja transport play`",
+                    r["device"].as_str().unwrap_or("input"),
+                    r["sample_rate"],
+                    r["channels"]
+                );
+            }
+
+            TransportCommands::Seek { frames } => {
+                let body = serde_json::json!({ "position": frames });
+                client.post("/transport/seek", Some(body)).await?;
+                println!("Seeked to frame {}", frames);
+            }
+
             TransportCommands::Mode { mode } => {
                 let body = serde_json::json!({ "mode": mode });
                 client.post("/transport/mode", Some(body)).await?;
@@ -363,27 +511,25 @@ async fn main() -> Result<()> {
             }
         },
 
-        Commands::Calibration(cmd) => match cmd {
-            CalibrationCommands::Start => {
-                client.post("/calibration/start", None).await?;
-                println!("Calibration started");
-            }
-
-            CalibrationCommands::Status => {
-                let status = client.get("/calibration/status").await?;
-                println!("{}", serde_json::to_string_pretty(&status)?);
-            }
-
-            CalibrationCommands::Apply => {
-                client.post("/calibration/apply", None).await?;
-                println!("Calibration applied");
-            }
-        },
+        Commands::Calibration(cmd) => calibrate::run(&client, cmd).await?,
 
         Commands::Stats => {
             let stats = client.get("/stats").await?;
             println!("{}", serde_json::to_string_pretty(&stats)?);
         }
+
+        Commands::MeasureSync(cmd) => measure_sync(cmd)?,
+        Commands::Volume { db } => setup::volume(&client, db.as_deref()).await?,
+        Commands::Loudness { file, target, json } => {
+            setup::loudness_file(&file, target.as_deref(), json)?
+        }
+        Commands::Sinks(cmd) => setup::sinks(&client, cmd).await?,
+        Commands::Routing(cmd) => setup::routing(&client, cmd).await?,
+        Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
+        Commands::Levels { watch } => setup::levels(&client, watch).await?,
+        Commands::Latency => setup::latency(&client).await?,
+        Commands::Aes67 { json, sdp } => setup::aes67(&client, json, sdp).await?,
+        Commands::Config { json } => setup::config(&client, json).await?,
     }
 
     Ok(())
@@ -445,4 +591,92 @@ async fn run_tui(base_url: String) -> Result<()> {
     terminal.show_cursor()?;
 
     result
+}
+
+fn measure_sync(cmd: MeasureSyncCommands) -> Result<()> {
+    match cmd {
+        MeasureSyncCommands::Generate {
+            output,
+            track,
+            rate,
+        } => {
+            let track = track.track(rate);
+            let spec = hound::WavSpec {
+                channels: track.channels as u16,
+                sample_rate: rate,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut w = hound::WavWriter::create(&output, spec)?;
+            for s in track.render() {
+                w.write_sample((s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)?;
+            }
+            w.finalize()?;
+            println!(
+                "Wrote {} ({} channels, {:.1} s). Start recording, then play it.",
+                output.display(),
+                track.channels,
+                track.duration_s()
+            );
+        }
+        MeasureSyncCommands::Analyze {
+            recording,
+            track,
+            input_channel,
+            json,
+        } => {
+            let (samples, rate) = read_wav_channel(&recording, input_channel)?;
+            let report = audio_ninja::measure::analyze(&samples, rate, &track.track(rate))?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "Found {} of {} clicks\n",
+                    report.clicks_found, report.clicks_expected
+                );
+                println!(
+                    "{:>7}  {:>11}  {:>10}  {:>6}",
+                    "channel", "offset (ms)", "spread (ms)", "rounds"
+                );
+                for ch in &report.channels {
+                    if ch.rounds == 0 {
+                        println!(
+                            "{:>7}  {:>11}  {:>10}  {:>6}",
+                            ch.channel, "not heard", "-", 0
+                        );
+                    } else {
+                        println!(
+                            "{:>7}  {:>+11.3}  {:>10.3}  {:>6}",
+                            ch.channel, ch.offset_ms, ch.spread_ms, ch.rounds
+                        );
+                    }
+                }
+                println!("\nPositive offsets arrive after channel 0; they include distance to the mic (2.9 ms/m).");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One channel of a WAV file as f32, with its sample rate.
+fn read_wav_channel(path: &std::path::Path, channel: usize) -> Result<(Vec<f32>, u32)> {
+    let mut reader = hound::WavReader::open(path)?;
+    let spec = reader.spec();
+    let channels = spec.channels as usize;
+    anyhow::ensure!(
+        channel < channels,
+        "the recording has {channels} channel(s); --input-channel {channel} is out of range"
+    );
+    let all: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
+        hound::SampleFormat::Int => {
+            let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
+            reader
+                .samples::<i32>()
+                .map(|s| s.map(|v| v as f32 * scale))
+                .collect::<Result<_, _>>()?
+        }
+    };
+    let samples = all.chunks(channels).map(|f| f[channel]).collect();
+    Ok((samples, spec.sample_rate))
 }

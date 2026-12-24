@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Local audio devices through cpal, named `cpal:<device name>`.
+//!
+//! Devices are matched by name, which survives reboots and re-plugging better
+//! than enumeration order. When two devices share a name, later ones get a
+//! ` #2`, ` #3`, … suffix.
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Instant;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+use super::{
+    consume_into, ring_capacity, RingSink, SinkCapabilities, SinkError, SinkInfo, SinkKind,
+    SinkShared,
+};
+
+pub(super) const PREFIX: &str = "cpal:";
+
+const PROBE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
+
+/// Output devices with their unique sink ids. The host's default device is
+/// always included: on ALSA it ("default", usually PipeWire or PulseAudio)
+/// is not part of the enumeration.
+fn devices() -> Vec<(String, cpal::Device)> {
+    let host = cpal::default_host();
+    let mut all: Vec<cpal::Device> = host
+        .output_devices()
+        .map(|d| d.collect())
+        .unwrap_or_default();
+    if let Some(default) = host.default_output_device() {
+        let name = default.name().ok();
+        if name.is_some() && !all.iter().any(|d| d.name().ok() == name) {
+            all.insert(0, default);
+        }
+    }
+    let mut out: Vec<(String, cpal::Device)> = Vec::new();
+    for device in all {
+        // Devices whose name cannot be read cannot be addressed; skip them.
+        let Ok(name) = device.name() else { continue };
+        let base = format!("{PREFIX}{name}");
+        let mut id = base.clone();
+        let mut n = 2;
+        while out.iter().any(|(existing, _)| *existing == id) {
+            id = format!("{base} #{n}");
+            n += 1;
+        }
+        out.push((id, device));
+    }
+    out
+}
+
+fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkInfo> {
+    let channels = device.default_output_config().ok()?.channels() as usize;
+    let mut max_channels = channels;
+    let mut rates = Vec::new();
+    if let Ok(configs) = device.supported_output_configs() {
+        for cfg in configs {
+            max_channels = max_channels.max(cfg.channels() as usize);
+            for rate in PROBE_RATES {
+                if (cfg.min_sample_rate().0..=cfg.max_sample_rate().0).contains(&rate)
+                    && !rates.contains(&rate)
+                {
+                    rates.push(rate);
+                }
+            }
+        }
+    }
+    rates.sort_unstable();
+    let name = id[PREFIX.len()..].to_string();
+    Some(SinkInfo {
+        clock_domain: id.clone(),
+        id,
+        name,
+        kind: SinkKind::LocalDevice,
+        channels,
+        capabilities: SinkCapabilities {
+            discrete_channels: true,
+            max_channels,
+            sample_rates: rates,
+        },
+        is_default,
+    })
+}
+
+/// The default device's id. It is the first device with its name, so it
+/// never carries a ` #n` suffix.
+pub(super) fn default_id() -> Option<String> {
+    let name = cpal::default_host().default_output_device()?.name().ok()?;
+    Some(format!("{PREFIX}{name}"))
+}
+
+pub(super) fn list() -> Vec<SinkInfo> {
+    let default = default_id();
+    devices()
+        .into_iter()
+        .filter_map(|(id, device)| {
+            let is_default = default.as_deref() == Some(id.as_str());
+            describe(id, &device, is_default)
+        })
+        .collect()
+}
+
+struct SendStream(#[allow(dead_code)] cpal::Stream);
+
+// SAFETY: same rationale as `crate::output::SendSyncStream`: the stream is
+// created, kept and dropped by the thread that owns the sink and never used
+// concurrently; the wrapper only lets the sink move into that thread.
+unsafe impl Send for SendStream {}
+
+/// Largest device callback converted in one pass; bigger ones are chunked.
+const SCRATCH_FRAMES: usize = 8192;
+
+/// Pick channels and sample format: at least `min_channels` (and the
+/// device's default count), as few as possible, preferring `f32`, then
+/// `i32`, then `i16`. Raw ALSA `hw`/`hdmi` devices often take integers only.
+fn choose_config(
+    device: &cpal::Device,
+    min_channels: usize,
+    sample_rate: u32,
+) -> Option<(usize, cpal::SampleFormat)> {
+    use cpal::SampleFormat::{F32, I16, I32};
+    let rank = |f: cpal::SampleFormat| [F32, I32, I16].iter().position(|x| *x == f);
+    let default_channels = device.default_output_config().ok()?.channels() as usize;
+    let want = min_channels.max(default_channels);
+    device
+        .supported_output_configs()
+        .ok()?
+        .filter(|c| c.channels() as usize >= want)
+        .filter(|c| (c.min_sample_rate().0..=c.max_sample_rate().0).contains(&sample_rate))
+        .filter_map(|c| {
+            Some((
+                c.channels() as usize,
+                rank(c.sample_format())?,
+                c.sample_format(),
+            ))
+        })
+        .min_by_key(|(ch, r, _)| (*ch, *r))
+        .map(|(ch, _, f)| (ch, f))
+}
+
+fn build_stream<T>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    mut consumer: rtrb::Consumer<f32>,
+    shared: Arc<SinkShared>,
+) -> Result<cpal::Stream, cpal::BuildStreamError>
+where
+    T: cpal::SizedSample + cpal::FromSample<f32>,
+{
+    let channels = config.channels as usize;
+    // Allocated here, never in the callback.
+    let mut scratch = vec![0.0f32; SCRATCH_FRAMES * channels];
+    let err_shared = shared.clone();
+    device.build_output_stream(
+        config,
+        move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+            let ts = info.timestamp();
+            let latency = ts.playback.duration_since(&ts.callback);
+            if let Some(latency) = latency {
+                shared
+                    .device_latency_ns
+                    .store(latency.as_nanos() as u64, Ordering::Relaxed);
+            }
+            // When this buffer's first frame will be heard.
+            let mut heard_at = latency.map(|l| Instant::now() + l);
+            for chunk in data.chunks_mut(scratch.len()) {
+                let buf = &mut scratch[..chunk.len()];
+                consume_into(&mut consumer, &shared, buf, channels, heard_at.take());
+                for (d, s) in chunk.iter_mut().zip(buf.iter()) {
+                    *d = T::from_sample(*s);
+                }
+            }
+        },
+        move |_err| {
+            err_shared.device_errors.fetch_add(1, Ordering::Relaxed);
+        },
+        None,
+    )
+}
+
+pub(super) fn open(id: &str, sample_rate: u32, min_channels: usize) -> Result<RingSink, SinkError> {
+    let open_err = |reason: String| SinkError::Open {
+        id: id.to_string(),
+        reason,
+    };
+    let device = devices()
+        .into_iter()
+        .find(|(existing, _)| existing == id)
+        .map(|(_, d)| d)
+        .ok_or_else(|| SinkError::NotFound(id.to_string()))?;
+    let is_default = default_id().as_deref() == Some(id);
+    let mut info = describe(id.to_string(), &device, is_default)
+        .ok_or_else(|| open_err("cannot query the device's output format".into()))?;
+
+    let (channels, format) =
+        choose_config(&device, min_channels, sample_rate).ok_or_else(|| {
+            open_err(format!(
+                "no output format with {} or more channels at {sample_rate} Hz; \
+             resampling is not available yet",
+                min_channels.max(info.channels)
+            ))
+        })?;
+    info.channels = channels;
+
+    let config = cpal::StreamConfig {
+        channels: channels as u16,
+        sample_rate: cpal::SampleRate(sample_rate),
+        buffer_size: cpal::BufferSize::Default,
+    };
+    let (producer, consumer) = rtrb::RingBuffer::<f32>::new(ring_capacity(sample_rate, channels));
+    let shared = Arc::new(SinkShared::default());
+
+    let stream = match format {
+        cpal::SampleFormat::I16 => build_stream::<i16>(&device, &config, consumer, shared.clone()),
+        cpal::SampleFormat::I32 => build_stream::<i32>(&device, &config, consumer, shared.clone()),
+        _ => build_stream::<f32>(&device, &config, consumer, shared.clone()),
+    }
+    .map_err(|e| open_err(format!("{sample_rate} Hz / {channels} ch / {format}: {e}")))?;
+    // The stream runs continuously; `running` gates consumption so flushes
+    // are always serviced.
+    stream
+        .play()
+        .map_err(|e| open_err(format!("cannot start the stream: {e}")))?;
+
+    Ok(RingSink {
+        info,
+        sample_rate,
+        producer,
+        shared,
+        _backend: Box::new(SendStream(stream)),
+    })
+}

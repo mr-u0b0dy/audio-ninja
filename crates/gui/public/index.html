@@ -3,682 +3,467 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Audio Ninja - Audio Processing</title>
+    <title>Audio Ninja</title>
+    <link rel="icon" href="audio-ninja-logo.png">
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="container">
-        <header class="header">
-            <img src="audio-ninja-logo.png" alt="Audio Ninja Logo" class="logo">
-            <div>
-                <h1>Audio Ninja</h1>
-                <p class="subtitle">Professional Immersive Audio Processing</p>
-            </div>
-            <div class="connection-status" id="connectionStatus" title="Daemon connection status">
-                <span class="conn-dot conn-offline" id="connDot"></span>
-                <span class="conn-text" id="connText">Offline</span>
-            </div>
-        </header>
+<div class="app">
+    <header class="titlebar" title="Audio Ninja v0.1.0">
+        <img src="audio-ninja-logo.png" alt="" class="titlebar-logo">
+        <span class="titlebar-name">Audio Ninja</span>
+        <div class="titlebar-meta">
+            <span id="statusSampleRate">—</span>
+            <span>Up <span id="statusUptime">—</span></span>
+            <span class="conn">
+                <span id="connDot" class="conn-dot conn-offline"></span>
+                <span id="connText">Connecting</span>
+            </span>
+            <span id="statusDaemon" class="sr-only">Disconnected</span>
+        </div>
+    </header>
 
-        <!-- Tab Navigation -->
-        <nav class="tab-nav" role="tablist" aria-label="Main navigation">
-            <button class="tab-btn active" data-tab="status" role="tab" aria-selected="true" aria-controls="tab-status">Status <span class="shortcut-hint">[1]</span></button>
-            <button class="tab-btn" data-tab="config" role="tab" aria-selected="false" aria-controls="tab-config">Config <span class="shortcut-hint">[2]</span></button>
-            <button class="tab-btn" data-tab="io" role="tab" aria-selected="false" aria-controls="tab-io">I/O <span class="shortcut-hint">[3]</span></button>
-            <button class="tab-btn" data-tab="transport" role="tab" aria-selected="false" aria-controls="tab-transport">Transport <span class="shortcut-hint">[4]</span></button>
-            <button class="tab-btn" data-tab="layout" role="tab" aria-selected="false" aria-controls="tab-layout">Layout <span class="shortcut-hint">[5]</span></button>
-            <button class="tab-btn" data-tab="calibration" role="tab" aria-selected="false" aria-controls="tab-calibration">Calibration <span class="shortcut-hint">[6]</span></button>
-            <button class="tab-btn" data-tab="stats" role="tab" aria-selected="false" aria-controls="tab-stats">Stats <span class="shortcut-hint">[7]</span></button>
-        </nav>
+    <nav class="rail" role="tablist" aria-orientation="vertical" aria-label="Views">
+        <button class="rail-btn is-active" role="tab" id="rail-monitor" data-view="monitor" aria-controls="view-monitor" aria-selected="true">Monitor <kbd>1</kbd></button>
+        <button class="rail-btn" role="tab" id="rail-sources" data-view="sources" aria-controls="view-sources" aria-selected="false" tabindex="-1">Sources <kbd>2</kbd></button>
+        <button class="rail-btn" role="tab" id="rail-processing" data-view="processing" aria-controls="view-processing" aria-selected="false" tabindex="-1">Processing <kbd>3</kbd></button>
+        <button class="rail-btn" role="tab" id="rail-speakers" data-view="speakers" aria-controls="view-speakers" aria-selected="false" tabindex="-1">Speakers <kbd>4</kbd></button>
+        <button class="rail-btn" role="tab" id="rail-calibration" data-view="calibration" aria-controls="view-calibration" aria-selected="false" tabindex="-1">Calibration <kbd>5</kbd></button>
+    </nav>
 
-        <main class="main-content">
-            <!-- ===== STATUS TAB ===== -->
-            <div class="tab-content active" id="tab-status" role="tabpanel" aria-labelledby="tab-status">
-                <section class="panel status-panel">
-                    <h2>System Status</h2>
-                    <div class="status-grid">
-                        <div class="status-item">
-                            <span class="label">Daemon:</span>
-                            <span id="statusDaemon" class="value status-off">Disconnected</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Sample Rate:</span>
-                            <span id="statusSampleRate" class="value">48000 Hz</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">DRC:</span>
-                            <span id="statusDRC" class="value status-off">Inactive</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Loudness:</span>
-                            <span id="statusLoudness" class="value status-off">Inactive</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Binaural:</span>
-                            <span id="statusBinaural" class="value status-off">Inactive</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Speakers:</span>
-                            <span id="statusSpeakers" class="value">0</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Transport:</span>
-                            <span id="statusTransport" class="value status-off">Stopped</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Uptime:</span>
-                            <span id="statusUptime" class="value">-</span>
-                        </div>
+    <main class="workspace">
+        <div id="configNotice" class="notice notice-warning" role="status" hidden>
+            <p class="notice-title">Part of your saved setup could not be restored</p>
+            <ul id="configWarnings" class="notice-list"></ul>
+        </div>
+
+        <!-- ===== Monitor ===== -->
+        <section class="view is-active" id="view-monitor" role="tabpanel" aria-labelledby="rail-monitor">
+            <header class="view-head"><h1 class="view-title">Monitor</h1></header>
+            <div class="view-grid">
+                <section class="module span-5">
+                    <h2 class="module-title">Engine</h2>
+                    <dl class="readouts">
+                        <div><dt>Transport</dt><dd id="statusTransport" class="status-off">Stopped</dd></div>
+                        <div><dt>Output latency</dt><dd id="statLatency">—</dd></div>
+                        <div><dt>Timeline error</dt><dd id="statTimeline">—</dd></div>
+                        <div><dt>Underruns</dt><dd id="statUnderruns">—</dd></div>
+                        <div><dt>CPU</dt><dd id="statCpu">—</dd></div>
+                        <div><dt>Memory</dt><dd id="statMemory">—</dd></div>
+                    </dl>
+                </section>
+
+                <section class="module span-7">
+                    <h2 class="module-title">Latency by output</h2>
+                    <div id="latencyBody" class="latency-list">
+                        <p class="empty">Latency appears once an output is open. Press play or send a test tone.</p>
+                    </div>
+                    <p class="help">Block is one engine buffer, queue is audio waiting for the device, device is what the driver reports.</p>
+                </section>
+
+                <section class="module span-12">
+                    <h2 class="module-title">Speaker levels</h2>
+                    <div id="speakerMeters" class="speaker-meters">
+                        <p class="empty">Apply a speaker layout to see a level for each speaker.</p>
                     </div>
                 </section>
 
-                <!-- Audio Level Meters -->
-                <section class="panel">
-                    <h2>Audio Levels</h2>
-                    <div class="level-meters">
-                        <div class="meter-group">
-                            <span class="meter-label">Input L</span>
-                            <div class="meter-bar"><div class="meter-fill" id="meterInputL" style="width: 0%"></div></div>
-                            <span class="meter-db" id="meterInputLDb">-inf</span>
+                <section class="module span-12">
+                    <h2 class="module-title">Network speakers</h2>
+                    <div class="network">
+                        <div class="canvas-wrap square small">
+                            <canvas id="syncCanvas" aria-label="Sync error for each network speaker"></canvas>
                         </div>
-                        <div class="meter-group">
-                            <span class="meter-label">Input R</span>
-                            <div class="meter-bar"><div class="meter-fill" id="meterInputR" style="width: 0%"></div></div>
-                            <span class="meter-db" id="meterInputRDb">-inf</span>
+                        <div class="network-detail">
+                            <dl class="device-info">
+                                <div><dt>Sync</dt><dd id="syncOverall">No speakers</dd></div>
+                                <div><dt>Largest drift</dt><dd id="syncMaxDrift">—</dd></div>
+                                <div><dt>Sent</dt><dd id="netSent">—</dd></div>
+                                <div><dt>Received</dt><dd id="netReceived">—</dd></div>
+                            </dl>
+                            <table class="table">
+                                <thead>
+                                    <tr><th>Speaker</th><th>Status</th><th class="num">Latency</th><th class="num">Jitter</th><th class="num">Packet loss</th></tr>
+                                </thead>
+                                <tbody id="speakerStatsBody">
+                                    <tr><td colspan="5" class="empty">No speakers on the network yet. They appear here once they announce themselves to the daemon.</td></tr>
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="meter-group">
-                            <span class="meter-label">Output L</span>
-                            <div class="meter-bar"><div class="meter-fill meter-fill-output" id="meterOutputL" style="width: 0%"></div></div>
-                            <span class="meter-db" id="meterOutputLDb">-inf</span>
-                        </div>
-                        <div class="meter-group">
-                            <span class="meter-label">Output R</span>
-                            <div class="meter-bar"><div class="meter-fill meter-fill-output" id="meterOutputR" style="width: 0%"></div></div>
-                            <span class="meter-db" id="meterOutputRDb">-inf</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Results Panel -->
-                <section class="panel results-panel">
-                    <h2>Results</h2>
-                    <div id="resultsContent" class="results-content">
-                        <p class="placeholder">Configure and apply settings to see results</p>
                     </div>
                 </section>
             </div>
+        </section>
 
-            <!-- ===== CONFIG TAB ===== -->
-            <div class="tab-content" id="tab-config" role="tabpanel" aria-labelledby="tab-config">
-                <div class="config-grid">
-                    <!-- DRC Panel -->
-                    <section class="panel config-panel">
-                        <h2>DRC (Dynamic Range Control)</h2>
-                        <div class="control-group">
-                            <label for="drcPreset">Preset:</label>
-                            <select id="drcPreset">
-                                <option value="">None</option>
-                                <option value="Speech">Speech (3:1, -16dB)</option>
-                                <option value="Music" selected>Music (4:1, -18dB)</option>
-                                <option value="Cinema">Cinema (2:1, -14dB)</option>
-                            </select>
+        <!-- ===== Sources ===== -->
+        <section class="view" id="view-sources" role="tabpanel" aria-labelledby="rail-sources">
+            <header class="view-head">
+                <h1 class="view-title">Sources</h1>
+                <button id="refreshDevicesBtn" class="btn">Refresh devices</button>
+            </header>
+            <div class="view-grid">
+                <section class="module span-12">
+                    <h2 class="module-title">Playback source</h2>
+                    <div class="field-row">
+                        <div class="field grow">
+                            <label class="field-label" for="audioFile">Audio file</label>
+                            <input type="text" id="audioFile" readonly placeholder="No file chosen">
                         </div>
-                        <div class="preset-info" id="drcInfo">
-                            Music: 4:1 ratio, -18dB threshold, 10ms/100ms attack/release
-                        </div>
-                    </section>
-
-                    <!-- Loudness Panel -->
-                    <section class="panel config-panel">
-                        <h2>Loudness (ITU-R BS.1770)</h2>
-                        <div class="control-group">
-                            <label for="loudnessTarget">Target:</label>
-                            <select id="loudnessTarget">
-                                <option value="">None</option>
-                                <option value="Television">Television (-23 LUFS)</option>
-                                <option value="StreamingMusic" selected>Streaming Music (-14 LUFS)</option>
-                                <option value="FilmTheatrical">Film Theatrical (-27 LUFS)</option>
-                                <option value="FilmHome">Film Home (-20 LUFS)</option>
-                            </select>
-                        </div>
-                        <div class="preset-info" id="loudnessInfo">
-                            Streaming Music: Standard for music streaming platforms
-                        </div>
-                    </section>
-
-                    <!-- Headroom Panel -->
-                    <section class="panel config-panel">
-                        <h2>Headroom Protection</h2>
-                        <div class="control-group">
-                            <label for="headroomDb">Threshold (dB):</label>
-                            <input type="range" id="headroomDb" min="1" max="6" value="3" step="0.5">
-                            <span id="headroomDbValue">3.0</span>
-                        </div>
-                        <div class="control-group">
-                            <label for="headroomLookahead">Lookahead (ms):</label>
-                            <input type="range" id="headroomLookahead" min="0" max="10" value="3" step="0.5">
-                            <span id="headroomLookaheadValue">3.0</span>
-                        </div>
-                    </section>
-
-                    <!-- Binaural Panel -->
-                    <section class="panel config-panel">
-                        <h2>Binaural Rendering</h2>
-                        <div class="control-group">
-                            <input type="checkbox" id="binauralEnabled">
-                            <label for="binauralEnabled" class="inline-label">Enable Binaural for Headphones</label>
-                        </div>
-
-                        <div id="binauralControls" class="binaural-controls hidden">
-                            <div class="control-group">
-                                <label for="binauralProfile">Headphone Profile:</label>
-                                <select id="binauralProfile">
-                                    <option value="Flat">Flat (Reference)</option>
-                                    <option value="ClosedBack" selected>ClosedBack (Most common)</option>
-                                    <option value="OpenBack">OpenBack (Spacious)</option>
-                                    <option value="IEM">IEM (In-ear)</option>
-                                </select>
-                            </div>
-
-                            <div class="control-group">
-                                <label for="binauralAzimuth">Azimuth:</label>
-                                <input type="range" id="binauralAzimuth" min="-180" max="180" value="0" step="15">
-                                <span id="binauralAzimuthValue">0&deg;</span>
-                                <div class="help-text">0&deg; = Front, -90&deg; = Left, 90&deg; = Right</div>
-                            </div>
-
-                            <div class="control-group">
-                                <label for="binauralElevation">Elevation:</label>
-                                <input type="range" id="binauralElevation" min="-90" max="90" value="0" step="15">
-                                <span id="binauralElevationValue">0&deg;</span>
-                                <div class="help-text">0&deg; = Ear level, 45&deg; = Above, -45&deg; = Below</div>
-                            </div>
-
-                            <div class="control-group">
-                                <label for="binauralDistance">Distance (m):</label>
-                                <input type="range" id="binauralDistance" min="0.5" max="3" value="1" step="0.1">
-                                <span id="binauralDistanceValue">1.0</span>
-                                <div class="help-text">0.5m = Close, 1.0m = Normal, 2.0m = Far</div>
-                            </div>
-
-                            <div class="spatial-viz">
-                                <svg width="200" height="200" viewBox="0 0 200 200">
-                                    <circle cx="100" cy="100" r="30" fill="none" stroke="#666" stroke-width="2"/>
-                                    <circle cx="70" cy="100" r="5" fill="#999"/>
-                                    <circle cx="130" cy="100" r="5" fill="#999"/>
-                                    <circle id="soundSource" cx="100" cy="70" r="8" fill="var(--magma-orange)"/>
-                                    <line x1="0" y1="100" x2="200" y2="100" stroke="rgba(255,140,0,0.3)" stroke-width="1" stroke-dasharray="5,5"/>
-                                    <line x1="100" y1="0" x2="100" y2="200" stroke="rgba(255,140,0,0.3)" stroke-width="1" stroke-dasharray="5,5"/>
-                                </svg>
-                                <p class="help-text">Sound source position</p>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-
-                <!-- Control Buttons -->
-                <section class="panel control-panel">
-                    <h2>Controls</h2>
-                    <div class="button-group">
-                        <button id="applyConfigBtn" class="btn btn-primary">Apply Configuration</button>
-                        <button id="processAudioBtn" class="btn btn-success">Process Audio</button>
-                        <button id="resetBtn" class="btn btn-secondary">Reset to Defaults</button>
+                        <button id="selectFileBtn" class="btn">Choose file…</button>
                     </div>
-                </section>
-            </div>
-
-            <!-- ===== I/O TAB ===== -->
-            <div class="tab-content" id="tab-io" role="tabpanel" aria-labelledby="tab-io">
-                <div class="config-grid">
-                    <section class="panel config-panel">
-                        <h2>Input Device</h2>
-                        <div class="control-group">
-                            <label for="inputDevice">Device:</label>
-                            <select id="inputDevice">
-                                <option value="">Loading devices...</option>
-                            </select>
-                            <div class="help-text">Select audio input source</div>
-                        </div>
-                        <div class="control-group">
-                            <label for="inputSource">Source Type:</label>
-                            <select id="inputSource">
-                                <option value="SystemAudio">System Audio (Loopback)</option>
-                                <option value="ExternalDevice">External Device</option>
-                            </select>
-                            <div class="help-text">System audio capture or external device</div>
-                        </div>
-                        <div class="device-info-card" id="inputDeviceInfo">
-                            <div class="device-info-row">
-                                <span class="device-info-label">Channels:</span>
-                                <span class="device-info-value" id="inputChannels">-</span>
-                            </div>
-                            <div class="device-info-row">
-                                <span class="device-info-label">Sample Rate:</span>
-                                <span class="device-info-value" id="inputSampleRate">-</span>
-                            </div>
-                            <div class="device-info-row">
-                                <span class="device-info-label">Type:</span>
-                                <span class="device-info-value" id="inputType">-</span>
-                            </div>
-                        </div>
-                        <div class="io-status">
-                            <span class="label">Status:</span>
-                            <span class="io-availability" id="inputAvailability"></span>
-                            <span id="inputStatus" class="value status-off">No input selected</span>
-                        </div>
-                    </section>
-
-                    <section class="panel config-panel">
-                        <h2>Output Device</h2>
-                        <div class="control-group">
-                            <label for="outputDevice">Device:</label>
-                            <select id="outputDevice">
-                                <option value="">Loading devices...</option>
-                            </select>
-                            <div class="help-text">Select audio output device</div>
-                        </div>
-                        <div class="device-info-card" id="outputDeviceInfo">
-                            <div class="device-info-row">
-                                <span class="device-info-label">Channels:</span>
-                                <span class="device-info-value" id="outputChannels">-</span>
-                            </div>
-                            <div class="device-info-row">
-                                <span class="device-info-label">Sample Rate:</span>
-                                <span class="device-info-value" id="outputSampleRate">-</span>
-                            </div>
-                            <div class="device-info-row">
-                                <span class="device-info-label">Type:</span>
-                                <span class="device-info-value" id="outputType">-</span>
-                            </div>
-                            <div class="device-info-row">
-                                <span class="device-info-label">Default:</span>
-                                <span class="device-info-value" id="outputIsDefault">-</span>
-                            </div>
-                        </div>
-                        <div class="io-status">
-                            <span class="label">Status:</span>
-                            <span class="io-availability" id="outputAvailability"></span>
-                            <span id="outputStatus" class="value status-off">No output selected</span>
-                        </div>
-                    </section>
-                </div>
-
-                <section class="panel control-panel">
-                    <div class="button-group">
-                        <button id="refreshDevicesBtn" class="btn btn-primary">Refresh Devices</button>
-                    </div>
-                </section>
-            </div>
-
-            <!-- ===== TRANSPORT TAB ===== -->
-            <div class="tab-content" id="tab-transport" role="tabpanel" aria-labelledby="tab-transport">
-                <section class="panel">
-                    <h2>File Playback</h2>
-                    <div class="control-group">
-                        <label for="audioFile">Audio File:</label>
-                        <div class="file-input-row">
-                            <input type="text" id="audioFile" placeholder="/path/to/audio.wav" readonly>
-                            <button id="selectFileBtn" class="btn btn-secondary">Browse</button>
-                        </div>
-                        <div class="help-text">Loaded: <span id="currentFile">None</span></div>
-                    </div>
-
-                    <div class="control-group">
-                        <label for="transportMode">Transport Mode:</label>
-                        <select id="transportMode" title="Select how audio is routed">
-                            <option value="FileOnly" title="Play audio from a loaded file">File Playback Only</option>
-                            <option value="StreamOnly" title="Capture live audio from input devices">Live Stream Only</option>
-                            <option value="Mixed" title="Play file and capture live input simultaneously">Mixed (File + Stream)</option>
+                    <p class="help">Loaded: <span id="currentFile">nothing yet</span>. You can also drop a file anywhere in the window.</p>
+                    <div class="field narrow">
+                        <label class="field-label" for="transportMode">Mode</label>
+                        <select id="transportMode">
+                            <option value="file">File playback</option>
+                            <option value="stream">Live input</option>
+                            <option value="mixed">File and live input</option>
                         </select>
-                        <div class="help-text" id="transportModeHelp">Play audio from a loaded file</div>
+                        <p id="transportModeHelp" class="help">Play audio from a loaded file.</p>
                     </div>
                 </section>
 
-                <section class="panel">
-                    <h2>Playback Controls</h2>
-                    <div class="transport-controls">
-                        <button id="playBtn" class="btn btn-success transport-btn" aria-label="Play (Space)">&#9654; Play</button>
-                        <button id="pauseBtn" class="btn btn-secondary transport-btn" aria-label="Pause (Space)">&#10074;&#10074; Pause</button>
-                        <button id="stopBtn" class="btn btn-danger transport-btn" aria-label="Stop (Escape)">&#9632; Stop</button>
+                <section class="module span-6">
+                    <h2 class="module-title">Input</h2>
+                    <div class="field">
+                        <label class="field-label" for="inputDevice">Device</label>
+                        <select id="inputDevice"><option value="">Loading devices…</option></select>
                     </div>
+                    <div class="field">
+                        <label class="field-label" for="inputSource">Capture</label>
+                        <select id="inputSource">
+                            <option value="SystemAudio">System audio (loopback)</option>
+                            <option value="ExternalDevice">External device</option>
+                        </select>
+                    </div>
+                    <dl class="device-info">
+                        <div><dt>Channels</dt><dd id="inputChannels">—</dd></div>
+                        <div><dt>Sample rate</dt><dd id="inputSampleRate">—</dd></div>
+                        <div><dt>Type</dt><dd id="inputType">—</dd></div>
+                    </dl>
+                    <p class="status-row"><span id="inputAvailability" class="io-availability"></span><span id="inputStatus" class="status-off">No input selected</span></p>
+                    <div class="actions">
+                        <button id="playInputBtn" class="btn btn-primary">Play this input</button>
+                    </div>
+                    <p class="help">Plays the device through your speakers instead of a file, about 30 ms behind. For the computer's own audio, choose a monitor or loopback device.</p>
+                </section>
 
-                    <div class="progress-bar-container">
-                        <input type="range" class="seek-slider" id="seekSlider" min="0" max="1000" value="0" step="1" aria-label="Seek position">
-                        <div class="progress-labels">
-                            <span id="playbackPosition">0:00</span>
-                            <span id="playbackDuration">0:00</span>
-                        </div>
+                <section class="module span-6">
+                    <h2 class="module-title">Output</h2>
+                    <div class="field">
+                        <label class="field-label" for="defaultSink">Default output</label>
+                        <select id="defaultSink"><option value="">Loading outputs…</option></select>
+                        <p class="help">Auto wiring plays every speaker here. Wire speakers to other outputs in Speakers.</p>
                     </div>
+                    <dl class="device-info">
+                        <div><dt>Channels</dt><dd id="sinkChannels">—</dd></div>
+                        <div><dt>Kind</dt><dd id="sinkKind">—</dd></div>
+                        <div><dt>Clock</dt><dd id="sinkClock">—</dd></div>
+                    </dl>
+                    <h3 class="sub-title">Open outputs</h3>
+                    <table class="table">
+                        <thead><tr><th>Output</th><th class="num">Channels</th><th class="num">Latency</th><th class="num" title="How far behind (+) or ahead (−) of schedule; drift is followed by skipping or repeating single samples">Timing</th><th class="num">Underruns</th></tr></thead>
+                        <tbody id="activeSinksBody">
+                            <tr><td colspan="5" class="empty">None open. Outputs open when audio starts.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
 
-                    <div class="status-grid" style="margin-top: 15px;">
-                        <div class="status-item">
-                            <span class="label">State:</span>
-                            <span id="playbackState" class="value">Idle</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Sample Rate:</span>
-                            <span id="playbackSampleRate" class="value">-</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Mode:</span>
-                            <span id="playbackMode" class="value">File</span>
-                        </div>
-                    </div>
+                <section class="module span-12">
+                    <h2 class="module-title">Saved setup</h2>
+                    <dl class="device-info">
+                        <div class="wide"><dt>File</dt><dd id="configPath">—</dd></div>
+                        <div><dt>Saving</dt><dd id="configPersistent">—</dd></div>
+                    </dl>
+                    <p class="help">Layout, wiring, default output and processing are saved as you change them and restored when the daemon starts.</p>
                 </section>
             </div>
+        </section>
 
-            <!-- ===== LAYOUT TAB ===== -->
-            <div class="tab-content" id="tab-layout" role="tabpanel" aria-labelledby="tab-layout">
-                <section class="panel">
-                    <h2>Speaker Layout</h2>
-                    <div class="control-group">
-                        <label for="layoutPreset">Layout Preset:</label>
-                        <select id="layoutPreset">
-                            <option value="stereo">2.0 Stereo</option>
-                            <option value="2.1">2.1</option>
-                            <option value="3.1">3.1</option>
-                            <option value="quad">4.0 Quad</option>
-                            <option value="5.1" selected>5.1 Surround</option>
-                            <option value="5.1.2">5.1.2</option>
-                            <option value="7.1">7.1 Surround</option>
-                            <option value="7.1.4">7.1.4 Atmos</option>
-                            <option value="9.1.6">9.1.6 Immersive</option>
+        <!-- ===== Processing ===== -->
+        <section class="view" id="view-processing" role="tabpanel" aria-labelledby="rail-processing">
+            <header class="view-head">
+                <h1 class="view-title">Processing</h1>
+                <button id="resetBtn" class="btn">Reset to defaults</button>
+            </header>
+            <ol class="chain">
+                <li class="chain-stage">
+                    <h2 class="module-title">Compression</h2>
+                    <div class="field">
+                        <label class="field-label" for="drcPreset">Preset</label>
+                        <select id="drcPreset">
+                            <option value="">Off</option>
+                            <option value="speech">Speech (3:1, −16 dB)</option>
+                            <option value="music">Music (4:1, −18 dB)</option>
+                            <option value="cinema">Cinema (2:1, −14 dB)</option>
+                        </select>
+                    </div>
+                    <p id="drcInfo" class="help"></p>
+                </li>
+                <li class="chain-stage">
+                    <h2 class="module-title">Loudness</h2>
+                    <div class="field">
+                        <label class="field-label" for="loudnessTarget">Target</label>
+                        <select id="loudnessTarget">
+                            <option value="">Off</option>
+                            <option value="television">Television (−23 LUFS)</option>
+                            <option value="streaming_music">Streaming music (−14 LUFS)</option>
+                            <option value="film_theatrical">Film, theatrical (−27 LUFS)</option>
+                            <option value="film_home">Film, home (−20 LUFS)</option>
                             <option value="custom">Custom</option>
                         </select>
                     </div>
-
-                    <div class="layout-canvas-container">
-                        <canvas id="layoutCanvas" width="500" height="500" aria-label="Speaker layout visualization"></canvas>
+                    <div id="loudnessCustomField" class="field" hidden>
+                        <label class="field-label" for="loudnessCustom">Custom target (LUFS)</label>
+                        <input type="number" id="loudnessCustom" min="-40" max="0" step="0.5" value="-18">
                     </div>
-
-                    <div class="layout-info">
-                        <div class="status-grid">
-                            <div class="status-item">
-                                <span class="label">Speakers:</span>
-                                <span id="layoutSpeakerCount" class="value">6</span>
-                            </div>
-                            <div class="status-item">
-                                <span class="label">Layout:</span>
-                                <span id="layoutName" class="value">5.1 Surround</span>
-                            </div>
-                            <div class="status-item">
-                                <span class="label">LFE:</span>
-                                <span id="layoutLFE" class="value status-on">Yes</span>
-                            </div>
-                            <div class="status-item">
-                                <span class="label">Height:</span>
-                                <span id="layoutHeight" class="value status-off">No</span>
-                            </div>
+                    <p id="loudnessInfo" class="help"></p>
+                </li>
+                <li class="chain-stage">
+                    <h2 class="module-title">Binaural</h2>
+                    <div class="switch-row">
+                        <input type="checkbox" id="binauralEnabled" class="switch">
+                        <label for="binauralEnabled">Render for headphones</label>
+                    </div>
+                    <p class="help">Folds every speaker into a stereo headphone mix.</p>
+                </li>
+                <li class="chain-stage">
+                    <h2 class="module-title">Headroom</h2>
+                    <div class="field">
+                        <label class="field-label" for="headroomDb">Limiter ceiling below full scale</label>
+                        <div class="slider-row">
+                            <input type="range" id="headroomDb" min="0.1" max="20" step="0.1" value="3">
+                            <output id="headroomDbValue" for="headroomDb">3.0 dB</output>
                         </div>
                     </div>
-
-                    <div class="button-group" style="margin-top: 15px;">
-                        <button id="applyLayoutBtn" class="btn btn-primary">Apply Layout</button>
-                        <button id="testVBAPBtn" class="btn btn-secondary">Test VBAP Signal</button>
+                    <p class="help"><span class="status-on">Always on</span></p>
+                </li>
+                <li class="chain-stage">
+                    <h2 class="module-title">Volume</h2>
+                    <div class="field">
+                        <label class="field-label" for="volumeDb">Playback volume</label>
+                        <div class="slider-row">
+                            <input type="range" id="volumeDb" min="-80" max="0" step="0.5" value="0">
+                            <output id="volumeDbValue" for="volumeDb">0.0 dB</output>
+                        </div>
                     </div>
+                    <p class="help">After the limiter, so it never changes the sound, only the level. Test tones and calibration ignore it.</p>
+                </li>
+            </ol>
+            <p id="processingStatus" class="help" role="status">Changes apply to the engine as you make them.</p>
+        </section>
+
+        <!-- ===== Speakers ===== -->
+        <section class="view" id="view-speakers" role="tabpanel" aria-labelledby="rail-speakers">
+            <header class="view-head"><h1 class="view-title">Speakers</h1></header>
+            <div class="view-grid">
+                <section class="module span-7">
+                    <h2 class="module-title">Layout</h2>
+                    <div class="field narrow">
+                        <label class="field-label" for="layoutPreset">Preset</label>
+                        <select id="layoutPreset">
+                            <option value="stereo">2.0 stereo</option>
+                            <option value="2.1">2.1</option>
+                            <option value="3.1">3.1</option>
+                            <option value="quad">4.0 quad</option>
+                            <option value="5.1">5.1 surround</option>
+                            <option value="5.1.2">5.1.2</option>
+                            <option value="7.1">7.1 surround</option>
+                            <option value="7.1.4">7.1.4 immersive</option>
+                            <option value="9.1.6">9.1.6 immersive</option>
+                        </select>
+                    </div>
+                    <div class="canvas-wrap square">
+                        <canvas id="layoutCanvas" aria-label="Speaker positions seen from above, front at the top"></canvas>
+                    </div>
+                    <ul class="legend">
+                        <li><span class="swatch swatch-ear"></span>Ear level</li>
+                        <li><span class="swatch swatch-height"></span>Height</li>
+                        <li><span class="swatch swatch-lfe"></span>LFE</li>
+                    </ul>
                 </section>
 
-                <!-- Speaker List -->
-                <section class="panel">
-                    <h2>Speaker Positions</h2>
-                    <div class="speaker-table-container">
-                        <table class="speaker-table" id="speakerTable">
-                            <thead>
-                                <tr>
-                                    <th>Name</th>
-                                    <th>Azimuth</th>
-                                    <th>Elevation</th>
-                                    <th>Distance</th>
-                                    <th>Role</th>
-                                </tr>
-                            </thead>
-                            <tbody id="speakerTableBody">
-                            </tbody>
-                        </table>
+                <section class="module span-5">
+                    <h2 class="module-title">Summary</h2>
+                    <dl class="readouts">
+                        <div><dt>Speakers</dt><dd id="layoutSpeakerCount">—</dd></div>
+                        <div><dt>Layout</dt><dd id="layoutName">—</dd></div>
+                        <div><dt>LFE</dt><dd id="layoutLFE">—</dd></div>
+                        <div><dt>Height</dt><dd id="layoutHeight">—</dd></div>
+                    </dl>
+                    <p class="help">In the engine: <span id="engineLayoutName">no layout</span></p>
+                    <div class="actions">
+                        <button id="applyLayoutBtn" class="btn btn-primary">Apply layout</button>
+                    </div>
+                    <table class="table compact">
+                        <thead><tr><th>Name</th><th class="num">Azimuth</th><th class="num">Elevation</th><th>Role</th></tr></thead>
+                        <tbody id="speakerTableBody"></tbody>
+                    </table>
+                </section>
+
+                <section class="module span-12">
+                    <div class="module-head">
+                        <h2 class="module-title">Wiring</h2>
+                        <span id="routingMode" class="pill">Auto</span>
+                    </div>
+                    <p id="routingHelp" class="help">Auto wiring plays every speaker on the default output, in layout order.</p>
+                    <div class="table-scroll">
+                    <table class="table wiring">
+                        <thead>
+                            <tr><th>Speaker</th><th>Output</th><th>Channel</th><th class="num">Trim (dB)</th><th class="num">Delay (ms)</th><th>Level</th><th><span class="sr-only">Test tone</span></th></tr>
+                        </thead>
+                        <tbody id="routingBody">
+                            <tr><td colspan="7" class="empty">Apply a layout to wire its speakers.</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <div class="actions">
+                        <button id="routingSaveBtn" class="btn btn-primary" disabled>Save wiring</button>
+                        <button id="routingAutoBtn" class="btn">Use auto wiring</button>
+                        <button id="toneOffBtn" class="btn" disabled>Stop tone</button>
                     </div>
                 </section>
             </div>
+        </section>
 
-            <!-- ===== CALIBRATION TAB ===== -->
-            <div class="tab-content" id="tab-calibration" role="tabpanel" aria-labelledby="tab-calibration">
-                <section class="panel">
-                    <h2>Room Calibration</h2>
-                    <div class="config-grid">
-                        <div class="panel config-panel">
-                            <h2>Sweep Settings</h2>
-                            <div class="control-group">
-                                <label for="sweepType">Sweep Type:</label>
-                                <select id="sweepType">
-                                    <option value="log" selected>Log Sweep (Recommended)</option>
-                                    <option value="mls">MLS (Maximum Length Sequence)</option>
-                                    <option value="linear">Linear Sweep</option>
-                                </select>
-                            </div>
-                            <div class="control-group">
-                                <label for="sweepStartFreq">Start Frequency (Hz):</label>
-                                <input type="number" id="sweepStartFreq" value="20" min="10" max="200">
-                            </div>
-                            <div class="control-group">
-                                <label for="sweepEndFreq">End Frequency (Hz):</label>
-                                <input type="number" id="sweepEndFreq" value="20000" min="1000" max="24000">
-                            </div>
-                            <div class="control-group">
-                                <label for="sweepDuration">Duration (seconds):</label>
-                                <input type="range" id="sweepDuration" min="1" max="10" value="3" step="0.5">
-                                <span id="sweepDurationValue">3.0s</span>
-                            </div>
-                        </div>
-
-                        <div class="panel config-panel">
-                            <h2>Measurement</h2>
-                            <div class="control-group">
-                                <label for="calMicDevice">Microphone:</label>
-                                <select id="calMicDevice">
-                                    <option value="">Select measurement mic...</option>
-                                </select>
-                            </div>
-                            <div class="control-group">
-                                <label for="calTargetCurve">Target Curve:</label>
-                                <select id="calTargetCurve">
-                                    <option value="flat" selected>Flat Response</option>
-                                    <option value="harman">Harman Target</option>
-                                    <option value="bk">B&K House Curve</option>
-                                    <option value="custom">Custom</option>
-                                </select>
-                            </div>
-                            <div class="cal-status">
-                                <span class="label">Status:</span>
-                                <span id="calStatus" class="value status-off">Ready</span>
-                            </div>
-                            <div class="cal-progress-container">
-                                <div class="progress-bar">
-                                    <div class="progress-fill cal-progress" id="calProgress" style="width: 0%"></div>
-                                </div>
-                                <span id="calProgressText" class="help-text">0% complete</span>
-                            </div>
+        <!-- ===== Calibration ===== -->
+        <section class="view" id="view-calibration" role="tabpanel" aria-labelledby="rail-calibration">
+            <header class="view-head"><h1 class="view-title">Calibration</h1></header>
+            <p class="help">Put the microphone where you sit, at ear height, pointing at the ceiling. Each speaker plays a short sweep in turn. Keep the room quiet until it finishes. Then apply the result to line the speakers up in time and level and to cut room booms.</p>
+            <div class="view-grid">
+                <section class="module span-6">
+                    <h2 class="module-title">Measurement</h2>
+                    <div class="field">
+                        <label class="field-label" for="calMicDevice">Microphone</label>
+                        <select id="calMicDevice"><option value="">System default input</option></select>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="sweepDuration">Sweep length</label>
+                        <div class="slider-row">
+                            <input type="range" id="sweepDuration" min="1" max="10" step="0.5" value="3">
+                            <output id="sweepDurationValue" for="sweepDuration">3.0 s</output>
                         </div>
                     </div>
+                    <div class="field">
+                        <label class="field-label" for="sweepLevel">Sweep level</label>
+                        <div class="slider-row">
+                            <input type="range" id="sweepLevel" min="-40" max="-3" step="1" value="-12">
+                            <output id="sweepLevelValue" for="sweepLevel">−12 dBFS</output>
+                        </div>
+                    </div>
+                    <p class="help">Turn the volume down before the first run. Raise the level if a speaker is reported as barely heard.</p>
+                </section>
 
-                    <div class="button-group" style="margin-top: 15px;">
-                        <button id="startCalBtn" class="btn btn-primary">Start Measurement</button>
+                <section class="module span-6">
+                    <h2 class="module-title">Progress</h2>
+                    <p class="status-row"><span id="calStatus" class="status-off">Ready</span></p>
+                    <div class="progress"><div id="calProgress" class="progress-fill"></div></div>
+                    <p id="calProgressText" class="help" aria-live="polite">Not started</p>
+                    <div class="actions">
+                        <button id="startCalBtn" class="btn btn-primary">Start measurement</button>
                         <button id="stopCalBtn" class="btn btn-danger" disabled>Stop</button>
-                        <button id="applyCalBtn" class="btn btn-success" disabled>Apply Filters</button>
+                        <button id="applyCalBtn" class="btn" disabled>Apply to routes</button>
                     </div>
+                    <ul id="calWarnings" class="notice-list" hidden></ul>
                 </section>
 
-                <!-- IR Visualization -->
-                <section class="panel">
-                    <h2>Impulse Response</h2>
-                    <div class="ir-canvas-container">
-                        <canvas id="irCanvas" width="700" height="250" aria-label="Impulse response visualization"></canvas>
-                    </div>
-                    <div class="status-grid" style="margin-top: 10px;">
-                        <div class="status-item">
-                            <span class="label">Peak Delay:</span>
-                            <span id="irDelay" class="value">-</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">RT60:</span>
-                            <span id="irRT60" class="value">-</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Measurements:</span>
-                            <span id="irMeasurements" class="value">0</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Filter Design -->
-                <section class="panel">
-                    <h2>Filter Design</h2>
-                    <div class="config-grid">
-                        <div>
-                            <div class="control-group">
-                                <label for="filterType">Filter Type:</label>
-                                <select id="filterType">
-                                    <option value="fir">FIR (Linear Phase)</option>
-                                    <option value="iir" selected>IIR Biquad Cascade</option>
-                                </select>
-                            </div>
-                            <div class="control-group">
-                                <label for="filterTaps">Filter Taps/Order:</label>
-                                <input type="range" id="filterTaps" min="64" max="4096" value="512" step="64">
-                                <span id="filterTapsValue">512</span>
-                            </div>
-                            <div class="control-group">
-                                <label for="exportFormat">Export Format:</label>
-                                <select id="exportFormat">
-                                    <option value="camilla" selected>CamillaDSP</option>
-                                    <option value="brutefir">BruteFIR</option>
-                                    <option value="json">JSON</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="ir-canvas-container">
-                                <canvas id="filterCanvas" width="350" height="200" aria-label="Filter response visualization"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="button-group" style="margin-top: 15px;">
-                        <button id="designFilterBtn" class="btn btn-primary" disabled>Design Filter</button>
-                        <button id="exportFilterBtn" class="btn btn-secondary" disabled>Export Config</button>
-                    </div>
-                </section>
-            </div>
-
-            <!-- ===== STATS TAB ===== -->
-            <div class="tab-content" id="tab-stats" role="tabpanel" aria-labelledby="tab-stats">
-                <section class="panel">
-                    <h2>System Metrics</h2>
-                    <div class="status-grid stats-overview">
-                        <div class="status-item">
-                            <span class="label">CPU Usage:</span>
-                            <span id="statCpu" class="value">-%</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Memory:</span>
-                            <span id="statMemory" class="value">- MB</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Latency (avg):</span>
-                            <span id="statLatency" class="value">- ms</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Packet Loss:</span>
-                            <span id="statsPacketLoss" class="value">-%</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Bandwidth:</span>
-                            <span id="statBandwidth" class="value">- kbps</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Buffer Fill:</span>
-                            <span id="statsBuffer" class="value">-%</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Latency Graph -->
-                <section class="panel">
-                    <h2>Latency History</h2>
-                    <div class="ir-canvas-container">
-                        <canvas id="latencyCanvas" width="700" height="200" aria-label="Latency history graph"></canvas>
-                    </div>
-                </section>
-
-                <!-- Speaker Stats Table -->
-                <section class="panel">
-                    <h2>Speaker Status</h2>
-                    <div class="speaker-table-container">
-                        <table class="speaker-table" id="speakerStatsTable">
-                            <thead>
-                                <tr>
-                                    <th>Speaker</th>
-                                    <th>Status</th>
-                                    <th>Latency</th>
-                                    <th>Jitter</th>
-                                    <th>Packets Sent</th>
-                                    <th>Packet Loss</th>
-                                    <th>Buffer</th>
-                                </tr>
-                            </thead>
-                            <tbody id="speakerStatsBody">
-                                <tr>
-                                    <td colspan="7" class="placeholder">No speakers connected</td>
-                                </tr>
+                <section class="module span-12">
+                    <h2 class="module-title">Corrections</h2>
+                    <div class="table-scroll">
+                        <table class="table">
+                            <thead><tr><th>Speaker</th><th class="num">Delay</th><th class="num">Trim</th><th class="num">Signal to noise</th><th>Room EQ</th></tr></thead>
+                            <tbody id="calResultsBody">
+                                <tr><td colspan="5" class="empty">No measurement yet.</td></tr>
                             </tbody>
                         </table>
                     </div>
+                    <p id="calDrift" class="help"></p>
                 </section>
 
-                <!-- Sync Error Visualization -->
-                <section class="panel">
-                    <h2>Speaker Synchronization</h2>
-                    <div class="sync-viz-container">
-                        <canvas id="syncCanvas" width="400" height="400" aria-label="Speaker sync error visualization"></canvas>
-                    </div>
-                    <div class="status-grid" style="margin-top: 10px;">
-                        <div class="status-item">
-                            <span class="label">Overall:</span>
-                            <span id="syncOverall" class="value status-off">No speakers</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Max Drift:</span>
-                            <span id="syncMaxDrift" class="value">- ms</span>
+                <section class="module span-12">
+                    <h2 class="module-title">Frequency response</h2>
+                    <div class="field-row">
+                        <div class="field">
+                            <label class="field-label" for="calResponseSpeaker">Speaker</label>
+                            <select id="calResponseSpeaker" disabled><option value="">—</option></select>
                         </div>
                     </div>
+                    <div class="canvas-wrap">
+                        <canvas id="responseCanvas" aria-label="Measured frequency response of the selected speaker, before and after room EQ"></canvas>
+                    </div>
+                    <p class="help">Measured at the microphone, smoothed to 1/6 octave and drawn relative to the speaker's own level. The second line is the measurement with the room EQ added.</p>
                 </section>
 
-                <!-- Network Graph -->
-                <section class="panel">
-                    <h2>Network Bandwidth</h2>
-                    <div class="ir-canvas-container">
-                        <canvas id="bandwidthCanvas" width="700" height="200" aria-label="Bandwidth usage graph"></canvas>
+                <section class="module span-12">
+                    <h2 class="module-title">Export</h2>
+                    <p class="help">Use the corrections in CamillaDSP instead of Audio Ninja's engine. The file covers one output's channels; set its capture and playback devices before use.</p>
+                    <div class="actions">
+                        <button id="exportFilterBtn" class="btn" disabled>Show CamillaDSP config</button>
+                        <button id="copyExportBtn" class="btn" hidden>Copy</button>
                     </div>
-                    <div class="status-grid" style="margin-top: 10px;">
-                        <div class="status-item">
-                            <span class="label">Sent:</span>
-                            <span id="netSent" class="value">0 kbps</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Received:</span>
-                            <span id="netReceived" class="value">0 kbps</span>
-                        </div>
-                        <div class="status-item">
-                            <span class="label">Sync Error:</span>
-                            <span id="netSyncError" class="value">0 ms</span>
-                        </div>
-                    </div>
+                    <pre id="exportText" class="code-block" hidden></pre>
                 </section>
             </div>
-        </main>
+        </section>
+    </main>
 
-        <footer class="footer">
-            <p>Audio Ninja v0.1.0 &bull; <a href="https://github.com/mr-u0b0dy/audio-ninja">GitHub</a></p>
-        </footer>
-    </div>
-
-    <script src="app.js"></script>
+    <!-- ===== Meter bridge ===== -->
+    <footer class="bridge is-offline" id="meterBridge">
+        <div class="transport">
+            <button id="playBtn" class="btn btn-icon" aria-label="Play (Space)">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>
+            </button>
+            <button id="pauseBtn" class="btn btn-icon" aria-label="Pause (Space)">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>
+            </button>
+            <button id="stopBtn" class="btn btn-icon" aria-label="Stop (Esc)">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M3.5 3.5h9v9h-9z"/></svg>
+            </button>
+        </div>
+        <div class="track">
+            <button id="bridgeFile" class="bridge-file" title="Choose a file">No file loaded</button>
+            <div class="track-meta">
+                <span id="playbackState" class="state">Stopped</span>
+                <span id="playbackMode">File</span>
+                <span id="playbackSampleRate">—</span>
+            </div>
+        </div>
+        <div class="seek">
+            <output id="playbackPosition">0:00</output>
+            <input type="range" id="seekSlider" min="0" max="1000" value="0" aria-label="Seek">
+            <output id="playbackDuration">0:00</output>
+        </div>
+        <div class="meters">
+            <div class="meter-rows">
+                <div class="meter" aria-label="Input left">
+                    <span class="meter-label">In L</span>
+                    <div class="meter-track"><div class="meter-fill" id="meterInputL"></div><div class="meter-peak"></div></div>
+                    <output class="meter-db" id="meterInputLDb">—</output>
+                </div>
+                <div class="meter" aria-label="Input right">
+                    <span class="meter-label">R</span>
+                    <div class="meter-track"><div class="meter-fill" id="meterInputR"></div><div class="meter-peak"></div></div>
+                    <output class="meter-db" id="meterInputRDb">—</output>
+                </div>
+                <div class="meter" aria-label="Output left">
+                    <span class="meter-label">Out L</span>
+                    <div class="meter-track"><div class="meter-fill" id="meterOutputL"></div><div class="meter-peak"></div></div>
+                    <output class="meter-db" id="meterOutputLDb">—</output>
+                </div>
+                <div class="meter" aria-label="Output right">
+                    <span class="meter-label">R</span>
+                    <div class="meter-track"><div class="meter-fill" id="meterOutputR"></div><div class="meter-peak"></div></div>
+                    <output class="meter-db" id="meterOutputRDb">—</output>
+                </div>
+                <div class="meter-scale" aria-hidden="true">
+                    <span data-db="-60">−60</span><span data-db="-40">−40</span><span data-db="-30">−30</span><span data-db="-20">−20</span><span data-db="-12">−12</span><span data-db="-6">−6</span><span data-db="-3">−3</span><span data-db="0">0</span>
+                </div>
+            </div>
+            <button id="meterClip" class="clip-led" aria-pressed="false" aria-label="Clip indicator, click to reset">Clip</button>
+        </div>
+    </footer>
+</div>
+<script src="app.js"></script>
 </body>
 </html>
