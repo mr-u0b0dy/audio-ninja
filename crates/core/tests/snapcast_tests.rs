@@ -209,8 +209,10 @@ async fn test_sink_sends_chunks_stamped_for_their_presentation_time() {
     let (ts, data) = proto::parse_wire_chunk(&payload).unwrap();
     assert_eq!(ts, pts - BUFFER_MS * MS, "played at pts after the buffer");
     let samples: Vec<i16> = data
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&b| i16::from_le_bytes(b))
         .collect();
     assert_eq!(samples, [0, 16384, -32767, 32767]);
 

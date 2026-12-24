@@ -88,11 +88,12 @@ fn test_decode_i16_values_match() {
 
     let mut dec = FileDecoder::open(&path).unwrap();
     let block = dec.read_block(2048).unwrap().unwrap();
+    assert_eq!(block.channels.len(), 2);
     for i in (0..2048).step_by(97) {
-        for ch in 0..2 {
+        for (ch, channel) in block.channels.iter().enumerate() {
             let expected = (sine(i, ch, 48000, 0.5) * 32767.0) as i16 as f32 / 32768.0;
             assert!(
-                (block.channels[ch][i] - expected).abs() < 2.0 / 32768.0,
+                (channel[i] - expected).abs() < 2.0 / 32768.0,
                 "frame {i} ch {ch}"
             );
         }
