@@ -5,6 +5,7 @@ Get Audio Ninja running in 5 minutes.
 ## Prerequisites
 
 - Rust 1.88 or later
+- CMake 3.16 or later and a C compiler (for the bundled IAMF decoder)
 - Linux (Ubuntu/Debian) or macOS
 - 200MB disk space
 
