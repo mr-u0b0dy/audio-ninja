@@ -225,6 +225,9 @@ impl EngineThread {
             default_sink: default_sink.clone(),
             ..Default::default()
         };
+        if let Ok(mut p) = published.lock() {
+            *p = snap.clone();
+        }
         Self {
             rx,
             clock,

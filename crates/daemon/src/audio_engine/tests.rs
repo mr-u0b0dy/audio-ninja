@@ -644,3 +644,15 @@ fn test_volume_set_while_stopped_applies_from_the_first_block() {
         "a sample played above the volume: {peak}"
     );
 }
+
+#[test]
+fn test_first_snapshot_is_complete_at_once() {
+    // Read before the engine thread has run: the default sink is there.
+    for _ in 0..50 {
+        let engine = AudioEngine::spawn(OutputKind::Null);
+        assert_eq!(
+            engine.handle().snapshot().default_sink.as_deref(),
+            Some("null")
+        );
+    }
+}

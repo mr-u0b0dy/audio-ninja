@@ -322,9 +322,12 @@ impl AudioEngine {
         let thread_snapshot = snapshot.clone();
         let clock = Arc::new(MonotonicClock::new());
         let thread_clock = clock.clone();
+        // Built here, so its first snapshot is published before `spawn`
+        // returns: a request that arrives at once sees the default sink.
+        let engine = EngineThread::new(kind, rx, thread_snapshot, thread_clock);
         let thread = std::thread::Builder::new()
             .name("audio-ninja-engine".into())
-            .spawn(move || EngineThread::new(kind, rx, thread_snapshot, thread_clock).run())
+            .spawn(move || engine.run())
             .expect("spawn audio engine thread");
         Self {
             handle: AudioEngineHandle {
