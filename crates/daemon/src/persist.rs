@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The daemon's setup on disk: layout, default sink, routes and processing.
+//! The daemon's setup on disk: layout, default sink, routes, processing and
+//! how the API is reached.
 //!
 //! The file holds the setup as the user chose it. A section that cannot be
 //! applied at startup (say, routes to a device that is unplugged) stays in
@@ -14,7 +15,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::processing::ProcessingConfig;
 
-pub const CONFIG_VERSION: u32 = 1;
+/// Version of the file format. History:
+/// - 1: layout, default sink, routes, processing.
+/// - 2: adds the `[api]` section (bind address, port, loopback token rule).
+///   A version 1 file reads as version 2 with the `[api]` defaults.
+pub const CONFIG_VERSION: u32 = 2;
+
+/// How the HTTP API is reached. Command-line flags win over these.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApiConfig {
+    /// Address to listen on; `None` means `127.0.0.1` (this computer only).
+    /// Any other address turns on remote access, which needs the API token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bind: Option<String>,
+    /// Port to listen on; `None` means 8080.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// Ask for the token from this computer too (needed behind a reverse
+    /// proxy on the same machine, which makes every request look local).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub require_token_for_loopback: bool,
+}
+
+impl ApiConfig {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -29,6 +57,9 @@ pub struct DaemonConfig {
     /// Manual routing; empty means auto.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<Route>,
+    /// How the API is reached (version 2).
+    #[serde(skip_serializing_if = "ApiConfig::is_default")]
+    pub api: ApiConfig,
 }
 
 impl Default for DaemonConfig {
@@ -39,8 +70,20 @@ impl Default for DaemonConfig {
             processing: ProcessingConfig::default(),
             layout: None,
             routes: Vec::new(),
+            api: ApiConfig::default(),
         }
     }
+}
+
+/// Bring a file written by an older version up to [`CONFIG_VERSION`]. The
+/// file on disk changes the next time the setup is saved.
+fn migrate(mut cfg: DaemonConfig) -> DaemonConfig {
+    // 1 -> 2: `[api]` is new; its defaults (loopback only) are what version 1
+    // daemons did, so nothing else changes.
+    if cfg.version < CONFIG_VERSION {
+        cfg.version = CONFIG_VERSION;
+    }
+    cfg
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -102,7 +145,7 @@ impl ConfigStore {
                 path: self.path.clone(),
                 version: cfg.version,
             }),
-            Ok(cfg) => Ok(Some(cfg)),
+            Ok(cfg) => Ok(Some(migrate(cfg))),
             Err(e) => {
                 let moved_to = self.sibling("invalid");
                 std::fs::rename(&self.path, &moved_to).map_err(|source| ConfigError::Io {
@@ -213,6 +256,80 @@ mod tests {
         assert!(!store.path().exists());
         let kept = std::fs::read_to_string(dir.path().join("daemon.toml.invalid")).unwrap();
         assert_eq!(kept, "routes = 5\n");
+    }
+
+    /// [`sample`] without its layout, exactly as a version 1 daemon saved it
+    /// (before `[api]`).
+    const V1_FILE: &str = r#"# Audio Ninja daemon setup. The daemon rewrites this file when the setup
+# changes; edit it only while the daemon is stopped.
+
+version = 1
+default_sink = "cpal:hdmi:CARD=PCH,DEV=0"
+
+[processing]
+drc = "music"
+headroom_db = 2.0
+binaural = true
+volume_db = -12.5
+
+[processing.loudness.custom]
+lufs = -18.0
+
+[[routes]]
+speaker_id = "FL"
+sink_id = "null:8"
+channel = 0
+trim_db = -3.5
+delay_ms = 1.25
+
+[[routes.peq]]
+freq_hz = 63.0
+gain_db = -6.5
+q = 4.0
+"#;
+
+    #[test]
+    fn test_version_1_file_loads_as_current() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("daemon.toml"));
+        std::fs::write(store.path(), V1_FILE).unwrap();
+        let cfg = store.load().unwrap().unwrap();
+        let expected = DaemonConfig {
+            layout: None,
+            ..sample()
+        };
+        assert_eq!(cfg.version, CONFIG_VERSION);
+        assert_eq!(cfg.api, ApiConfig::default());
+        assert_eq!(cfg, expected);
+        // The file is untouched until the next save, which writes the new
+        // version (and no `[api]` while it holds the defaults).
+        assert_eq!(std::fs::read_to_string(store.path()).unwrap(), V1_FILE);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(
+            text.contains(&format!("version = {CONFIG_VERSION}")),
+            "{text}"
+        );
+        assert!(!text.contains("[api]"), "{text}");
+        assert_eq!(store.load().unwrap(), Some(expected));
+    }
+
+    #[test]
+    fn test_api_section_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("daemon.toml"));
+        let cfg = DaemonConfig {
+            api: ApiConfig {
+                bind: Some("0.0.0.0".into()),
+                port: Some(9090),
+                require_token_for_loopback: true,
+            },
+            ..sample()
+        };
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[api]"), "{text}");
+        assert_eq!(store.load().unwrap(), Some(cfg));
     }
 
     #[test]

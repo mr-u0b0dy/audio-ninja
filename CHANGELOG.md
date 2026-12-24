@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Daemon API token (A3)**: remote access is opt-in (`--bind 0.0.0.0`, or `bind` under
+  `[api]` in the setup file) and requests from other devices need
+  `Authorization: Bearer <token>`, or get `401`. The daemon makes a random token on first
+  use and keeps it in `api-token` next to the setup file (owner-only on Unix). Requests
+  from the daemon's own computer stay token-free unless `--require-token-for-loopback`
+  is set. The live events WebSocket also takes the token as `?access_token=` or a
+  `bearer.<token>` `Sec-WebSocket-Protocol` entry. The Origin guard is unchanged.
+  Tested in simulation and loopback only.
+
 ### Added
 - **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
@@ -15,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `audio-ninja-iamf` (safe streaming decoder: Opus, FLAC and LPCM to any libiamf layout).
   AAC-LC is not built (fdk-aac licence) and libiamf's binaural renderer is left out.
   Not yet wired into playback (B2). Third-party notices in the new `NOTICE` file.
+- **Daemon**: `POST /api/v1/auth/token/rotate` makes a new API token and retires the old one
+- **Daemon**: `[api]` section in the setup file (`bind`, `port`, `require_token_for_loopback`);
+  setup file version 2, version 1 files load unchanged
+- **CLI**: `--token` / `AUDIO_NINJA_TOKEN`, `audio-ninja token show` and `token rotate`;
+  the TUI sends the token too
+- **GUI**: API token field under Sources, sent with every daemon request
 - **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
   - Magma/dark orange theme with CSS custom properties and smooth transitions
   - Audio level meters (input L/R, output L/R) with dBFS display

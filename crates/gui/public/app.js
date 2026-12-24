@@ -5,6 +5,25 @@ const { invoke } = window.__TAURI__?.core ?? { invoke: async (cmd) => { throw ne
 
 const DAEMON_API = 'http://127.0.0.1:8080/api/v1';
 
+// ===== API token =====
+// The daemon asks for its token from other devices, and from this computer
+// only when started with --require-token-for-loopback. Kept on this machine.
+const TOKEN_KEY = 'audioNinjaToken';
+let daemonNeedsToken = false;
+
+function apiToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+
+function authHeaders(headers = {}) {
+    const token = apiToken();
+    return token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+}
+
+function noteAuth(res) {
+    daemonNeedsToken = res.status === 401;
+}
+
 // ===== State =====
 const appState = {
     daemon_connected: false,
@@ -71,7 +90,8 @@ async function readError(res, path) {
 }
 
 async function daemonGet(path) {
-    const res = await fetch(`${DAEMON_API}${path}`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${DAEMON_API}${path}`, { headers: authHeaders(), signal: AbortSignal.timeout(3000) });
+    noteAuth(res);
     if (!res.ok) throw new Error(await readError(res, path));
     return res.json();
 }
@@ -79,9 +99,10 @@ async function daemonGet(path) {
 async function daemonPost(path, body) {
     const res = await fetch(`${DAEMON_API}${path}`, {
         method: 'POST',
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        headers: authHeaders(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    noteAuth(res);
     if (!res.ok) throw new Error(await readError(res, path));
     const text = await res.text();
     try { return text ? JSON.parse(text) : null; } catch { return null; }
@@ -216,7 +237,38 @@ function applyRestoredState() {
 }
 
 // ===== Event Listeners =====
+function setTokenStatus() {
+    const el = document.getElementById('apiTokenStatus');
+    if (!el) return;
+    if (daemonNeedsToken) {
+        el.textContent = apiToken() ? 'The daemon refused this token.' : 'The daemon asks for its token.';
+    } else {
+        el.textContent = apiToken() ? 'Token saved on this computer.' : 'No token saved (none needed so far).';
+    }
+}
+
+function setupTokenField() {
+    const input = document.getElementById('apiToken');
+    if (!input) return;
+    input.value = apiToken();
+    document.getElementById('apiTokenSave').addEventListener('click', () => {
+        const token = input.value.trim();
+        try {
+            if (token) localStorage.setItem(TOKEN_KEY, token);
+            else localStorage.removeItem(TOKEN_KEY);
+        } catch { /* storage blocked */ }
+        daemonNeedsToken = false;
+        setTokenStatus();
+        connectionRetryDelay = 1000;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        checkDaemonConnection();
+    });
+    setTokenStatus();
+}
+
 function setupEventListeners() {
+    setupTokenField();
     // Processing: applied as you change it
     document.getElementById('drcPreset').addEventListener('change', () => applyProcessing());
     document.getElementById('loudnessTarget').addEventListener('change', () => applyProcessing());
@@ -303,6 +355,7 @@ async function checkDaemonConnection() {
         reconnectTimer = null;
         dot.className = 'conn-dot conn-online';
         text.textContent = 'Connected';
+        setTokenStatus();
         text.title = 'Daemon v' + data.version;
         daemonEl.textContent = 'Connected (v' + data.version + ')';
         document.getElementById('statusUptime').textContent = formatUptime(data.uptime_secs);
@@ -313,6 +366,14 @@ async function checkDaemonConnection() {
         daemonEl.textContent = 'Disconnected';
         silenceMeters();
         document.getElementById('meterBridge').classList.add('is-offline');
+        setTokenStatus();
+        if (daemonNeedsToken) {
+            // Retrying won't help until the token is entered.
+            dot.className = 'conn-dot conn-offline';
+            text.textContent = 'Needs token';
+            daemonEl.textContent = 'Needs the API token';
+            return;
+        }
         if (connectionRetryDelay >= MAX_RETRY_DELAY) {
             dot.className = 'conn-dot conn-offline';
             text.textContent = 'Offline';
@@ -1316,7 +1377,7 @@ async function applyCalibration() {
 
 async function exportCalibration() {
     try {
-        const res = await fetch(`${DAEMON_API}/calibration/export`, { signal: AbortSignal.timeout(5000) });
+        const res = await fetch(`${DAEMON_API}/calibration/export`, { headers: authHeaders(), signal: AbortSignal.timeout(5000) });
         if (!res.ok) throw new Error(await readError(res, '/calibration/export'));
         const pre = document.getElementById('exportText');
         pre.textContent = await res.text();
