@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod audio_engine;
+pub mod auth;
 pub mod calibrate;
 pub mod engine;
 pub mod origin_guard;
