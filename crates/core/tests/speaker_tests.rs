@@ -472,3 +472,20 @@ fn test_unknown_speaker_probes_as_not_connected() {
     assert_eq!(info.capabilities.max_channels, 1);
     assert!(server.speakers().is_empty());
 }
+
+#[test]
+fn test_playout_survives_absurd_presentation_times() {
+    // pts comes from the wire: the extremes are dropped or waited on,
+    // never overflowed.
+    for pts in [i64::MIN, i64::MIN + 1, -1, i64::MAX - 1, i64::MAX] {
+        let clock = Arc::new(ManualClock::new(1_000 * MS));
+        let (sink, _shared, _data) = recorder(1);
+        let mut p = Playout::new(sink, clock.clone());
+        p.push(packet(0, 480, 0.5, pts, 0));
+        p.push(packet(480, 480, 0.5, pts, 0));
+        p.tick(&same);
+        clock.set(2_000 * MS);
+        p.tick(&same);
+        p.tick(&|t: i64| Some(t.saturating_add(i64::MAX / 2)));
+    }
+}

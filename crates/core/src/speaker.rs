@@ -298,8 +298,10 @@ impl Playout {
             let Some(due) = to_local(p.pts_ns) else {
                 return false; // not in step with the daemon yet
             };
-            let end = due + self.frames_ns(p.samples.len() as i64);
-            if end - START_MARGIN_NS > now {
+            // pts is from the wire: saturate, so an absurd one is late or
+            // waited on, never an overflow.
+            let end = due.saturating_add(self.frames_ns(p.samples.len() as i64));
+            if end.saturating_sub(START_MARGIN_NS) > now {
                 self.next = Some(ts);
                 self.offset = ts as i64 - self.written as i64;
                 self.run_start = self.written;
@@ -371,7 +373,7 @@ impl Playout {
     /// Daemon-clock time when stream frame `frame` is due.
     fn due_daemon(&self, frame: u64) -> Option<i64> {
         let (af, apts) = self.anchor?;
-        Some(apts + self.frames_ns(frame as i64 - af as i64))
+        Some(apts.saturating_add(self.frames_ns(frame as i64 - af as i64)))
     }
 
     /// Start the sink so the run's first frame is heard when it is due.
@@ -416,7 +418,7 @@ impl Playout {
         let Some(due) = to_local(due_daemon) else {
             return;
         };
-        let err = at - due;
+        let err = at.saturating_sub(due);
         self.last_heard = Some((due_daemon, at));
         self.stats.sync_error_ms = Some(err as f64 / 1e6);
         if err.abs() > ALIGN_TOLERANCE_NS {

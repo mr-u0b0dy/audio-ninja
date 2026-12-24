@@ -813,7 +813,7 @@ impl PtpClock {
                     s.pending_sync = Some((msg.header.sequence, now));
                     None
                 } else {
-                    let t1 = origin.to_ns() + msg.header.correction_ns();
+                    let t1 = wire_time(origin, &msg.header)?;
                     self.on_sync_time(&mut s, t1, now, delay_seq)
                         .map(|req| (self.config.event_dest, req, true))
                 }
@@ -846,7 +846,7 @@ impl PtpClock {
                     return None;
                 }
                 s.pending_sync = None;
-                let t1 = precise_origin.to_ns() + msg.header.correction_ns();
+                let t1 = wire_time(precise_origin, &msg.header)?;
                 self.on_sync_time(&mut s, t1, t2, delay_seq)
             }
             Body::DelayResp {
@@ -855,7 +855,7 @@ impl PtpClock {
             } if self.is_from_master(&s, &msg) && requesting == self.identity => {
                 if let Some(p) = s.pending_delay.as_mut() {
                     if p.0 == msg.header.sequence {
-                        p.2 = Some(receive.to_ns() + msg.header.correction_ns());
+                        p.2 = wire_time(receive, &msg.header);
                     }
                 }
                 None
@@ -958,6 +958,13 @@ impl PtpClock {
     }
 }
 
+/// A received timestamp plus the message's correction, in ns; `None` when
+/// they do not fit (both come from the network).
+fn wire_time(ts: Timestamp, header: &Header) -> Option<i64> {
+    let ns = i64::try_from(ts.secs as i128 * 1_000_000_000 + ts.nanos as i128).ok()?;
+    ns.checked_add(header.correction_ns())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1046,6 +1053,32 @@ mod tests {
         bad[1] = 2;
         bad[0] = 0xD;
         assert_eq!(Message::decode(&bad), Err(PtpError::Type(0xD)));
+    }
+
+    #[test]
+    fn test_wire_time_refuses_what_does_not_fit() {
+        let header = |correction_ns: i64| Header {
+            message_type: 0,
+            domain: 0,
+            flags: 0,
+            correction: correction_ns << 16,
+            source: PortIdentity {
+                clock: ClockIdentity([0; 8]),
+                port: 1,
+            },
+            sequence: 0,
+            log_interval: 0,
+        };
+        let ts = |secs: u64, nanos: u32| Timestamp { secs, nanos };
+        assert_eq!(wire_time(ts(2, 5), &header(10)), Some(2_000_000_015));
+        assert_eq!(wire_time(ts(2, 5), &header(-10)), Some(1_999_999_995));
+        // 48-bit seconds past i64 nanoseconds, and corrections that overflow.
+        assert_eq!(wire_time(ts((1 << 48) - 1, 0), &header(0)), None);
+        assert_eq!(wire_time(ts(9_223_372_036, 854_775_807), &header(1)), None);
+        assert_eq!(
+            wire_time(ts(0, 0), &header(i64::MIN >> 16)),
+            Some(i64::MIN >> 16)
+        );
     }
 
     #[test]

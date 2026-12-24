@@ -150,22 +150,55 @@ pub struct SyncSample {
     pub t4: i64,
 }
 
+/// `t2`/`t3` come from the network, so the arithmetic runs in i128 and
+/// results saturate to i64; [`ClockEstimator::add`] rejects samples whose
+/// results do not fit.
 impl SyncSample {
+    fn wide(&self) -> [i128; 4] {
+        [self.t1, self.t2, self.t3, self.t4].map(i128::from)
+    }
+
+    fn offset_wide(&self) -> i128 {
+        let [t1, t2, t3, t4] = self.wide();
+        ((t2 - t1) + (t3 - t4)) / 2
+    }
+
+    fn delay_wide(&self) -> i128 {
+        let [t1, t2, t3, t4] = self.wide();
+        (t4 - t1) - (t3 - t2)
+    }
+
     /// Remote minus local, assuming both network legs took equally long.
     /// The error is at most half the difference between the legs.
     pub fn offset_ns(&self) -> i64 {
-        ((self.t2 - self.t1) + (self.t3 - self.t4)) / 2
+        saturate(self.offset_wide())
     }
 
     /// Round-trip network time, excluding the remote's processing time.
     pub fn delay_ns(&self) -> i64 {
-        (self.t4 - self.t1) - (self.t3 - self.t2)
+        saturate(self.delay_wide())
     }
 
     /// Local time the offset was observed at.
     pub fn local_mid_ns(&self) -> i64 {
-        self.t1 + (self.t4 - self.t1) / 2
+        let [t1, _, _, t4] = self.wide();
+        saturate(t1 + (t4 - t1) / 2)
     }
+
+    /// Offset and delay both fit in i64.
+    fn fits(&self) -> bool {
+        let fit = |v: i128| i64::try_from(v).is_ok();
+        fit(self.offset_wide()) && fit(self.delay_wide())
+    }
+}
+
+/// `a − b` without overflow, for the fit's floating-point maths.
+fn span(a: i64, b: i64) -> f64 {
+    (a as i128 - b as i128) as f64
+}
+
+fn saturate(v: i128) -> i64 {
+    v.clamp(i64::MIN.into(), i64::MAX.into()) as i64
 }
 
 /// Offset and rate of a remote clock relative to the local one.
@@ -213,9 +246,10 @@ impl ClockEstimator {
         }
     }
 
-    /// Add a sample. Impossible ones (negative round trip) are rejected.
+    /// Add a sample. Impossible ones (negative round trip, or values too
+    /// far apart to compute with) are rejected.
     pub fn add(&mut self, sample: SyncSample) -> bool {
-        if sample.delay_ns() < 0 || sample.t4 < sample.t1 {
+        if !sample.fits() || sample.delay_ns() < 0 || sample.t4 < sample.t1 {
             return false;
         }
         if self.samples.len() == self.capacity {
@@ -248,7 +282,7 @@ impl ClockEstimator {
     /// Remote − local at local time `local_ns`.
     pub fn offset_ns(&self, local_ns: i64) -> Option<i64> {
         let f = self.fit?;
-        Some((f.offset + f.drift * (local_ns - f.t_ref) as f64).round() as i64)
+        Some((f.offset + f.drift * span(local_ns, f.t_ref)).round() as i64)
     }
 
     /// How much faster the remote clock runs, in parts per million.
@@ -258,7 +292,7 @@ impl ClockEstimator {
 
     /// The remote clock's reading at local time `local_ns`.
     pub fn to_remote(&self, local_ns: i64) -> Option<i64> {
-        Some(local_ns + self.offset_ns(local_ns)?)
+        Some(local_ns.saturating_add(self.offset_ns(local_ns)?))
     }
 
     /// The local time at which the remote clock reads `remote_ns`.
@@ -299,13 +333,13 @@ impl ClockEstimator {
         if all.len() >= 8 {
             let (early, late) = all.split_at(all.len() / 2);
             let (c1, c2) = (mean_time(early), mean_time(late));
-            if c2 - c1 > MIN_RATE_SPAN_NS {
+            if span(c2, c1) > MIN_RATE_SPAN_NS as f64 {
                 for _ in 0..2 {
                     let o1 = envelope(early, drift, c1);
                     let o2 = envelope(late, drift, c2);
                     // Each envelope is taken at its own half's centre, so
                     // their difference is the whole rate, not a correction.
-                    drift = ((o2 - o1) / (c2 - c1) as f64).clamp(-MAX_DRIFT, MAX_DRIFT);
+                    drift = ((o2 - o1) / span(c2, c1)).clamp(-MAX_DRIFT, MAX_DRIFT);
                 }
             }
         }
@@ -335,10 +369,7 @@ fn mean_time(samples: &[SyncSample]) -> i64 {
 fn regression_slope(samples: &[SyncSample]) -> f64 {
     let n = samples.len() as f64;
     let t0 = mean_time(samples);
-    let xs: Vec<f64> = samples
-        .iter()
-        .map(|s| (s.local_mid_ns() - t0) as f64)
-        .collect();
+    let xs: Vec<f64> = samples.iter().map(|s| span(s.local_mid_ns(), t0)).collect();
     let ys: Vec<f64> = samples.iter().map(|s| s.offset_ns() as f64).collect();
     let x_mean = xs.iter().sum::<f64>() / n;
     let y_mean = ys.iter().sum::<f64>() / n;
@@ -366,9 +397,9 @@ fn envelope(samples: &[SyncSample], drift: f64, at: i64) -> f64 {
     let mut upper = f64::INFINITY;
     let mut lower = f64::NEG_INFINITY;
     for s in samples {
-        let rate = drift * (s.local_mid_ns() - at) as f64;
-        upper = upper.min((s.t2 - s.t1) as f64 - rate);
-        lower = lower.max((s.t3 - s.t4) as f64 - rate);
+        let rate = drift * span(s.local_mid_ns(), at);
+        upper = upper.min(span(s.t2, s.t1) - rate);
+        lower = lower.max(span(s.t3, s.t4) - rate);
     }
     (upper + lower) / 2.0
 }

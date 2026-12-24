@@ -4,6 +4,7 @@
 //! panic, whatever arrives: random bytes, truncations and bit flips of
 //! valid messages. Seeded, so a failure reproduces.
 
+use audio_ninja::clock::{ClockEstimator, SyncSample};
 use audio_ninja::ptp::Message as PtpMessage;
 use audio_ninja::sink::sendspin::proto as sendspin;
 use audio_ninja::sink::snapcast::proto as snapcast;
@@ -134,4 +135,32 @@ fn test_sendspin_parsers_never_panic() {
             r = sendspin::Reassembler::new(4096);
         }
     });
+}
+
+/// Values from the wire reach stateful code, not only the decoders: a
+/// time-sync reply's t2/t3 go straight into the clock estimator.
+#[test]
+fn test_clock_estimator_takes_any_sample() {
+    let mut rng = Rng(0x5eed_c10c);
+    let edge = [i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX - 1, i64::MAX];
+    let pick = |rng: &mut Rng| match rng.next() % 3 {
+        0 => edge[(rng.next() % edge.len() as u64) as usize],
+        1 => rng.next() as i64,
+        _ => (rng.next() % 10_000_000_000) as i64,
+    };
+    for _ in 0..ROUNDS / 10 {
+        let mut est = ClockEstimator::new(16);
+        for _ in 0..8 {
+            let s = SyncSample {
+                t1: pick(&mut rng),
+                t2: pick(&mut rng),
+                t3: pick(&mut rng),
+                t4: pick(&mut rng),
+            };
+            let _ = (s.offset_ns(), s.delay_ns(), s.local_mid_ns());
+            est.add(s);
+            let t = pick(&mut rng);
+            let _ = (est.to_remote(t), est.to_local(t));
+        }
+    }
 }
