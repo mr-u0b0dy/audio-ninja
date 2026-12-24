@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
   Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows
   (needs CMake 3.16+ and a C compiler). New crates `audio-ninja-iamf-sys` (raw bindings) and
@@ -44,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
-- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. Placeholder icons are now in the repo, and `make icons` works again
+- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
 
 ## [0.1.0] - 2025-12-28
 

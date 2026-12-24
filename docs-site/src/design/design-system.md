@@ -101,8 +101,6 @@ use tabular figures so readouts don't jitter.
 
 - Geometric audio waveform fused with a ninja silhouette
   (`crates/gui/public/audio-ninja-logo.png`, icons in `crates/gui/icons/`).
-- The icons in `crates/gui/icons/` are placeholders made from the logo. Replace them
-  with `make icons SOURCE=path/to/icon.png`; see `crates/gui/README.md`.
 - Title bar: 24×24, left of the name. Window and bundle icons: from 32×32 up.
 - Keep at least 8px of clear space around it; it reads on `--bed` and `--plate`.
 

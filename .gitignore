@@ -6,6 +6,8 @@ Cargo.lock
 
 # GUI build artifacts
 /crates/gui/dist/
+# Local copy of assets/logo.png; the app icons are generated from assets/logo.png
+/crates/gui/icons/audio-ninja-logo.png
 /crates/gui/.tauri/
 
 # IDE files

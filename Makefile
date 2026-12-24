@@ -29,7 +29,7 @@ help:
 	@echo "  make install      - Install binaries to ~/.cargo/bin"
 	@echo ""
 	@echo "Design:"
-	@echo "  make icons SOURCE='path/to/icon.png' - Generate application icons"
+	@echo "  make icons [SOURCE=assets/logo.png]  - Generate application icons"
 	@echo ""
 	@echo "Maintenance:"
 	@echo "  make clean        - Clean build artifacts"
@@ -159,16 +159,15 @@ examples:
 	@echo "Running loudness processing example..."
 	cargo run --example loudness_processing
 
-# Icon generation
+# Icon generation (default source: assets/logo.png)
+SOURCE ?= assets/logo.png
 icons:
-	@if [ -z "$(SOURCE)" ]; then \
-		echo "Error: SOURCE variable not set"; \
-		echo "Usage: make icons SOURCE=path/to/icon.png"; \
-		echo "Icon should be a square PNG, 512x512 or larger, with transparent background"; \
-		exit 1; \
-	fi
 	@echo "Generating icons from $(SOURCE)..."
-	@./scripts/generate-icons.sh "$(SOURCE)" "crates/gui/icons"
+	@tmp=$$(mktemp -d) && \
+		npx -y @tauri-apps/cli@2 icon "$(SOURCE)" -o "$$tmp" && \
+		cp "$$tmp"/32x32.png "$$tmp"/128x128.png "$$tmp"/128x128@2x.png \
+		   "$$tmp"/icon.png "$$tmp"/icon.icns "$$tmp"/icon.ico crates/gui/icons/ && \
+		rm -rf "$$tmp"
 
 # Quick commands
 .PHONY: d daemon g gui c cli
