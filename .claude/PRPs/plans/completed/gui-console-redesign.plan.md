@@ -305,7 +305,7 @@ There are no frontend tests, and CI excludes `audio-ninja-gui` (`.github/workflo
 - **ACTION**: Add Archivo variable and `tokens.css`.
 - **IMPLEMENT**:
   ```bash
-  SCR=/tmp/claude-1000/s/444709710811/scratchpad/fontpkg   # any empty temp dir
+  SCR=$(mktemp -d)   # any empty temp dir
   mkdir -p "$SCR" && cd "$SCR" && npm pack @fontsource-variable/archivo && tar xzf *.tgz
   ls package/files | grep -E 'latin-(wdth|full)-normal'      # confirm the exact filename
   mkdir -p crates/gui/public/fonts
