@@ -8,7 +8,7 @@ use std::time::Duration;
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::latency::LatencyBudget;
 use audio_ninja::meter::ChannelLevels;
-use audio_ninja::router::ChannelRouter;
+use audio_ninja::router::{ChannelRouter, ZoneDownmix};
 use audio_ninja::sink::{time_origin, SpeakerSink};
 use audio_ninja::AudioBlock;
 
@@ -21,6 +21,12 @@ pub(super) struct Outputs {
     pub(super) rate: u32,
     pub(super) router: Option<ChannelRouter>,
     pub(super) blocks: Vec<AudioBlock>,
+    /// `sinks[..routed]` are routed (or the auto-routing sink); the rest
+    /// are stereo zones.
+    pub(super) routed: usize,
+    /// Folds the layout into the stereo zones' two channels.
+    pub(super) zone_mix: ZoneDownmix,
+    pub(super) zone_block: AudioBlock,
     /// When each frame of the current run is due; set when output starts.
     pub(super) timeline: Option<MediaTimeline>,
     /// Frames written since the timeline was anchored.

@@ -35,7 +35,7 @@ use audio_ninja::live::{LiveInput, LiveRead};
 use audio_ninja::meter::{fit_channels, measure_into};
 use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
-use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot};
+use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix};
 use audio_ninja::sink::{
     default_sink_id, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
 };
@@ -196,6 +196,8 @@ struct EngineThread {
     fallback: bool,
     default_sink: Option<String>,
     routes: Vec<Route>,
+    /// Stereo-zone sinks, fed a downmix of the whole layout.
+    zones: Vec<String>,
     layout: Vec<String>,
     outputs: Option<Outputs>,
     session: Option<Session>,
@@ -236,6 +238,7 @@ impl EngineThread {
             fallback,
             default_sink,
             routes: Vec::new(),
+            zones: Vec::new(),
             layout: Vec::new(),
             outputs: None,
             session: None,
@@ -339,6 +342,10 @@ impl EngineThread {
                 let r = self.set_routing(routes);
                 self.answer(reply, r);
             }
+            Command::SetZones(zones, reply) => {
+                let r = self.set_zones(zones);
+                self.answer(reply, r);
+            }
             Command::SetDefaultSink(id, reply) => {
                 let r = self.set_default_sink(id);
                 self.answer(reply, r);
@@ -383,22 +390,36 @@ impl EngineThread {
 
     // ===== Outputs =====
 
-    /// Sinks the current routing needs, the master first.
+    /// Sinks the current routing needs, the master first; stereo zones
+    /// come last.
     fn wanted_sinks(&self) -> Result<Vec<String>, ControlError> {
-        if self.routes.is_empty() {
-            return self
-                .default_sink
-                .clone()
-                .map(|id| vec![id])
-                .ok_or_else(|| ControlError::Conflict("no default output device".into()));
-        }
         let mut ids: Vec<String> = Vec::new();
+        if self.routes.is_empty() {
+            match &self.default_sink {
+                Some(id) => ids.push(id.clone()),
+                None if self.zones.is_empty() => {
+                    return Err(ControlError::Conflict("no default output device".into()))
+                }
+                None => {}
+            }
+        }
         for r in &self.routes {
             if !ids.contains(&r.sink_id) {
                 ids.push(r.sink_id.clone());
             }
         }
+        for z in &self.zones {
+            if !ids.contains(z) {
+                ids.push(z.clone());
+            }
+        }
         Ok(ids)
+    }
+
+    /// How many of `sinks` (from the front) are routed or the auto-routing
+    /// sink; the rest are stereo zones.
+    fn routed_count(&self, ids: &[String]) -> usize {
+        ids.iter().take_while(|id| !self.zones.contains(id)).count()
     }
 
     fn build_router(
@@ -409,8 +430,10 @@ impl EngineThread {
         if self.routes.is_empty() {
             return Ok(None);
         }
-        let slots: Vec<SinkSlot> = sinks
+        let routed = sinks
             .iter()
+            .filter(|s| !self.zones.iter().any(|z| z == s.id()));
+        let slots: Vec<SinkSlot> = routed
             .map(|s| SinkSlot {
                 id: s.id().to_string(),
                 channels: s.channels(),
@@ -439,10 +462,13 @@ impl EngineThread {
             .collect::<Result<Vec<_>, _>>()?;
         let router = self.build_router(&sinks, rate)?;
         Ok(Outputs {
+            routed: self.routed_count(ids),
+            zone_mix: ZoneDownmix::new(&self.layout),
             sinks,
             rate,
             router,
             blocks: Vec::new(),
+            zone_block: AudioBlock::silence(0, 0, rate),
             timeline: None,
             emitted: 0,
             run_start: Vec::new(),
@@ -466,8 +492,10 @@ impl EngineThread {
                 .all(|s| s.channels() >= self.needed_channels(s.id()));
             if o.rate == rate && o.ids() == ids && wide_enough {
                 let router = self.build_router(&o.sinks, rate)?;
+                let zone_mix = ZoneDownmix::new(&self.layout);
                 if let Some(o) = &mut self.outputs {
                     o.router = router;
+                    o.zone_mix = zone_mix;
                 }
                 return Ok(false);
             }
@@ -477,9 +505,16 @@ impl EngineThread {
         }
         let outputs = match self.open_outputs(&ids, rate) {
             Ok(o) => o,
-            Err(e) if self.fallback && self.routes.is_empty() && ids != ["null"] => {
+            Err(e)
+                if self.fallback
+                    && self.routes.is_empty()
+                    && self.default_sink.is_some()
+                    && ids[0] != "null" =>
+            {
                 warn!("cannot use {} ({e}); falling back to the null sink", ids[0]);
-                self.open_outputs(&["null".to_string()], rate)?
+                let mut ids = ids.clone();
+                ids[0] = "null".to_string();
+                self.open_outputs(&ids, rate)?
             }
             Err(e) => return Err(e),
         };
@@ -655,6 +690,31 @@ impl EngineThread {
         }
         self.snap.routes = self.routes.clone();
         self.snap.speaker_levels.clear();
+        Ok(())
+    }
+
+    fn set_zones(&mut self, zones: Vec<String>) -> Result<(), ControlError> {
+        for (i, id) in zones.iter().enumerate() {
+            if zones[..i].contains(id) {
+                return Err(ControlError::Invalid(format!("zone {id} is listed twice")));
+            }
+            let info = probe_sink(id).map_err(|e| ControlError::Invalid(e.to_string()))?;
+            if !info.capabilities.stereo_zone {
+                return Err(ControlError::Invalid(format!(
+                    "{id} is not a stereo-zone sink; route speakers to it instead"
+                )));
+            }
+        }
+        let resume = self.current_position();
+        let old = std::mem::replace(&mut self.zones, zones);
+        if let Err(e) = self.reconfigure(resume) {
+            self.zones = old;
+            if let Err(again) = self.reconfigure(resume) {
+                warn!("could not restore the previous zones: {again}");
+            }
+            return Err(e);
+        }
+        self.snap.zones = self.zones.clone();
         Ok(())
     }
 
@@ -1125,12 +1185,12 @@ impl EngineThread {
                     &self.layout,
                     router.speaker_levels(),
                 );
-                for (sink, block) in o.sinks.iter_mut().zip(&o.blocks) {
+                for (sink, block) in o.sinks[..o.routed].iter_mut().zip(&o.blocks) {
                     write_block(sink.as_mut(), block, pts, &mut self.interleaved);
                     tap_block(self.tap.as_ref(), sink.id(), block);
                 }
             }
-            None => {
+            None if o.routed > 0 => {
                 let fitted = fit_channels(rendered, o.master().channels());
                 measure_into(&fitted, &mut self.snap.output_levels);
                 update_speaker_levels(
@@ -1140,6 +1200,27 @@ impl EngineThread {
                 );
                 write_block(o.sinks[0].as_mut(), &fitted, pts, &mut self.interleaved);
                 tap_block(self.tap.as_ref(), o.sinks[0].id(), &fitted);
+            }
+            None => {}
+        }
+        // Stereo zones carry the whole layout, folded into two channels.
+        if o.routed < o.sinks.len() {
+            let bed = if self.layout.is_empty() {
+                fit_channels(rendered, 2)
+            } else {
+                fit_channels(rendered, self.layout.len())
+            };
+            if self.layout.is_empty() {
+                o.zone_block.clone_from(&bed);
+            } else {
+                o.zone_mix.process(&bed, &mut o.zone_block);
+            }
+            if o.routed == 0 {
+                measure_into(&o.zone_block, &mut self.snap.output_levels);
+            }
+            for sink in &mut o.sinks[o.routed..] {
+                write_block(sink.as_mut(), &o.zone_block, pts, &mut self.interleaved);
+                tap_block(self.tap.as_ref(), sink.id(), &o.zone_block);
             }
         }
         o.emitted += frames as u64;

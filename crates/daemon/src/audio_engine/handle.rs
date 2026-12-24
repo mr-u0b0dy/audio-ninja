@@ -70,6 +70,7 @@ pub enum Command {
     SetProcessing(ProcessingConfig),
     SetLayout(Vec<String>, Reply<()>),
     SetRouting(Vec<Route>, Reply<()>),
+    SetZones(Vec<String>, Reply<()>),
     SetDefaultSink(String, Reply<()>),
     TestTone(Option<String>, Reply<()>),
     OutputRate(Reply<u32>),
@@ -173,6 +174,8 @@ pub struct EngineSnapshot {
     pub sinks: Vec<SinkStatus>,
     pub default_sink: Option<String>,
     pub routes: Vec<Route>,
+    /// Stereo-zone sinks playing a downmix of the whole layout.
+    pub zones: Vec<String>,
     pub layout_speakers: Vec<String>,
     /// Speaker currently playing the test tone.
     pub test_tone: Option<String>,
@@ -268,6 +271,12 @@ impl AudioEngineHandle {
     /// Replace the routes. An empty list returns to auto routing.
     pub fn set_routing(&self, routes: Vec<Route>) -> Result<(), ControlError> {
         self.request(|r| Command::SetRouting(routes, r))
+    }
+
+    /// Choose the stereo-zone sinks (each must report `stereo_zone`). They
+    /// play a downmix of the whole layout next to the routed speakers.
+    pub fn set_zones(&self, zones: Vec<String>) -> Result<(), ControlError> {
+        self.request(|r| Command::SetZones(zones, r))
     }
 
     /// Choose the sink used by auto routing.
