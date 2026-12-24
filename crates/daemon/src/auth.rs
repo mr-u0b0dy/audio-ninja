@@ -20,6 +20,11 @@
 //! `access_token` query parameter or a `bearer.<token>` entry in
 //! `Sec-WebSocket-Protocol`.
 //!
+//! HTTP audio streams under `/stream/` (A5) are pulled by Cast and DLNA
+//! renderers that can't send a bearer token; those routes check their own
+//! per-stream token in the URL instead, so this check leaves them alone. A
+//! route added under `/stream/` must do the same.
+//!
 //! This sits behind the Origin guard (`origin_guard.rs`), which still refuses
 //! web pages the daemon doesn't know, token or not.
 
@@ -40,6 +45,10 @@ use crate::origin_guard::{reject_unknown_origins, AllowedOrigins};
 
 /// The one route that may carry the token outside `Authorization`.
 pub const EVENTS_PATH: &str = "/api/v1/events";
+
+/// Routes under this prefix check their own per-stream token (A5's HTTP
+/// audio streams) and skip the API token.
+pub const STREAM_PREFIX: &str = "/stream/";
 
 /// Name of the token file, kept next to the setup file.
 pub const TOKEN_FILE_NAME: &str = "api-token";
@@ -281,6 +290,9 @@ pub async fn require_token(
     request: Request,
     next: Next,
 ) -> Response {
+    if request.uri().path().starts_with(STREAM_PREFIX) {
+        return next.run(request).await;
+    }
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()

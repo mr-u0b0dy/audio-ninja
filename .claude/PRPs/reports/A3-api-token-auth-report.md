@@ -53,6 +53,10 @@ The daemon is safe by default for outside users.
 | Config migration | Pass | Fixture is the exact file a v1 daemon (current `main`) saved, generated from `main` |
 
 ## Edge cases and decisions
+- For A5 (#58): paths under `/stream/` skip the API token, because Cast/DLNA renderers
+  can't send one; A5's `serve_stream` checks its own per-stream token (`?t=`) and the
+  peer address. A5 reads `args.port`, which this PR makes optional: whichever merges
+  second should pass the resolved `port` to `hub.set_port`.
 - For A4: `/api/v1/events` (only) also accepts the token as `?access_token=` or a
   `bearer.<token>` entry in `Sec-WebSocket-Protocol`, because browsers can't set
   `Authorization` on a WebSocket. A browser that offers a subprotocol fails the handshake

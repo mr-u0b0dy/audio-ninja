@@ -29,7 +29,9 @@ curl -H "Authorization: Bearer $AUDIO_NINJA_TOKEN" http://192.168.1.20:8080/api/
 
 Browsers can't set `Authorization` on a WebSocket, so the live events stream
 (`/api/v1/events`, and no other route) also takes the token as `?access_token=<token>` or
-as a `bearer.<token>` entry in `Sec-WebSocket-Protocol`.
+as a `bearer.<token>` entry in `Sec-WebSocket-Protocol`. HTTP audio streams under
+`/stream/` don't use the API token: each stream URL carries its own stream token, because
+speakers that pull them can't send headers.
 
 #### `POST /auth/token/rotate`
 

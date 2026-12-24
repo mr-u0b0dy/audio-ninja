@@ -32,6 +32,8 @@ fn app(auth: Arc<ApiAuth>) -> Router {
         .route("/api/v1/transport/play", post(api::transport_play))
         // Stand-in for A4's WebSocket route: only the token check matters here.
         .route(auth::EVENTS_PATH, get(|| async { "events" }))
+        // Stand-in for A5's audio stream, which checks its own stream token.
+        .route("/stream/{file}", get(|| async { "audio" }))
         .merge(auth::routes(auth.clone()));
     let origins = AllowedOrigins::new(Vec::<String>::new()).unwrap();
     auth::secure(routes, auth, &origins).with_state(AppState::new(OutputKind::Null))
@@ -309,6 +311,20 @@ async fn the_events_stream_takes_the_token_the_websocket_way() {
             Some("bearer.s3cret")
         )
         .await,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn audio_streams_are_left_to_their_own_stream_token() {
+    let app = app(remote_access("s3cret"));
+    assert_eq!(
+        status_of(app.clone(), "/stream/http:zone.wav?t=abc", None).await,
+        StatusCode::OK
+    );
+    // Only that prefix: the API around it still needs the token.
+    assert_eq!(
+        status_of(app, "/api/v1/stream/x", None).await,
         StatusCode::UNAUTHORIZED
     );
 }
