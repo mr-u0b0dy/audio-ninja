@@ -341,3 +341,30 @@ async fn test_bad_peers_are_disconnected() {
     assert_eq!(n, 0);
     assert!(server.clients().is_empty());
 }
+
+#[tokio::test]
+async fn test_quiet_clients_are_dropped() {
+    let (server, addr, _clock) = start().await;
+    server.set_idle_timeout(Duration::from_millis(300));
+
+    // Time requests keep a client connected...
+    let mut busy = Client::handshake(addr, "busy").await;
+    for i in 0..8 {
+        let msg = proto::message(proto::TIME, i, &[0u8; 8]);
+        busy.stream.write_all(&msg).await.unwrap();
+        busy.next_of(proto::TIME).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    // ...and a client that says nothing after its hello is closed.
+    let mut quiet = Client::handshake(addr, "quiet").await;
+    let end = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if proto::read_message(&mut quiet.stream).await.is_err() {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(end.is_ok(), "the quiet client is closed");
+}

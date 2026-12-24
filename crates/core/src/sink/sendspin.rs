@@ -69,6 +69,9 @@ const LEAD_MARGIN_NS: i64 = 20_000_000;
 const CHUNK_NS: i64 = 20_000_000;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 64;
+/// WebSocket Ping/Pong is the specification's liveness check: a session
+/// silent this long (Pongs included) is closed.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Commands queued for one player: several seconds of 20 ms chunks.
 const QUEUE_LEN: usize = 512;
 /// The rates the server streams at.
@@ -540,9 +543,22 @@ pub struct SendspinServer {
     players: Mutex<HashMap<String, Arc<Player>>>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
+    /// Close a session that sends nothing, not even a Pong, for this long,
+    /// in ms. Pings go out at a third of it.
+    idle_timeout_ms: AtomicU64,
 }
 
 impl SendspinServer {
+    /// How long a connection may send nothing before it is closed
+    /// (default 30 s).
+    pub fn set_idle_timeout(&self, timeout: Duration) {
+        self.idle_timeout_ms
+            .store(timeout.as_millis().max(1) as u64, Ordering::Release);
+    }
+
+    fn idle_timeout(&self) -> Duration {
+        Duration::from_millis(self.idle_timeout_ms.load(Ordering::Acquire))
+    }
     /// `name` is shown to players (at most 64 bytes are sent).
     pub fn new(clock: Arc<dyn Clock>, identity: Identity, name: &str) -> Arc<Self> {
         let mut name = name.to_string();
@@ -556,6 +572,7 @@ impl SendspinServer {
             group_id: proto::b64url(&rand::random::<[u8; 32]>()),
             players: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
+            idle_timeout_ms: AtomicU64::new(IDLE_TIMEOUT.as_millis() as u64),
             next_conn: AtomicU64::new(1),
         })
     }
@@ -880,6 +897,7 @@ impl SendspinServer {
             noise: hs.into_transport_mode()?,
             buf,
             reassembler: proto::Reassembler::new(1 << 20),
+            last_heard: tokio::time::Instant::now(),
         };
 
         // Encrypted hello exchange.
@@ -960,8 +978,17 @@ impl SendspinServer {
         self.activate(ws, chan, s).await?;
         chan.send_json(ws, "group/update", self.group_update(false))
             .await?;
+        let idle = self.idle_timeout();
+        let mut ping = tokio::time::interval(idle / 3);
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                _ = ping.tick() => {
+                    if chan.last_heard.elapsed() > idle {
+                        return Err(SessionError::Timeout);
+                    }
+                    ws.send(Message::Ping(Default::default())).await?;
+                }
                 msg = chan.recv(ws) => {
                     let received = self.now_us();
                     let (kind, body) = msg?;
@@ -1206,6 +1233,8 @@ struct Channel {
     noise: snow::TransportState,
     buf: Vec<u8>,
     reassembler: proto::Reassembler,
+    /// When the peer last sent anything, control frames included.
+    last_heard: tokio::time::Instant,
 }
 
 impl Channel {
@@ -1250,7 +1279,9 @@ impl Channel {
         S: AsyncRead + AsyncWrite + Unpin,
     {
         loop {
-            let data = match ws.next().await.ok_or(SessionError::Closed)?? {
+            let msg = ws.next().await.ok_or(SessionError::Closed)??;
+            self.last_heard = tokio::time::Instant::now();
+            let data = match msg {
                 Message::Binary(b) => b,
                 Message::Text(_) => return Err(protocol("cleartext message in transport mode")),
                 Message::Close(_) => return Err(SessionError::Closed),

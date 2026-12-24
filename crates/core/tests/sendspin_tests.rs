@@ -620,3 +620,40 @@ async fn test_idle_connections_count_toward_the_limit() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     connect(addr).await;
 }
+
+#[tokio::test]
+async fn test_players_that_stop_answering_pings_are_dropped() {
+    let (server, addr, _clock) = start().await;
+    server.set_idle_timeout(Duration::from_millis(300));
+    let hello = || hello("Kitchen", mono_and_stereo(), true);
+
+    // Reading lets the WebSocket answer the server's pings: still there.
+    let (mut alive, _) =
+        TestPlayer::handshake(connect(addr).await, "25519_ChaChaPoly_SHA256", hello()).await;
+    alive.expect("server/activate").await;
+    let until = tokio::time::Instant::now() + Duration::from_millis(900);
+    while tokio::time::Instant::now() < until {
+        // Decrypted, so the Noise counters stay in step.
+        let _ = tokio::time::timeout(Duration::from_millis(50), alive.recv()).await;
+    }
+    alive
+        .send("client/time", json!({ "client_transmitted": 1 }))
+        .await;
+    alive.expect("server/time").await;
+
+    // A player that never reads never answers: the server closes it.
+    let (mut silent, _) =
+        TestPlayer::handshake(connect(addr).await, "25519_ChaChaPoly_SHA256", hello()).await;
+    silent.expect("server/activate").await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    let closed = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match silent.ws.next().await {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the silent player is closed");
+}

@@ -50,6 +50,9 @@ pub const LEAD_NS: i64 = 250_000_000;
 const DEFAULT_RATE: u32 = 48_000;
 const MAX_CONNECTIONS: usize = 64;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+/// Clients keep syncing time while connected; one silent this long is gone
+/// (or holding a slot).
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Messages waiting for one client's socket: ~10 s of 1024-frame chunks.
 const QUEUE_LEN: usize = 512;
 const SAMPLE_RATES: [u32; 4] = [44_100, 48_000, 88_200, 96_000];
@@ -439,9 +442,21 @@ pub struct SnapcastServer {
     slots: Mutex<HashMap<String, Arc<Slot>>>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
+    /// Close a client that sends nothing for this long, in ms.
+    idle_timeout_ms: AtomicU64,
 }
 
 impl SnapcastServer {
+    /// How long a connection may send nothing before it is closed
+    /// (default 30 s).
+    pub fn set_idle_timeout(&self, timeout: Duration) {
+        self.idle_timeout_ms
+            .store(timeout.as_millis().max(1) as u64, Ordering::Release);
+    }
+
+    fn idle_timeout(&self) -> Duration {
+        Duration::from_millis(self.idle_timeout_ms.load(Ordering::Acquire))
+    }
     /// A server whose time is `clock`: the clock the engine stamps
     /// presentation times with.
     pub fn new(clock: Arc<dyn Clock>) -> Arc<Self> {
@@ -449,6 +464,7 @@ impl SnapcastServer {
             clock,
             slots: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
+            idle_timeout_ms: AtomicU64::new(IDLE_TIMEOUT.as_millis() as u64),
             next_conn: AtomicU64::new(1),
         })
     }
@@ -530,10 +546,17 @@ impl SnapcastServer {
         tx: &mpsc::Sender<Vec<u8>>,
     ) -> io::Result<()> {
         loop {
-            let (base, _payload) = match proto::read_message(rd).await {
-                Ok(m) => m,
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
-                Err(e) => return Err(e),
+            let read = tokio::time::timeout(self.idle_timeout(), proto::read_message(rd));
+            let (base, _payload) = match read.await {
+                Err(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "client sent nothing for too long",
+                    ))
+                }
+                Ok(Ok(m)) => m,
+                Ok(Err(e)) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+                Ok(Err(e)) => return Err(e),
             };
             let received = self.clock.now_ns();
             // Client Info (volume, mute) is ignored: trims set levels.
