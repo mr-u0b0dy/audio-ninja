@@ -152,6 +152,7 @@ export default defineUserConfig({
             "sync.md",
             "codecs.md",
             "codec_integration.md",
+            "iamf_decoder.md",
             "firmware_update.md",
           ],
         },

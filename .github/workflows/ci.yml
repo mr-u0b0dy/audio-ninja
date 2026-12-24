@@ -228,6 +228,47 @@ jobs:
           path: target/test-results/test-output.txt
           retention-days: 7
 
+  # libiamf (vendored C, built by crates/iamf-sys) on all three OSes. Its own
+  # job so the IAMF build is checked on Windows before the rest of the
+  # workspace is (phase A1), and so a C toolchain problem is easy to spot.
+  iamf:
+    name: IAMF build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-iamf-cargo-${{ hashFiles('crates/iamf-sys/**', 'crates/iamf/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-iamf-cargo-
+
+      - name: CMake version
+        run: cmake --version
+
+      - name: Build and test libiamf and the IAMF crates
+        run: cargo test -p audio-ninja-iamf-sys -p audio-ninja-iamf
+
+      - name: Clippy (IAMF crates)
+        run: cargo clippy -p audio-ninja-iamf-sys -p audio-ninja-iamf --all-targets -- -D warnings
+
   benchmarks:
     name: Benchmarks
     runs-on: ubuntu-latest

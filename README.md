@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 ## Quick Start
-- Prerequisites: Rust 1.88+, Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
+- Prerequisites: Rust 1.88+, CMake 3.16+ and a C compiler (for the bundled IAMF decoder), Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
@@ -73,8 +73,10 @@ cargo run -p audio-ninja-cli --release -- status
 - Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
 - Detailed task cards (v0.2: IAMF decode, stereo zones for Cast/DLNA/Bluetooth, receivers,
   packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
-- Note: IAMF decoding is not implemented yet; the IAMF pipeline currently uses stubs.
+- Note: IAMF playback is not implemented yet; the IAMF pipeline currently uses stubs. The AOM libiamf
+  decoder is vendored and builds on all three OSes (`crates/iamf`, phase B1); wiring it into playback is B2–B3.
 
 ## License
 
-Apache License 2.0. See LICENSE for details.
+Apache License 2.0. See LICENSE for details. Bundled third-party code (libiamf, oar, Opus, libFLAC; all
+BSD-licensed) is listed in [NOTICE](NOTICE) and `crates/iamf-sys/VENDORED.md`.
