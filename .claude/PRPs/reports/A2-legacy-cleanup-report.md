@@ -37,12 +37,15 @@ build without the listed modules, and H4's card expects A2 to remove FEC; `contr
 removed under the phase goal. Agent Rule 6 leaves such a PR for the maintainer to merge.
 
 ## Validation
-- `make dev` (fmt, clippy, 511 tests, GUI included) passes on Linux.
+- `make dev` (fmt, clippy, 541 tests, GUI included) passes on Linux.
 - `cargo clippy` and `cargo test --workspace --all-features` without the GUI: pass.
 - `cargo doc` with `-D warnings`, the docs site build, and `cargo check` of the fuzz crate:
   pass. The fuzz targets were compiled, not run.
 - By hand: a daemon with a null output loads and plays a WAV file; `sinks list`, `speaker
   discover` and the deprecated route answer as described. Simulation only, no hardware.
+- The CLI end-to-end tests failed now and then with "Connection refused": their wait for the
+  daemon took any accepted connection as ready. Seen in the unchanged helper (1 of 27 runs);
+  it now waits for an HTTP answer. Test-only change.
 - `rg -i 'placeholder|stub' crates/*/src` finds nothing.
 - New test, seen failing first: `test_speaker_discover_says_how_speakers_join`.
 

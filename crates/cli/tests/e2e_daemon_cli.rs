@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -12,10 +13,34 @@ fn pick_free_port() -> u16 {
     port
 }
 
+/// Whether an HTTP server answers on the port. An accepted connection is not
+/// enough: about one run in thirty, a port accepted one before the daemon had
+/// bound it (probably a process that another test was starting still held a
+/// copy of `pick_free_port`'s listener).
+fn answers_http(host: &str, port: u16) -> bool {
+    let probe = || -> std::io::Result<bool> {
+        let mut stream = TcpStream::connect((host, port))?;
+        stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+        write!(stream, "GET /api/v1/status HTTP/1.0\r\n\r\n")?;
+        let mut start = [0u8; 5];
+        stream.read_exact(&mut start)?;
+        Ok(&start == b"HTTP/")
+    };
+    probe().unwrap_or(false)
+}
+
+/// A port that accepts connections but never answers is not a daemon.
+#[test]
+fn test_silent_listener_is_not_a_daemon() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    assert!(!answers_http("127.0.0.1", port));
+}
+
 fn wait_for_port(host: &str, port: u16, timeout: Duration) {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if TcpStream::connect((host, port)).is_ok() {
+        if answers_http(host, port) {
             return;
         }
         sleep(Duration::from_millis(100));
@@ -47,7 +72,7 @@ fn spawn_daemon(port: u16) -> Child {
         .spawn()
         .expect("spawn daemon");
 
-    // Wait until the TCP port is accepting connections
+    // Wait until the daemon answers
     // Building the daemon via `cargo run` can take time on first run
     wait_for_port("127.0.0.1", port, Duration::from_secs(60));
     child
