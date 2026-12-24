@@ -524,7 +524,7 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
     let Some(mut sent_up_to) = send_latest(&hub, &mut socket, &sub.topics).await else {
         return;
     };
-    let mut last_meter: Option<Instant> = None;
+    let mut next_meter: Option<Instant> = None;
 
     loop {
         tokio::select! {
@@ -548,6 +548,7 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
                             .filter(|t| !sub.wants(*t))
                             .collect();
                         sub = new;
+                        next_meter = None;
                         meters.set(sub.wants(Topic::Meters));
                         let reply = envelope("subscribed", hub.current_seq(), sub.describe());
                         if !send_text(&mut socket, &reply).await {
@@ -572,13 +573,17 @@ async fn client(state: AppState, mut socket: WebSocket, mut sub: Subscription) {
                         continue;
                     }
                     if ev.topic == Topic::Meters {
+                        // Keep to the client's rate on average: meters come
+                        // on the sampler's tick, so allow half a tick early.
                         let now = Instant::now();
-                        // A little slack so 20 Hz events aren't thinned to 10.
-                        let min = sub.meter_interval().mul_f32(0.8);
-                        if last_meter.is_some_and(|at| now.duration_since(at) < min) {
+                        if next_meter.is_some_and(|due| now + TICK / 2 < due) {
                             continue;
                         }
-                        last_meter = Some(now);
+                        let interval = sub.meter_interval();
+                        next_meter = Some(match next_meter {
+                            Some(due) if due + interval > now => due + interval,
+                            _ => now + interval,
+                        });
                     }
                     if !send_text(&mut socket, &ev.json).await {
                         break;

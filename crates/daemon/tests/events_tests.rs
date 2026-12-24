@@ -248,12 +248,13 @@ async fn meters_follow_the_requested_rate() {
     load(&app, &dir, 5.0).await;
     send(&app, "POST", "/api/v1/transport/play", None).await;
 
-    let mut ws = connect(addr, "?topics=meters&meter_hz=5").await;
-    let events = collect(&mut ws, Duration::from_millis(1100)).await;
+    let mut ws = connect(addr, "?topics=meters&meter_hz=4").await;
+    let events = collect(&mut ws, Duration::from_millis(2000)).await;
     let meters: Vec<&Value> = events.iter().filter(|e| e["type"] == "meters").collect();
+    // 2 s at 4 Hz, give or take the edges.
     assert!(
-        (3..=7).contains(&meters.len()),
-        "{} meter events at 5 Hz",
+        (7..=9).contains(&meters.len()),
+        "{} meter events at 4 Hz",
         meters.len()
     );
     let m = &meters.last().unwrap()["data"];
