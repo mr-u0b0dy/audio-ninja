@@ -97,10 +97,11 @@ async fn test_rtp_packets_are_stamped_on_ptp_time_and_sent_at_their_time() {
         "{ts0} vs {expected}"
     );
     let lateness = first_at - (pts - latency);
-    // Late by up to 15 ms: CI runners (macOS especially) wake threads
-    // several ms late. Never early.
+    // Never early (sending at once would be 50 ms early). Late by up to
+    // 50 ms: macOS CI runners have woken the sender over 20 ms late. That
+    // still catches sending the whole burst at its end (100 ms late).
     assert!(
-        (-2 * MS..15 * MS).contains(&lateness),
+        (-2 * MS..50 * MS).contains(&lateness),
         "first packet sent {lateness} ns after its time"
     );
     for (i, (_, p)) in packets.iter().enumerate() {
@@ -119,7 +120,7 @@ async fn test_rtp_packets_are_stamped_on_ptp_time_and_sent_at_their_time() {
     // between the two is not a measure.
     let last_lateness = packets[98].0 - (pts + 98 * MS - latency);
     assert!(
-        (-2 * MS..15 * MS).contains(&last_lateness),
+        (-2 * MS..50 * MS).contains(&last_lateness),
         "last packet sent {last_lateness} ns after its time"
     );
     ptp.stop();
