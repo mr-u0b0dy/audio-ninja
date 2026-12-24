@@ -32,7 +32,11 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ### Windows
 
-Audio Ninja is not currently supported on Windows. Use WSL2 with Ubuntu or Docker.
+There is no Windows installer yet (planned in roadmap task F4). The daemon, CLI and speaker
+build from source with the MSVC toolchain (`rustup` plus the Visual Studio C++ build tools),
+and CI builds them and runs the test suite on Windows for every change. That is tested in
+CI only: nobody has yet run Audio Ninja on Windows with real audio hardware. If you'd rather
+not build from source, use WSL2 with Ubuntu.
 
 CMake (3.16 or later) and a C compiler build the bundled IAMF decoder
 (libiamf); see [IAMF Decoder](/processing/iamf_decoder.md).
