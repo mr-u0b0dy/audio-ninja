@@ -22,7 +22,8 @@ export function LiveRoomPlan(props: Omit<RoomPlanProps, 'layout' | 'levels' | 'z
   const levels = useSpeakerLevels();
 
   if (layout?.speakers.length) {
-    const zones = zoneIds?.map((id): Zone => {
+    // Their names come with the sinks; an id for a moment first would only flicker.
+    const zones = (sinks ? zoneIds : [])?.map((id): Zone => {
       const sink = sinks?.find((s) => s.id === id);
       const kind = sink && KINDS[sink.kind];
       return {

@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
+  from above, each lit by its real level, with height speakers on a ring of their own, subs and
+  stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
+  "Stereo → your 7.1.4 room", previous and next, a position slider you can drag, the volume and
+  the next items of the queue. The arrow keys move between speakers and screen readers hear each
+  one's name and whether it plays; with reduced motion the glow stands still. Tested with
+  simulated outputs only.
 - **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
   window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
   Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
