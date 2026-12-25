@@ -380,4 +380,53 @@ async fn test_speakers_hear_what_they_ask_for() {
         }
     }
     speaker.stop().await;
+
+    // A listener joins a live input, which holds less than it takes to send
+    // ahead: the input starts again once, then plays without gaps.
+    let (code, _) = set("/api/v1/routing", json!({"routes": []})).await;
+    assert_eq!(code, StatusCode::OK);
+    until("nobody listening", || audio.snapshot().listeners.is_empty()).await;
+    let (mut writer, input) = audio_ninja::live::channel("test input", 48_000, 2, 30);
+    let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let feeding = {
+        let alive = alive.clone();
+        std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            let mut sent = 0usize;
+            while alive.load(std::sync::atomic::Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(5));
+                let due = (start.elapsed().as_secs_f64() * 48_000.0) as usize;
+                writer.push(&vec![0.2f32; 2 * (due - sent)], 2, |x| x);
+                sent = due;
+            }
+        })
+    };
+    let a = audio.clone();
+    tokio::task::spawn_blocking(move || a.load_live(input))
+        .await
+        .unwrap()
+        .unwrap();
+    play().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let den = Client::start(addr, "den", r#","mode":"stereo_zone""#).await;
+    let l = den.levels().await;
+    assert!((l[0] - 0.2).abs() < 0.01, "{l:?}");
+    den.packets.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let packets = den.packets.lock().unwrap().clone();
+    assert!(packets.len() > 150, "{} packets of 5 ms", packets.len());
+    for w in packets.windows(2) {
+        assert_eq!(w[1].sequence, w[0].sequence.wrapping_add(1));
+        let step = w[1].pts_ns - w[0].pts_ns;
+        let frames = w[0].frames() as i64;
+        assert!(
+            (step - frames * 1_000_000_000 / 48_000).abs() < 100,
+            "{step}"
+        );
+    }
+    let snap = audio.snapshot();
+    assert_eq!(snap.listeners[0].underruns, 0, "{snap:?}");
+    assert_eq!(snap.live.unwrap().stats.underflows, 0);
+    alive.store(false, std::sync::atomic::Ordering::Release);
+    feeding.join().unwrap();
 }
