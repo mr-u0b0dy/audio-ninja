@@ -74,9 +74,11 @@ export function useLayoutEditor(): LayoutEditor {
   }, [store, address, opened]);
 
   const changed = opened !== null && !sameLayout(opened.base, opened.draft);
+  /** An unsaved one was in use when it was opened, and is as long as no saved one is. */
+  const isInUse = ({ savedId, playsNow }: Opened) =>
+    savedId === null ? playsNow && active === null : savedId === active;
   // Untouched, the layout in use follows the daemon: something else may change it too.
-  const follows =
-    opened === null || (!changed && opened.savedId !== null && opened.savedId === active);
+  const follows = opened === null || (!changed && (opened.playsNow || isInUse(opened)));
   const shown: Opened | null = !follows
     ? opened
     : current === undefined
@@ -122,7 +124,8 @@ export function useLayoutEditor(): LayoutEditor {
 
   async function save() {
     if (!shown) return;
-    const { draft, savedId, playsNow } = shown;
+    const { draft, savedId } = shown;
+    const wasInUse = isInUse(shown);
     const problem = problemOf(draft);
     if (problem) {
       fail(problem);
@@ -138,7 +141,7 @@ export function useLayoutEditor(): LayoutEditor {
     });
     if (!answer) return;
     show(answer, answer.active ? describeUse('Saved', answer) : 'Saved.');
-    if (savedId === null && playsNow) await put(answer.id, 'Saved');
+    if (savedId === null && wasInUse) await put(answer.id, 'Saved');
     else await reread();
   }
 
@@ -200,7 +203,7 @@ export function useLayoutEditor(): LayoutEditor {
     savedId: shown?.savedId ?? null,
     baseIds: new Set(shown?.base.speakers.map((s) => s.id)),
     dirty: changed,
-    inUse: shown !== null && (shown.savedId === null ? shown.playsNow : shown.savedId === active),
+    inUse: shown !== null && isInUse(shown),
     saved: savedLayouts.data,
     notice,
     action,
