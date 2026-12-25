@@ -3,9 +3,10 @@
 //! IAMF file source: standalone IA Sequences (`.iamf`) and IAMF in MP4.
 //!
 //! libiamf (through `audio-ninja-iamf`) does the decoding and renders the
-//! stream to one loudspeaker layout: the largest channel bed the stream
-//! carries, or 7.1.4 for ambisonics and objects. Fitting that layout to the
-//! room is the renderer's job (roadmap phase B3).
+//! stream to one standard loudspeaker layout: until [`IamfSource::set_room`]
+//! says where it plays, the largest channel bed the stream carries, or 7.1.4
+//! for ambisonics and objects; then the layout nearest to that room (see
+//! `target.rs`). The engine places the channels on the actual speakers.
 //!
 //! When a file is opened, the OBU headers are scanned once (payloads are
 //! skipped) to split the stream into temporal units. That gives the exact
@@ -16,15 +17,18 @@
 //!
 //! OBU syntax follows the IAMF v1.1.0 specification (section 3).
 
+mod mix;
 mod mp4;
+mod target;
 
-use super::{DecodeError, MediaInfo};
-use crate::layout::Label;
-use crate::AudioBlock;
+use super::{DecodeError, IamfInfo, MediaInfo, MixInfo};
+use crate::{AudioBlock, SpeakerDescriptor};
 use audio_ninja_iamf::{
     Configure, Decoder, DecoderConfig, ElementType, Error as IamfError, ErrorCode, Sample,
     SoundSystem, StreamInfo,
 };
+use mix::{MeasuredOn, Mix};
+use target::Content;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -42,6 +46,9 @@ const OBU_AUDIO_FRAME: u8 = 5;
 const OBU_AUDIO_FRAME_ID0: u8 = 6;
 const OBU_AUDIO_FRAME_ID17: u8 = 23;
 const OBU_SEQUENCE_HEADER: u8 = 31;
+
+/// libiamf's `IA_CHANNEL_LAYOUT_BINAURAL`.
+const BINAURAL: i32 = 9;
 
 /// A seek starts decoding this many times the codec's roll distance before
 /// the target. The roll distance is the minimum (Opus: 80 ms); measured on
@@ -336,59 +343,6 @@ fn codec_config(descriptors: &[u8]) -> Option<CodecConfig> {
     None
 }
 
-/// Loudspeaker layout libiamf renders to: the largest channel bed in the
-/// stream, or 7.1.4 when it has ambisonics or objects.
-fn decode_layout(info: &StreamInfo) -> SoundSystem {
-    info.audio_elements
-        .iter()
-        .map(|e| match e.element_type {
-            ElementType::ChannelBased => match e.channel_layout_raw {
-                0 => SoundSystem::Mono,
-                1 | 9 => SoundSystem::Stereo, // 9: binaural, played as stereo
-                2 => SoundSystem::Surround5_1,
-                3 => SoundSystem::Surround5_1_2,
-                4 => SoundSystem::Surround5_1_4,
-                5 => SoundSystem::Surround7_1,
-                6 => SoundSystem::Surround7_1_2,
-                7 => SoundSystem::Surround7_1_4,
-                8 => SoundSystem::Surround3_1_2,
-                _ => SoundSystem::Surround7_1_4,
-            },
-            _ => SoundSystem::Surround7_1_4,
-        })
-        .max_by_key(|l| l.channel_count())
-        .unwrap_or(SoundSystem::Stereo)
-}
-
-/// What each channel libiamf renders for `system` is, in its channel order.
-fn labels(system: SoundSystem) -> Vec<Label> {
-    let names: &[&str] = match system {
-        SoundSystem::Mono => &["M+000"],
-        SoundSystem::Stereo => &["M+030", "M-030"],
-        SoundSystem::Surround3_1_2 => &["M+030", "M-030", "M+000", "LFE1", "U+030", "U-030"],
-        SoundSystem::Surround5_1 => &["M+030", "M-030", "M+000", "LFE1", "M+110", "M-110"],
-        SoundSystem::Surround5_1_2 => &[
-            "M+030", "M-030", "M+000", "LFE1", "M+110", "M-110", "U+030", "U-030",
-        ],
-        SoundSystem::Surround5_1_4 => &[
-            "M+030", "M-030", "M+000", "LFE1", "M+110", "M-110", "U+030", "U-030", "U+110", "U-110",
-        ],
-        SoundSystem::Surround7_1 => &[
-            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135",
-        ],
-        SoundSystem::Surround7_1_2 => &[
-            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045", "U-045",
-        ],
-        SoundSystem::Surround7_1_4 => &[
-            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045",
-            "U-045", "U+135", "U-135",
-        ],
-        // Not a layout `decode_layout` picks.
-        _ => &[],
-    };
-    names.iter().filter_map(|n| Label::parse(n)).collect()
-}
-
 fn map_err(e: IamfError) -> DecodeError {
     match e {
         IamfError::UnsupportedCodec { .. } => DecodeError::Unsupported(e.to_string()),
@@ -404,7 +358,9 @@ fn io_err(e: std::io::Error) -> DecodeError {
 /// Decodes an IAMF file into fixed-size blocks.
 pub(crate) struct IamfSource {
     file: BufReader<File>,
+    /// The descriptors as they are in the file, and as given to libiamf.
     descriptors: Vec<u8>,
+    playable: Vec<u8>,
     units: Vec<Unit>,
     /// First output frame of each unit.
     starts: Vec<u64>,
@@ -412,6 +368,11 @@ pub(crate) struct IamfSource {
     roll_frames: usize,
     config: DecoderConfig,
     info: MediaInfo,
+    stream: StreamInfo,
+    /// The stream's mix presentations, as far as they could be read.
+    mixes: Vec<Mix>,
+    /// The mix asked for, if any.
+    wanted_mix: Option<u32>,
     decoder: Decoder<i32>,
     /// Index of the next unit to read into `input`.
     next_unit: usize,
@@ -482,14 +443,15 @@ impl IamfSource {
         let codec = codec_config(&layout.descriptors)
             .ok_or_else(|| DecodeError::Unsupported("IAMF stream has no codec config".into()))?;
 
-        // A first decoder at the default layout reads the stream info,
-        // which picks the layout to decode to.
+        // A first decoder at the default layout reads the stream info; then
+        // the target is set as for an unknown room.
         let probe_config = DecoderConfig {
             peak_limiter_db: None,
             ..DecoderConfig::default()
         };
         let mut source = Self {
             file,
+            playable: mix::binaural_as_stereo(&layout.descriptors),
             descriptors: layout.descriptors,
             starts: Vec::new(),
             total_frames: 0,
@@ -502,7 +464,11 @@ impl IamfSource {
                 total_frames: None,
                 codec: format!("iamf/{}", codec.codec),
                 channel_labels: Vec::new(),
+                iamf: None,
             },
+            stream: StreamInfo::default(),
+            mixes: Vec::new(),
+            wanted_mix: None,
             units: layout.units,
             next_unit: 0,
             input: Vec::new(),
@@ -512,10 +478,14 @@ impl IamfSource {
             position: 0,
             eof: false,
         };
+        source.mixes = mix::mixes(&source.descriptors);
         source.start_at(0)?;
-        let stream = source.decoder.stream_info().map_err(map_err)?;
-        source.config.layout = decode_layout(&stream);
-        source.start_at(0)?;
+        let mut stream = source.decoder.stream_info().map_err(map_err)?;
+        for e in &mut stream.audio_elements {
+            if mix::is_binaural(&source.descriptors, e.element_id) {
+                e.channel_layout_raw = BINAURAL;
+            }
+        }
 
         let spf = if stream.samples_per_channel_in_frame > 0 {
             u64::from(stream.samples_per_channel_in_frame)
@@ -536,13 +506,172 @@ impl IamfSource {
             .collect();
         source.total_frames = total;
 
-        let channels = source.decoder.channels();
         source.info.sample_rate = source.decoder.sample_rate().unwrap_or(stream.sample_rate);
-        source.info.channels = channels;
-        source.info.channel_labels = labels(source.config.layout);
         source.info.total_frames = Some(total);
-        source.pending = vec![Vec::new(); channels];
+        source.stream = stream;
+        source.retarget(&[], false)?;
         Ok(source)
+    }
+
+    /// Play mix presentation `id` instead of the one that fits best.
+    pub(crate) fn set_mix(&mut self, id: u32) -> Result<(), DecodeError> {
+        if !self.stream.mix_presentations.iter().any(|m| m.id == id) {
+            return Err(DecodeError::Unsupported(format!(
+                "the file has no mix presentation {id}"
+            )));
+        }
+        let before = self.wanted_mix.replace(id);
+        self.retarget(&[], false).map(|_| ()).inspect_err(|_| {
+            self.wanted_mix = before;
+        })
+    }
+
+    /// Render for `room` from the current position on, or for headphones.
+    /// Returns whether that changed the channels, and so [`Self::info`]. On
+    /// an error everything stays as it was.
+    pub(crate) fn set_room(
+        &mut self,
+        room: &[SpeakerDescriptor],
+        headphones: bool,
+    ) -> Result<bool, DecodeError> {
+        self.retarget(room, headphones)
+    }
+
+    fn retarget(
+        &mut self,
+        room: &[SpeakerDescriptor],
+        headphones: bool,
+    ) -> Result<bool, DecodeError> {
+        // Headphones take the stream as it is: every channel gets a virtual
+        // speaker of its own.
+        let room = if headphones { &[] } else { room };
+        let mix = self.pick_mix(room, headphones)?;
+        let elements = self.elements_of(mix);
+        let content = Content::new(&self.stream, &elements);
+        let binaural = headphones && self.is_binaural(&elements);
+        let layout = target::choose(content, room);
+
+        let config = DecoderConfig {
+            layout,
+            mix_presentation_id: mix.map(u64::from),
+            ..self.config.clone()
+        };
+        let iamf = self.describe(layout, mix, binaural);
+        if config == self.config && self.info.iamf.as_ref() == Some(&iamf) {
+            return Ok(false);
+        }
+        let old = std::mem::replace(&mut self.config, config);
+        self.pending = vec![Vec::new(); layout.channel_count()];
+        if let Err(e) = self.seek(self.position) {
+            self.pending = vec![Vec::new(); old.layout.channel_count()];
+            self.config = old;
+            self.seek(self.position)?;
+            return Err(e);
+        }
+        self.info.channels = layout.channel_count();
+        self.info.channel_labels = target::labels(layout);
+        self.info.iamf = Some(iamf);
+        Ok(true)
+    }
+
+    /// The mix presentation to play: the one asked for, one made for
+    /// headphones when they are on, else the one libiamf finds to fit the
+    /// room best. `None` leaves it to libiamf.
+    fn pick_mix(
+        &self,
+        room: &[SpeakerDescriptor],
+        headphones: bool,
+    ) -> Result<Option<u32>, DecodeError> {
+        if self.wanted_mix.is_some() {
+            return Ok(self.wanted_mix);
+        }
+        if let [only] = self.stream.mix_presentations.as_slice() {
+            return Ok(Some(only.id));
+        }
+        if headphones {
+            let ready = self.mixes.iter().find(|m| self.is_binaural(&m.elements));
+            let measured = || {
+                self.mixes
+                    .iter()
+                    .find(|m| m.loudness.iter().any(|(on, _)| *on == MeasuredOn::Headphones))
+            };
+            if let Some(m) = ready.or_else(measured) {
+                return Ok(Some(m.id));
+            }
+        }
+        // libiamf picks when it reads the descriptors.
+        let config = DecoderConfig {
+            layout: target::choose(Content::new(&self.stream, &[]), room),
+            mix_presentation_id: None,
+            ..self.config.clone()
+        };
+        let mut decoder = Decoder::<i32>::new(&config).map_err(map_err)?;
+        // Descriptors count as complete once something else follows.
+        let input = [&self.descriptors[..], &[OBU_TEMPORAL_DELIMITER << 3, 0]].concat();
+        match decoder.configure(&input).map_err(map_err)? {
+            Configure::Ready { .. } => Ok(decoder
+                .mix_presentation_id()
+                .and_then(|id| u32::try_from(id).ok())),
+            Configure::NeedMoreData { .. } => Ok(None),
+        }
+    }
+
+    /// The audio elements in a mix.
+    fn elements_of(&self, mix: Option<u32>) -> Vec<u32> {
+        self.stream
+            .mix_presentations
+            .iter()
+            .find(|m| Some(m.id) == mix)
+            .map(|m| m.elements.iter().map(|e| e.element_id).collect())
+            .unwrap_or_default()
+    }
+
+    /// Whether a mix of `elements` is ready-made for headphones.
+    fn is_binaural(&self, elements: &[u32]) -> bool {
+        let [only] = elements else {
+            return false;
+        };
+        self.stream.audio_elements.iter().any(|e| {
+            e.element_id == *only
+                && e.element_type == ElementType::ChannelBased
+                && e.channel_layout_raw == BINAURAL
+        })
+    }
+
+    fn describe(&self, layout: SoundSystem, mix: Option<u32>, binaural: bool) -> IamfInfo {
+        let on = if binaural {
+            MeasuredOn::Headphones
+        } else {
+            MeasuredOn::Speakers(target::sound_system(layout))
+        };
+        IamfInfo {
+            layout: if binaural {
+                "binaural".into()
+            } else {
+                target::name(layout).into()
+            },
+            binaural,
+            mix_presentation_id: mix,
+            loudness_lkfs: self
+                .mixes
+                .iter()
+                .find(|m| Some(m.id) == mix)
+                .and_then(|m| m.loudness_on(on, target::channels_of)),
+            mix_presentations: self
+                .stream
+                .mix_presentations
+                .iter()
+                .map(|m| MixInfo {
+                    id: m.id,
+                    names: self
+                        .mixes
+                        .iter()
+                        .find(|x| x.id == m.id)
+                        .map(|x| x.names.clone())
+                        .unwrap_or_default(),
+                })
+                .collect(),
+        }
     }
 
     pub(crate) fn info(&self) -> &MediaInfo {
@@ -557,7 +686,7 @@ impl IamfSource {
     fn start_at(&mut self, index: usize) -> Result<(), DecodeError> {
         self.decoder = Decoder::new(&self.config).map_err(map_err)?;
         self.input.clear();
-        self.input.extend_from_slice(&self.descriptors);
+        self.input.extend_from_slice(&self.playable);
         self.next_unit = index;
         loop {
             match self.decoder.configure(&self.input).map_err(map_err)? {
@@ -777,24 +906,6 @@ mod tests {
         }
         let last = layout.units[2];
         assert_eq!(last.offset + last.len, s.len() as u64 - 4);
-    }
-
-    #[test]
-    fn every_decode_layout_names_its_channels() {
-        use SoundSystem::*;
-        for system in [
-            Mono,
-            Stereo,
-            Surround3_1_2,
-            Surround5_1,
-            Surround5_1_2,
-            Surround5_1_4,
-            Surround7_1,
-            Surround7_1_2,
-            Surround7_1_4,
-        ] {
-            assert_eq!(labels(system).len(), system.channel_count(), "{system:?}");
-        }
     }
 
     #[test]
