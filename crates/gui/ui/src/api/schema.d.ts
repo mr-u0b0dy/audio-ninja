@@ -388,6 +388,407 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved layouts and which one is active */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The saved layouts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayoutList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save a layout
+         * @description A copy of a preset, your own speakers, or, with neither, the layout in use (which
+         *     becomes the active one). Otherwise what plays does not change.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LayoutRequest"];
+                };
+            };
+            responses: {
+                /** @description The saved layout */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayout"];
+                    };
+                };
+                /** @description Unknown preset or invalid layout */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No layout is in use to save, or 100 are saved already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/layouts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the layout in an exported file
+         * @description Always adds a saved layout; what plays does not change.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LayoutFile"];
+                };
+            };
+            responses: {
+                /** @description The saved layout */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayout"];
+                    };
+                };
+                /** @description Not a layout file, a file from a newer version, or an invalid layout */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description 100 layouts are saved already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/layouts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The saved layout's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One saved layout */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The saved layout's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The saved layout */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayout"];
+                    };
+                };
+                /** @description No saved layout with this id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change or rename a saved layout
+         * @description `speakers` (or a `preset`) replaces the speakers; a `name` alone renames the
+         *     layout. A change to the active layout applies at once.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The saved layout's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LayoutRequest"];
+                };
+            };
+            responses: {
+                /** @description The changed layout */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayout"];
+                    };
+                };
+                /** @description Invalid layout; nothing changed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No saved layout with this id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The active layout cannot change now (a calibration runs, or an output cannot open) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Delete a saved layout
+         * @description Deleting the active layout changes nothing that plays.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The saved layout's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No saved layout with this id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/layouts/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The saved layout's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play on a saved layout
+         * @description Speakers whose ids match keep their routes; the others get the routes they had when
+         *     this layout was last in use. While audio plays, the sound fades out and in again
+         *     instead of clicking.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The saved layout's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The layout now in use, with routing_mode and needs_wiring */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedLayout"];
+                    };
+                };
+                /** @description No saved layout with this id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description A calibration runs, or an output cannot open; the old layout plays on */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/layouts/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The saved layout's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A saved layout as a file */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The saved layout's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file, as an attachment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LayoutFile"];
+                    };
+                };
+                /** @description No saved layout with this id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/play": {
         parameters: {
             query?: never;
@@ -3011,6 +3412,8 @@ export interface components {
         SpeakersEvent: {
             /** @description Ids of the layout's speakers, in order */
             layout_speakers: string[];
+            /** @description The saved layout in use; null when the layout in use is not saved */
+            active_layout: string | null;
             /** @enum {string} */
             routing_mode: "auto" | "manual";
             routes: components["schemas"]["Route"][];
@@ -3210,7 +3613,77 @@ export interface components {
                 distance: number;
                 /** Format: float */
                 max_spl_db?: number;
+                /**
+                 * Format: double
+                 * @description Seconds
+                 * @default 0
+                 */
+                latency: number;
             }[];
+        };
+        SavedLayoutList: {
+            /**
+             * @description Id of the saved layout in use; null when the layout in use is not saved
+             * @example living-room
+             */
+            active: string | null;
+            layouts: {
+                /** @example living-room */
+                id: string;
+                /** @example Living room */
+                name: string;
+                /** @example 5.1 */
+                based_on?: string;
+                /** @example 6 */
+                speaker_count: number;
+                active: boolean;
+            }[];
+        };
+        SavedLayout: components["schemas"]["SpeakerLayout"] & {
+            /**
+             * @description Made from the first name; stays when the layout is renamed
+             * @example living-room
+             */
+            id: string;
+            /** @description This layout is the one in use */
+            active: boolean;
+            /**
+             * @description Only after a call that put the layout in use
+             * @enum {string}
+             */
+            routing_mode?: "auto" | "manual";
+            /** @description Only after a call that put the layout in use; the speakers that play nothing until they are routed */
+            needs_wiring?: string[];
+        };
+        LayoutFile: {
+            /** @enum {string} */
+            format: "audio-ninja-layout";
+            /** @example 1 */
+            version: number;
+            layout: {
+                /** @example Living room */
+                name: string;
+                /** @example 5.1 */
+                based_on?: string;
+                speakers: {
+                    id: string;
+                    name?: string;
+                    /** @example M+030 */
+                    label?: string;
+                    /** @enum {string} */
+                    kind?: "full_range" | "subwoofer";
+                    /** Format: float */
+                    azimuth?: number;
+                    /** Format: float */
+                    elevation?: number;
+                    /** Format: float */
+                    distance?: number;
+                    /** Format: float */
+                    max_spl_db?: number;
+                    /** Format: double */
+                    latency?: number;
+                }[];
+            };
         };
         TransportStatus: {
             /**
@@ -3393,6 +3866,10 @@ export interface components {
                 http_streams?: Record<string, never>[];
                 /** @description The saved play queue; absent when empty */
                 queue?: Record<string, never>;
+                /** @description Id of the saved layout in use; absent when there is none */
+                active_layout?: string;
+                /** @description Saved layouts with the wiring they had when last in use; absent when there are none */
+                saved_layouts?: Record<string, never>[];
                 /** @description How the API is reached (setup file version 2) */
                 api?: {
                     /**

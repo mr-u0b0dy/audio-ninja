@@ -260,6 +260,23 @@ curl -X POST http://127.0.0.1:8080/api/v1/layout \
 The response is the new layout. Change a speaker's name, position or label by sending
 the layout again with the same ids; its routes stay.
 
+### Saved Layouts
+
+```bash
+# Copy a preset, switch to it, and share it
+curl -X POST http://127.0.0.1:8080/api/v1/layouts \
+  -H "Content-Type: application/json" \
+  -d '{"preset": "5.1", "name": "Living room"}'
+curl -X POST http://127.0.0.1:8080/api/v1/layouts/living-room/activate
+curl -OJ http://127.0.0.1:8080/api/v1/layouts/living-room/export
+
+# On another computer
+curl -X POST http://127.0.0.1:8080/api/v1/layouts/import \
+  -H "Content-Type: application/json" -d @living-room.layout.json
+```
+
+See [Saved speaker layouts](../guide/saved-layouts.md) for how wiring follows a switch.
+
 ## Transport Control
 
 ### Start Streaming

@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
+  while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
+  preset, your own speakers, or the layout in use), changes, deletes, activates, exports
+  and imports them; `audio-ninja layout list|save|new|use|rename|delete|export|import` does
+  the same, and the browser GUI has a Saved layouts panel. A switch keeps the wiring of
+  speakers whose ids match, brings back what each layout had before, and lists the speakers
+  left to wire. While playing it is a 20 ms fade out and in instead of a click; when the
+  outputs change, the old ones play out first. Files are versioned JSON without the wiring.
+  Kept in the setup file (`active_layout`, `[[saved_layouts]]`; older files load with none).
+  The `speakers` event gains `active_layout`, and layout requests take a speaker `latency`.
+  Tested with simulated outputs only.
 - **Typed API client and live state for the new app (roadmap J2)**: `crates/gui/ui/src/api/`
   has TypeScript types generated from `crates/daemon/openapi.yaml` (CI fails when they are
   stale; `make ui-types` updates them), a small client with token support and clear errors,

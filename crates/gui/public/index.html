@@ -318,6 +318,31 @@
                 </section>
 
                 <section class="module span-12">
+                    <h2 class="module-title">Saved layouts</h2>
+                    <p class="help">Keep a layout for each way you listen and switch while music plays. Each remembers its wiring.</p>
+                    <div class="table-scroll">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Name</th><th>Based on</th><th class="num">Speakers</th><th><span class="sr-only">Actions</span></th></tr>
+                        </thead>
+                        <tbody id="savedLayoutsBody">
+                            <tr><td colspan="4" class="empty">No saved layouts yet.</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <div class="field narrow">
+                        <label class="field-label" for="savedLayoutName">Name</label>
+                        <input type="text" id="savedLayoutName" maxlength="64" placeholder="Living room">
+                    </div>
+                    <div class="actions">
+                        <button id="savePresetCopyBtn" class="btn">Start from the preset above</button>
+                        <button id="saveCurrentLayoutBtn" class="btn">Save the layout in use</button>
+                        <button id="importLayoutBtn" class="btn">Import a file</button>
+                        <input type="file" id="importLayoutFile" accept=".json,application/json" hidden>
+                    </div>
+                </section>
+
+                <section class="module span-12">
                     <div class="module-head">
                         <h2 class="module-title">Wiring</h2>
                         <span id="routingMode" class="pill">Auto</span>

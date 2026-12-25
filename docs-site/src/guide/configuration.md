@@ -176,6 +176,23 @@ name = "Kitchen"
 location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
+
+# Saved layouts; `active_layout` at the top of the file names the one in use.
+# `routes` is its wiring when it was last in use.
+[[saved_layouts]]
+id = "living-room"
+
+[saved_layouts.layout]
+name = "Living room"
+based_on = "5.1"
+
+[[saved_layouts.layout.speakers]]
+id = "FL"
+# ... as in [[layout.speakers]]
+
+[[saved_layouts.routes]]
+speaker_id = "FL"
+# ... as in [[routes]]
 ```
 
 Every section is optional. Missing settings take their defaults. An `[api]` section
@@ -243,6 +260,9 @@ can rename, move or relabel speakers later without losing their routes. Set it w
 `POST /api/v1/layout`; the [API reference](../api/reference.md#layout-configuration)
 has the details. Stereo zones fold a custom layout into stereo by each speaker's label
 or position, so ids don't need to follow any naming.
+
+To keep several layouts and switch between them, see [Saved speaker
+layouts](saved-layouts.md).
 
 ## Logging
 
