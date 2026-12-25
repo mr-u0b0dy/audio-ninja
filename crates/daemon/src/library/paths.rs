@@ -105,28 +105,37 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// Why a name cannot be given to an upload.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NameError {
+    #[error("{0:?} is not a file name")]
+    NotPlain(String),
+    #[error("{0:?} is not a file type that can be played; send one of: {list}", list = EXTENSIONS.join(", "))]
+    NotAudio(String),
+}
+
 /// The name an uploaded file is stored under, from the name the sender gave:
 /// refused if it is not one plain name, otherwise made safe for every file
 /// system.
-pub fn upload_name(name: &str) -> Result<String, String> {
-    let name = name.trim();
-    if !is_plain_name(name) {
-        return Err(format!("{name:?} is not a file name"));
+pub fn upload_name(given: &str) -> Result<String, NameError> {
+    // First, so that a name from a phone may hold what Windows does not take.
+    let name = given
+        .trim()
+        .replace(['<', '>', ':', '"', '|', '?', '*'], "_");
+    if !is_plain_name(&name) {
+        return Err(NameError::NotPlain(given.into()));
     }
-    if !is_audio_name(name) {
-        return Err(format!(
-            "{name:?} is not a file type that can be played; send one of: {}",
-            EXTENSIONS.join(", ")
-        ));
+    if !is_audio_name(&name) {
+        return Err(NameError::NotAudio(given.into()));
     }
-    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name.as_str(), ""));
     let mut out = String::new();
     for c in stem.chars() {
         // Most file systems take 255 bytes; leave room for " (2)".
         if out.len() + c.len_utf8() > 180 {
             break;
         }
-        out.push(if r#"<>:"|?*"#.contains(c) { '_' } else { c });
+        out.push(c);
     }
     let out = out.trim_end_matches([' ', '.']);
     let reserved = {

@@ -39,7 +39,7 @@ use crate::audio_engine::PlayState;
 use crate::queue::{QueueItem, QueueView};
 use crate::AppState;
 use index::{Index, Item, Known};
-use paths::PathError;
+use paths::{NameError, PathError};
 pub use uploads::UploadSettings;
 use uploads::{Chunk, UploadError};
 
@@ -889,12 +889,11 @@ pub async fn upload(
         .map_err(|e| error_response(StatusCode::FORBIDDEN, e))?;
     let settings = library.config().uploads;
     let name = paths::upload_name(&q.name).map_err(|e| {
-        let code = if paths::is_plain_name(q.name.trim()) {
-            StatusCode::UNSUPPORTED_MEDIA_TYPE
-        } else {
-            StatusCode::BAD_REQUEST
+        let code = match e {
+            NameError::NotAudio(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            NameError::NotPlain(_) => StatusCode::BAD_REQUEST,
         };
-        error_response(code, e)
+        error_response(code, e.to_string())
     })?;
     check_headers(&headers, &settings)?;
     let slot = library.slots.clone().try_acquire_owned().map_err(|_| {
