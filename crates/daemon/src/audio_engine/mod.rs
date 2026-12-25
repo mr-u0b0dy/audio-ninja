@@ -725,15 +725,15 @@ impl EngineThread {
         layout: &SpeakerLayout,
         routes: Vec<Route>,
     ) -> Result<(), ControlError> {
-        if self.tone.as_ref().is_some_and(|t| t.program.is_some()) {
-            return Err(ControlError::Conflict(
-                "a calibration is running; let it finish or cancel it first".into(),
-            ));
-        }
         let speakers = layout.ids();
         let gains = ZoneDownmix::from_layout(layout).gains().to_vec();
         if speakers == self.layout && gains == self.zone_gains && routes == self.routes {
             return Ok(());
+        }
+        if self.tone.as_ref().is_some_and(|t| t.program.is_some()) {
+            return Err(ControlError::Conflict(
+                "a calibration is running; let it finish or cancel it first".into(),
+            ));
         }
         self.stop_tone();
         let playing = self.snap.state == PlayState::Playing && self.outputs.is_some();

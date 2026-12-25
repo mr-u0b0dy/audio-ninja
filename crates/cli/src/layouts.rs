@@ -46,7 +46,7 @@ pub enum SavedLayoutCommands {
     Export {
         /// Saved layout: its name or id
         layout: String,
-        /// File to write (`-` for standard output) [default: <id>.layout.json]
+        /// File to write (`-` for standard output) [default: the id and `.layout.json`]
         file: Option<PathBuf>,
     },
     /// Save the layout in an exported file
