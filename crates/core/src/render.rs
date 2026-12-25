@@ -47,6 +47,7 @@ impl Default for RenderOptions {
         Self {
             target_layout: SpeakerLayout {
                 name: "stereo".into(),
+                based_on: None,
                 speakers: Vec::new(),
             },
             headroom_db: 3.0,

@@ -109,5 +109,3 @@ shows `pcm_s16le, 48000 Hz, stereo` (or the rate of what is playing). In
 - MP3 is not offered: there is no permissively licensed MP3 encoder.
 - Only 200 ms of a player's buffering is made up for; with longer buffers, the stream plays
   behind the rest of the room by `latency_ms`.
-- The stereo fold-down is chosen from speaker names (`FL`, `SR`, `TFL`, …) until layouts give
-  every speaker a position.
