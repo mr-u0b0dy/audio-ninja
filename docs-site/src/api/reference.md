@@ -885,8 +885,8 @@ when the item can't be loaded (a missing file, an unreachable stream).
 
 ### Streams & stereo zones
 
-A **stereo zone** is a sink that can only play stereo (an HTTP stream today; DLNA and Cast
-speakers later). It never gets speakers routed to it one by one: it always plays the whole
+A **stereo zone** is a sink that can only play stereo (an HTTP stream or a DLNA renderer;
+Cast speakers later). It never gets speakers routed to it one by one: it always plays the whole
 layout folded into two channels (fronts at full level, centre and same-side surrounds and
 heights at −3 dB, subwoofers left out). Each speaker's side and level come from its
 BS.2051 label, or from its position when it has none, so custom speaker ids work too. Zones play next to the routed speakers, or next to the
@@ -906,7 +906,14 @@ Replace the zones (an empty list removes them all). Applies while playing.
 ```
 
 Returns `400` for an unknown sink, a sink that is not a stereo zone, or one listed twice,
-and `409` if a sink cannot open. Saved in the setup.
+and `409` if a sink cannot open. Saved in the setup, with any DLNA renderers in the zones.
+
+Both answers add `warnings` when a zone may not play:
+
+```json
+{ "zones": ["dlna:RINCON_000E58A0B1C201400_MR"],
+  "warnings": ["Kitchen: the daemon listens on this computer only, so the renderer cannot fetch the stream; …"] }
+```
 
 #### `GET /streams`
 The HTTP audio streams (`http:<name>` sinks). Each lists its paths with the stream's share
@@ -971,6 +978,69 @@ While nothing plays the stream carries silence, so players keep the connection. 
 engine changes sample rate, connections end and players reconnect at the new rate. MP3 is
 not offered: there is no permissively licensed encoder.
 
+### DLNA renderers
+
+DLNA/UPnP renderers (Sonos included) found by SSDP, or saved in the setup, are stereo-zone
+sinks `dlna:<udn>` (kind `dlna`). Put one in the zones to play the layout on it: the daemon
+points it at its own HTTP stream with `SetAVTransportURI` and `Play`, and sends `Stop` a few
+seconds after the zone closes. Renderers on other devices can only fetch their stream when
+the daemon listens beyond loopback (`--bind 0.0.0.0`). See
+[DLNA and Sonos speakers](../guide/dlna.md). Tested in simulation only.
+
+#### `GET /dlna`
+```json
+{
+  "enabled": true,
+  "discovering": true,
+  "network_reachable": true,
+  "renderers": [
+    {
+      "id": "dlna:RINCON_000E58A0B1C201400_MR",
+      "udn": "RINCON_000E58A0B1C201400_MR",
+      "name": "Kitchen",
+      "manufacturer": "Sonos, Inc.",
+      "model": "Sonos One",
+      "address": "192.168.1.20",
+      "online": true,
+      "buffer_ms": 2000,
+      "latency_ms": 1800,
+      "format": null,
+      "supported_formats": ["flac", "wav", "l16"],
+      "playing_format": "flac",
+      "state": "playing",
+      "last_error": null,
+      "in_use": true,
+      "clients": 1,
+      "has_volume": true
+    }
+  ]
+}
+```
+
+`state` is `idle`, `starting`, `playing` or `error` (with `last_error`). `buffer_ms` is how
+much the renderer buffers (default 2000); `latency_ms` is the part not made up by sending
+early, as for streams. `warning` appears when the daemon listens on loopback only.
+
+#### `POST /dlna/search`
+Search now (about 3 s) and return the same as `GET /dlna`. `409` if DLNA is off.
+
+#### `GET /dlna/{udn}`
+One renderer; `404` if unknown.
+
+#### `POST /dlna/{udn}`
+Set its buffering or format; saved in the setup. A renderer in use reopens with the new
+latency, or restarts with the new format.
+
+```json
+{ "buffer_ms": 2500, "format": "wav" }
+```
+
+`buffer_ms` is 0–30000; `format` is `flac`, `wav`, `l16` or `auto`. `400` otherwise.
+
+#### `GET /dlna/{udn}/volume`, `POST /dlna/{udn}/volume`
+The renderer's own volume, 0–100 (UPnP RenderingControl): `{ "volume": 40 }`. `400` above
+100, `502` if the renderer does not answer or has no volume control.
+
 ## Audio Output
 
 The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).
@@ -1031,6 +1101,12 @@ made with `POST /streams` are saved in the setup instead. See
 ```bash
 audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
 ```
+
+### DLNA renderers
+
+The daemon searches for DLNA/UPnP renderers with SSDP when it starts and every minute;
+`--no-dlna-search` turns that off (saved renderers still work). See
+[DLNA and Sonos speakers](../guide/dlna.md).
 
 ### AES67 stream
 

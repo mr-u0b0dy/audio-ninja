@@ -82,6 +82,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reconnects, and the player's buffering reported as latency (`latency_ms`,
   `device_latency_ms`). New `--http-stream`, `GET/POST /api/v1/streams`,
   `DELETE /api/v1/streams/{name}`. Tested in simulation / loopback only.
+- **DLNA/UPnP renderers, Sonos included (roadmap C1)**: renderers found by SSDP are
+  stereo-zone sinks `dlna:<udn>`. In a zone, the daemon points the renderer at its own HTTP
+  stream (FLAC, WAV or L16, from what it lists) with `SetAVTransportURI`/`Play`, restarts it if
+  it drops the stream, and sends `Stop` when the zone closes. Per-renderer buffering (the delay
+  behind other outputs, default 2000 ms) and format, and volume through RenderingControl.
+  New `GET /api/v1/dlna`, `POST /api/v1/dlna/search`, `GET|POST /api/v1/dlna/{udn}`,
+  `GET|POST /api/v1/dlna/{udn}/volume`, `--no-dlna-search`, `audio-ninja dlna` commands, a
+  `[[dlna]]` setup section (older files load unchanged), and `warnings` in the zones answer
+  when a renderer cannot reach a daemon that listens on loopback only. GUI and CLI label zone
+  sinks "Stereo zone". Tested against a simulated renderer only.
 - **Stereo zones**: `GET/POST /api/v1/zones`; sinks with `capabilities.stereo_zone` play a
   downmix of the whole layout next to the routed speakers. Streams and zones are saved in
   the setup (older setup files load unchanged).
