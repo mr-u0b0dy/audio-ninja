@@ -1,0 +1,410 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`draws 2.1 1`] = `
+"-224 -224 448 432
+rings 170
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle"
+`;
+
+exports[`draws 3.0 1`] = `
+"-208 -208 416 416
+rings 170
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle"
+`;
+
+exports[`draws 3.1 1`] = `
+"-224 -224 448 432
+rings 170
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle"
+`;
+
+exports[`draws 3.1.2 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle"
+`;
+
+exports[`draws 5.1 1`] = `
+"-224 -224 448 432
+rings 170
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 5.1.2 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Top front right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 5.1.4 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Top front right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Top rear left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Top rear right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 5.1.4.1 1`] = `
+"-224 -252 448 460
+rings 170 90
+Bottom front centre: circle translate(0 -214), "BFC" at 0 -18 middle
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Top front right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Top rear left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Top rear right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 5.1.4-wides 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Wide left: circle translate(-147.2 -85), "WL" at 0 30 middle
+Wide right: circle translate(147.2 -85), "WR" at 0 30 middle
+Top front left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Top front right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Top rear left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Top rear right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 7.1 1`] = `
+"-224 -224 448 432
+rings 170
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 7.1.2 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 7.1.4 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 7.1.5.4 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Bottom front left: circle translate(-151.3 -151.3), "BFL" at 0 -18 middle
+Bottom front right: circle translate(151.3 -151.3), "BFR" at 0 -18 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Overhead: path translate(0 -38), "TC" at 0 -22.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle
+Bottom rear left: circle translate(-151.3 151.3), "BRL" at 0 26 middle
+Bottom rear right: circle translate(151.3 151.3), "BRR" at 0 26 middle"
+`;
+
+exports[`draws 7.2.3 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Subwoofer 2: rect translate(185.3 -185.3), "LFE2" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear centre: path translate(0 90), "TRC" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 7.2.4 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Subwoofer 2: rect translate(185.3 -185.3), "LFE2" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 9.1.4 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Wide left: circle translate(-147.2 -85), "WL" at 0 30 middle
+Wide right: circle translate(147.2 -85), "WR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 9.1.4-screen 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Screen edge left: circle translate(-44 -164.2), "SCL" at 0 30 middle
+Screen edge right: circle translate(44 -164.2), "SCR" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 9.1.6 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Wide left: circle translate(-147.2 -85), "WL" at 0 30 middle
+Wide right: circle translate(147.2 -85), "WR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Top side left: path translate(-90 0), "TSL" at 0 30.5 middle
+Top side right: path translate(90 0), "TSR" at 0 30.5 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 9.1-height 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Front height left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Front height right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Surround height left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Surround height right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 9.2.6 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Subwoofer 2: rect translate(185.3 -185.3), "LFE2" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Wide left: circle translate(-147.2 -85), "WL" at 0 30 middle
+Wide right: circle translate(147.2 -85), "WR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Top side left: path translate(-90 0), "TSL" at 0 30.5 middle
+Top side right: path translate(90 0), "TSR" at 0 30.5 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 10.1-height 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Front height left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Front height right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Overhead: path translate(0 -38), "TC" at 0 -22.5 middle
+Surround height left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Surround height right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 11.1-height 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Centre height: path translate(0 -90), "TFC" at 0 30.5 middle
+Front height left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Front height right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Overhead: path translate(0 -38), "TC" at 20.5 4 start
+Surround height left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Surround height right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Side left: circle translate(-159.7 58.1), "SL" at 0 30 middle
+Side right: circle translate(159.7 58.1), "SR" at 0 30 middle"
+`;
+
+exports[`draws 13.1-height 1`] = `
+"-224 -224 448 432
+rings 170 90
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Centre height: path translate(0 -90), "TFC" at 0 30.5 middle
+Front height left: path translate(-45 -77.9), "TFL" at 0 30.5 middle
+Front height right: path translate(45 -77.9), "TFR" at 0 30.5 middle
+Overhead: path translate(0 -38), "TC" at 20.5 4 start
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Surround height left: path translate(-84.6 30.8), "TRL" at 0 30.5 middle
+Surround height right: path translate(84.6 30.8), "TRR" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws 22.2 1`] = `
+"-224 -252 448 460
+rings 170 90
+Bottom front centre: circle translate(0 -214), "BFC" at 0 -18 middle
+Subwoofer: rect translate(-185.3 -185.3), "LFE" at 0 28 middle
+Subwoofer 2: rect translate(185.3 -185.3), "LFE2" at 0 28 middle
+Centre: circle translate(0 -170), "C" at 0 30 middle
+Bottom front left: circle translate(-151.3 -151.3), "BFL" at 0 -18 middle
+Bottom front right: circle translate(151.3 -151.3), "BFR" at 0 -18 middle
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle
+Top front centre: path translate(0 -90), "TFC" at 0 30.5 middle
+Wide left: circle translate(-147.2 -85), "WL" at 0 30 middle
+Wide right: circle translate(147.2 -85), "WR" at 0 30 middle
+Top front left: path translate(-63.6 -63.6), "TFL" at 0 30.5 middle
+Top front right: path translate(63.6 -63.6), "TFR" at 0 30.5 middle
+Overhead: path translate(0 -38), "TC" at 20.5 4 start
+Side left: circle translate(-170 0), "SL" at 0 30 middle
+Top side left: path translate(-90 0), "TSL" at 0 30.5 middle
+Top side right: path translate(90 0), "TSR" at 0 30.5 middle
+Side right: circle translate(170 0), "SR" at 0 30 middle
+Top rear left: path translate(-63.6 63.6), "TRL" at 0 30.5 middle
+Top rear right: path translate(63.6 63.6), "TRR" at 0 30.5 middle
+Top rear centre: path translate(0 90), "TRC" at 0 30.5 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle
+Rear centre: circle translate(0 170), "RC" at 0 30 middle"
+`;
+
+exports[`draws mono 1`] = `
+"-208 -208 416 416
+rings 170
+Centre: circle translate(0 -170), "C" at 0 30 middle"
+`;
+
+exports[`draws quad 1`] = `
+"-208 -208 416 416
+rings 170
+Front left: circle translate(-120.2 -120.2), "FL" at 0 30 middle
+Front right: circle translate(120.2 -120.2), "FR" at 0 30 middle
+Rear left: circle translate(-120.2 120.2), "RL" at 0 30 middle
+Rear right: circle translate(120.2 120.2), "RR" at 0 30 middle"
+`;
+
+exports[`draws stereo 1`] = `
+"-208 -208 416 416
+rings 170
+Front left: circle translate(-85 -147.2), "FL" at 0 30 middle
+Front right: circle translate(85 -147.2), "FR" at 0 30 middle"
+`;

@@ -2,7 +2,7 @@ import { useDaemonState } from '../api';
 import { formatTime } from './nowPlaying';
 import './player.css';
 
-/** How far along the file is; "Live" for what has no end. Seeking comes with J4. */
+/** How far along the file is; "Live" for what has no end. `Seek` can also move it. */
 export function Progress() {
   const seconds = useDaemonState((s) =>
     s.position ? Math.floor(s.position.position / s.position.sample_rate) : undefined,

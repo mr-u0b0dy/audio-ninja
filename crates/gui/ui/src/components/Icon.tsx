@@ -2,6 +2,8 @@
 const PATHS = {
   play: <path d="M7 5l12 7-12 7z" fill="currentColor" stroke="none" />,
   pause: <path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor" stroke="none" />,
+  previous: <path d="M6 5v14M19 5L9 12l10 7z" />,
+  next: <path d="M18 5v14M5 5l10 7-10 7z" />,
   sources: <path d="M4 6h16M4 12h16M4 18h10" />,
   room: (
     <>

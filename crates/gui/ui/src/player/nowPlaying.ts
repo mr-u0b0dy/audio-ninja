@@ -24,13 +24,15 @@ export function describeNowPlaying(
   }
   if (file === null) return null;
   const queued = queue?.items.find((item) => item.id === queue.current && item.file === file);
+  const named = nameOfFile(file);
+  return { ...named, title: queued?.title ?? named.title };
+}
+
+export function nameOfFile(path: string): NowPlaying {
   // The daemon may run on another system than this one: both kinds of separator count.
-  const name = file.split(/[\\/]/).pop() || file;
+  const name = path.split(/[\\/]/).pop() || path;
   const [, base, extension] = /^(.+)\.([^.]+)$/.exec(name) ?? [];
-  return {
-    title: queued?.title ?? base ?? name,
-    detail: extension ? `${extension.toUpperCase()} file` : 'File',
-  };
+  return { title: base ?? name, detail: extension ? `${extension.toUpperCase()} file` : 'File' };
 }
 
 function streamState(stream: Schemas['NetStreamStatus']): string | null {
