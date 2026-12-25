@@ -12,42 +12,69 @@ export interface Player {
   /** False while the daemon is away or there is nothing to play. */
   canPlay: boolean;
   toggle: () => void;
+  /** Whether the queue has an item to go to. */
+  canSkip: { previous: boolean; next: boolean };
+  skip: (to: 'previous' | 'next') => void;
+  /** Go to a frame of the file. Resolves once the daemon has answered. */
+  seek: (frame: number) => Promise<void>;
   volume: Volume;
   /** Why the last change didn't work, until the next one or `dismiss`. */
   problem: string | null;
   dismiss: () => void;
 }
 
-/** What is playing, play and pause, and the volume. */
+/** What is playing, the transport and the volume. */
 export function usePlayer(): Player {
   const store = useDaemonStore();
   const transport = useDaemonState((s) => s.transport);
   const queue = useDaemonState((s) => s.queue);
+  const receivers = useDaemonState((s) => s.receivers);
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const [problem, setProblem] = useState<string | null>(null);
   const volume = useVolume(setProblem);
 
-  const now = describeNowPlaying(transport, queue);
+  const now = describeNowPlaying(transport, queue, receivers);
   const playing = transport?.transport_state === 'Playing';
   const queued = (queue?.items.length ?? 0) > 0;
 
-  const toggle = useCallback(() => {
+  const run = useCallback(async (what: string, call: Promise<unknown>) => {
     setProblem(null);
-    const press = playing
-      ? store.api.post('/transport/pause')
-      : now
-        ? store.api.post('/transport/play')
-        : store.api.post('/queue/play');
-    press.catch((error: unknown) => {
+    try {
+      await call;
+    } catch (error) {
       const why = error instanceof ApiError ? error.message : 'something went wrong';
-      setProblem(`Couldn't ${playing ? 'pause' : 'play'}: ${why}`);
-    });
-  }, [store, playing, now]);
+      setProblem(`Couldn't ${what}: ${why}`);
+    }
+  }, []);
+
+  const toggle = useCallback(() => {
+    if (playing) void run('pause', store.api.post('/transport/pause'));
+    else void run('play', store.api.post(now ? '/transport/play' : '/queue/play'));
+  }, [run, store, playing, now]);
+
+  const skip = useCallback(
+    (to: 'previous' | 'next') => {
+      if (to === 'next') void run('play the next one', store.api.post('/queue/next'));
+      else void run('play the previous one', store.api.post('/queue/previous'));
+    },
+    [run, store],
+  );
+
+  const seek = useCallback(
+    (position: number) =>
+      run('go to that place', store.api.post('/transport/seek', { body: { position } })),
+    [run, store],
+  );
 
   const dismiss = useCallback(() => {
     setProblem(null);
   }, []);
 
   const canPlay = live && (now !== null || queued);
-  return { now, playing, canPlay, toggle, volume, problem, dismiss };
+  // With nothing current, next plays the first item; previous at the first plays it again.
+  const canSkip = {
+    previous: live && queued && queue?.current_index != null,
+    next: live && (queue?.items.length ?? 0) > (queue?.current_index ?? -1) + 1,
+  };
+  return { now, playing, canPlay, toggle, canSkip, skip, seek, volume, problem, dismiss };
 }

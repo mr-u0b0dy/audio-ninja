@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
+  from above, each lit by its real level, with height speakers on a ring of their own, subs and
+  stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
+  "Stereo → your 7.1.4 room", previous and next, a position slider you can drag, the volume and
+  the next items of the queue. The arrow keys move between speakers and screen readers hear each
+  one's name and whether it plays; with reduced motion the glow stands still. Tested with
+  simulated outputs only.
 - **Preset layout library (roadmap L2)**: 27 ready-made layouts, up from 9, in four groups:
   small rooms (mono to 3.1.2 and quad), home theatre extras (5.1.4 with wides, 7.2.4, 9.1.4,
   9.2.6, and 9.1 to 13.1 with heights in the style of Auro-3D), the IAMF layouts, and ITU-R
