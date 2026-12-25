@@ -884,6 +884,34 @@ codec.
 { "id": "rtp:living-left", "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] } }
 ```
 
+Network speakers that ask for what they hear (`audio-ninja-speaker --mode`) are listed in
+`listeners`, apart from the room's outputs, while they are connected:
+
+```json
+{
+  "listeners": [
+    {
+      "id": "rtp:phone",
+      "name": "Phone",
+      "mode": "binaural",
+      "facing": 0,
+      "problem": null,
+      "underruns": 0,
+      "device_errors": 0
+    }
+  ]
+}
+```
+
+`mode` is `binaural` (the whole layout on headphones), `stereo_zone` (a stereo mix of it) or
+`channel:<speaker id>`. `facing` is how far the listener is turned to the right of the front, in
+degrees. `problem` says why it does not hear what it asked for, for example because the layout
+has no such speaker. While a speaker asks for a mix, its sink has two channels and
+`discrete_channels` is `false` (`stereo_zone` is `true` for a stereo mix only): it cannot be
+wired to a layout speaker, and a route it already had waits. The `sinks` event carries
+`listeners` too, without the counters. See
+[Headphones and stereo mixes](../guide/network-speakers.md#headphones-and-stereo-mixes).
+
 #### `POST /sinks/codec`
 Choose what a network speaker or Snapcast client is sent: `pcm` (the default), `flac`
 (Snapcast only) or `opus`. The speaker need not be connected. While playing, its stream

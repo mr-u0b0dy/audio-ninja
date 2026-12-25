@@ -1283,6 +1283,7 @@ pub async fn list_sinks(
         "sinks": sinks,
         "default_sink": snap.default_sink,
         "active": snap.sinks,
+        "listeners": snap.listeners,
     })))
 }
 
@@ -1357,6 +1358,26 @@ pub async fn set_routing(
     Json(req): Json<RoutingRequest>,
 ) -> Result<Json<RoutingView>, ApiError> {
     let audio = state.engine.read().await.audio();
+    // A headphone listener or stereo zone is not a room speaker. One that was
+    // wired before it asked for a mix keeps its route for when it stops.
+    let wired = audio.snapshot().routes;
+    let mix = audio_ninja::sink::rtp::installed().and_then(|server| {
+        req.routes.iter().find(|r| {
+            let id = r.sink_id.strip_prefix(audio_ninja::sink::rtp::PREFIX);
+            let asks = id.and_then(|id| server.request(id));
+            asks.is_some_and(|a| a.mode.is_mix()) && !wired.iter().any(|w| w.sink_id == r.sink_id)
+        })
+    });
+    if let Some(r) = mix {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "{} asked for a mix of the whole layout, so it cannot be {}: start it without \
+                 --mode first",
+                r.sink_id, r.speaker_id
+            ),
+        ));
+    }
     let routes = req.routes.clone();
     blocking(move || audio.set_routing(routes)).await?;
     state.remember(move |cfg| cfg.routes = req.routes).await;

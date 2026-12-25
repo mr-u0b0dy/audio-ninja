@@ -10,6 +10,7 @@ use std::thread::JoinHandle;
 
 use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
+use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveStats};
 use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
@@ -146,6 +147,22 @@ pub struct SinkStatus {
     pub total_latency_ms: f64,
 }
 
+/// A network speaker that asks for what it hears.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ListenerStatus {
+    /// Its sink id, `rtp:<speaker id>`.
+    pub id: String,
+    pub name: String,
+    /// `channel:<speaker id>`, `stereo_zone` or `binaural`.
+    pub mode: RenderMode,
+    /// Which way the listener faces, in degrees to the right of the front.
+    pub facing: i16,
+    /// Why it does not hear what it asked for.
+    pub problem: Option<String>,
+    pub underruns: u64,
+    pub device_errors: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LatencyStageMs {
     pub name: String,
@@ -191,6 +208,9 @@ pub struct EngineSnapshot {
     pub routes: Vec<Route>,
     /// Stereo-zone sinks playing a downmix of the whole layout.
     pub zones: Vec<String>,
+    /// Network speakers that ask for a channel, a stereo mix or a headphone
+    /// mix, while they are there.
+    pub listeners: Vec<ListenerStatus>,
     pub layout_speakers: Vec<String>,
     /// Speaker currently playing the test tone.
     pub test_tone: Option<String>,

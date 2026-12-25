@@ -19,10 +19,12 @@
 //! speaker on the channel [`auto_channels`] gives it. *Manual* routing wires each layout speaker to a sink channel.
 //! The first sink is the master: it paces decoding and its consumed frames
 //! are the audible position. Other sinks take what fits; the rest is counted
-//! as overruns. Each sink's drift from the timeline is followed by
+//! as overruns. Network speakers that ask for a channel or a mix of their own
+//! are fed from the same bed next to the sinks (`listeners.rs`). Each sink's drift from the timeline is followed by
 //! slipping single frames (`Outputs::align` in `outputs.rs`).
 
 mod handle;
+mod listeners;
 mod outputs;
 
 use std::path::PathBuf;
@@ -34,6 +36,7 @@ use std::time::{Duration, Instant};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{DecodeError, FileDecoder, MediaInfo};
 use audio_ninja::layout::Label;
+use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveRead};
 use audio_ninja::meter::measure_into;
 use audio_ninja::netstream::{NetRead, NetStream};
@@ -43,7 +46,7 @@ use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
 };
 use audio_ninja::sink::{
-    default_sink_id, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
+    default_sink_id, open_sink_with_channels, probe_sink, probe_wired, rtp, SinkKind, SpeakerSink,
 };
 use audio_ninja::spatial::{
     auto_channels, labels_for_count, room_labels, speakers_for_count, PositionMap, Spread,
@@ -52,11 +55,12 @@ use audio_ninja::{AudioBlock, SpeakerDescriptor, SpeakerLayout};
 use tracing::{info, warn};
 
 pub use handle::{
-    AudioEngine, AudioEngineHandle, ControlError, EngineSnapshot, LatencyStageMs, LiveStatus,
-    MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan, SinkStatus, SpeakerLevel,
-    TapData,
+    AudioEngine, AudioEngineHandle, ControlError, EngineSnapshot, LatencyStageMs, ListenerStatus,
+    LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan, SinkStatus,
+    SpeakerLevel, TapData,
 };
 use handle::{Command, Reply};
+use listeners::{Bed, Listeners};
 use outputs::{update_speaker_levels, write_block, Outputs};
 
 /// Frames decoded and rendered per block.
@@ -69,6 +73,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const FLUSH_TIMEOUT: Duration = Duration::from_millis(500);
 /// Minimum interval between snapshot updates while playing.
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(20);
+/// How often the engine looks for network speakers that ask for a mix.
+const LISTENER_INTERVAL: Duration = Duration::from_millis(100);
 /// Longest Play waits for a live input to build its backlog.
 const LIVE_START_WAIT: Duration = Duration::from_millis(500);
 /// Test tone: 1 kHz at −20 dBFS.
@@ -282,6 +288,9 @@ struct EngineThread {
     /// setting).
     volume: f32,
     fade: Fade,
+    /// Network speakers that asked for something when last looked at.
+    asking: Vec<rtp::Listener>,
+    asked_at: Instant,
 }
 
 impl EngineThread {
@@ -333,6 +342,8 @@ impl EngineThread {
             last_publish: Instant::now(),
             volume: 1.0,
             fade: Fade::None,
+            asking: Vec::new(),
+            asked_at: Instant::now(),
         }
     }
 
@@ -367,6 +378,9 @@ impl EngineThread {
                 Err(false) => {}
             }
 
+            if self.asked_at.elapsed() >= LISTENER_INTERVAL {
+                self.follow_listeners();
+            }
             if self.active() {
                 let wrote = self.fill();
                 self.check_drained();
@@ -417,8 +431,12 @@ impl EngineThread {
                 if self.snap.state != PlayState::Playing {
                     self.volume = cfg.volume_gain();
                 }
+                let ears = self.snap.processing.binaural != cfg.binaural;
                 self.snap.processing = cfg;
                 self.place_session();
+                if ears {
+                    self.mix_for_listeners(false);
+                }
             }
             Command::SetLayout(speakers, zone_gains, reply) => {
                 let r = self.set_layout(speakers, zone_gains);
@@ -559,6 +577,7 @@ impl EngineThread {
             router,
             blocks: Vec::new(),
             zone_block: AudioBlock::silence(0, 0, rate),
+            listeners: Listeners::default(),
             timeline: None,
             emitted: 0,
             run_start: Vec::new(),
@@ -592,6 +611,8 @@ impl EngineThread {
                     o.zone_mix = zone_mix;
                 }
                 self.wire_auto_sink();
+                self.update_listeners();
+                self.mix_for_listeners(false);
                 return Ok(false);
             }
         }
@@ -617,7 +638,121 @@ impl EngineThread {
         self.snap.output_name = Some(outputs.ids().join(", "));
         self.outputs = Some(outputs);
         self.wire_auto_sink();
+        self.update_listeners();
+        self.mix_for_listeners(false);
         Ok(true)
+    }
+
+    // ===== Listeners =====
+
+    /// Notice network speakers that ask for something else than before.
+    fn follow_listeners(&mut self) {
+        self.asked_at = Instant::now();
+        if listeners::asking() == self.asking {
+            return;
+        }
+        let lead = self.outputs.as_ref().map_or(0, |o| o.lead_ns());
+        if !self.update_listeners() {
+            return;
+        }
+        self.mix_for_listeners(true);
+        self.place_session();
+        // A live input holds the latency it started with, which has no room
+        // for sending ahead: start it again with the longer one.
+        let longer = self.outputs.as_ref().is_some_and(|o| o.lead_ns() > lead);
+        let live = matches!(
+            self.session.as_ref().map(|s| &s.source),
+            Some(Source::Live(_))
+        );
+        if live && longer && self.snap.state == PlayState::Playing && self.tone.is_none() {
+            if let Some(pos) = self.current_position() {
+                self.seek(pos);
+            }
+        }
+    }
+
+    /// Open and close listeners to match who asks. The sinks play on. True if
+    /// anything changed.
+    fn update_listeners(&mut self) -> bool {
+        self.asking = listeners::asking();
+        let Some(o) = &mut self.outputs else {
+            return false;
+        };
+        let taken = o.ids();
+        let wanted = self
+            .asking
+            .iter()
+            // One channel is what a sink already sends it.
+            .filter(|l| l.request.mode.is_mix() || !taken.contains(&listeners::sink_id(&l.id)))
+            .cloned()
+            .collect();
+        let master = o.master().shared().clone();
+        o.listeners.update(wanted, o.rate, &master)
+    }
+
+    /// Make the listeners' mixes for the bed as it is now; with `keep`, only
+    /// those that are missing.
+    fn mix_for_listeners(&mut self, keep: bool) {
+        let Some(o) = &mut self.outputs else { return };
+        let speakers = if self.room.is_empty() {
+            // The bed is the auto sink's channels, or stereo.
+            let channels = if o.routed > 0 {
+                o.master().channels()
+            } else {
+                2
+            };
+            speakers_for_count(channels)
+                .or_else(|| speakers_for_count(2))
+                .unwrap_or_default()
+        } else {
+            self.room.clone()
+        };
+        let bed = Bed {
+            speakers,
+            ears: self.snap.processing.binaural,
+        };
+        o.listeners.mix(&bed, o.rate, keep);
+    }
+
+    fn listener_status(&self) -> Vec<ListenerStatus> {
+        let status = |l: &rtp::Listener| {
+            let id = listeners::sink_id(&l.id);
+            let heard = self
+                .outputs
+                .as_ref()
+                .and_then(|o| o.listeners.is_heard(&l.id));
+            let problem = match &l.request.mode {
+                RenderMode::Channel(asked) => {
+                    let wired = self.routes.iter().find(|r| r.sink_id == id);
+                    match wired {
+                        Some(r) if r.speaker_id == *asked => None,
+                        Some(r) => Some(format!(
+                            "it is wired to {}, and wiring goes before what a speaker asks for",
+                            r.speaker_id
+                        )),
+                        None if heard == Some(false) => {
+                            Some(format!("speaker {asked} is not in the layout"))
+                        }
+                        None => None,
+                    }
+                }
+                _ => None,
+            };
+            let (underruns, device_errors) = self
+                .outputs
+                .as_ref()
+                .map_or((0, 0), |o| o.listeners.counters(&l.id));
+            ListenerStatus {
+                id,
+                name: l.name.clone(),
+                mode: l.request.mode.clone(),
+                facing: l.request.facing,
+                problem,
+                underruns,
+                device_errors,
+            }
+        };
+        self.asking.iter().map(status).collect()
     }
 
     /// Open the outputs at the first of `preferred`, then `FALLBACK_RATES`,
@@ -714,8 +849,8 @@ impl EngineThread {
                 .zip(&self.auto_channels)
                 .filter_map(|(s, c)| Some((s.clone(), (*c)?)))
                 .unzip();
-            if o.routed < o.sinks.len() {
-                // Stereo zones carry the whole layout all the same: then the
+            if o.mixes_layout() {
+                // Stereo zones and listeners get the whole layout all the same: then the
                 // bed is that, and the sink's copy is folded.
                 let own = room_labels(&self.room);
                 let fold = PositionMap::new(&own, &reached, Spread::Front);
@@ -984,7 +1119,7 @@ impl EngineThread {
             if slots.iter().any(|s| s.id == r.sink_id) {
                 continue;
             }
-            let info = probe_sink(&r.sink_id).map_err(|e| ControlError::Invalid(e.to_string()))?;
+            let info = probe_wired(&r.sink_id).map_err(|e| ControlError::Invalid(e.to_string()))?;
             slots.push(SinkSlot {
                 id: info.id,
                 channels: info.capabilities.max_channels,
@@ -1014,6 +1149,12 @@ impl EngineThread {
                 return Err(ControlError::Invalid(format!("zone {id} is listed twice")));
             }
             let info = probe_sink(id).map_err(|e| ControlError::Invalid(e.to_string()))?;
+            if info.kind == SinkKind::NetworkSpeaker {
+                return Err(ControlError::Invalid(format!(
+                    "{id} is a network speaker: start it with --mode stereo_zone and it plays \
+                     the whole layout by itself"
+                )));
+            }
             if !info.capabilities.stereo_zone {
                 return Err(ControlError::Invalid(format!(
                     "{id} is not a stereo-zone sink; route speakers to it instead"
@@ -1595,6 +1736,17 @@ impl EngineThread {
                 tap_block(self.tap.as_ref(), sink.id(), &o.zone_block);
             }
         }
+        // Nobody wants a measuring signal in their headphones, nor a second
+        // copy of it in the microphone.
+        let measuring = self.tone.as_ref().is_some_and(|t| t.program.is_some());
+        o.listeners
+            .write(rendered, pts, &mut self.interleaved, |block| {
+                if measuring {
+                    block.channels.iter_mut().for_each(|c| c.fill(0.0));
+                } else if let Some(done) = fading {
+                    fade_block(block, done, fade_total, false);
+                }
+            });
         o.emitted += frames as u64;
         if let Some(done) = fading {
             self.fade = if done + frames < fade_total {
@@ -1688,6 +1840,7 @@ impl EngineThread {
             .as_ref()
             .filter(|_| active)
             .and_then(|o| o.timeline_error_ms(&self.clock));
+        self.snap.listeners = self.listener_status();
         match &self.outputs {
             Some(o) => {
                 self.snap.sinks = o.status(&self.clock);

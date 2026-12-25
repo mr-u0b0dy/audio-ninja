@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reference renderers. `GET /api/v1/layouts/presets`
   and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
   by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
+- **Headphone and stereo mixes for network speakers (roadmap C11)**: `audio-ninja-speaker
+  --mode binaural` plays the whole layout on headphones, `--mode stereo_zone` a stereo mix of
+  it, and `--mode channel:SL` one speaker's channel, all in time with the room and without
+  wiring. `--facing` turns a mix for somebody who does not face the front. Listeners join and
+  leave while the room plays on, and a mix is made only while somebody asks for it. `GET
+  /api/v1/sinks`, the `sinks` event and `audio-ninja sinks list` show them apart from the
+  room's outputs. The protocol stays at version 1: speakers from before this keep playing the
+  channel they are wired to. Tested in simulation and loopback only.
 - **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
   window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
   Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
@@ -213,6 +221,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Network speakers on stereo outputs lost sync after a pause or a seek**:
+  `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
+  the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
+  the speakers to get the fix.
 - **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
 - Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir

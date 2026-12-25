@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The reference network speaker: receives one channel from an Audio Ninja
-//! daemon ([`crate::sink::rtp`]) and plays every frame when it is due.
+//! The reference network speaker: receives one channel, or the stereo or
+//! headphone mix it asks for, from an Audio Ninja daemon
+//! ([`crate::sink::rtp`]) and plays every frame when it is due.
 //!
 //! - A [`Speaker`] says hello to the daemon every second, keeps a
 //!   [`ClockEstimator`] in step with the daemon's time-sync service, and
@@ -27,6 +28,7 @@ use tokio::task::JoinHandle as TaskHandle;
 use tracing::{debug, info, warn};
 
 use crate::clock::{Clock, ClockEstimator};
+use crate::listener::ListenerRequest;
 use crate::sink::{self, time_origin, SinkCodec, SpeakerSink};
 use crate::speaker_proto::{self as proto, Control, MediaPacket, Payload};
 use crate::timesync::TimeSyncClient;
@@ -86,6 +88,8 @@ pub struct PlayoutStats {
     pub late_packets: u64,
     /// The codec of the latest packet played.
     pub codec: Option<SinkCodec>,
+    /// Channels of the latest packet played: 1, or 2 for a mix.
+    pub channels: Option<usize>,
     /// Frames filled in because their packet never came.
     pub lost_frames: u64,
     /// Times the timing was corrected at once after the run started.
@@ -106,6 +110,9 @@ pub struct Playout {
     rate: u32,
     clock: Arc<dyn Clock>,
     epoch: Option<u16>,
+    /// The stream (RTP SSRC) played: the daemon opens a new one when it
+    /// starts to send something else.
+    ssrc: Option<u32>,
     /// Packets not yet written, by extended RTP timestamp.
     pending: BTreeMap<u64, MediaPacket>,
     /// The latest extended timestamp seen, for extending the next one.
@@ -129,10 +136,11 @@ pub struct Playout {
     idle_since: Option<i64>,
     last_heard: Option<(i64, i64)>,
     scratch: Vec<f32>,
-    /// Present once an Opus packet was played.
-    opus: Option<Box<OpusDecoder>>,
-    /// One channel, before it is copied to every output channel.
-    mono: Vec<f32>,
+    /// Present once an Opus packet was played, with its channels.
+    opus: Option<(Box<OpusDecoder>, usize)>,
+    /// Decoded audio, one channel or left and right interleaved, before it
+    /// goes to the output's channels.
+    decoded: Vec<f32>,
     stats: PlayoutStats,
 }
 
@@ -146,6 +154,7 @@ impl Playout {
             rate,
             clock,
             epoch: None,
+            ssrc: None,
             pending: BTreeMap::new(),
             last_ts: None,
             next: None,
@@ -161,7 +170,7 @@ impl Playout {
             last_heard: None,
             scratch: Vec::new(),
             opus: None,
-            mono: Vec::new(),
+            decoded: Vec::new(),
             stats: PlayoutStats::default(),
         }
     }
@@ -201,12 +210,13 @@ impl Playout {
         if p.sample_rate != self.rate || p.frames() == 0 {
             return;
         }
-        if self.epoch != Some(p.epoch) {
+        if self.epoch != Some(p.epoch) || self.ssrc != Some(p.ssrc) {
             if self.epoch.is_some() {
                 debug!("stream restarted (epoch {})", p.epoch);
             }
             self.restart();
             self.epoch = Some(p.epoch);
+            self.ssrc = Some(p.ssrc);
         }
         self.stats.packets += 1;
 
@@ -311,7 +321,7 @@ impl Playout {
             // waited on, never an overflow.
             let end = due.saturating_add(self.frames_ns(p.frames() as i64));
             if end.saturating_sub(START_MARGIN_NS) > now {
-                if let Some(d) = &mut self.opus {
+                if let Some((d, _)) = &mut self.opus {
                     let _ = d.reset_state();
                 }
                 self.next = Some(ts);
@@ -343,8 +353,8 @@ impl Playout {
                 if n == 0 {
                     break;
                 }
-                let opus = matches!(p.payload, Payload::Opus(_));
-                let n = self.fill_in(n as usize, opus) as u64;
+                let (opus, channels) = (p.payload.is_opus(), p.payload.channels());
+                let n = self.fill_in(n as usize, opus, channels) as u64;
                 self.stats.lost_frames += n;
                 next += n;
                 continue;
@@ -360,28 +370,30 @@ impl Playout {
                 break;
             }
             self.decode(&p.payload);
-            self.write_mono(skip);
+            self.write_decoded(skip, p.payload.channels());
             self.anchor = Some((ts, p.pts_ns));
             next += frames as u64;
         }
         self.next = Some(next);
     }
 
-    /// Decode a packet into `mono`. One that cannot be decoded is silence.
+    /// Decode a packet into `decoded`. One that cannot be decoded is silence.
     fn decode(&mut self, payload: &Payload) {
-        self.mono.clear();
+        self.decoded.clear();
+        let channels = payload.channels();
+        self.stats.channels = Some(channels);
         match payload {
-            Payload::Pcm(samples) => {
-                self.mono
+            Payload::Pcm(samples) | Payload::PcmStereo(samples) => {
+                self.decoded
                     .extend(samples.iter().map(|&x| proto::from_l16(x)));
                 self.stats.codec = Some(SinkCodec::Pcm);
             }
-            Payload::Opus(packet) => {
+            Payload::Opus(packet) | Payload::OpusStereo(packet) => {
                 let frames = payload.frames();
-                self.mono.resize(frames, 0.0);
+                self.decoded.resize(frames * channels, 0.0);
                 self.stats.codec = Some(SinkCodec::Opus);
-                if !decode_opus(&mut self.opus, packet, &mut self.mono) {
-                    self.mono.fill(0.0);
+                if !decode_opus(&mut self.opus, channels, packet, &mut self.decoded) {
+                    self.decoded.fill(0.0);
                     self.stats.lost_frames += frames as u64;
                 }
             }
@@ -390,30 +402,41 @@ impl Playout {
 
     /// Write up to `frames` frames in place of a lost packet; returns how
     /// many.
-    fn fill_in(&mut self, frames: usize, opus: bool) -> usize {
+    fn fill_in(&mut self, frames: usize, opus: bool, channels: usize) -> usize {
         // Opus conceals in steps of 2.5 ms; a whole packet at a time here.
         let step = frames.min(sink::codec::OPUS_FRAME) / OPUS_STEP * OPUS_STEP;
-        let conceal = opus && step > 0 && self.opus.is_some();
+        let conceal = opus && step > 0 && self.opus.as_ref().is_some_and(|(_, c)| *c == channels);
         let n = if conceal { step } else { frames };
-        self.mono.clear();
-        self.mono.resize(n, 0.0);
-        if conceal && !decode_opus(&mut self.opus, &[], &mut self.mono) {
-            self.mono.fill(0.0);
+        self.decoded.clear();
+        self.decoded.resize(n * channels, 0.0);
+        if conceal && !decode_opus(&mut self.opus, channels, &[], &mut self.decoded) {
+            self.decoded.fill(0.0);
         }
-        self.write_mono(0);
+        self.write_decoded(0, channels);
         n
     }
 
-    /// Write `mono` from frame `skip` on, on every channel.
-    fn write_mono(&mut self, skip: usize) {
+    /// Write `decoded` from frame `skip` on. One channel goes to every output
+    /// channel; left and right to the first two, or both to a mono output.
+    fn write_decoded(&mut self, skip: usize, channels: usize) {
         let c = self.channels;
+        let samples = &self.decoded[skip * channels..];
         self.scratch.clear();
-        self.scratch.reserve((self.mono.len() - skip) * c);
-        for &v in &self.mono[skip..] {
-            self.scratch.extend(std::iter::repeat_n(v, c));
+        self.scratch.reserve(samples.len() / channels * c);
+        for frame in samples.chunks_exact(channels) {
+            match (frame, c) {
+                (&[x], _) => self.scratch.extend(std::iter::repeat_n(x, c)),
+                (&[l, r], 1) => self.scratch.push(0.5 * (l + r)),
+                _ => {
+                    self.scratch.extend_from_slice(frame);
+                    self.scratch
+                        .extend(std::iter::repeat_n(0.0, c - frame.len()));
+                }
+            }
         }
         let n = self.sink.write_interleaved(&self.scratch);
-        self.written += (n / c) as u64;
+        // Sinks answer in frames.
+        self.written += n as u64;
     }
 
     /// Daemon-clock time when stream frame `frame` is due.
@@ -495,16 +518,21 @@ impl Playout {
     }
 }
 
-/// Decode a packet (or, for an empty one, guess at a lost packet) that plays
-/// for exactly `out.len()` frames. False if that failed.
-fn decode_opus(decoder: &mut Option<Box<OpusDecoder>>, packet: &[u8], out: &mut [f32]) -> bool {
-    if decoder.is_none() {
-        *decoder = OpusDecoder::new(proto::OPUS_RATE as i32, 1)
+/// Decode a packet of `channels` channels (or, for an empty one, guess at a
+/// lost packet) that fills exactly `out`. False if that failed.
+fn decode_opus(
+    decoder: &mut Option<(Box<OpusDecoder>, usize)>,
+    channels: usize,
+    packet: &[u8],
+    out: &mut [f32],
+) -> bool {
+    if decoder.as_ref().is_none_or(|(_, c)| *c != channels) {
+        *decoder = OpusDecoder::new(proto::OPUS_RATE as i32, channels)
             .ok()
-            .map(Box::new);
+            .map(|d| (Box::new(d), channels));
     }
-    let Some(d) = decoder else { return false };
-    let frames = out.len();
+    let Some((d, _)) = decoder else { return false };
+    let frames = out.len() / channels;
     let ok = matches!(d.decode(packet, frames, out), Ok(n) if n == frames);
     // The codec rings slightly past full scale.
     for x in out {
@@ -524,6 +552,9 @@ pub struct SpeakerConfig {
     pub name: String,
     /// Local sink to play on; the system default (or `null`) if `None`.
     pub output: Option<String>,
+    /// What to hear: a channel, a stereo mix or a headphone mix of the
+    /// layout. `None`: the channel the daemon wires to this speaker.
+    pub request: Option<ListenerRequest>,
 }
 
 /// What the speaker is doing, for display.
@@ -539,6 +570,9 @@ pub struct SpeakerStatus {
     pub round_trip_ms: Option<f64>,
     pub sample_rate: Option<u32>,
     pub output: Option<String>,
+    /// The mode the daemon understood; `None` if none was asked for, or the
+    /// daemon is too old to know it.
+    pub mode: Option<String>,
     pub error: Option<String>,
     pub playout: PlayoutStats,
     #[serde(skip)]
@@ -597,6 +631,8 @@ impl Speaker {
                     name: config.name.clone(),
                     version: env!("CARGO_PKG_VERSION").to_string(),
                     codecs: proto::CODECS.map(String::from).to_vec(),
+                    mode: config.request.as_ref().map(|r| r.mode.to_string()),
+                    facing: config.request.as_ref().map_or(0, |r| r.facing),
                 }),
             );
             tokio::spawn(async move {
@@ -609,7 +645,13 @@ impl Speaker {
                 }
             })
         };
-        let recv = tokio::spawn(receive(socket.clone(), shared.clone(), config.server, tx));
+        let recv = tokio::spawn(receive(
+            socket.clone(),
+            shared.clone(),
+            config.server,
+            config.request.clone(),
+            tx,
+        ));
         let playout = {
             let (shared, output) = (shared.clone(), config.output.clone());
             std::thread::Builder::new()
@@ -684,6 +726,7 @@ async fn receive(
     socket: Arc<UdpSocket>,
     shared: Arc<Shared>,
     server: SocketAddr,
+    request: Option<ListenerRequest>,
     tx: mpsc::Sender<MediaPacket>,
 ) {
     let mut buf = vec![0u8; 65_536];
@@ -701,11 +744,23 @@ async fn receive(
         let b = &buf[..n];
         if b.starts_with(&proto::MAGIC) {
             match proto::decode_control(b) {
-                Ok(Control::Welcome { timesync_port, .. }) => {
+                Ok(Control::Welcome {
+                    timesync_port,
+                    mode,
+                    ..
+                }) => {
                     let first = lock(&shared.last_welcome).replace(Instant::now()).is_none();
                     if first {
                         info!("connected to {server}");
+                        if let (Some(r), None) = (&request, &mode) {
+                            warn!(
+                                "this daemon does not know the mode {}: update it. Until then \
+                                 it sends the channel it wires to this speaker, if any",
+                                r.mode
+                            );
+                        }
                     }
+                    lock(&shared.status).mode = mode;
                     if sync.as_ref().is_none_or(|t| t.is_finished()) {
                         let to = SocketAddr::new(server.ip(), timesync_port);
                         sync = Some(tokio::spawn(keep_in_step(to, shared.clone())));
