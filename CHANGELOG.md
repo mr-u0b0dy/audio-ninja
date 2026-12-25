@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **CI**: the dev-profile build jobs (`Build (<os> / dev)`) are gone; the Test job already compiles the dev profile. Release builds stay on Linux, macOS and Windows
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)
 - Logo path uses `public/` directory for correct Tauri production builds
 

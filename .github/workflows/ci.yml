@@ -109,8 +109,12 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings
 
+  # Release build only. The dev-profile build was dropped: the test job
+  # already compiles the workspace in the dev profile, and fills its own
+  # cache (key `<os>-dev-cargo-...`). The job keeps its "/ release" name
+  # because `Build (<os> / release)` checks are required in the `main` ruleset.
   build:
-    name: Build (${{ matrix.os }} / ${{ matrix.profile }})
+    name: Build (${{ matrix.os }} / release)
     runs-on: ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
@@ -118,7 +122,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        profile: [dev, release]
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -146,22 +149,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ matrix.profile }}-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('.cargo/config.toml') }}
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('.cargo/config.toml') }}
           restore-keys: |
-            ${{ runner.os }}-${{ matrix.profile }}-cargo-
+            ${{ runner.os }}-release-cargo-
             ${{ runner.os }}-cargo-
 
-      - name: Build workspace (dev)
-        if: matrix.profile == 'dev'
-        run: cargo build --workspace --exclude audio-ninja-gui --all-features
-
       - name: Build workspace (release)
-        if: matrix.profile == 'release'
         run: cargo build --workspace --exclude audio-ninja-gui --all-features --release
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
-        if: matrix.profile == 'release'
         with:
           name: binaries-${{ matrix.os }}-${{ matrix.target }}
           # Windows binaries end in .exe; each OS uploads the names it has.
@@ -204,6 +201,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
+      # This job fills its own cache: on a miss it restores the newest
+      # `<os>-dev-cargo-` entry and saves a new one when the job passes.
       - name: Cache cargo
         uses: actions/cache@v4
         with:

@@ -42,6 +42,10 @@ Add to the `protected` ruleset on `main`:
 - `Build (windows-latest / release)`
 - `Test (windows-latest)`
 
+**Update 2026-12-25:** the dev-profile build jobs were dropped from CI at the maintainer's request, so the
+Windows checks to require are now three: `Clippy Lints (windows-latest)`,
+`Build (windows-latest / release)` and `Test (windows-latest)`.
+
 ## Issues Encountered
 - **macOS routing tests are flaky** (not Windows, not fixed here): on this PR's first run
   `audio_engine::tests::test_manual_routing_maps_channels` failed once on macOS and passed
