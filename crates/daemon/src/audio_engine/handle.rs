@@ -56,6 +56,7 @@ impl From<SinkError> for ControlError {
         match e {
             SinkError::NotFound(_) => Self::NotFound(e.to_string()),
             SinkError::Open { .. } => Self::Conflict(e.to_string()),
+            SinkError::Codec { .. } => Self::Invalid(e.to_string()),
         }
     }
 }

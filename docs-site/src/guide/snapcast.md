@@ -50,6 +50,29 @@ audio-ninja routing set \
 The wiring is saved. A speaker that is switched off keeps its place: Audio Ninja drops
 its audio until it reconnects, then it plays again.
 
+## Save bandwidth: FLAC and Opus
+
+Each client gets uncompressed audio (PCM) unless you choose otherwise. On busy Wi-Fi,
+pick a compressed format for that client:
+
+```bash
+audio-ninja sinks codec snapcast:living-left opus
+```
+
+| Codec | Per client, 48 kHz | Sound |
+|---|---|---|
+| `pcm` (default) | about 780 kbit/s | lossless |
+| `flac` | about 500 kbit/s, less for quiet music | lossless |
+| `opus` | about 110 kbit/s | lossy, 96 kbit/s for one channel |
+
+The numbers include Snapcast's own headers and were measured in a test with music-like
+sound. The choice is saved, works for a client that is switched off, and takes effect while
+playing after a short gap. `pcm` goes back.
+
+Opus always runs at 48 kHz: audio at another rate is converted for that client only. A
+client on Opus plays in step with the others, because its audio is stamped earlier by exactly
+the time the codec needs (6.5 ms).
+
 ## Timing and sync
 
 Audio Ninja is the clock for every Snapcast client. Each client keeps its own clock in
@@ -68,9 +91,6 @@ measured on real hardware: check yours with `audio-ninja measure-sync` (see
 
 ## Limits
 
-- **Uncompressed audio.** Each client receives mono 16-bit PCM: about 0.8 Mbit/s at 48 kHz.
-  That is fine on a wired network. Several clients on busy Wi-Fi may drop out. FLAC is
-  planned.
 - **One channel per client.** A stereo speaker pair needs two clients (two devices, or two
   instances with `--instance`).
 - **Volume is fixed at 100 %.** Audio Ninja sends every client full volume and does not
@@ -80,4 +100,5 @@ measured on real hardware: check yours with `audio-ninja measure-sync` (see
 - **No authentication.** Anyone on the network can connect a client. Only start the server
   on networks you trust.
 
-Tested with snapclient 0.35.0 on Linux. ESP32 clients have not been tested yet.
+Tested with snapclient 0.35.0 (PCM) and 0.27.0 (PCM, FLAC and Opus) on Linux, on one
+machine. ESP32 clients have not been tested yet.

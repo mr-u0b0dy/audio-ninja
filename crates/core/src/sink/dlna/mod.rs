@@ -481,6 +481,7 @@ impl DlnaServer {
             // Renderers run on their own clocks.
             clock_domain: e.sink_id(),
             is_default: false,
+            codec: None,
         }
     }
 

@@ -83,6 +83,13 @@ impl Outputs {
         }
     }
 
+    /// The stream ends here: sinks send what they hold back to fill a packet.
+    pub(super) fn end_of_stream(&mut self) {
+        for s in &mut self.sinks {
+            s.end_of_stream();
+        }
+    }
+
     /// Drop queued audio everywhere. False if a consumer did not respond.
     pub(super) fn flush(&mut self) -> bool {
         if let Some(r) = &mut self.router {

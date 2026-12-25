@@ -187,6 +187,12 @@ enabled = true
 name = "Living room"
 identity = "119da4f2-d32d-46d7-b87a-1654e88e3f2d"
 
+# Network speakers and Snapcast clients that get FLAC or Opus; the others
+# get PCM.
+[[codecs]]
+sink_id = "rtp:living-left"
+codec = "opus"
+
 # Saved layouts; `active_layout` at the top of the file names the one in use.
 # `routes` is its wiring when it was last in use.
 [[saved_layouts]]

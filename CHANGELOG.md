@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/api/v1/receivers`, `receivers` event topic and `[receivers]` in the setup file (additive;
   older files load with receivers off). AirPlay, Spotify Connect and Snapcast input will
   build on the same framework. Tested in simulation and loopback only
+- **Opus and FLAC for network speakers (roadmap C4)**: `audio-ninja sinks codec <sink>
+  opus` (or `POST /api/v1/sinks/codec`) sends one channel to an `audio-ninja-speaker` or a
+  Snapcast client as Opus, about 120 kbit/s instead of 820; Snapcast clients can also get
+  lossless FLAC. The default stays PCM. The choice is per speaker, saved in the setup file
+  (`[[codecs]]`; older files load as PCM), and changes over while playing. Opus and PCM
+  speakers play in step, lost Opus packets are concealed, and speakers from before this
+  release keep getting PCM. `GET /api/v1/sinks` shows each speaker's `codec`. Tested in
+  simulation and with the stock snapclient 0.27.0 on one machine only.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).

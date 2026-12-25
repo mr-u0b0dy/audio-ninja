@@ -2360,6 +2360,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sinks/codec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose what a network speaker or Snapcast client is sent */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example rtp:living-left */
+                        sink_id: string;
+                        codec: components["schemas"]["SinkCodec"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Codec chosen; an open sink changes over with the next audio */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sink_id: string;
+                            codec: components["schemas"]["SinkCodecStatus"];
+                        };
+                    };
+                };
+                /** @description The sink does not take this codec, or has none to choose */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unknown sink, or that kind of speaker is off in this daemon */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/routing": {
         parameters: {
             query?: never;
@@ -4046,6 +4111,13 @@ export interface components {
                 queue?: Record<string, never>;
                 /** @description The takeover policy and each receiver's settings; absent until one is set up */
                 receivers?: Record<string, never>;
+                /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */
+                codecs?: {
+                    /** @example rtp:living-left */
+                    sink_id: string;
+                    /** @example opus */
+                    codec: string;
+                }[];
                 /** @description Id of the saved layout in use; absent when there is none */
                 active_layout?: string;
                 /** @description Saved layouts with the wiring they had when last in use; absent when there are none */
@@ -4291,6 +4363,16 @@ export interface components {
             };
             clock_domain: string;
             is_default: boolean;
+            codec?: components["schemas"]["SinkCodecStatus"];
+        };
+        /** @enum {string} */
+        SinkCodec: "pcm" | "flac" | "opus";
+        /** @description Only on network speakers and Snapcast clients */
+        SinkCodecStatus: {
+            selected: components["schemas"]["SinkCodec"];
+            /** @description What is sent; pcm when the speaker cannot decode the selected codec */
+            active: components["schemas"]["SinkCodec"];
+            available: components["schemas"]["SinkCodec"][];
         };
         SinkStatus: {
             id: string;
