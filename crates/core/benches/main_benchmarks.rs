@@ -3,9 +3,10 @@
 //! Core Performance Benchmarks for audio-ninja library
 
 use audio_ninja::{
+    listener::{ListenerMix, ListenerRequest, RenderMode},
     loudness::LoudnessMeter,
     vbap::{Speaker3D, Vbap3D, Vec3},
-    AudioBlock,
+    AudioBlock, SpeakerLayout,
 };
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use std::hint::black_box;
@@ -192,8 +193,33 @@ fn bench_loudness_types(c: &mut Criterion) {
     group.finish();
 }
 
+/// What one network listener costs: one engine block (1024 frames, 21.3 ms)
+/// of a 7.1.4 layout.
+fn bench_listener_mixes(c: &mut Criterion) {
+    let room = SpeakerLayout::from_preset("7.1.4").unwrap().speakers;
+    let bed = AudioBlock {
+        sample_rate: 48_000,
+        channels: (0..room.len())
+            .map(|ch| {
+                (0..1024)
+                    .map(|i| 0.1 * (i as f32 * 0.01 * (ch + 1) as f32).sin())
+                    .collect()
+            })
+            .collect(),
+    };
+    let mut group = c.benchmark_group("listener_7.1.4_block");
+    for mode in [RenderMode::StereoZone, RenderMode::Binaural] {
+        let name = mode.to_string();
+        let mut mix = ListenerMix::new(&ListenerRequest::new(mode), &room, false, 48_000);
+        let mut out = AudioBlock::silence(0, 0, 48_000);
+        group.bench_function(name, |b| b.iter(|| mix.process(black_box(&bed), &mut out)));
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_listener_mixes,
     bench_vbap_stereo_render,
     bench_vbap_5_1_render,
     bench_vbap_elevation_sweep,

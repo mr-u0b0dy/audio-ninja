@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `audio-ninja-speaker`: plays one channel from an Audio Ninja daemon, in
-//! time with every other speaker.
+//! `audio-ninja-speaker`: plays one channel from an Audio Ninja daemon, or a
+//! stereo or headphone mix of all of them, in time with every other speaker.
 //!
 //! ```text
 //! audio-ninja-speaker                       # find the daemon over mDNS
 //! audio-ninja-speaker --server 192.168.1.10 --id kitchen --name "Kitchen"
+//! audio-ninja-speaker --mode binaural      # the whole room, on headphones
 //! audio-ninja-speaker --list-outputs
 //! ```
 //!
@@ -19,12 +20,13 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use tracing::{info, warn};
 
+use audio_ninja::listener::{ListenerRequest, RenderMode};
 use audio_ninja::sink::{self, rtp};
 use audio_ninja::speaker::{Speaker, SpeakerConfig, SpeakerStatus};
 
 #[derive(Parser, Debug)]
 #[command(name = "audio-ninja-speaker", version)]
-#[command(about = "Audio Ninja network speaker: plays one channel in sync with the daemon")]
+#[command(about = "Audio Ninja network speaker: plays in sync with the daemon")]
 struct Args {
     /// The daemon's speaker port, as HOST or HOST:PORT [default: found over
     /// mDNS; port 4850]
@@ -44,6 +46,24 @@ struct Args {
     /// system's default output]
     #[arg(short, long, value_name = "ID")]
     output: Option<String>,
+
+    /// What to play: channel:<speaker id> (like channel:FL), stereo_zone (a
+    /// stereo mix of the whole layout) or binaural (the whole layout on
+    /// headphones) [default: the channel the daemon wires to this speaker]
+    #[arg(short, long, value_name = "MODE")]
+    mode: Option<RenderMode>,
+
+    /// Which way the listener faces, in degrees to the right of the layout's
+    /// front, for stereo_zone and binaural
+    #[arg(
+        long,
+        value_name = "DEGREES",
+        default_value = "0",
+        allow_hyphen_values = true,
+        requires = "mode",
+        value_parser = clap::value_parser!(i16).range(-360..=360)
+    )]
+    facing: i16,
 
     /// List local outputs and exit
     #[arg(long)]
@@ -151,7 +171,8 @@ fn describe(s: &SpeakerStatus) -> String {
             .sync_error_ms
             .map_or("?".into(), |e| format!("{e:+.2} ms"));
         let codec = p.codec.map_or(String::new(), |c| format!(" {c}"));
-        parts.push(format!("playing{codec}, timing {err}"));
+        let mode = s.mode.as_ref().map_or(String::new(), |m| format!(" {m}"));
+        parts.push(format!("playing{mode}{codec}, timing {err}"));
     } else {
         parts.push("idle".into());
     }
@@ -203,6 +224,9 @@ async fn main() -> Result<()> {
         id: id.clone(),
         name,
         output: args.output,
+        request: args
+            .mode
+            .map(|mode| ListenerRequest::facing(mode, args.facing)),
     })
     .await?;
     info!(
@@ -262,5 +286,29 @@ mod tests {
         assert!(d.contains("100 packets"), "{d}");
         s.playout.codec = Some(sink::SinkCodec::Opus);
         assert!(describe(&s).contains("playing opus, timing"));
+        s.mode = Some("binaural".into());
+        assert!(describe(&s).contains("playing binaural opus, timing"));
+    }
+
+    #[test]
+    fn test_modes_on_the_command_line() {
+        let parse = |args: &[&str]| {
+            Args::try_parse_from([&["audio-ninja-speaker"], args].concat())
+                .map(|a| (a.mode, a.facing))
+                .map_err(|e| e.to_string())
+        };
+        assert_eq!(parse(&[]), Ok((None, 0)));
+        assert_eq!(
+            parse(&["--mode", "channel:SL"]),
+            Ok((Some(RenderMode::Channel("SL".into())), 0))
+        );
+        assert_eq!(
+            parse(&["--mode", "binaural", "--facing", "-90"]),
+            Ok((Some(RenderMode::Binaural), -90))
+        );
+        assert!(parse(&["--mode", "surround"])
+            .unwrap_err()
+            .contains("stereo_zone or binaural"));
+        assert!(parse(&["--facing", "90"]).is_err(), "nothing to turn");
     }
 }
