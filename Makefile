@@ -1,4 +1,4 @@
-.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev
+.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev ui-types
 
 # Default target
 help:
@@ -11,7 +11,8 @@ help:
 	@echo "  make bench        - Build benchmarks (use 'make bench-run' to execute)"
 	@echo "  make check        - Full CI-like check (fmt + clippy + test + doc)"
 	@echo "  make ui           - Build the app's UI (crates/gui/ui, needs Node 22)"
-	@echo "  make ui-check     - Lint, format check, tests and licence check for the UI"
+	@echo "  make ui-check     - Lint, format check, API types check, tests and licence check for the UI"
+	@echo "  make ui-types     - Regenerate the UI's API types after changing openapi.yaml"
 	@echo ""
 	@echo "Code quality:"
 	@echo "  make fmt          - Format code with rustfmt"
@@ -95,7 +96,11 @@ ui: ui-deps
 	cd $(UI_DIR) && npm run build
 
 ui-check: ui-deps
-	cd $(UI_DIR) && npm run lint && npm run format:check && npm test && npm run licenses
+	cd $(UI_DIR) && npm run lint && npm run format:check && npm run api:check && npm test && npm run licenses
+
+# After any change to crates/daemon/openapi.yaml; CI fails on stale types.
+ui-types: ui-deps
+	cd $(UI_DIR) && npm run api:types
 
 ui-dev: ui-deps
 	cd $(UI_DIR) && npm run dev

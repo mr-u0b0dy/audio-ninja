@@ -3,7 +3,8 @@ name: CI
 # What runs when (CONTRIBUTING.md, "CI and Branch Rules", has the same list):
 #
 # - Pull request: Lint and Test on the code that changed, UI only when the
-#   app's UI (crates/gui/ui/) changed, Docs Site only when docs-site/ changed.
+#   app's UI (crates/gui/ui/) or the API description its types come from
+#   (crates/daemon/openapi.yaml) changed, Docs Site only when docs-site/ changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
@@ -107,7 +108,7 @@ jobs:
           ui_dir='^crates/gui/ui/'
 
           site=$(any '^docs-site/')
-          ui=$(any "$ui_dir|^\.github/workflows/ci\.yml$")
+          ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
@@ -251,6 +252,15 @@ jobs:
       - name: Licences
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: npm run licenses
+
+      # src/api/schema.d.ts is generated from crates/daemon/openapi.yaml (J2).
+      - name: API types are current
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          npm run api:check || {
+            echo "::error file=crates/daemon/openapi.yaml::The app's API types are out of date. Run 'make ui-types' and commit crates/gui/ui/src/api/schema.d.ts."
+            exit 1
+          }
 
       - name: Test
         if: ${{ !cancelled() }}
