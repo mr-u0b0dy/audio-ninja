@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `audio-ninja layout list|save|new|use|…`: saved speaker layouts.
+//! `audio-ninja layout list|presets|save|new|use|…`: saved and preset
+//! speaker layouts.
 
 use std::path::PathBuf;
 
@@ -18,11 +19,17 @@ pub enum SavedLayoutCommands {
         #[arg(long)]
         json: bool,
     },
+    /// List the ready-made layouts, by group
+    Presets {
+        /// Print JSON instead of tables
+        #[arg(long)]
+        json: bool,
+    },
     /// Save the layout in use under a name
     Save { name: String },
     /// Save a copy of a preset under a name, to change later
     New {
-        /// Layout preset (stereo, 5.1, 7.1, etc.)
+        /// Layout preset (stereo, 5.1, …; see `layout presets`)
         preset: String,
         name: String,
     },
@@ -101,6 +108,30 @@ fn print_list(list: &Value) {
     }
 }
 
+fn print_presets(list: &Value) {
+    let array = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let presets = array(&list["presets"]);
+    println!("Use one with `audio-ninja layout set <id>`.");
+    for group in array(&list["groups"]) {
+        println!(
+            "\n{}: {}",
+            text(&group, "name"),
+            text(&group, "description")
+        );
+        println!("  {:<14} {:>8}  name", "id", "speakers");
+        for p in &presets {
+            if array(&p["groups"]).contains(&group["id"]) {
+                println!(
+                    "  {:<14} {:>8}  {}",
+                    text(p, "id"),
+                    array(&p["speakers"]).len(),
+                    text(p, "name"),
+                );
+            }
+        }
+    }
+}
+
 pub async fn run(client: &ApiClient, cmd: SavedLayoutCommands) -> Result<()> {
     let id_of = |arg: String| async move {
         let list = client.get("/layouts").await?;
@@ -113,6 +144,14 @@ pub async fn run(client: &ApiClient, cmd: SavedLayoutCommands) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&list)?);
             } else {
                 print_list(&list);
+            }
+        }
+        SavedLayoutCommands::Presets { json } => {
+            let list = client.get("/layouts/presets").await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&list)?);
+            } else {
+                print_presets(&list);
             }
         }
         SavedLayoutCommands::Save { name } => {

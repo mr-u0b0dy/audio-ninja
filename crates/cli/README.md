@@ -61,6 +61,9 @@ audio-ninja layout get
 audio-ninja layout set stereo
 audio-ninja layout set 5.1
 audio-ninja layout set 7.1
+
+# All presets, by group
+audio-ninja layout presets
 ```
 
 ### Transport Control

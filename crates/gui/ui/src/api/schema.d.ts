@@ -470,6 +470,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/layouts/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready-made layouts and their groups
+         * @description Any `id` or alias here works as the `preset` of `POST /layout` and `POST /layouts`.
+         *     The list is the same for as long as the daemon runs.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The presets, in the order to show them */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LayoutPresetList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/layouts/import": {
         parameters: {
             query?: never;
@@ -3579,13 +3619,53 @@ export interface components {
                 z?: number;
             };
         };
+        LayoutPresetList: {
+            groups: {
+                /** @example small-rooms */
+                id: string;
+                /** @example Small rooms */
+                name: string;
+                description: string;
+            }[];
+            presets: components["schemas"]["LayoutPreset"][];
+        };
+        LayoutPreset: {
+            /**
+             * @description Never changes
+             * @example 5.1.4
+             */
+            id: string;
+            /** @example 5.1.4 */
+            name: string;
+            /**
+             * @description Other names that work as the `preset` of a request
+             * @example [
+             *       "4+5+0"
+             *     ]
+             */
+            aliases: string[];
+            /**
+             * @description Ids of the groups it belongs to; at least one
+             * @example [
+             *       "iamf",
+             *       "bs2051"
+             *     ]
+             */
+            groups: string[];
+            /**
+             * @description Where its angles come from
+             * @example BS.2051 sound system D (4+5+0)
+             */
+            source: string;
+            speakers: components["schemas"]["LayoutSpeaker"][];
+        };
         LayoutRequest: {
             /**
-             * @description Use this preset; with `speakers`, the same as `based_on`
+             * @description Use this preset, by an id or alias from `GET /layouts/presets`; with `speakers`,
+             *     the same as `based_on`
              * @example stereo
-             * @enum {string}
              */
-            preset?: "stereo" | "2.0" | "2.1" | "3.1" | "quad" | "4.0" | "5.1" | "5.1.2" | "7.1" | "7.1.4" | "9.1.6";
+            preset?: string;
             /** @description Layout name (defaults to the preset name, or "custom") */
             name?: string;
             /** @description Preset the speakers started from */

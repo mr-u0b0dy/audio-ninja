@@ -227,7 +227,7 @@ enum LayoutCommands {
 
     /// Set layout from preset
     Set {
-        /// Layout preset (stereo, 5.1, 7.1, etc.)
+        /// Layout preset (stereo, 5.1, …; see `layout presets`)
         preset: String,
     },
 
