@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <URLBase>http://10.0.0.9:49152/</URLBase>
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+    <friendlyName>Living room &amp; den</friendlyName>
+    <manufacturer>Example Audio</manufacturer>
+    <modelName>Streamer 2</modelName>
+    <UDN>uuid:5f9ec1b3-ed59-79bb-4530-745bdbe1f4a0</UDN>
+    <serviceList>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:AVTransport:2</serviceType>
+        <controlURL>upnp/control/AVTransport</controlURL>
+      </service>
+    </serviceList>
+  </device>
+</root>

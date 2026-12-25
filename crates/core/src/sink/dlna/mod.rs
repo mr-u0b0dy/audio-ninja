@@ -29,7 +29,7 @@ pub mod xml;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -393,6 +393,8 @@ pub struct DlnaServer {
     search_now: Mutex<bool>,
     search_wake: Condvar,
     discovering: AtomicBool,
+    stop_grace_ms: AtomicU64,
+    reconnect_after_ms: AtomicU64,
 }
 
 /// Said when a renderer elsewhere cannot reach the stream.
@@ -410,7 +412,27 @@ impl DlnaServer {
             search_now: Mutex::new(false),
             search_wake: Condvar::new(),
             discovering: AtomicBool::new(false),
+            stop_grace_ms: AtomicU64::new(STOP_GRACE.as_millis() as u64),
+            reconnect_after_ms: AtomicU64::new(RECONNECT_AFTER.as_millis() as u64),
         })
+    }
+
+    /// Change how long a closed sink waits before `Stop`, and how long a
+    /// renderer may go without fetching the stream before it is started
+    /// again (shorter in tests).
+    pub fn set_timing(&self, stop_grace: Duration, reconnect_after: Duration) {
+        self.stop_grace_ms
+            .store(stop_grace.as_millis() as u64, Ordering::Release);
+        self.reconnect_after_ms
+            .store(reconnect_after.as_millis() as u64, Ordering::Release);
+    }
+
+    fn stop_grace(&self) -> Duration {
+        Duration::from_millis(self.stop_grace_ms.load(Ordering::Acquire))
+    }
+
+    fn reconnect_after(&self) -> Duration {
+        Duration::from_millis(self.reconnect_after_ms.load(Ordering::Acquire))
     }
 
     /// Whether devices on the network can reach the daemon's HTTP port
@@ -627,15 +649,17 @@ impl DlnaServer {
 
     /// Point the renderer at its stream and start it.
     fn start(&self, e: &Entry, stream: &Arc<Stream>) -> Result<StreamFormat, String> {
-        let desc = self.describe(e)?;
-        let (address, chosen, formats, rate) = {
-            let st = lock(&e.state);
-            (st.address, st.settings.format, st.formats.clone(), st.rate)
-        };
-        let address = address.ok_or("the renderer's address is not known")?;
+        let address = lock(&e.state)
+            .address
+            .ok_or("the renderer's address is not known")?;
         if !address.is_loopback() && !self.network_reachable() {
             return Err(UNREACHABLE.into());
         }
+        let desc = self.describe(e)?;
+        let (chosen, formats, rate) = {
+            let st = lock(&e.state);
+            (st.settings.format, st.formats.clone(), st.rate)
+        };
         let format = pick_format(chosen, formats.as_deref());
         let token = stream.issue_token(address);
         let path = http_stream::stream_path(&e.sink_id(), format, &token);
@@ -677,17 +701,18 @@ impl DlnaServer {
     }
 
     /// The controller of one renderer in use. Runs until its sink has been
-    /// closed for [`STOP_GRACE`], then stops the renderer.
+    /// closed for the stop grace (3 s unless changed), then stops the renderer.
     fn control(&self, e: &Arc<Entry>, stream: &Arc<Stream>) {
         let mut started: Option<Instant> = None;
         let mut backoff = Duration::from_secs(1);
         let mut next_try = Instant::now();
+        let (grace, reconnect) = (self.stop_grace(), self.reconnect_after());
         let mut st = lock(&e.state);
         loop {
             let now = Instant::now();
             if st.opens == 0 {
                 let closed = now.duration_since(st.closed_at);
-                if closed >= STOP_GRACE {
+                if closed >= grace {
                     st.controller = false;
                     st.play = PlayState::Idle;
                     st.playing_format = None;
@@ -703,14 +728,13 @@ impl DlnaServer {
                 }
                 st = e
                     .wake
-                    .wait_timeout(st, STOP_GRACE - closed)
+                    .wait_timeout(st, grace - closed)
                     .map(|(g, _)| g)
                     .unwrap_or_else(|p| p.into_inner().0);
                 continue;
             }
-            let dropped = started.is_some_and(|at| {
-                stream.clients() == 0 && now.duration_since(at) >= RECONNECT_AFTER
-            });
+            let dropped = started
+                .is_some_and(|at| stream.clients() == 0 && now.duration_since(at) >= reconnect);
             let restart = std::mem::take(&mut st.restart);
             if (started.is_none() || dropped || restart) && now >= next_try {
                 if dropped {
