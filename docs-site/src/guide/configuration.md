@@ -167,6 +167,15 @@ file = "/home/me/music/one.flac"
 id = "9bcd12c4-9498-419e-9a98-2318488decb9"
 url = "https://radio.example/stream.mp3"
 title = "Morning radio"
+
+# DLNA renderers you have used (see DLNA and Sonos speakers), so their
+# zones work before they are found again. `format` is optional.
+[[dlna]]
+udn = "RINCON_000E58A0B1C201400_MR"
+name = "Kitchen"
+location = "http://192.168.1.20:1400/xml/device_description.xml"
+buffer_ms = 2000
+format = "flac"
 ```
 
 Every section is optional. Missing settings take their defaults. An `[api]` section

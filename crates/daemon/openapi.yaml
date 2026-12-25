@@ -1149,6 +1149,163 @@ paths:
         '404':
           description: No such stream, or an unknown format
 
+  /dlna:
+    get:
+      summary: The DLNA/UPnP renderers (Sonos included) found or saved
+      description: >
+        Each renderer is the stereo-zone sink dlna:<udn>; put it in the zones
+        to play the layout on it. Renderers on other devices can only fetch
+        their streams when the daemon listens beyond loopback (--bind 0.0.0.0).
+      tags: [Streams]
+      responses:
+        '200':
+          description: Renderers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaView'
+
+  /dlna/search:
+    post:
+      summary: Search for renderers now (SSDP; takes about 3 s)
+      tags: [Streams]
+      responses:
+        '200':
+          description: Renderers after the search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaView'
+        '409':
+          description: DLNA is off in this daemon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /dlna/{udn}:
+    get:
+      summary: One renderer
+      tags: [Streams]
+      parameters:
+        - name: udn
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The renderer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaRenderer'
+        '404':
+          description: No such renderer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Set a renderer's buffering (its delay) or stream format (saved)
+      tags: [Streams]
+      parameters:
+        - name: udn
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                buffer_ms:
+                  type: integer
+                  description: 0-30000
+                format:
+                  type: string
+                  enum: [flac, wav, l16, auto]
+      responses:
+        '200':
+          description: The renderer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaRenderer'
+        '400':
+          description: Bad buffer_ms or format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such renderer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /dlna/{udn}/volume:
+    get:
+      summary: The renderer's volume (RenderingControl)
+      tags: [Streams]
+      parameters:
+        - name: udn
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Volume
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaVolume'
+        '502':
+          description: The renderer did not answer, or has no volume control
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Set the renderer's volume
+      tags: [Streams]
+      parameters:
+        - name: udn
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DlnaVolume'
+      responses:
+        '200':
+          description: Volume set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlnaVolume'
+        '400':
+          description: Volume above 100
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: The renderer did not answer, or has no volume control
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /processing:
     get:
       summary: Get processing chain settings
@@ -2182,7 +2339,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream]
+          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream, dlna]
         channels:
           type: integer
           description: Default channel count; routes may use up to max_channels
@@ -2253,6 +2410,93 @@ components:
           items:
             type: string
           example: ["http:kitchen"]
+        warnings:
+          type: array
+          description: >
+            Zones that may not play, and why (a DLNA renderer that cannot
+            reach the daemon, or has not been seen lately). Absent when empty.
+          items:
+            type: string
+
+    DlnaRenderer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The sink id, dlna:<udn>
+          example: dlna:RINCON_000E58A0B1C201400_MR
+        udn:
+          type: string
+        name:
+          type: string
+          example: Kitchen
+        manufacturer:
+          type: string
+        model:
+          type: string
+        address:
+          type: string
+          nullable: true
+        online:
+          type: boolean
+          description: Answered the last searches
+        buffer_ms:
+          type: integer
+          description: How much the renderer buffers (default 2000)
+        latency_ms:
+          type: integer
+          description: buffer_ms less the 200 ms sent early; how long after the other outputs it is heard
+        format:
+          type: string
+          enum: [flac, wav, l16]
+          nullable: true
+          description: The chosen format; null picks from what the renderer lists
+        supported_formats:
+          type: array
+          items:
+            type: string
+            enum: [flac, wav, l16]
+        playing_format:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [idle, starting, playing, error]
+        last_error:
+          type: string
+          nullable: true
+        in_use:
+          type: boolean
+        clients:
+          type: integer
+        has_volume:
+          type: boolean
+
+    DlnaVolume:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    DlnaView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        discovering:
+          type: boolean
+        network_reachable:
+          type: boolean
+          description: Devices on the network can reach the daemon (it listens beyond loopback)
+        warning:
+          type: string
+        renderers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DlnaRenderer'
 
     HttpStream:
       type: object

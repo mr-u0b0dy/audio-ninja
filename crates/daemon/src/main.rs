@@ -21,7 +21,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    events, netstream,
+    dlna, events, netstream,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
     queue, streams, AppState, OutputKind,
@@ -154,6 +154,11 @@ struct Args {
     /// made through the API are saved in the setup instead
     #[arg(long = "http-stream", value_name = "NAME")]
     http_streams: Vec<String>,
+
+    /// Don't search for DLNA/UPnP renderers (Sonos included) with SSDP.
+    /// Renderers saved in the setup are still known
+    #[arg(long)]
+    no_dlna_search: bool,
 }
 
 /// Start the Snapcast server and, unless turned off, announce it.
@@ -417,6 +422,17 @@ async fn main() -> Result<()> {
             )
         );
     }
+    // Before restoring, so saved zones on DLNA renderers are valid.
+    let dlna_server = dlna::install(
+        &app_state,
+        audio_ninja::sink::dlna::ssdp::MULTICAST,
+        !auth::is_loopback(bind_ip),
+    )
+    .await;
+    if !args.no_dlna_search {
+        dlna_server.start_discovery();
+        info!("Looking for DLNA/UPnP renderers (SSDP)");
+    }
     if saved {
         app_state.restore().await;
     }
@@ -564,6 +580,16 @@ async fn main() -> Result<()> {
         .route("/api/v1/queue/next", post(queue::next))
         .route("/api/v1/queue/previous", post(queue::previous))
         .route("/api/v1/queue/{id}", delete(queue::remove))
+        .route("/api/v1/dlna", get(dlna::list_renderers))
+        .route("/api/v1/dlna/search", post(dlna::search))
+        .route(
+            "/api/v1/dlna/{udn}",
+            get(dlna::get_renderer).post(dlna::update_renderer),
+        )
+        .route(
+            "/api/v1/dlna/{udn}/volume",
+            get(dlna::get_volume).post(dlna::set_volume),
+        )
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
         // API token

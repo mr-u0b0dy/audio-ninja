@@ -18,10 +18,12 @@
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
 //! | `aes67` | the AES67 stream, one channel per stream channel ([`aes67`]) |
 //! | `http:<name>` | an HTTP audio stream, a stereo zone ([`http_stream`]) |
+//! | `dlna:<udn>` | a DLNA/UPnP renderer (Sonos included), a stereo zone ([`dlna`]) |
 
 pub mod aes67;
 #[cfg(feature = "audio-backends")]
 mod cpal_sink;
+pub mod dlna;
 pub mod http_stream;
 mod net;
 mod null;
@@ -62,6 +64,8 @@ pub enum SinkKind {
     Aes67,
     /// An HTTP audio stream that players pull.
     HttpStream,
+    /// A DLNA/UPnP renderer playing its HTTP stream.
+    Dlna,
 }
 
 /// What a sink can honestly carry.
@@ -379,7 +383,22 @@ pub fn list_sinks() -> Vec<SinkInfo> {
     if let Some(hub) = http_stream::installed() {
         sinks.extend(hub.sinks());
     }
+    if let Some(server) = dlna::installed() {
+        sinks.extend(server.renderers());
+    }
     sinks
+}
+
+/// The renderer in a `dlna:<udn>` sink id, with the server it belongs to.
+fn dlna_renderer(id: &str) -> Option<Result<(&'static Arc<dlna::DlnaServer>, &str), SinkError>> {
+    let udn = id.strip_prefix(dlna::PREFIX)?;
+    Some(match dlna::installed() {
+        _ if !dlna::valid_udn(udn) => Err(SinkError::NotFound(id.to_string())),
+        Some(server) => Ok((server, udn)),
+        None => Err(SinkError::NotFound(format!(
+            "{id} (DLNA renderers are off in this process)"
+        ))),
+    })
 }
 
 /// The HTTP stream for an `http:<name>` sink id.
@@ -485,6 +504,10 @@ pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
     if let Some(stream) = http_stream_for(id) {
         return Ok(stream?.probe());
     }
+    if let Some(renderer) = dlna_renderer(id) {
+        let (server, udn) = renderer?;
+        return server.probe(udn);
+    }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::list()
@@ -576,6 +599,16 @@ pub fn open_sink_with_channels(
         }
         return Ok(Box::new(stream.open(sample_rate)?));
     }
+    if let Some(renderer) = dlna_renderer(id) {
+        let (server, udn) = renderer?;
+        if min_channels > http_stream::CHANNELS {
+            return Err(SinkError::Open {
+                id: id.to_string(),
+                reason: format!("DLNA renderers play stereo, {min_channels} channels needed"),
+            });
+        }
+        return Ok(Box::new(server.open(udn, sample_rate)?));
+    }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return Ok(Box::new(cpal_sink::open(id, sample_rate, min_channels)?));
@@ -616,6 +649,9 @@ mod tests {
         assert!(probe_sink("sendspin:short").is_err());
         let err = probe_sink("aes67").unwrap_err();
         assert!(err.to_string().contains("--aes67-dest"), "{err}");
+        let err = probe_sink("dlna:RINCON_1").unwrap_err();
+        assert!(err.to_string().contains("DLNA"), "{err}");
+        assert!(probe_sink("dlna:a/b").is_err());
     }
 
     #[test]

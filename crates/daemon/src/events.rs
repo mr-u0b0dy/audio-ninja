@@ -371,6 +371,16 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     let sinks = json!({ "default_sink": snap.default_sink, "active": active });
     publish_if_changed(hub, sent, Topic::Sinks, sinks.clone(), sinks);
 
+    // DLNA renderers count as discovered speakers too.
+    if let Some(server) = audio_ninja::sink::dlna::installed() {
+        discovered.extend(
+            server
+                .statuses()
+                .into_iter()
+                .map(|r| json!({ "id": r.id, "name": r.name, "online": r.online, "kind": "dlna" })),
+        );
+    }
+
     // Speakers.
     discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     let speakers = json!({

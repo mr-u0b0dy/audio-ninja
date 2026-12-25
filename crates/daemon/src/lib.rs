@@ -8,6 +8,7 @@ pub mod api;
 pub mod audio_engine;
 pub mod auth;
 pub mod calibrate;
+pub mod dlna;
 pub mod engine;
 pub mod events;
 pub mod netstream;
@@ -174,6 +175,9 @@ impl AppState {
         self.queue.restore(&cfg.queue);
 
         for w in streams::restore_streams(self, &cfg.http_streams).await {
+            handle.warn(w);
+        }
+        for w in dlna::restore(&cfg.dlna) {
             handle.warn(w);
         }
         if !cfg.zones.is_empty() {

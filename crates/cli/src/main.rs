@@ -3,6 +3,7 @@
 //! Audio Ninja CLI - Command-line interface for daemon control
 
 mod calibrate;
+mod dlna;
 mod setup;
 mod token;
 mod tui;
@@ -79,6 +80,10 @@ enum Commands {
     /// Speaker-to-sink wiring, trims, delays and test tone
     #[command(subcommand)]
     Routing(setup::RoutingCommands),
+
+    /// DLNA/UPnP renderers (Sonos included) as stereo zones
+    #[command(subcommand)]
+    Dlna(dlna::DlnaCommands),
 
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
@@ -546,6 +551,7 @@ async fn main() -> Result<()> {
         }
         Commands::Sinks(cmd) => setup::sinks(&client, cmd).await?,
         Commands::Routing(cmd) => setup::routing(&client, cmd).await?,
+        Commands::Dlna(cmd) => dlna::dlna(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,
