@@ -18,14 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
-- **Any mix on any speakers (roadmap L3)**: content is placed by position instead of by channel
-  number. Each channel plays on the speaker with its position; without one, it is panned between
-  the two around it (or, behind a stereo pair, goes to the nearer one), and height channels
-  without height speakers play at ear level in the same direction. Every channel keeps its
-  energy. What the channels are comes from the file (WAV mask, FLAC, Vorbis, Opus, ALAC, IAMF),
-  or from their number up to 7.1.4 and 22.2, and shows as `channel_labels` when it is loaded.
-  New `spread` setting (`POST /processing`, `processing set --spread fill`) plays stereo and mono
-  on every speaker instead of the front ones. Tested in simulation only.
+- **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
+  window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
+  Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
+  daemon** connects to a daemon on another computer with its address and token, tried before the
+  app switches to it. For that, the desktop app's security policy now allows HTTP and WebSocket
+  connections to any host; everything else still loads only from the app itself. Now playing has
+  the basic controls; the other screens say they aren't ready until J4 to J8 build them. The
+  window can now be made as narrow as a phone. Tested on Linux, with a second daemon on the same
+  computer.
 - **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
   while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
   preset, your own speakers, or the layout in use), changes, deletes, activates, exports
@@ -44,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a refused token, and takes meters only while something shows them. The app's starting page
   now says whether it is connected to the daemon. `openapi.yaml` describes what each live
   event carries, and which fields are always there.
+- **Opus and FLAC for network speakers (roadmap C4)**: `audio-ninja sinks codec <sink>
+  opus` (or `POST /api/v1/sinks/codec`) sends one channel to an `audio-ninja-speaker` or a
+  Snapcast client as Opus, about 120 kbit/s instead of 820; Snapcast clients can also get
+  lossless FLAC. The default stays PCM. The choice is per speaker, saved in the setup file
+  (`[[codecs]]`; older files load as PCM), and changes over while playing. Opus and PCM
+  speakers play in step, lost Opus packets are concealed, and speakers from before this
+  release keep getting PCM. `GET /api/v1/sinks` shows each speaker's `codec`. Tested in
+  simulation and with the stock snapclient 0.27.0 on one machine only.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).
@@ -54,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the next item at the end of a track, is kept in the setup file (`[queue]`; older files
   load with an empty queue) and has its own `queue` event. HE-AAC (AAC+) and playlist files
   are not supported yet. Tested against a local test server only.
+- **Any mix on any speakers (roadmap L3)**: content is placed by position instead of by channel
+  number. Each channel plays on the speaker with its position; without one, it is panned between
+  the two around it (or, behind a stereo pair, goes to the nearer one), and height channels
+  without height speakers play at ear level in the same direction. Every channel keeps its
+  energy. What the channels are comes from the file (WAV mask, FLAC, Vorbis, Opus, ALAC, IAMF),
+  or from their number up to 7.1.4 and 22.2, and shows as `channel_labels` when it is loaded.
+  New `spread` setting (`POST /processing`, `processing set --spread fill`) plays stereo and mono
+  on every speaker instead of the front ones. Tested in simulation only.
 - **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
   `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
   system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that

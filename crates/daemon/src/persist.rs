@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use audio_ninja::router::Route;
 use audio_ninja::sink::dlna::{RememberedRenderer, RendererSettings};
 use audio_ninja::sink::http_stream::StreamFormat;
+use audio_ninja::sink::SinkCodec;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
@@ -83,12 +84,38 @@ pub struct DaemonConfig {
     /// before they are found again; files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dlna: Vec<DlnaRendererConfig>,
+    /// Network speakers and Snapcast clients sent something other than PCM;
+    /// files without it load as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub codecs: Vec<SinkCodecConfig>,
     /// The saved layout that `layout` is a copy of, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_layout: Option<String>,
     /// Named layouts to switch between; files without them load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved_layouts: Vec<SavedLayout>,
+}
+
+impl DaemonConfig {
+    /// Record the codec chosen for a sink. PCM, the default, is not stored.
+    pub fn set_sink_codec(&mut self, sink_id: &str, codec: SinkCodec) {
+        self.codecs.retain(|c| c.sink_id != sink_id);
+        if codec != SinkCodec::default() {
+            self.codecs.push(SinkCodecConfig {
+                sink_id: sink_id.to_string(),
+                codec: codec.name().to_string(),
+            });
+        }
+    }
+}
+
+/// The codec of one network speaker or Snapcast client.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SinkCodecConfig {
+    pub sink_id: String,
+    /// `flac` or `opus`. Kept as text, so that a codec this version does not
+    /// know costs that one setting, not the whole file.
+    pub codec: String,
 }
 
 /// One remembered DLNA renderer (`dlna:<udn>` sink).
@@ -162,6 +189,7 @@ impl Default for DaemonConfig {
             zones: Vec::new(),
             queue: QueueConfig::default(),
             dlna: Vec::new(),
+            codecs: Vec::new(),
             active_layout: None,
             saved_layouts: Vec::new(),
         }
@@ -382,6 +410,31 @@ mod tests {
         let cfg = store.load().unwrap().unwrap();
         assert_eq!(cfg.zones, ["http:kitchen"]);
         assert!(cfg.dlna.is_empty());
+    }
+
+    #[test]
+    fn test_sink_codecs_round_trip_and_older_files_have_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        // Written by the daemon before codecs could be chosen.
+        std::fs::write(
+            store.path(),
+            "version = 3\n\n[[routes]]\nspeaker_id = \"SL\"\nsink_id = \"rtp:left\"\nchannel = 0\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert!(cfg.codecs.is_empty());
+        cfg.set_sink_codec("rtp:left", SinkCodec::Opus);
+        cfg.set_sink_codec("snapcast:pi", SinkCodec::Opus);
+        cfg.set_sink_codec("snapcast:pi", SinkCodec::Flac);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[[codecs]]"), "{text}");
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(loaded, cfg);
+        assert_eq!(loaded.codecs.len(), 2);
+        cfg.set_sink_codec("rtp:left", SinkCodec::Pcm);
+        assert_eq!(cfg.codecs.len(), 1, "PCM is the default");
     }
 
     #[test]

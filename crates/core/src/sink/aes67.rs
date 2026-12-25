@@ -332,6 +332,7 @@ impl Aes67Stream {
             },
             clock_domain: "ptp".to_string(),
             is_default: false,
+            codec: None,
         }
     }
 

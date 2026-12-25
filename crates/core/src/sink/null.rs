@@ -30,6 +30,7 @@ pub(super) fn info(channels: usize) -> SinkInfo {
         },
         clock_domain: "system".to_string(),
         is_default: false,
+        codec: None,
     }
 }
 

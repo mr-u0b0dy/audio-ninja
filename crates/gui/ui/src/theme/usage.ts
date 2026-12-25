@@ -68,6 +68,7 @@ export const PAIRS: readonly Pair[] = [
     { fg: 'ink', bg, use: 'mark', why: 'speaker marks at rest' },
   ]),
   { fg: 'ground', bg: 'live', use: 'text', why: 'text on a filled main button' },
+  { fg: 'ground', bg: 'ink', use: 'text', why: 'the open view in the navigation' },
   { fg: 'ink', bg: 'warn-bg', use: 'text', why: 'rows that need attention' },
   { fg: 'muted', bg: 'warn-bg', use: 'text', why: 'secondary text in those rows' },
   { fg: 'error', bg: 'warn-bg', use: 'text', why: 'problem text in those rows' },

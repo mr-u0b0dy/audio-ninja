@@ -478,6 +478,7 @@ impl Stream {
             // Players run on their own clocks.
             clock_domain: self.id.clone(),
             is_default: false,
+            codec: None,
         }
     }
 

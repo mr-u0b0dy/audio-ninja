@@ -1436,7 +1436,8 @@ impl EngineThread {
         if let Some(s) = &mut self.session {
             s.draining = true;
         }
-        if let Some(o) = &self.outputs {
+        if let Some(o) = &mut self.outputs {
+            o.end_of_stream();
             o.set_draining(true);
         }
     }

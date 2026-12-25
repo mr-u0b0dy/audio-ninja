@@ -514,6 +514,7 @@ fn sink_info(id: &str, name: &str, connected: bool, problem: Option<&str>) -> Si
         // Players follow the server clock through the protocol's time sync.
         clock_domain: "sendspin".to_string(),
         is_default: false,
+        codec: None,
     }
 }
 

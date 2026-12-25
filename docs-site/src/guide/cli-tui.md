@@ -30,6 +30,7 @@ explains each one.
 | `layout list`, `save <name>`, `new <preset> <name>`, `use <layout>`, `rename`, `delete`, `export <layout> [file]`, `import <file>` | [Saved layouts](saved-layouts.md): keep several, switch between them, share them as files |
 | `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
 | `sinks default <sink>` | The sink auto routing plays to |
+| `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |
 | `routing show` | Which speaker plays on which sink channel |
 | `routing set SPEAKER=SINK@CHANNEL[,trim=DB][,delay=MS] ...` | Wire speakers by hand, replacing the current routes |
 | `routing load <file.json>` | Routes from a file (a list, or saved `routing show --json`) |

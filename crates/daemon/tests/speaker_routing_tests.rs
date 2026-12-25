@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use tower::util::ServiceExt;
 
 use audio_ninja::sink::rtp::{self, RtpServer};
+use audio_ninja::sink::SinkCodec;
 use audio_ninja::speaker::{Speaker, SpeakerConfig};
 use audio_ninja_daemon::{api, AppState, OutputKind};
 
@@ -85,6 +86,7 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
         .route("/api/v1/layout", post(api::set_layout))
         .route("/api/v1/sinks", get(api::list_sinks))
         .route("/api/v1/routing", post(api::set_routing))
+        .route("/api/v1/sinks/codec", post(api::set_sink_codec))
         .route("/api/v1/transport/load-file", post(api::load_audio_file))
         .route("/api/v1/transport/play", post(api::transport_play))
         .route("/api/v1/transport/pause", post(api::transport_pause))
@@ -174,6 +176,36 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
     assert!(status.playout.playing, "{status:?}");
     let err = status.playout.sync_error_ms.unwrap();
     assert!(err.abs() < 2.0, "timing {err} ms after resume: {status:?}");
+    assert_eq!(status.playout.codec, Some(SinkCodec::Pcm));
+
+    // Changing over to Opus while playing: the speaker carries on with it,
+    // on time, and the rest of this test runs on Opus.
+    let (code, body) = send(
+        &app,
+        "POST",
+        "/api/v1/sinks/codec",
+        Some(json!({"sink_id": "rtp:den", "codec": "opus"})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["codec"]["active"], "opus", "{body}");
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let status = speaker.status();
+    assert!(status.playout.playing, "{status:?}");
+    assert_eq!(status.playout.codec, Some(SinkCodec::Opus));
+    let err = status.playout.sync_error_ms.unwrap();
+    assert!(err.abs() < 2.0, "timing {err} ms with Opus: {status:?}");
+    let listed = send(&app, "GET", "/api/v1/sinks", None).await.1;
+    let den = listed["sinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "rtp:den")
+        .unwrap();
+    assert_eq!(
+        den["codec"],
+        json!({"selected": "opus", "active": "opus", "available": ["pcm", "opus"]})
+    );
 
     // A live input through the same routes: the speaker's lead time is
     // part of the latency held, so past the first second the input slips
