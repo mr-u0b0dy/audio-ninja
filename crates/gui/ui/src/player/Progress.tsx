@@ -11,9 +11,11 @@ export function Progress() {
     s.position ? s.position.total_samples / s.position.sample_rate : undefined,
   );
   const live = useDaemonState((s) => Boolean(s.transport?.live ?? s.transport?.stream));
+  // What a phone sends has an end, though not one that shows here.
+  const sent = useDaemonState((s) => Boolean(s.receivers?.active));
   const loaded = useDaemonState((s) => Boolean(s.transport?.file));
 
-  if (live) return <span className="progress progress--live">Live</span>;
+  if (live && !sent) return <span className="progress progress--live">Live</span>;
   if (!loaded || seconds === undefined || !length) return null;
   const percent = Math.min(100, (seconds / length) * 100);
   return (

@@ -34,6 +34,7 @@ export function NowPlaying() {
               <>
                 <p className="now-playing__detail">{now.detail}</p>
                 <h1>{now.title}</h1>
+                {now.artist ? <p className="now-playing__artist">{now.artist}</p> : null}
                 {format ? <p className="now-playing__detail">{format}</p> : null}
                 <Seek player={player} />
               </>

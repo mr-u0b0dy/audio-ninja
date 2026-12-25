@@ -29,6 +29,11 @@
   color: var(--muted);
 }
 
+.now-playing__artist {
+  margin: 0;
+  font-size: var(--text-20);
+}
+
 .now-playing__transport {
   display: flex;
   align-items: center;
