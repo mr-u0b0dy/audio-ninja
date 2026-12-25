@@ -29,8 +29,8 @@ to the user's layout is B3. AAC-LC streams are refused (not built in B1).
   (`iacb` descriptors) and sample ranges from `stsz`/`stsc`/`stco`/`co64` and from
   `moof`/`traf`/`tfhd`/`trun`. Only `moov` and `moof` are read into memory.
 - `crates/core/Cargo.toml`: feature `iamf` (default) → optional `audio-ninja-iamf`.
-- Tests: `crates/core/tests/iamf_decode_tests.rs` (11), unit tests in both new
-  modules (10), `crates/daemon/tests/iamf_playback_tests.rs` (5).
+- Tests: `crates/core/tests/iamf_decode_tests.rs` (11), unit tests in the two new
+  modules (8), `crates/daemon/tests/iamf_playback_tests.rs` (5).
 - Docs: `processing/iamf_decoder.md` (new "Playing IAMF files" section, warning box and
   table updated), `processing/codecs.md`, `api/reference.md`, `openapi.yaml`,
   CHANGELOG, PRD status row.
@@ -41,7 +41,7 @@ to the user's layout is B3. AAC-LC streams are refused (not built in B1).
   frames after trimming), plays it on the null output and ends Stopped at position
   24 000 with no underruns; `iamf_in_mp4_plays_to_its_end` does the same for an MP4.
 - Seek supported: yes, sample-accurate (LPCM checked bit-exact at six targets; Opus
-  within 60 dB of a one-shot decode).
+  over 60 dB SNR against a one-shot decode).
 - `POST /transport/load-file` accepts it: yes, no route change needed.
 
 ## Decisions and findings
