@@ -1,5 +1,12 @@
 # GUI Quick Reference
 
+::: warning The app is being rebuilt
+On `main`, the desktop app now opens the starting page of the new app (roadmap J1, see
+[UI spec](../design/ui-spec.md)); its screens arrive over the next roadmap phases. This page
+describes the previous GUI, which still runs in a browser: see
+[Previewing in a browser](#previewing-in-a-browser).
+:::
+
 The desktop GUI (`crates/gui`) is a window onto the daemon: everything it shows
 comes from the daemon's API, and every change it makes is saved by the daemon
 (see [Configuration](configuration.md)). Start the daemon first:
@@ -66,7 +73,8 @@ file name in the bridge.
 
 ## Previewing in a browser
 
-The page also runs in a normal browser, which is handy for design work:
+The previous GUI runs in a normal browser, which is also how to use it now that the desktop
+app opens the new one:
 
 ```bash
 cargo run -p audio-ninja-daemon -- --allow-origin http://127.0.0.1:5173

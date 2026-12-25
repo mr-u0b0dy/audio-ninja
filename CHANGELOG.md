@@ -18,6 +18,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
+  `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
+  system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that
+  check the tokens against the UI spec and every colour pair's contrast. The desktop app now
+  opens this starting page; the screens follow in J3 to J8, and the old page in
+  `crates/gui/public/` still runs in a browser until J9 retires it. `make ui` builds it,
+  `make run-gui-dev` runs it with live reload, and CI builds and tests it on Linux, macOS
+  and Windows. Needs Node.js 22.12 or newer.
+- **Layout model v2 (roadmap L1)**: every layout speaker has a stable `id` you choose, a `name`,
+  an optional ITU-R BS.2051 `label` (`M+030`, `U-045`, `T+000`, `LFE1`…), a `kind`
+  (`full_range` or `subwoofer`) and a position as `azimuth`/`elevation`/`distance`; layouts
+  hold 1 to 64 speakers and record the preset they are `based_on`. `POST /api/v1/layout`
+  takes custom layouts in this shape (the old `preset` and `speaker_id` requests still
+  work), refuses invalid ones with a message, and answers with the new layout. Routes are
+  keyed by speaker id, so renaming or moving a speaker keeps its routes. `GET /layout`
+  keeps the old `role` and Cartesian `position` fields for older clients. Setup file
+  version 3: older layouts are converted on loading, keeping speaker ids and routes.
+  Stereo zones fold speakers by label or position instead of by id. Tested in simulation
+  only
 - **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
   Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows

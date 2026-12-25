@@ -214,6 +214,8 @@ struct EngineThread {
     /// Stereo-zone sinks, fed a downmix of the whole layout.
     zones: Vec<String>,
     layout: Vec<String>,
+    /// How each layout speaker folds into a stereo zone, `(left, right)`.
+    zone_gains: Vec<(f32, f32)>,
     outputs: Option<Outputs>,
     session: Option<Session>,
     tone: Option<Tone>,
@@ -255,6 +257,7 @@ impl EngineThread {
             routes: Vec::new(),
             zones: Vec::new(),
             layout: Vec::new(),
+            zone_gains: Vec::new(),
             outputs: None,
             session: None,
             tone: None,
@@ -354,8 +357,8 @@ impl EngineThread {
                 }
                 self.snap.processing = cfg;
             }
-            Command::SetLayout(speakers, reply) => {
-                let r = self.set_layout(speakers);
+            Command::SetLayout(speakers, zone_gains, reply) => {
+                let r = self.set_layout(speakers, zone_gains);
                 self.answer(reply, r);
             }
             Command::SetRouting(routes, reply) => {
@@ -483,7 +486,7 @@ impl EngineThread {
         let router = self.build_router(&sinks, rate)?;
         Ok(Outputs {
             routed: self.routed_count(ids),
-            zone_mix: ZoneDownmix::new(&self.layout),
+            zone_mix: ZoneDownmix::from_gains(self.zone_gains.clone()),
             sinks,
             rate,
             router,
@@ -512,7 +515,7 @@ impl EngineThread {
                 .all(|s| s.channels() >= self.needed_channels(s.id()));
             if o.rate == rate && o.ids() == ids && wide_enough {
                 let router = self.build_router(&o.sinks, rate)?;
-                let zone_mix = ZoneDownmix::new(&self.layout);
+                let zone_mix = ZoneDownmix::from_gains(self.zone_gains.clone());
                 if let Some(o) = &mut self.outputs {
                     o.router = router;
                     o.zone_mix = zone_mix;
@@ -654,7 +657,11 @@ impl EngineThread {
         }
     }
 
-    fn set_layout(&mut self, speakers: Vec<String>) -> Result<(), ControlError> {
+    fn set_layout(
+        &mut self,
+        speakers: Vec<String>,
+        zone_gains: Vec<(f32, f32)>,
+    ) -> Result<(), ControlError> {
         let before = self.routes.len();
         self.routes.retain(|r| speakers.contains(&r.speaker_id));
         if self.routes.len() != before {
@@ -671,6 +678,7 @@ impl EngineThread {
             self.stop_tone();
         }
         self.layout = speakers;
+        self.zone_gains = zone_gains;
         self.snap.layout_speakers = self.layout.clone();
         self.snap.routes = self.routes.clone();
         self.snap.speaker_levels.clear();

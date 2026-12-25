@@ -142,10 +142,9 @@ impl AppState {
         }
 
         if let Some(layout) = cfg.layout.clone() {
-            let ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
-            self.engine.write().await.set_layout(layout);
+            self.engine.write().await.set_layout(layout.clone());
             let a = audio.clone();
-            if let Err(e) = run_blocking(move || a.set_layout(ids)).await {
+            if let Err(e) = run_blocking(move || a.apply_layout(&layout)).await {
                 handle.warn(format!("stored layout not applied to the engine: {e}"));
             }
         }

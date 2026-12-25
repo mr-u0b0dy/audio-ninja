@@ -1,0 +1,103 @@
+/* Audio Ninja design tokens: Daylight plan (docs-site/src/design/ui-spec.md).
+   The one place colours are written. Components use these custom properties and
+   never raw hex values (src/theme/tokens.test.ts checks both, and that the values
+   match the spec).
+
+   Theme: follows the system unless <html data-theme="light|dark"> picks one.
+   The dark values appear twice (explicit choice and system preference); the
+   tests check that the two copies match. */
+
+:root {
+  /* Type: Schibsted Grotesk, weights 400, 600, 800. */
+  --font-sans:
+    'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-heavy: 800;
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-17: 17px;
+  --text-20: 20px;
+  --text-28: 28px;
+  --text-40: 40px;
+  --text-body: var(--text-15);
+
+  /* Space: 4 px base. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Shape: no shadows; 1 px borders; zones are dashed. */
+  --radius-row: 4px;
+  --radius-control: 8px;
+  --border-width: 1px;
+  --zone-border-width: 1.5px;
+  --focus-ring-width: 2px;
+  --touch-target: 44px;
+}
+
+/* Phone: body text 16 px. */
+@media (max-width: 599px) {
+  :root {
+    --text-body: 16px;
+  }
+}
+
+/* Light theme (the default). */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ground: #edf0ea;
+  --panel: #f4f6f1;
+  --line: #c9cfc6;
+  --ink: #18201d;
+  --muted: #56605b;
+  --live: #2a44e8;
+  --height: #0f7a66;
+  --lfe: #a4621a;
+  --zone: #7a4fb0;
+  --ok: #1f7a50;
+  --warn-bg: #fbf0dc;
+  --error: #b3261e;
+}
+
+/* Dark theme, chosen in Settings. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #141917;
+  --panel: #1c2220;
+  --line: #333c38;
+  --ink: #e6ece7;
+  --muted: #9aa59f;
+  --live: #7d8cff;
+  --height: #4cc2a6;
+  --lfe: #d9954a;
+  --zone: #b28ae0;
+  --ok: #5cc98f;
+  --warn-bg: #3a2e17;
+  --error: #ff8a80;
+}
+
+/* Dark theme from the system, unless Light was chosen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --ground: #141917;
+    --panel: #1c2220;
+    --line: #333c38;
+    --ink: #e6ece7;
+    --muted: #9aa59f;
+    --live: #7d8cff;
+    --height: #4cc2a6;
+    --lfe: #d9954a;
+    --zone: #b28ae0;
+    --ok: #5cc98f;
+    --warn-bg: #3a2e17;
+    --error: #ff8a80;
+  }
+}

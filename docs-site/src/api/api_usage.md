@@ -210,23 +210,23 @@ Response:
 
 ## Layout Configuration
 
+Field by field description: [API reference, Layout Configuration](reference.md#layout-configuration).
+
 ### Get Current Layout
 
 ```bash
 curl http://127.0.0.1:8080/api/v1/layout
 ```
 
-Response:
+Response (shortened):
 ```json
 {
-  "type": "5.1",
+  "name": "5.1",
+  "based_on": "5.1",
   "speakers": [
-    {"id": "speaker-001", "channel": "FrontLeft"},
-    {"id": "speaker-002", "channel": "FrontRight"},
-    {"id": "speaker-003", "channel": "Center"},
-    {"id": "speaker-004", "channel": "LFE"},
-    {"id": "speaker-005", "channel": "SurroundLeft"},
-    {"id": "speaker-006", "channel": "SurroundRight"}
+    {"id": "FL", "name": "Front left", "label": "M+030", "kind": "full_range",
+     "azimuth": -30.0, "elevation": 0.0, "distance": 1.0, "max_spl_db": 110.0, "latency": 0.0,
+     "role": "FrontLeft", "position": {"x": -0.5, "y": 0.866, "z": 0.0}}
   ]
 }
 ```
@@ -236,50 +236,29 @@ Response:
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/layout \
   -H "Content-Type: application/json" \
-  -d '{
-    "type": "7.1.4",
-    "mapping": "auto"
-  }'
-```
-
-Response:
-```json
-{
-  "type": "7.1.4",
-  "status": "configured",
-  "speakers_mapped": 12
-}
+  -d '{"preset": "7.1.4"}'
 ```
 
 ### Custom Layout Configuration
 
+Azimuth is positive to the right; the optional `label` uses ITU-R BS.2051 naming, where
+`M+030` is front left.
+
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v1/layout/custom \
+curl -X POST http://127.0.0.1:8080/api/v1/layout \
   -H "Content-Type: application/json" \
   -d '{
+    "name": "Den",
     "speakers": [
-      {
-        "id": "speaker-001",
-        "position": {"azimuth": 330.0, "elevation": 0.0, "distance": 2.5},
-        "channel": "FrontLeft"
-      },
-      {
-        "id": "speaker-002",
-        "position": {"azimuth": 30.0, "elevation": 0.0, "distance": 2.5},
-        "channel": "FrontRight"
-      }
+      {"id": "left", "name": "Left", "label": "M+030", "azimuth": -30.0, "distance": 2.5},
+      {"id": "right", "name": "Right", "label": "M-030", "azimuth": 30.0, "distance": 2.5},
+      {"id": "sub", "name": "Subwoofer", "label": "LFE1", "kind": "subwoofer", "distance": 2.0}
     ]
   }'
 ```
 
-Response:
-```json
-{
-  "type": "custom",
-  "status": "configured",
-  "speakers": 2
-}
-```
+The response is the new layout. Change a speaker's name, position or label by sending
+the layout again with the same ids; its routes stay.
 
 ## Transport Control
 

@@ -324,8 +324,8 @@ const ZONE_SIDE_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 /// How one layout speaker folds into a stereo zone: `(left, right)` gains.
 ///
-/// Decided from the speaker id until layouts carry positions for every
-/// speaker (roadmap L1): `FL`/`L` and `FR`/`R` go straight to their side;
+/// Decided from the speaker id alone, for callers that only have ids (the
+/// daemon uses [`stereo_zone_gains_for`] once it has the layout): `FL`/`L` and `FR`/`R` go straight to their side;
 /// the centre (`C`, `FC`, `TC`, …) goes to both at −3 dB; any other id
 /// ending in `L` or `R` (surrounds, rears, wides, heights) goes to that side
 /// at −3 dB; LFE (`LFE…`, `SUB`, `SW`) is left out, as in the ITU downmix;
@@ -343,6 +343,41 @@ pub fn stereo_zone_gains(speaker_id: &str) -> (f32, f32) {
     }
 }
 
+/// How one layout speaker folds into a stereo zone, from what layout model
+/// v2 knows about it rather than its id: a subwoofer is left out; a speaker
+/// within 5° of straight ahead or behind goes to both sides at −3 dB; the
+/// main front pair (ear height, within 45° of ahead) goes straight to its
+/// side; everything else goes to its side at −3 dB. The direction comes from
+/// the speaker's BS.2051 label when it has one, otherwise from its position.
+///
+/// For the presets this gives the same gains as [`stereo_zone_gains`] does
+/// for their ids.
+pub fn stereo_zone_gains_for(speaker: &crate::SpeakerDescriptor) -> (f32, f32) {
+    use crate::layout::{wrap_azimuth, Label, Layer};
+    if speaker.is_subwoofer() {
+        return (0.0, 0.0);
+    }
+    let (azimuth, ear_height) = match speaker.label.as_deref().and_then(Label::parse) {
+        Some(Label::Lfe(_)) => return (0.0, 0.0),
+        Some(l @ Label::Position { layer, .. }) => (l.nominal().0, layer == Layer::Middle),
+        None => (speaker.azimuth, speaker.elevation.abs() < 10.0),
+    };
+    let a = wrap_azimuth(azimuth);
+    if a.abs() <= 5.0 || a.abs() >= 175.0 {
+        return (ZONE_SIDE_GAIN, ZONE_SIDE_GAIN);
+    }
+    let gain = if ear_height && a.abs() <= 45.0 {
+        1.0
+    } else {
+        ZONE_SIDE_GAIN
+    };
+    if a < 0.0 {
+        (gain, 0.0)
+    } else {
+        (0.0, gain)
+    }
+}
+
 /// The stereo-zone path: folds the whole layout (one bed channel per
 /// speaker, in layout order) into the two channels a stereo-zone sink
 /// plays. Zone sinks get no per-speaker routes; they always carry the full
@@ -355,10 +390,22 @@ pub struct ZoneDownmix {
 }
 
 impl ZoneDownmix {
+    /// Gains decided from the speaker ids ([`stereo_zone_gains`]).
     pub fn new(speakers: &[String]) -> Self {
         Self {
             gains: speakers.iter().map(|s| stereo_zone_gains(s)).collect(),
         }
+    }
+
+    /// Gains decided from each speaker's label, kind and position
+    /// ([`stereo_zone_gains_for`]), in layout order.
+    pub fn from_layout(layout: &crate::SpeakerLayout) -> Self {
+        Self::from_gains(layout.speakers.iter().map(stereo_zone_gains_for).collect())
+    }
+
+    /// Explicit `(left, right)` gains, one per speaker in layout order.
+    pub fn from_gains(gains: Vec<(f32, f32)>) -> Self {
+        Self { gains }
     }
 
     /// The `(left, right)` gain of each speaker, in layout order.
