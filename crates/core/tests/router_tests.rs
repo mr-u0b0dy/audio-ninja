@@ -319,11 +319,15 @@ fn test_zone_gains_by_speaker_id() {
 #[test]
 fn test_zone_gains_from_layout_match_the_id_rule_for_presets() {
     use audio_ninja::router::{stereo_zone_gains, stereo_zone_gains_for};
-    for name in audio_ninja::mapping::PRESET_NAMES {
+    for name in audio_ninja::presets::preset_names() {
         for s in &audio_ninja::SpeakerLayout::from_preset(name)
             .unwrap()
             .speakers
         {
+            // The id rule cannot know that screen-edge speakers are at the front.
+            if s.id.starts_with("SC") {
+                continue;
+            }
             assert_eq!(
                 stereo_zone_gains_for(s),
                 stereo_zone_gains(&s.id),

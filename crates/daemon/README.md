@@ -110,6 +110,7 @@ Base URL: `http://127.0.0.1:8080/api/v1`
 
 - **GET** `/layout` - Get current speaker layout
 - **POST** `/layout` - Set layout from preset or custom positions
+- **GET** `/layouts/presets` - List the preset layouts by group
   ```json
   { "preset": "stereo" | "5.1" | "7.1.4" }
   ```

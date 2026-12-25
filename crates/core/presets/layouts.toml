@@ -1,0 +1,369 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The preset speaker layouts. Read by crates/core/src/presets.rs, checked
+# against the published tables by crates/core/tests/preset_tests.rs.
+#
+# A speaker is "<id> <label>": it stands at the nominal position of its ITU-R
+# BS.2051 label (M ear height, U 30 degrees up, T overhead, B 30 degrees
+# down; the angle is positive to the left, so M+030 is front left). Where a
+# layout needs another name or elevation than usual, write a table:
+# { id = "TRC", label = "U+180", name = "...", elevation = 45 }.
+#
+# Rules for changes:
+# - Never rename or remove a preset id, an alias or a speaker id: saved
+#   layouts and routes refer to them. The order of a preset's speakers is the
+#   order they take a sink's channels in.
+# - The same place keeps the same speaker id across presets (TFL is the front
+#   left height speaker everywhere), so wiring survives a change of preset.
+# - `source` says where the angles come from. No layout here is certified or
+#   endorsed by the owner of any format or trademark.
+
+[names]
+FL = "Front left"
+FR = "Front right"
+C = "Centre"
+LFE = "Subwoofer"
+LFE2 = "Subwoofer 2"
+SL = "Side left"
+SR = "Side right"
+RL = "Rear left"
+RR = "Rear right"
+RC = "Rear centre"
+WL = "Wide left"
+WR = "Wide right"
+SCL = "Screen edge left"
+SCR = "Screen edge right"
+TFL = "Top front left"
+TFR = "Top front right"
+TFC = "Top front centre"
+TSL = "Top side left"
+TSR = "Top side right"
+TRL = "Top rear left"
+TRR = "Top rear right"
+TRC = "Top rear centre"
+TC = "Overhead"
+BFL = "Bottom front left"
+BFR = "Bottom front right"
+BFC = "Bottom front centre"
+BRL = "Bottom rear left"
+BRR = "Bottom rear right"
+
+[[groups]]
+id = "small-rooms"
+name = "Small rooms"
+description = "One to six speakers for a desk, a bedroom or a TV."
+
+[[groups]]
+id = "home-theatre"
+name = "Home theatre extras"
+description = "Wide speakers, two subwoofers, and height speakers above the surrounds."
+
+[[groups]]
+id = "iamf"
+name = "IAMF"
+description = "The loudspeaker layouts of the Immersive Audio Model and Formats specification."
+
+[[groups]]
+id = "bs2051"
+name = "Studio and broadcast (ITU-R BS.2051)"
+description = "Sound systems A to J of Recommendation ITU-R BS.2051-3."
+
+# ---------------------------------------------------------------- one to three
+
+[[presets]]
+id = "mono"
+name = "Mono"
+aliases = ["1.0"]
+groups = ["small-rooms", "iamf"]
+source = "IAMF loudspeaker_layout 0; the centre of BS.2051 sound system B"
+speakers = ["C M+000"]
+
+[[presets]]
+id = "stereo"
+name = "Stereo"
+aliases = ["2.0", "0+2+0"]
+groups = ["small-rooms", "iamf", "bs2051"]
+source = "BS.2051 sound system A (0+2+0)"
+speakers = ["FL M+030", "FR M-030"]
+
+[[presets]]
+id = "2.1"
+name = "2.1"
+groups = ["small-rooms"]
+source = "Front pair and subwoofer of BS.2051 sound system B"
+speakers = ["FL M+030", "FR M-030", "LFE LFE1"]
+
+[[presets]]
+id = "3.0"
+name = "3.0"
+groups = ["small-rooms", "iamf"]
+source = "IAMF expanded_loudspeaker_layout 7; the front of BS.2051 sound system J"
+speakers = ["FL M+030", "FR M-030", "C M+000"]
+
+[[presets]]
+id = "3.1"
+name = "3.1"
+groups = ["small-rooms"]
+source = "Front speakers and subwoofer of BS.2051 sound system B"
+speakers = ["FL M+030", "FR M-030", "C M+000", "LFE LFE1"]
+
+[[presets]]
+id = "3.1.2"
+name = "3.1.2"
+groups = ["small-rooms", "iamf"]
+source = "IAMF loudspeaker_layout 8; the front of BS.2051 sound system J"
+speakers = ["FL M+030", "FR M-030", "C M+000", "LFE LFE1", "TFL U+045", "TFR U-045"]
+
+[[presets]]
+id = "quad"
+name = "Quad (4.0)"
+aliases = ["4.0"]
+groups = ["small-rooms"]
+source = "The corners of a square; in no standard"
+speakers = ["FL M+045", "FR M-045", "RL M+135", "RR M-135"]
+
+# ----------------------------------------------------- surrounds at 110 degrees
+
+[[presets]]
+id = "5.1"
+name = "5.1"
+aliases = ["0+5+0"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system B (0+5+0)"
+speakers = ["FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110"]
+
+[[presets]]
+id = "5.1.2"
+name = "5.1.2"
+aliases = ["2+5+0"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system C (2+5+0)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    "TFL U+030", "TFR U-030",
+]
+
+[[presets]]
+id = "5.1.4"
+name = "5.1.4"
+aliases = ["4+5+0"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system D (4+5+0)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    "TFL U+030", "TFR U-030", "TRL U+110", "TRR U-110",
+]
+
+[[presets]]
+id = "5.1.4.1"
+name = "5.1.4 with a low centre"
+aliases = ["4+5+1"]
+groups = ["bs2051"]
+source = "BS.2051 sound system E (4+5+1)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    "TFL U+030", "TFR U-030", "TRL U+110", "TRR U-110", "BFC B+000",
+]
+
+[[presets]]
+id = "5.1.4-wides"
+name = "5.1.4 with wides"
+groups = ["home-theatre"]
+source = "BS.2051 sound system D, with the 60 degree speakers of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    "TFL U+030", "TFR U-030", "TRL U+110", "TRR U-110", "WL M+060", "WR M-060",
+]
+
+# Height speakers straight above the ear-level ones (Auro-3D style). Which
+# speakers each has follows public descriptions of those layouts; the angles
+# are BS.2051's for the same places.
+
+[[presets]]
+id = "9.1-height"
+name = "9.1 with heights (Auro-3D style)"
+groups = ["home-theatre"]
+source = "BS.2051 sound system D (4+5+0)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    { id = "TFL", label = "U+030", name = "Front height left" },
+    { id = "TFR", label = "U-030", name = "Front height right" },
+    { id = "TRL", label = "U+110", name = "Surround height left" },
+    { id = "TRR", label = "U-110", name = "Surround height right" },
+]
+
+[[presets]]
+id = "10.1-height"
+name = "10.1 with heights (Auro-3D style)"
+groups = ["home-theatre"]
+source = "BS.2051 sound system D, with the overhead speaker of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    { id = "TFL", label = "U+030", name = "Front height left" },
+    { id = "TFR", label = "U-030", name = "Front height right" },
+    { id = "TRL", label = "U+110", name = "Surround height left" },
+    { id = "TRR", label = "U-110", name = "Surround height right" },
+    "TC T+000",
+]
+
+[[presets]]
+id = "11.1-height"
+name = "11.1 with heights (Auro-3D style)"
+groups = ["home-theatre"]
+source = "BS.2051 sound system D, with the top front centre and overhead speakers of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+110", "SR M-110",
+    { id = "TFL", label = "U+030", name = "Front height left" },
+    { id = "TFR", label = "U-030", name = "Front height right" },
+    { id = "TRL", label = "U+110", name = "Surround height left" },
+    { id = "TRR", label = "U-110", name = "Surround height right" },
+    "TC T+000",
+    { id = "TFC", label = "U+000", name = "Centre height" },
+]
+
+[[presets]]
+id = "13.1-height"
+name = "13.1 with heights (Auro-3D style)"
+groups = ["home-theatre"]
+source = "Ear level of BS.2051 sound system I, heights of system D, top front centre and overhead of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135",
+    { id = "TFL", label = "U+030", name = "Front height left" },
+    { id = "TFR", label = "U-030", name = "Front height right" },
+    { id = "TRL", label = "U+110", name = "Surround height left" },
+    { id = "TRR", label = "U-110", name = "Surround height right" },
+    "TC T+000",
+    { id = "TFC", label = "U+000", name = "Centre height" },
+]
+
+# ------------------------------------------------------ sides at 90, rears at 135
+
+[[presets]]
+id = "7.1"
+name = "7.1"
+aliases = ["0+7+0"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system I (0+7+0)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135",
+]
+
+[[presets]]
+id = "7.1.2"
+name = "7.1.2"
+groups = ["iamf"]
+source = "IAMF loudspeaker_layout 6: BS.2051 sound system I, with the top front pair of system J"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045",
+]
+
+[[presets]]
+id = "7.1.4"
+name = "7.1.4"
+aliases = ["4+7+0"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system J (4+7+0)"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+]
+
+[[presets]]
+id = "7.2.4"
+name = "7.2.4"
+groups = ["home-theatre"]
+source = "BS.2051 sound system J, with the second subwoofer of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "LFE2 LFE2",
+]
+
+[[presets]]
+id = "7.2.3"
+name = "7.2.3"
+aliases = ["3+7+0"]
+groups = ["bs2051"]
+source = "BS.2051 sound system F (3+7+0)"
+# The rear height speaker is UH+180 in the standard: 45 degrees up, not 30.
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045",
+    { id = "TRC", label = "U+180", elevation = 45 },
+    "LFE2 LFE2",
+]
+
+[[presets]]
+id = "7.1.5.4"
+name = "7.1.5.4"
+groups = ["iamf"]
+source = "IAMF expanded_loudspeaker_layout 16: BS.2051 sound system J, with overhead and bottom speakers"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "TC T+000", "BFL B+045", "BFR B-045", "BRL B+135", "BRR B-135",
+]
+
+[[presets]]
+id = "9.1.4"
+name = "9.1.4"
+groups = ["home-theatre"]
+source = "BS.2051 sound system J, with the 60 degree speakers of system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "WL M+060", "WR M-060",
+]
+
+[[presets]]
+id = "9.1.4-screen"
+name = "9.1.4 with screen edges"
+aliases = ["4+9+0"]
+groups = ["bs2051"]
+source = "BS.2051 sound system G (4+9+0)"
+# M+SC and M-SC in the standard: at the edges of the screen, so their angle
+# depends on it. 15 degrees is halfway between the centre and the fronts.
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "SCL M+015", "SCR M-015",
+]
+
+[[presets]]
+id = "9.1.6"
+name = "9.1.6"
+groups = ["iamf"]
+source = "IAMF expanded_loudspeaker_layout 8: part of BS.2051 sound system H"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "WL M+060", "WR M-060", "TSL U+090", "TSR U-090",
+]
+
+[[presets]]
+id = "9.2.6"
+name = "9.2.6"
+groups = ["home-theatre"]
+source = "Part of BS.2051 sound system H, with both its subwoofers"
+speakers = [
+    "FL M+030", "FR M-030", "C M+000", "LFE LFE1", "SL M+090", "SR M-090",
+    "RL M+135", "RR M-135", "TFL U+045", "TFR U-045", "TRL U+135", "TRR U-135",
+    "WL M+060", "WR M-060", "TSL U+090", "TSR U-090", "LFE2 LFE2",
+]
+
+[[presets]]
+id = "22.2"
+name = "22.2"
+aliases = ["9+10+3", "10.2.9.3"]
+groups = ["iamf", "bs2051"]
+source = "BS.2051 sound system H (9+10+3)"
+# In the standard's channel order, which 24-channel devices and files use.
+speakers = [
+    "WL M+060", "WR M-060", "C M+000", "LFE LFE1", "RL M+135", "RR M-135",
+    "FL M+030", "FR M-030", "RC M+180", "LFE2 LFE2", "SL M+090", "SR M-090",
+    "TFL U+045", "TFR U-045", "TFC U+000", "TC T+000", "TRL U+135", "TRR U-135",
+    "TSL U+090", "TSR U-090", "TRC U+180", "BFC B+000", "BFL B+045", "BFR B-045",
+]

@@ -16,3 +16,6 @@ and are covered by the project's licence.
 | `tone-alac.m4a` | ALAC | MP4 |
 
 Example: `ffmpeg -f lavfi -i sine=frequency=440:sample_rate=44100:duration=0.5 -f lavfi -i sine=frequency=660:sample_rate=44100:duration=0.5 -filter_complex "[0][1]amerge=inputs=2[a]" -map "[a]" -c:a libmp3lame -b:a 64k tone.mp3`
+
+`bs2051-3.txt` holds the loudspeaker positions of ITU-R BS.2051-3, sound systems A to J, for
+checking the preset layouts. Its head says where they were read.

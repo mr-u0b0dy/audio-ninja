@@ -20,6 +20,7 @@ pub mod meter;
 pub mod netstream;
 pub mod opus;
 pub mod output;
+pub mod presets;
 pub mod ptp;
 pub mod receiver;
 pub mod render;

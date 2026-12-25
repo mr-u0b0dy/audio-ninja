@@ -47,19 +47,9 @@ const appState = {
 };
 let restored = {};
 
-// Preview positions for presets that are not applied yet (azimuth/elevation in degrees).
-const LAYOUT_PRESETS = {
-    'stereo': { name: '2.0 stereo', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0}] },
-    '2.1':    { name: '2.1', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'LFE',az:0,el:0,lfe:true}] },
-    '3.1':    { name: '3.1', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true}] },
-    'quad':   { name: '4.0 quad', speakers: [{n:'FL',az:-45,el:0},{n:'FR',az:45,el:0},{n:'RL',az:-135,el:0},{n:'RR',az:135,el:0}] },
-    '5.1':    { name: '5.1 surround', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-110,el:0},{n:'SR',az:110,el:0}] },
-    '5.1.2':  { name: '5.1.2', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-110,el:0},{n:'SR',az:110,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45}] },
-    '7.1':    { name: '7.1 surround', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0}] },
-    '7.1.4':  { name: '7.1.4 immersive', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
-    '9.1.6':  { name: '9.1.6 immersive', speakers: [{n:'FL',az:-30,el:0},{n:'FR',az:30,el:0},{n:'C',az:0,el:0},{n:'LFE',az:0,el:0,lfe:true},{n:'WL',az:-60,el:0},{n:'WR',az:60,el:0},{n:'SL',az:-90,el:0},{n:'SR',az:90,el:0},{n:'BL',az:-135,el:0},{n:'BR',az:135,el:0},{n:'TFL',az:-45,el:45},{n:'TFR',az:45,el:45},{n:'TSL',az:-90,el:45},{n:'TSR',az:90,el:45},{n:'TBL',az:-135,el:45},{n:'TBR',az:135,el:45}] },
-};
-const PRESET_ALIASES = { '2.0': 'stereo', '4.0': 'quad' };
+// The daemon's preset layouts by id, and their other names (see loadPresets).
+const LAYOUT_PRESETS = {};
+const PRESET_ALIASES = {};
 
 const DRC_INFO = {
     '': 'Compression is off.',
@@ -230,9 +220,6 @@ function loadState() {
 }
 
 function applyRestoredState() {
-    if (restored.layoutPreset && LAYOUT_PRESETS[restored.layoutPreset]) {
-        document.getElementById('layoutPreset').value = restored.layoutPreset;
-    }
     showView(restored.activeView || LEGACY_TAB_TO_VIEW[restored.activeTab] || 'monitor');
     renderLayout();
 }
@@ -908,7 +895,34 @@ function engineLayoutKey() {
     return PRESET_ALIASES[appState.engineLayout.name] || appState.engineLayout.name;
 }
 
+// Fills the preset list, by group. The presets never change while the daemon runs.
+async function loadPresets() {
+    if (Object.keys(LAYOUT_PRESETS).length > 0) return;
+    let list;
+    try {
+        list = await daemonGet('/layouts/presets');
+    } catch (error) {
+        console.warn('loadPresets', error);
+        return;
+    }
+    list.presets.forEach(p => {
+        LAYOUT_PRESETS[p.id] = { name: p.name, speakers: p.speakers.map(drawnSpeaker) };
+        p.aliases.forEach(alias => { PRESET_ALIASES[alias] = p.id; });
+    });
+    const select = document.getElementById('layoutPreset');
+    clearChildren(select);
+    list.groups.forEach(group => {
+        const heading = document.createElement('optgroup');
+        heading.label = group.name;
+        list.presets.filter(p => p.groups.includes(group.id))
+            .forEach(p => heading.appendChild(new Option(p.name, p.id)));
+        select.appendChild(heading);
+    });
+    if (LAYOUT_PRESETS[restored.layoutPreset]) select.value = restored.layoutPreset;
+}
+
 async function loadLayoutAndRouting() {
+    await loadPresets();
     try {
         appState.engineLayout = await daemonGet('/layout');
     } catch {
@@ -1068,18 +1082,13 @@ async function deleteSavedLayout(l) {
     }
 }
 
-// Engine speakers come as Cartesian positions (x right, y front, z up).
+// A speaker as the drawing and the table need it.
+function drawnSpeaker(s) {
+    return { n: s.id, az: Math.round(s.azimuth), el: Math.round(s.elevation), lfe: s.kind === 'subwoofer' };
+}
+
 function engineSpeakers() {
-    return (appState.engineLayout?.speakers || []).map(s => {
-        const { x, y, z } = s.position;
-        const lfe = s.role === 'Subwoofer' || /^(lfe|sub)/i.test(s.id);
-        return {
-            n: s.id,
-            az: lfe ? 0 : Math.round(Math.atan2(x, y) * 180 / Math.PI),
-            el: lfe ? 0 : Math.round(Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI),
-            lfe,
-        };
-    });
+    return (appState.engineLayout?.speakers || []).map(drawnSpeaker);
 }
 
 function currentLayoutView() {
@@ -1088,7 +1097,8 @@ function currentLayoutView() {
         return { speakers: engineSpeakers(), name: LAYOUT_PRESETS[key]?.name || key, applied: true };
     }
     const preset = LAYOUT_PRESETS[key];
-    return { speakers: preset ? preset.speakers : [], name: (preset ? preset.name : key) + ' (preview)', applied: false };
+    if (!preset) return { speakers: [], name: '—', applied: false };
+    return { speakers: preset.speakers, name: preset.name + ' (preview)', applied: false };
 }
 
 function renderLayout() {
@@ -1097,7 +1107,7 @@ function renderLayout() {
     document.getElementById('layoutSpeakerCount').textContent = speakers.length;
     document.getElementById('layoutName').textContent = view.name;
     setStatusIndicator('layoutLFE', speakers.some(s => s.lfe), 'Yes', 'No');
-    setStatusIndicator('layoutHeight', speakers.some(s => s.el > 0), 'Yes', 'No');
+    setStatusIndicator('layoutHeight', speakers.some(isHeight), 'Yes', 'No');
     const applyBtn = document.getElementById('applyLayoutBtn');
     applyBtn.textContent = view.applied ? 'Applied' : 'Apply layout';
     applyBtn.disabled = view.applied;
@@ -1112,14 +1122,25 @@ function renderLayout() {
         tr.appendChild(cell(sp.lfe ? '—' : sp.el + '°', 'num'));
         const role = document.createElement('td');
         const chip = document.createElement('span');
-        const kind = sp.lfe ? 'lfe' : (sp.el > 0 ? 'height' : 'ear');
+        const kind = sp.lfe ? 'lfe' : (isHeight(sp) ? 'height' : 'ear');
         chip.className = 'role-chip role-' + kind;
-        chip.textContent = sp.lfe ? 'LFE' : (sp.el > 0 ? 'Height' : 'Ear level');
+        chip.textContent = sp.lfe ? 'LFE' : (isHeight(sp) ? 'Height' : (sp.el < -10 ? 'Below' : 'Ear level'));
         role.appendChild(chip);
         tr.appendChild(role);
         tbody.appendChild(tr);
     });
     drawLayout(speakers);
+}
+
+const isHeight = sp => !sp.lfe && sp.el > 0;
+
+// How far from the middle a speaker is drawn: overhead on the listener, then
+// subwoofers, heights, ear level, and the ones below ear level outermost.
+function drawnRadius(sp) {
+    if (sp.lfe) return 0.3;
+    if (sp.el > 75) return 0;
+    if (isHeight(sp)) return 0.62;
+    return sp.el < -10 ? 1 : 0.85;
 }
 
 function drawLayout(speakers) {
@@ -1147,13 +1168,13 @@ function drawLayout(speakers) {
     const levels = new Map(appState.speakerLevels.map(l => [l.speaker_id, l.peak_db]));
     speakers.forEach(sp => {
         const azRad = (sp.az - 90) * Math.PI / 180;
-        const dist = sp.lfe ? radius * 0.3 : (sp.el > 0 ? radius * 0.62 : radius * 0.85);
+        const dist = radius * drawnRadius(sp);
         const sx = cx + dist * Math.cos(azRad);
         const sy = cy + dist * Math.sin(azRad);
         const live = (levels.get(sp.n) ?? -120) > METER_FLOOR_DB || appState.toneSpeaker === sp.n;
         ctx.beginPath();
         ctx.arc(sx, sy, 13, 0, Math.PI * 2);
-        ctx.fillStyle = live ? THEME.signal : (sp.lfe ? THEME.lfe : (sp.el > 0 ? THEME.height : THEME.ink));
+        ctx.fillStyle = live ? THEME.signal : (sp.lfe ? THEME.lfe : (isHeight(sp) ? THEME.height : THEME.ink));
         ctx.fill();
         ctx.fillStyle = THEME.bed;
         ctx.font = THEME.font(speakers.length > 12 ? 9 : 10, 700);

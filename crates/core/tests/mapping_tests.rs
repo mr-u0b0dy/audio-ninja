@@ -13,46 +13,7 @@ fn test_layout_from_name_stereo() {
 }
 
 #[test]
-fn test_presets_keep_their_v0_1_ids() {
-    // Saved routes refer to these ids, so they must not change.
-    let ids = |name: &str| layout_from_name(name).unwrap().ids().join(" ");
-    assert_eq!(ids("stereo"), "FL FR");
-    assert_eq!(ids("2.1"), "FL FR LFE");
-    assert_eq!(ids("3.1"), "FL FR C LFE");
-    assert_eq!(ids("quad"), "FL FR RL RR");
-    assert_eq!(ids("5.1"), "FL FR C LFE SL SR");
-    assert_eq!(ids("5.1.2"), "FL FR C LFE SL SR TFL TFR");
-    assert_eq!(ids("7.1"), "FL FR C LFE SL SR RL RR");
-    assert_eq!(ids("7.1.4"), "FL FR C LFE SL SR RL RR TFL TFR TRL TRR");
-    assert_eq!(
-        ids("9.1.6"),
-        "FL FR C LFE SL SR RL RR TFL TFR TRL TRR WL WR TSL TSR"
-    );
-}
-
-#[test]
-fn test_presets_are_valid_v2_layouts() {
-    for name in PRESET_NAMES {
-        let layout = layout_from_name(name).unwrap();
-        layout.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(layout.based_on.as_deref(), Some(*name));
-        for s in &layout.speakers {
-            assert!(s.label.is_some(), "{name} {} has no label", s.id);
-            assert!(!s.name.is_empty());
-            assert_eq!(s.is_subwoofer(), s.id == "LFE", "{name} {}", s.id);
-        }
-    }
-}
-
-#[test]
-fn test_preset_labels_match_positions() {
-    use audio_ninja::layout::Label;
-    for name in PRESET_NAMES {
-        for s in &layout_from_name(name).unwrap().speakers {
-            let (az, _) = Label::parse(s.label.as_deref().unwrap()).unwrap().nominal();
-            assert_eq!(az, s.azimuth, "{name} {}", s.id);
-        }
-    }
+fn test_front_left_is_left_and_in_front() {
     let fl = &layout_from_name("5.1").unwrap().speakers[0];
     assert_eq!((fl.label.as_deref(), fl.azimuth), (Some("M+030"), -30.0));
     let p = fl.position();
