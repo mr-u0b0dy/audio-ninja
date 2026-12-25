@@ -158,8 +158,11 @@ mod tests {
     #[test]
     fn test_run_counts_only_frames_since_it_started() {
         let shared = SinkShared::default();
-        let _ = super::super::time_origin();
-        let start = Instant::now();
+        // Well after the time origin. `Instant::now()` right after setting
+        // the origin can land in the same clock tick on Windows (100 ns), and
+        // a run stored as starting at the origin is kept 1 ns later (0 means
+        // "unknown"), which made this exact count 479.
+        let start = super::super::time_origin() + Duration::from_secs(1);
         since(&shared, start);
         let now = start + Duration::from_millis(10);
         assert_eq!(frames_since_run_start(&shared, now, 48_000), 480);
