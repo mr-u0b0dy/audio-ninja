@@ -20,7 +20,7 @@ use crate::{
 use audio_ninja::calibration::SpeakerCorrection;
 use audio_ninja::meter::DBFS_FLOOR;
 use audio_ninja::router::Route;
-use audio_ninja::{Position3, SpeakerDescriptor, SpeakerLayout, SpeakerRole};
+use audio_ninja::{Position3, SpeakerDescriptor, SpeakerKind, SpeakerLayout, SpeakerRole};
 use tracing::warn;
 
 #[derive(Serialize)]
@@ -37,18 +37,65 @@ pub struct InfoResponse {
     features: Vec<String>,
 }
 
+/// `POST /layout` body. Either a `preset`, or `speakers` (optionally
+/// `based_on` a preset, which `preset` also means when both are given).
 #[derive(Deserialize)]
 pub struct LayoutRequest {
     preset: Option<String>,
-    speakers: Option<Vec<SpeakerPositionRequest>>,
+    name: Option<String>,
+    based_on: Option<String>,
+    speakers: Option<Vec<SpeakerRequest>>,
 }
 
+/// One speaker in a `POST /layout` body. `speaker_id` is the v0.1 spelling
+/// of `id`. Without an azimuth, the label's nominal position is used.
 #[derive(Deserialize)]
-pub struct SpeakerPositionRequest {
-    speaker_id: Uuid,
-    azimuth: f32,
-    elevation: f32,
-    distance: f32,
+pub struct SpeakerRequest {
+    id: Option<String>,
+    speaker_id: Option<String>,
+    name: Option<String>,
+    label: Option<String>,
+    kind: Option<SpeakerKind>,
+    azimuth: Option<f32>,
+    elevation: Option<f32>,
+    distance: Option<f32>,
+    max_spl_db: Option<f32>,
+}
+
+/// A layout as the API returns it: the v2 speaker fields, plus the v0.1
+/// `role` and Cartesian `position` for older clients.
+#[derive(Serialize)]
+pub struct LayoutView {
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    based_on: Option<String>,
+    speakers: Vec<SpeakerView>,
+}
+
+#[derive(Serialize)]
+pub struct SpeakerView {
+    #[serde(flatten)]
+    speaker: SpeakerDescriptor,
+    role: SpeakerRole,
+    position: Position3,
+}
+
+impl From<&SpeakerLayout> for LayoutView {
+    fn from(l: &SpeakerLayout) -> Self {
+        Self {
+            name: l.name.clone(),
+            based_on: l.based_on.clone(),
+            speakers: l
+                .speakers
+                .iter()
+                .map(|s| SpeakerView {
+                    role: s.role(),
+                    position: s.position(),
+                    speaker: s.clone(),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -151,75 +198,116 @@ pub async fn remove_speaker(State(state): State<AppState>, Path(id): Path<Uuid>)
 }
 
 /// GET /api/v1/layout
-pub async fn get_layout(State(state): State<AppState>) -> Result<Json<SpeakerLayout>, StatusCode> {
+pub async fn get_layout(State(state): State<AppState>) -> Result<Json<LayoutView>, StatusCode> {
     let engine = state.engine.read().await;
-    engine.layout.clone().map(Json).ok_or(StatusCode::NOT_FOUND)
+    engine
+        .layout
+        .as_ref()
+        .map(|l| Json(LayoutView::from(l)))
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+/// Build the layout a `POST /layout` body asks for, checked.
+fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayout, ApiError> {
+    let bad = |msg: String| error_response(StatusCode::BAD_REQUEST, msg);
+    let preset_layout = |name: &str| {
+        SpeakerLayout::from_preset(name).ok_or_else(|| {
+            bad(format!(
+                "unknown preset {name:?}; known: {}",
+                audio_ninja::mapping::PRESET_NAMES.join(", ")
+            ))
+        })
+    };
+    let based_on = request.based_on.or(request.preset);
+    let mut layout = match request.speakers {
+        None => {
+            let preset = based_on.ok_or_else(|| bad("give a preset or speakers".into()))?;
+            preset_layout(&preset)?
+        }
+        Some(speakers) => {
+            if let Some(p) = &based_on {
+                preset_layout(p)?;
+            }
+            let speakers = speakers
+                .into_iter()
+                .map(speaker_from_request)
+                .collect::<Result<Vec<_>, String>>()
+                .map_err(bad)?;
+            SpeakerLayout {
+                name: based_on.clone().unwrap_or_else(|| "custom".into()),
+                based_on,
+                speakers,
+            }
+        }
+    };
+    if let Some(name) = request.name {
+        layout.name = name;
+    }
+    if layout.name.trim().is_empty() || layout.name.chars().count() > 64 {
+        return Err(bad("the layout name must be 1 to 64 characters".into()));
+    }
+    layout.validate().map_err(|e| bad(e.to_string()))?;
+    Ok(layout)
+}
+
+fn speaker_from_request(sp: SpeakerRequest) -> Result<SpeakerDescriptor, String> {
+    use audio_ninja::layout::{wrap_azimuth, Label, DEFAULT_DISTANCE_M, DEFAULT_MAX_SPL_DB};
+    let id = sp
+        .id
+        .or(sp.speaker_id)
+        .ok_or("every speaker needs an id")?;
+    let label = match sp.label.filter(|l| !l.trim().is_empty()) {
+        Some(text) => Some(Label::parse(&text).ok_or_else(|| {
+            format!("speaker {id}: {text:?} is not an ITU-R BS.2051 label (like M+030, U-045, T+000 or LFE1)")
+        })?),
+        None => None,
+    };
+    let (azimuth, elevation) = match (sp.azimuth, label) {
+        (Some(az), _) => (wrap_azimuth(az), sp.elevation.unwrap_or(0.0)),
+        (None, Some(l)) => {
+            let (az, el) = l.nominal();
+            (az, sp.elevation.unwrap_or(el))
+        }
+        (None, None) => return Err(format!("speaker {id} needs an azimuth or a label")),
+    };
+    let kind = sp.kind.unwrap_or(if label.is_some_and(Label::is_lfe) {
+        SpeakerKind::Subwoofer
+    } else {
+        SpeakerKind::FullRange
+    });
+    Ok(SpeakerDescriptor {
+        name: sp.name.unwrap_or_else(|| id.clone()),
+        id,
+        label: label.map(|l| l.to_string()),
+        kind,
+        azimuth,
+        elevation,
+        distance: sp.distance.unwrap_or(DEFAULT_DISTANCE_M),
+        max_spl_db: sp.max_spl_db.unwrap_or(DEFAULT_MAX_SPL_DB),
+        latency: std::time::Duration::ZERO,
+    })
 }
 
 /// POST /api/v1/layout
+///
+/// Routes are keyed by speaker id, so they survive renames, moves and label
+/// changes; routes for speakers no longer in the layout are dropped.
 pub async fn set_layout(
     State(state): State<AppState>,
     Json(request): Json<LayoutRequest>,
-) -> StatusCode {
+) -> Result<Json<LayoutView>, ApiError> {
+    let layout = layout_from_request(request)?;
     let mut engine = state.engine.write().await;
-
-    // Create layout from preset or custom positions
-    let layout = if let Some(preset) = request.preset {
-        match SpeakerLayout::from_preset(&preset) {
-            Some(layout) => layout,
-            None => return StatusCode::BAD_REQUEST,
-        }
-    } else if let Some(speakers) = request.speakers {
-        if speakers.is_empty() {
-            return StatusCode::BAD_REQUEST;
-        }
-
-        let descriptors: Vec<SpeakerDescriptor> = speakers
-            .into_iter()
-            .filter(|sp| sp.distance.is_finite() && sp.distance > 0.0)
-            .map(|sp| {
-                let az = sp.azimuth.to_radians();
-                let el = sp.elevation.to_radians();
-                let r = sp.distance;
-
-                // Convert spherical (azimuth, elevation, radius) to Cartesian (x, y, z)
-                // Azimuth rotates around Z with 0 at +Y (front), elevation from X-Y plane.
-                let x = r * az.sin() * el.cos();
-                let y = r * az.cos() * el.cos();
-                let z = r * el.sin();
-
-                SpeakerDescriptor {
-                    id: sp.speaker_id.to_string(),
-                    role: SpeakerRole::Custom("custom".to_string()),
-                    position: Position3 { x, y, z },
-                    max_spl_db: 110.0,
-                    latency: std::time::Duration::ZERO,
-                }
-            })
-            .collect();
-
-        if descriptors.is_empty() {
-            return StatusCode::BAD_REQUEST;
-        }
-
-        SpeakerLayout {
-            name: "custom".to_string(),
-            speakers: descriptors,
-        }
-    } else {
-        return StatusCode::BAD_REQUEST;
-    };
-
-    let speaker_ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
     let audio = engine.audio();
     engine.set_layout(layout.clone());
     drop(engine);
     // Routes for removed speakers are dropped; the layout itself is accepted.
-    let engine_audio = audio.clone();
-    if let Err((_, Json(e))) = blocking(move || engine_audio.set_layout(speaker_ids)).await {
+    let for_engine = layout.clone();
+    if let Err((_, Json(e))) = blocking(move || audio.apply_layout(&for_engine)).await {
         warn!("engine did not take the new layout: {}", e.error);
     }
-    let ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
+    let ids = layout.ids();
+    let view = LayoutView::from(&layout);
     state
         .remember(move |cfg| {
             cfg.layout = Some(layout);
@@ -227,7 +315,8 @@ pub async fn set_layout(
             cfg.routes.retain(|r| ids.contains(&r.speaker_id));
         })
         .await;
-    StatusCode::OK
+    state.events.nudge();
+    Ok(Json(view))
 }
 
 /// POST /api/v1/transport/play
@@ -308,7 +397,7 @@ pub async fn calibration_start(
         }
         let is_lfe = layout.as_ref().and_then(|l| l.by_id(&id)).map_or_else(
             || id.eq_ignore_ascii_case("lfe"),
-            |s| s.role == SpeakerRole::Subwoofer,
+            |s| s.is_subwoofer(),
         );
         speakers.push((id, is_lfe));
     }

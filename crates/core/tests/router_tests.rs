@@ -317,6 +317,43 @@ fn test_zone_gains_by_speaker_id() {
 }
 
 #[test]
+fn test_zone_gains_from_layout_match_the_id_rule_for_presets() {
+    use audio_ninja::router::{stereo_zone_gains, stereo_zone_gains_for};
+    for name in audio_ninja::mapping::PRESET_NAMES {
+        for s in &audio_ninja::SpeakerLayout::from_preset(name).unwrap().speakers {
+            assert_eq!(
+                stereo_zone_gains_for(s),
+                stereo_zone_gains(&s.id),
+                "{name} {}",
+                s.id
+            );
+        }
+    }
+}
+
+#[test]
+fn test_zone_gains_for_custom_ids_follow_position() {
+    use audio_ninja::router::stereo_zone_gains_for;
+    use audio_ninja::{SpeakerDescriptor, SpeakerKind};
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    // Ids that say nothing about where the speaker is.
+    let at = |az, el| SpeakerDescriptor::new("kitchen", az, el, 2.0);
+    assert_eq!(stereo_zone_gains_for(&at(-30.0, 0.0)), (1.0, 0.0));
+    assert_eq!(stereo_zone_gains_for(&at(28.0, 0.0)), (0.0, 1.0));
+    assert_eq!(stereo_zone_gains_for(&at(2.0, 0.0)), (h, h));
+    assert_eq!(stereo_zone_gains_for(&at(-179.0, 0.0)), (h, h));
+    assert_eq!(stereo_zone_gains_for(&at(-100.0, 0.0)), (h, 0.0));
+    assert_eq!(stereo_zone_gains_for(&at(30.0, 40.0)), (0.0, h));
+    let mut sub = at(-30.0, 0.0);
+    sub.kind = SpeakerKind::Subwoofer;
+    assert_eq!(stereo_zone_gains_for(&sub), (0.0, 0.0));
+    // A label wins over a rough position.
+    let mut labelled = at(10.0, 0.0);
+    labelled.label = Some("M-110".into());
+    assert_eq!(stereo_zone_gains_for(&labelled), (0.0, h));
+}
+
+#[test]
 fn test_zone_downmix_carries_the_whole_layout() {
     use audio_ninja::router::ZoneDownmix;
     // Every speaker of a 7.1.4 layout is heard in the zone (LFE aside).

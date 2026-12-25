@@ -1,0 +1,172 @@
+# Audio Ninja daemon setup. The daemon rewrites this file when the setup
+# changes; edit it only while the daemon is stopped.
+
+version = 1
+default_sink = "null:16"
+
+[processing]
+headroom_db = 3.0
+binaural = false
+volume_db = 0.0
+
+[layout]
+name = "9.1.6"
+
+[[layout.speakers]]
+id = "FL"
+role = "FrontLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -0.5
+y = 1.0
+z = 0.0
+
+[[layout.speakers]]
+id = "FR"
+role = "FrontRight"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.5
+y = 1.0
+z = 0.0
+
+[[layout.speakers]]
+id = "C"
+role = "Center"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.0
+y = 1.0
+z = 0.0
+
+[[layout.speakers]]
+id = "LFE"
+role = "Subwoofer"
+max_spl_db = 120.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.0
+y = 0.0
+z = -0.5
+
+[[layout.speakers]]
+id = "SL"
+role = "SideLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -1.0
+y = -0.5
+z = 0.0
+
+[[layout.speakers]]
+id = "SR"
+role = "SideRight"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 1.0
+y = -0.5
+z = 0.0
+
+[[layout.speakers]]
+id = "RL"
+role = "RearLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -0.7070000171661377
+y = -0.7070000171661377
+z = 0.0
+
+[[layout.speakers]]
+id = "RR"
+role = "RearRight"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.7070000171661377
+y = -0.7070000171661377
+z = 0.0
+
+[[layout.speakers]]
+id = "TFL"
+role = "TopFrontLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -0.5
+y = 0.5
+z = 1.0
+
+[[layout.speakers]]
+id = "TFR"
+role = "TopFrontRight"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.5
+y = 0.5
+z = 1.0
+
+[[layout.speakers]]
+id = "TRL"
+role = "TopRearLeft"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = -0.5
+y = -0.5
+z = 1.0
+
+[[layout.speakers]]
+id = "TRR"
+role = "TopRearRight"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.position]
+x = 0.5
+y = -0.5
+z = 1.0
+
+[[layout.speakers]]
+id = "WL"
+max_spl_db = 110.0
+latency = 0.0
+
+[layout.speakers.role]
+Custom = "WideLeft"
+
+[layout.speakers.position]
+x = -0.8659999966621399
+y = 0.5
+z = 0.0
+
+[[routes]]
+speaker_id = "FL"
+sink_id = "null:16"
+channel = 0
+trim_db = -2.0
+delay_ms = 0.5
+
+[[routes]]
+speaker_id = "WL"
+sink_id = "null:16"
+channel = 12
+trim_db = 0.0
+delay_ms = 0.0
