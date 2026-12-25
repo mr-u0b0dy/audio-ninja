@@ -40,7 +40,7 @@ use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot, ZoneD
 use audio_ninja::sink::{
     default_sink_id, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
 };
-use audio_ninja::AudioBlock;
+use audio_ninja::{AudioBlock, SpeakerLayout};
 use tracing::{info, warn};
 
 pub use handle::{
@@ -79,6 +79,13 @@ const DEVICE_LATENCY_WAIT: Duration = Duration::from_millis(250);
 /// Rates the outputs fall back to, in order, when a sink refuses the
 /// file's: the file is then resampled.
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 96_000];
+/// A layout switch while playing fades out this long, swaps, and fades in.
+const SWITCH_FADE_MS: u32 = 20;
+/// Longest a layout switch waits for a source to deliver the audio to fade
+/// out (a stalled live input or stream has none).
+const SWITCH_FADE_WAIT: Duration = Duration::from_millis(150);
+/// Longest a layout switch that changes sinks waits for the queued audio.
+const SWITCH_PLAY_OUT: Duration = Duration::from_millis(2500);
 
 /// Everything that exists once a file is loaded.
 /// Where a session's audio comes from.
@@ -202,6 +209,19 @@ struct Program {
     played_base: u64,
 }
 
+/// Where a layout switch is in its short mute; frames done so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fade {
+    None,
+    /// Applied after the router, so that what its delay lines still hold
+    /// fades too.
+    Out(usize),
+    /// Silent: nothing is written until the new layout is in place.
+    Held,
+    /// Applied before the router, so that delayed speakers fade in too.
+    In(usize),
+}
+
 struct EngineThread {
     rx: Receiver<Command>,
     clock: Arc<MonotonicClock>,
@@ -226,6 +246,7 @@ struct EngineThread {
     /// The volume gain applied to the last block (ramped toward the
     /// setting).
     volume: f32,
+    fade: Fade,
 }
 
 impl EngineThread {
@@ -271,6 +292,7 @@ impl EngineThread {
             interleaved: Vec::with_capacity(BLOCK_FRAMES * 8),
             last_publish: Instant::now(),
             volume: 1.0,
+            fade: Fade::None,
         }
     }
 
@@ -359,6 +381,10 @@ impl EngineThread {
             }
             Command::SetLayout(speakers, zone_gains, reply) => {
                 let r = self.set_layout(speakers, zone_gains);
+                self.answer(reply, r);
+            }
+            Command::SwitchLayout(layout, routes, reply) => {
+                let r = self.switch_layout(&layout, routes);
                 self.answer(reply, r);
             }
             Command::SetRouting(routes, reply) => {
@@ -502,6 +528,14 @@ impl EngineThread {
         })
     }
 
+    /// The open sinks are the wanted ones, with enough channels.
+    fn sinks_fit(&self, o: &Outputs, ids: &[String]) -> bool {
+        o.ids() == ids
+            && o.sinks
+                .iter()
+                .all(|s| s.channels() >= self.needed_channels(s.id()))
+    }
+
     /// Make the open sinks match the routing at `rate`. Sinks that are
     /// already right are kept (and keep their queued audio); otherwise the
     /// old sinks are closed first, since devices may not open twice.
@@ -509,11 +543,7 @@ impl EngineThread {
     fn ensure_outputs(&mut self, rate: u32) -> Result<bool, ControlError> {
         let ids = self.wanted_sinks()?;
         if let Some(o) = &self.outputs {
-            let wide_enough = o
-                .sinks
-                .iter()
-                .all(|s| s.channels() >= self.needed_channels(s.id()));
-            if o.rate == rate && o.ids() == ids && wide_enough {
+            if o.rate == rate && self.sinks_fit(o, &ids) {
                 let router = self.build_router(&o.sinks, rate)?;
                 let zone_mix = ZoneDownmix::from_gains(self.zone_gains.clone());
                 if let Some(o) = &mut self.outputs {
@@ -684,6 +714,97 @@ impl EngineThread {
         self.snap.speaker_levels.clear();
         let resume = self.current_position();
         self.reconfigure(resume)
+    }
+
+    /// Change the layout and the routes together, without a click while
+    /// playing: fade out, swap, fade in. When the sinks change, what is
+    /// queued plays out before they are reopened. On an error the old
+    /// layout and routes stay.
+    fn switch_layout(
+        &mut self,
+        layout: &SpeakerLayout,
+        routes: Vec<Route>,
+    ) -> Result<(), ControlError> {
+        let speakers = layout.ids();
+        let gains = ZoneDownmix::from_layout(layout).gains().to_vec();
+        if speakers == self.layout && gains == self.zone_gains && routes == self.routes {
+            return Ok(());
+        }
+        if self.tone.as_ref().is_some_and(|t| t.program.is_some()) {
+            return Err(ControlError::Conflict(
+                "a calibration is running; let it finish or cancel it first".into(),
+            ));
+        }
+        self.stop_tone();
+        let playing = self.snap.state == PlayState::Playing && self.outputs.is_some();
+        if playing {
+            self.fade_out();
+        }
+        let old = (
+            std::mem::replace(&mut self.layout, speakers),
+            std::mem::replace(&mut self.zone_gains, gains),
+            std::mem::replace(&mut self.routes, routes),
+        );
+        let same_sinks = match (&self.outputs, self.wanted_sinks()) {
+            (Some(o), Ok(ids)) => self.sinks_fit(o, &ids),
+            _ => false,
+        };
+        if playing && !same_sinks {
+            self.play_out();
+        }
+        let resume = self.current_position();
+        let fade_in = if playing { Fade::In(0) } else { Fade::None };
+        self.fade = fade_in;
+        if let Err(e) = self.reconfigure(resume) {
+            (self.layout, self.zone_gains, self.routes) = old;
+            self.fade = fade_in;
+            if let Err(again) = self.reconfigure(resume) {
+                warn!("could not restore the previous layout: {again}");
+            }
+            return Err(e);
+        }
+        // Paused: drop what is still queued for the old layout.
+        if same_sinks && self.snap.state == PlayState::Paused {
+            if let Some(pos) = resume {
+                self.seek(pos);
+            }
+        }
+        self.snap.layout_speakers = self.layout.clone();
+        self.snap.routes = self.routes.clone();
+        self.snap.speaker_levels.clear();
+        Ok(())
+    }
+
+    /// Queue the fade-out of a layout switch behind what is queued already.
+    fn fade_out(&mut self) {
+        self.fade = Fade::Out(0);
+        let give_up = Instant::now() + SWITCH_FADE_WAIT;
+        while self.fade != Fade::Held {
+            self.fill();
+            let ended = self.session.as_ref().is_none_or(|s| s.draining);
+            if ended || Instant::now() >= give_up {
+                self.fade = Fade::Held;
+            } else if self.fade != Fade::Held {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+
+    /// Let the sinks play what is queued, before they are closed.
+    fn play_out(&mut self) {
+        let Some(o) = &self.outputs else { return };
+        o.set_draining(true);
+        let give_up = Instant::now() + SWITCH_PLAY_OUT;
+        while o.queued_frames() > 0 && Instant::now() < give_up {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        // The device still holds its last buffers.
+        let device = o
+            .master()
+            .shared()
+            .device_latency_ns
+            .load(Ordering::Relaxed);
+        std::thread::sleep(Duration::from_nanos(device).min(DEVICE_LATENCY_WAIT));
     }
 
     fn set_routing(&mut self, routes: Vec<Route>) -> Result<(), ControlError> {
@@ -1089,12 +1210,28 @@ impl EngineThread {
         self.fill_until(None)
     }
 
+    /// The outputs want another block: they run low, or a layout switch
+    /// still has to fade out.
+    fn wants_block(&self) -> bool {
+        let Some(o) = &self.outputs else {
+            return false;
+        };
+        match self.fade {
+            Fade::Held => false,
+            // Behind what is queued already, once there is room for it.
+            Fade::Out(_) => {
+                let free = o.master().free_frames();
+                let room = switch_fade_frames(o.rate).max(2 * BLOCK_FRAMES);
+                free >= room.min((o.queued_frames() + free) / 2)
+            }
+            Fade::None | Fade::In(_) => o.needs_fill(),
+        }
+    }
+
     /// `fill`, stopping early at `deadline` (engine clock).
     fn fill_until(&mut self, deadline: Option<i64>) -> bool {
         let mut wrote = false;
-        while self.outputs.as_ref().is_some_and(|o| o.needs_fill())
-            && deadline.is_none_or(|d| self.clock.now_ns() < d)
-        {
+        while self.wants_block() && deadline.is_none_or(|d| self.clock.now_ns() < d) {
             let block = if self.tone.is_some() {
                 self.tone_block()
             } else {
@@ -1134,6 +1271,16 @@ impl EngineThread {
                 if let Some(r) = &mut rendered {
                     let to = self.snap.processing.volume_gain();
                     apply_volume(r, &mut self.volume, to);
+                    if let Fade::In(done) = self.fade {
+                        let total = switch_fade_frames(r.sample_rate);
+                        fade_block(r, done, total, true);
+                        let done = done + frames;
+                        self.fade = if done < total {
+                            Fade::In(done)
+                        } else {
+                            Fade::None
+                        };
+                    }
                 }
                 if let Some(r) = &rendered {
                     self.emit(r);
@@ -1212,6 +1359,11 @@ impl EngineThread {
         let Some(o) = &mut self.outputs else { return };
         let frames = rendered.frame_len();
         let pts = o.timeline.map_or(0, |t| t.pts(o.emitted));
+        let fade_total = switch_fade_frames(o.rate);
+        let fading = match self.fade {
+            Fade::Out(done) => Some(done),
+            _ => None,
+        };
 
         match &mut o.router {
             Some(router) => {
@@ -1219,6 +1371,11 @@ impl EngineThread {
                 router.set_bypass(self.tone.as_ref().is_some_and(|t| t.program.is_some()));
                 let bed = fit_channels(rendered, self.layout.len());
                 router.process(&bed, &mut o.blocks);
+                if let Some(done) = fading {
+                    for b in &mut o.blocks {
+                        fade_block(b, done, fade_total, false);
+                    }
+                }
                 measure_into(&o.blocks[0], &mut self.snap.output_levels);
                 update_speaker_levels(
                     &mut self.snap.speaker_levels,
@@ -1231,7 +1388,10 @@ impl EngineThread {
                 }
             }
             None if o.routed > 0 => {
-                let fitted = fit_channels(rendered, o.master().channels());
+                let mut fitted = fit_channels(rendered, o.master().channels());
+                if let Some(done) = fading {
+                    fade_block(&mut fitted, done, fade_total, false);
+                }
                 measure_into(&fitted, &mut self.snap.output_levels);
                 update_speaker_levels(
                     &mut self.snap.speaker_levels,
@@ -1255,6 +1415,9 @@ impl EngineThread {
             } else {
                 o.zone_mix.process(&bed, &mut o.zone_block);
             }
+            if let Some(done) = fading {
+                fade_block(&mut o.zone_block, done, fade_total, false);
+            }
             if o.routed == 0 {
                 measure_into(&o.zone_block, &mut self.snap.output_levels);
             }
@@ -1264,6 +1427,13 @@ impl EngineThread {
             }
         }
         o.emitted += frames as u64;
+        if let Some(done) = fading {
+            self.fade = if done + frames < fade_total {
+                Fade::Out(done + frames)
+            } else {
+                Fade::Held
+            };
+        }
         debug_assert!(frames <= BLOCK_FRAMES * 4);
     }
 
@@ -1414,6 +1584,22 @@ fn apply_volume(block: &mut AudioBlock, current: &mut f32, to: f32) {
     for ch in &mut block.channels {
         for (i, x) in ch.iter_mut().enumerate() {
             *x *= from + step * (i + 1) as f32;
+        }
+    }
+}
+
+fn switch_fade_frames(rate: u32) -> usize {
+    (rate as usize * SWITCH_FADE_MS as usize / 1000).max(1)
+}
+
+/// Fade `block` in or out along a raised cosine of `total` frames, of which
+/// `done` came before it.
+fn fade_block(block: &mut AudioBlock, done: usize, total: usize, fade_in: bool) {
+    for ch in &mut block.channels {
+        for (i, x) in ch.iter_mut().enumerate() {
+            let t = ((done + i + 1) as f32 / total as f32).min(1.0);
+            let up = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+            *x *= if fade_in { up } else { 1.0 - up };
         }
     }
 }

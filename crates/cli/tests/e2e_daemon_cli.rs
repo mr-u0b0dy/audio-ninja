@@ -163,6 +163,41 @@ fn e2e_layout_set_get() {
 }
 
 #[test]
+fn e2e_saved_layouts() {
+    let port = pick_free_port();
+    let mut daemon = spawn_daemon(port);
+    let base = format!("http://127.0.0.1:{}", port);
+    let cli = |args: &[&str]| {
+        let mut all = vec!["--daemon", base.as_str(), "layout"];
+        all.extend_from_slice(args);
+        run_cli(&all)
+    };
+    let file = std::env::temp_dir().join(format!("audio-ninja-e2e-{port}.layout.json"));
+    let path = file.to_str().unwrap();
+
+    cli(&["set", "stereo"]);
+    cli(&["save", "Desk"]);
+    cli(&["new", "5.1", "Living room"]);
+    let used = cli(&["use", "living room"]);
+    assert!(used.contains("Living room"), "{used}");
+    cli(&["export", "desk", path]);
+    let imported = cli(&["import", path]);
+    assert!(imported.contains("desk-2"), "{imported}");
+    cli(&["rename", "desk-2", "Attic"]);
+    cli(&["delete", "desk"]);
+    let list = cli(&["list"]);
+    assert!(list.contains("* living-room"), "{list}");
+    assert!(list.contains("Attic") && !list.contains("Desk"), "{list}");
+    let again = cli(&["export", "attic", "-"]);
+    let exported = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(again.replace("Attic", "Desk"), exported);
+    let _ = std::fs::remove_file(&file);
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+}
+
+#[test]
 fn e2e_speakers_discover_and_list() {
     let port = pick_free_port();
     let mut daemon = spawn_daemon(port);

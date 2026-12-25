@@ -15,6 +15,7 @@ use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
+use audio_ninja::SpeakerLayout;
 use serde::Serialize;
 
 use super::{EngineThread, REPLY_TIMEOUT};
@@ -73,6 +74,8 @@ pub enum Command {
     SetProcessing(ProcessingConfig),
     /// Speaker ids in layout order, and each one's stereo-zone fold.
     SetLayout(Vec<String>, Vec<(f32, f32)>, Reply<()>),
+    /// Layout and routes together, without a click while playing.
+    SwitchLayout(Box<SpeakerLayout>, Vec<Route>, Reply<()>),
     SetRouting(Vec<Route>, Reply<()>),
     SetZones(Vec<String>, Reply<()>),
     SetDefaultSink(String, Reply<()>),
@@ -301,6 +304,19 @@ impl AudioEngineHandle {
             .gains()
             .to_vec();
         self.request(|r| Command::SetLayout(ids, gains, r))
+    }
+
+    /// Change the layout and the routes in one step. While playing it is a
+    /// short mute (fade out, swap, fade in) instead of a click. Every route
+    /// must name a speaker of `layout` and a sink that can open; if not, the
+    /// old layout and routes stay.
+    pub fn switch_layout(
+        &self,
+        layout: &SpeakerLayout,
+        routes: Vec<Route>,
+    ) -> Result<(), ControlError> {
+        let layout = Box::new(layout.clone());
+        self.request(|r| Command::SwitchLayout(layout, routes, r))
     }
 
     /// Replace the routes. An empty list returns to auto routing.

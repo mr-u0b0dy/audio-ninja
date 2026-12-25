@@ -27,6 +27,7 @@ explains each one.
 | `transport load-file <path>`, `play`, `pause`, `stop`, `seek <frames>`, `status` | Playback |
 | `transport load-input [--device D] [--rate R]` | Play a live input (line in, or system audio through a loopback or monitor device) instead of a file; then `transport play` |
 | `layout set <preset>`, `layout get` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) |
+| `layout list`, `save <name>`, `new <preset> <name>`, `use <layout>`, `rename`, `delete`, `export <layout> [file]`, `import <file>` | [Saved layouts](saved-layouts.md): keep several, switch between them, share them as files |
 | `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
 | `sinks default <sink>` | The sink auto routing plays to |
 | `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |

@@ -11,6 +11,7 @@ pub mod calibrate;
 pub mod dlna;
 pub mod engine;
 pub mod events;
+pub mod layouts;
 pub mod netstream;
 pub mod origin_guard;
 pub mod persist;
@@ -40,6 +41,8 @@ pub struct AppState {
     pub events: Arc<events::EventHub>,
     /// The play queue (`/api/v1/queue`).
     pub queue: Arc<queue::PlayQueue>,
+    /// The saved layouts (`/api/v1/layouts`).
+    pub layouts: Arc<layouts::LayoutService>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -87,6 +90,7 @@ impl AppState {
             )),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
+            layouts: Arc::new(layouts::LayoutService::default()),
         }
     }
 
@@ -142,6 +146,7 @@ impl AppState {
             Err(e) => handle.warn(format!("stored processing settings ignored: {e}")),
         }
 
+        self.layouts.restore(&cfg);
         if let Some(layout) = cfg.layout.clone() {
             self.engine.write().await.set_layout(layout.clone());
             let a = audio.clone();

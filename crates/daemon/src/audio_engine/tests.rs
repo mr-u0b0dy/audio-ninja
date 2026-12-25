@@ -659,3 +659,228 @@ fn test_first_snapshot_is_complete_at_once() {
         );
     }
 }
+
+// ===== Layout switches =====
+
+const LEVEL: f32 = 0.5;
+
+/// A file whose every sample is `f(frame)`: with a constant, any jump in
+/// the output is the engine's.
+fn write_signal(path: &Path, channels: u16, frames: usize, f: impl Fn(usize) -> f32) {
+    let spec = hound::WavSpec {
+        channels,
+        sample_rate: 48000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(path, spec).unwrap();
+    for i in 0..frames {
+        for _ in 0..channels {
+            w.write_sample(f(i)).unwrap();
+        }
+    }
+    w.finalize().unwrap();
+}
+
+fn layout_of(names: &[&str]) -> SpeakerLayout {
+    SpeakerLayout {
+        name: names.join(" "),
+        based_on: None,
+        speakers: names
+            .iter()
+            .map(|n| audio_ninja::SpeakerDescriptor::new(*n, 0.0, 0.0, 1.0))
+            .collect(),
+    }
+}
+
+fn tapped(tap: &OutputTap, sink: &str) -> Vec<Vec<f32>> {
+    let data = tap.lock().unwrap();
+    data.sinks
+        .iter()
+        .find(|(id, _)| id == sink)
+        .map(|(_, ch)| ch.clone())
+        .unwrap_or_default()
+}
+
+fn largest_step(ch: &[f32]) -> f32 {
+    ch.windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f32::max)
+}
+
+/// The steepest a 20 ms raised cosine at [`LEVEL`] gets is 0.0008 a frame.
+const SMOOTH: f32 = 0.001;
+
+#[test]
+fn test_layout_switch_while_playing_does_not_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dc.wav");
+    write_signal(&path, 3, 48_000 * 3, |_| LEVEL);
+
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let sink = "null:8";
+    // FR is delayed by less than the fade, C by more.
+    let mut before = vec![
+        route("FL", sink, 0),
+        route("FR", sink, 1),
+        route("C", sink, 2),
+    ];
+    before[1].delay_ms = 7.0;
+    before[2].delay_ms = 50.0;
+    h.switch_layout(&layout_of(&["FL", "FR", "C"]), before)
+        .unwrap();
+    h.load(path).unwrap();
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    std::thread::sleep(Duration::from_millis(100));
+    // FL stays wired, C moves to another channel, SL is new and delayed.
+    let mut after = vec![
+        route("FL", sink, 0),
+        route("C", sink, 1),
+        route("SL", sink, 5),
+    ];
+    after[2].delay_ms = 80.0;
+    h.switch_layout(&layout_of(&["FL", "C", "SL"]), after.clone())
+        .unwrap();
+    let snap = h.snapshot();
+    assert_eq!(snap.routes, after);
+    assert_eq!(snap.layout_speakers, ids(&["FL", "C", "SL"]));
+    assert_eq!(snap.state, PlayState::Playing);
+    std::thread::sleep(Duration::from_millis(400));
+    h.stop();
+
+    let out = tapped(&tap, sink);
+    for (i, ch) in out.iter().enumerate() {
+        let step = largest_step(ch);
+        assert!(step < SMOOTH, "channel {i} steps by {step}");
+    }
+    for ch in [0, 1, 2] {
+        assert!((out[ch][0] - LEVEL).abs() < 1e-3, "{ch} played before");
+    }
+    for (ch, level) in [(0, LEVEL), (1, LEVEL), (2, 0.0), (5, LEVEL)] {
+        let last = *out[ch].last().unwrap();
+        assert!((last - level).abs() < 1e-3, "{ch} ends at {last}");
+    }
+    // A short mute: the kept speaker is back within 65 ms.
+    let quiet = out[0].iter().filter(|x| **x < 0.99 * LEVEL).count();
+    assert!((900..48 * 65).contains(&quiet), "quiet for {quiet} frames");
+    assert_eq!(h.snapshot().underruns, 0);
+}
+
+#[test]
+fn test_layout_switch_to_other_sinks_carries_on_where_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ramp.wav");
+    // Every sample says which frame of the file it is.
+    const FRAMES: usize = 48_000 * 4;
+    write_signal(&path, 2, FRAMES, |i| 0.8 * i as f32 / FRAMES as f32);
+    let frame_of = |x: f32| (x as f64 * FRAMES as f64 / 0.8).round() as usize;
+
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.switch_layout(
+        &layout_of(&["FL", "FR"]),
+        vec![route("FL", "null:8", 0), route("FR", "null:8", 1)],
+    )
+    .unwrap();
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    h.switch_layout(
+        &layout_of(&["L", "R"]),
+        vec![route("L", "null:4", 2), route("R", "null:4", 3)],
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let snap = h.snapshot();
+    assert_eq!(snap.output_name.as_deref(), Some("null:4"));
+    assert_eq!(snap.state, PlayState::Playing);
+    h.stop();
+
+    let old = &tapped(&tap, "null:8")[0];
+    let new = &tapped(&tap, "null:4")[2];
+    assert!(largest_step(old) < SMOOTH && largest_step(new) < SMOOTH);
+    assert!(old.last().unwrap().abs() < 1e-6, "the old sink ends silent");
+    assert!(new[0].abs() < 1e-5, "the new sink starts silent");
+    // Nothing is skipped or played twice.
+    let k = 4000;
+    assert_eq!(frame_of(old[k]), k);
+    let (got, want) = (frame_of(new[k]), old.len() + k);
+    assert!(got.abs_diff(want) <= 1, "frame {got}, not {want}");
+}
+
+#[test]
+fn test_layout_switch_while_paused_drops_the_old_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dc.wav");
+    write_signal(&path, 2, 48_000 * 2, |_| LEVEL);
+
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let wired = |a, b| vec![route("FL", "null:4", a), route("FR", "null:4", b)];
+    h.switch_layout(&layout_of(&["FL", "FR"]), wired(0, 1))
+        .unwrap();
+    h.load(path).unwrap();
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    h.pause();
+    assert!(wait_for(Duration::from_secs(1), || h.snapshot().state
+        == PlayState::Paused));
+    let held = h.snapshot().position;
+    h.switch_layout(&layout_of(&["FL", "FR"]), wired(2, 3))
+        .unwrap();
+    let snap = h.snapshot();
+    assert_eq!(snap.state, PlayState::Paused);
+    assert_eq!(snap.position, held);
+    assert_eq!(snap.sinks[0].queued_frames, 0);
+}
+
+#[test]
+fn test_refused_layout_switch_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dc.wav");
+    write_signal(&path, 2, 48_000 * 3, |_| LEVEL);
+
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let routes = vec![route("FL", "null:4", 0), route("FR", "null:4", 1)];
+    h.switch_layout(&layout_of(&["FL", "FR"]), routes.clone())
+        .unwrap();
+    h.load(path).unwrap();
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    for bad in [route("L", "no-such-sink", 0), route("XX", "null:4", 0)] {
+        assert!(h.switch_layout(&layout_of(&["L", "R"]), vec![bad]).is_err());
+        let snap = h.snapshot();
+        assert_eq!(snap.routes, routes);
+        assert_eq!(snap.layout_speakers, ids(&["FL", "FR"]));
+        assert_eq!(snap.state, PlayState::Playing);
+    }
+    std::thread::sleep(Duration::from_millis(250));
+    let level = h.snapshot().output_levels[0].peak_db;
+    assert!((level - -6.02).abs() < 0.1, "plays on at {level} dB");
+}
+
+#[test]
+fn test_layout_switch_is_refused_during_a_measurement() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.switch_layout(&layout_of(&["FL"]), Vec::new()).unwrap();
+    h.play_signal(SignalPlan {
+        signal: Arc::new(vec![0.1; 48_000]),
+        steps: vec![("FL".into(), 0)],
+        total_frames: 48_000,
+    })
+    .unwrap();
+    assert!(matches!(
+        h.switch_layout(&layout_of(&["L"]), Vec::new()),
+        Err(ControlError::Conflict(_))
+    ));
+    assert_eq!(h.snapshot().layout_speakers, ids(&["FL"]));
+}

@@ -184,6 +184,218 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /layouts:
+    get:
+      summary: Saved layouts and which one is active
+      tags: [Layout]
+      responses:
+        '200':
+          description: The saved layouts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayoutList'
+    post:
+      summary: Save a layout
+      description: |
+        A copy of a preset, your own speakers, or, with neither, the layout in use (which
+        becomes the active one). Otherwise what plays does not change.
+      tags: [Layout]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LayoutRequest'
+      responses:
+        '201':
+          description: The saved layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayout'
+        '400':
+          description: Unknown preset or invalid layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No layout is in use to save, or 100 are saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /layouts/import:
+    post:
+      summary: Save the layout in an exported file
+      description: Always adds a saved layout; what plays does not change.
+      tags: [Layout]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LayoutFile'
+      responses:
+        '201':
+          description: The saved layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayout'
+        '400':
+          description: Not a layout file, a file from a newer version, or an invalid layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 100 layouts are saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /layouts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The saved layout's id
+        schema:
+          type: string
+          example: living-room
+    get:
+      summary: One saved layout
+      tags: [Layout]
+      responses:
+        '200':
+          description: The saved layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayout'
+        '404':
+          description: No saved layout with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Change or rename a saved layout
+      description: |
+        `speakers` (or a `preset`) replaces the speakers; a `name` alone renames the
+        layout. A change to the active layout applies at once.
+      tags: [Layout]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LayoutRequest'
+      responses:
+        '200':
+          description: The changed layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayout'
+        '400':
+          description: Invalid layout; nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No saved layout with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The active layout cannot change now (a calibration runs, or an output cannot open)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Delete a saved layout
+      description: Deleting the active layout changes nothing that plays.
+      tags: [Layout]
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: No saved layout with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /layouts/{id}/activate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The saved layout's id
+        schema:
+          type: string
+          example: living-room
+    post:
+      summary: Play on a saved layout
+      description: |
+        Speakers whose ids match keep their routes; the others get the routes they had when
+        this layout was last in use. While audio plays, the sound fades out and in again
+        instead of clicking.
+      tags: [Layout]
+      responses:
+        '200':
+          description: The layout now in use, with routing_mode and needs_wiring
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLayout'
+        '404':
+          description: No saved layout with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: A calibration runs, or an output cannot open; the old layout plays on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /layouts/{id}/export:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The saved layout's id
+        schema:
+          type: string
+          example: living-room
+    get:
+      summary: A saved layout as a file
+      tags: [Layout]
+      responses:
+        '200':
+          description: The file, as an attachment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LayoutFile'
+        '404':
+          description: No saved layout with this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /transport/play:
     post:
       summary: Start or resume playback (restarts from the top after the end)
@@ -1662,12 +1874,16 @@ components:
               master: { type: boolean }
     SpeakersEvent:
       type: object
-      required: [layout_speakers, routing_mode, routes, test_tone, discovered]
+      required: [layout_speakers, active_layout, routing_mode, routes, test_tone, discovered]
       properties:
         layout_speakers:
           type: array
           description: Ids of the layout's speakers, in order
           items: { type: string, example: FL }
+        active_layout:
+          type: string
+          nullable: true
+          description: The saved layout in use; null when the layout in use is not saved
         routing_mode:
           type: string
           enum: [auto, manual]
@@ -1914,6 +2130,103 @@ components:
               max_spl_db:
                 type: number
                 format: float
+              latency:
+                type: number
+                format: double
+                description: Seconds
+                default: 0
+
+    SavedLayoutList:
+      type: object
+      required: [active, layouts]
+      properties:
+        active:
+          type: string
+          nullable: true
+          description: Id of the saved layout in use; null when the layout in use is not saved
+          example: living-room
+        layouts:
+          type: array
+          items:
+            type: object
+            required: [id, name, speaker_count, active]
+            properties:
+              id:
+                type: string
+                example: living-room
+              name:
+                type: string
+                example: Living room
+              based_on:
+                type: string
+                example: "5.1"
+              speaker_count:
+                type: integer
+                example: 6
+              active:
+                type: boolean
+
+    SavedLayout:
+      allOf:
+        - $ref: '#/components/schemas/SpeakerLayout'
+        - type: object
+          required: [id, active]
+          properties:
+            id:
+              type: string
+              description: Made from the first name; stays when the layout is renamed
+              example: living-room
+            active:
+              type: boolean
+              description: This layout is the one in use
+            routing_mode:
+              type: string
+              enum: [auto, manual]
+              description: Only after a call that put the layout in use
+            needs_wiring:
+              type: array
+              description: Only after a call that put the layout in use; the speakers that play nothing until they are routed
+              items:
+                type: string
+
+    LayoutFile:
+      type: object
+      required: [format, version, layout]
+      properties:
+        format:
+          type: string
+          enum: [audio-ninja-layout]
+        version:
+          type: integer
+          example: 1
+        layout:
+          type: object
+          required: [name, speakers]
+          properties:
+            name:
+              type: string
+              example: Living room
+            based_on:
+              type: string
+              example: "5.1"
+            speakers:
+              type: array
+              minItems: 1
+              maxItems: 64
+              items:
+                type: object
+                description: A LayoutSpeaker without the derived role and position
+                required: [id]
+                properties:
+                  id: {type: string}
+                  name: {type: string}
+                  label: {type: string, example: M+030}
+                  kind: {type: string, enum: [full_range, subwoofer]}
+                  azimuth: {type: number, format: float}
+                  elevation: {type: number, format: float}
+                  distance: {type: number, format: float}
+                  max_spl_db: {type: number, format: float}
+                  latency: {type: number, format: double}
 
     TransportStatus:
       type: object
@@ -2198,6 +2511,14 @@ components:
                   codec:
                     type: string
                     example: opus
+            active_layout:
+              type: string
+              description: Id of the saved layout in use; absent when there is none
+            saved_layouts:
+              type: array
+              description: Saved layouts with the wiring they had when last in use; absent when there are none
+              items:
+                type: object
             api:
               type: object
               description: How the API is reached (setup file version 2)
