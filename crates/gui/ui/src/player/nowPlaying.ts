@@ -5,15 +5,28 @@ export interface NowPlaying {
   title: string;
   /** Where it comes from, or what a stream is doing. */
   detail: string;
+  artist?: string;
 }
 
 /** Null when nothing is loaded. */
 export function describeNowPlaying(
   transport: Schemas['PlaybackStatus'] | undefined,
   queue: Schemas['QueueView'] | undefined,
+  receivers?: Schemas['ReceiversView'],
 ): NowPlaying | null {
   if (!transport) return null;
   const { live, stream, file } = transport;
+  if (receivers?.active && (live ?? stream)) {
+    const { receiver, sender, track } = receivers.active;
+    const through = receivers.receivers.find((r) => r.id === receiver)?.label ?? receiver;
+    const trouble = stream?.state === 'failed' || stream?.state === 'buffering';
+    return {
+      title: track.title ?? stream?.title ?? 'Unknown title',
+      detail:
+        (trouble && streamState(stream)) || `${through}, from ${sender.name ?? sender.address}`,
+      ...(track.artist ? { artist: track.artist } : {}),
+    };
+  }
   if (live) return { title: live.device, detail: 'Live input' };
   if (stream) {
     const station = stream.station ?? hostOf(stream.url);
@@ -24,13 +37,15 @@ export function describeNowPlaying(
   }
   if (file === null) return null;
   const queued = queue?.items.find((item) => item.id === queue.current && item.file === file);
+  const named = nameOfFile(file);
+  return { ...named, title: queued?.title ?? named.title };
+}
+
+export function nameOfFile(path: string): NowPlaying {
   // The daemon may run on another system than this one: both kinds of separator count.
-  const name = file.split(/[\\/]/).pop() || file;
+  const name = path.split(/[\\/]/).pop() || path;
   const [, base, extension] = /^(.+)\.([^.]+)$/.exec(name) ?? [];
-  return {
-    title: queued?.title ?? base ?? name,
-    detail: extension ? `${extension.toUpperCase()} file` : 'File',
-  };
+  return { title: base ?? name, detail: extension ? `${extension.toUpperCase()} file` : 'File' };
 }
 
 function streamState(stream: Schemas['NetStreamStatus']): string | null {

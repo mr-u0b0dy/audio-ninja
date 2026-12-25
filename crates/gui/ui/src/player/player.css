@@ -79,3 +79,147 @@
     height: var(--touch-target);
   }
 }
+
+.skip-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: var(--border-width) solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.skip-button:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+/* The progress bar with a handle. The input is taller than its line, to be easy to hit. */
+.seek {
+  display: flex;
+  flex-direction: column;
+}
+
+.seek input {
+  width: 100%;
+  height: var(--space-5);
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.seek input:disabled {
+  cursor: default;
+}
+
+.seek input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--ink) var(--played), var(--line) var(--played));
+  border-radius: 2px;
+}
+
+.seek input::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--ink) var(--played), var(--line) var(--played));
+  border-radius: 2px;
+}
+
+.seek input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  appearance: none;
+  background: var(--ink);
+  border: 0;
+  border-radius: 50%;
+}
+
+.seek input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 50%;
+}
+
+.seek__times {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.up-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.up-next h2 {
+  font-size: var(--text-15);
+}
+
+.up-next ol {
+  display: flex;
+  flex: 1 1 320px;
+  gap: 28px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.up-next li {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.up-next__title,
+.up-next__detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-next__title {
+  font-weight: var(--weight-semibold);
+}
+
+.up-next__detail {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.up-next a {
+  font-weight: var(--weight-semibold);
+  color: var(--live);
+}
+
+@media (max-width: 599px) {
+  .seek input {
+    height: var(--touch-target);
+  }
+
+  .up-next ol {
+    flex-direction: column;
+    flex-basis: 100%;
+    gap: var(--space-3);
+  }
+
+  .up-next a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+  }
+}

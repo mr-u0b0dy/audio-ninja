@@ -14,11 +14,33 @@ rest of this page describes the previous GUI, which still runs in a browser: see
   bottom, with Sound, Calibrate, Health and Settings under **More**. Views that aren't ready yet
   say so.
 - **Player**: play or pause, what is playing, how far along it is, and the volume. It sits at the
-  bottom of every view and fills Now playing. In a phone-sized window the bar has only play and
-  the title.
+  bottom of every view but Now playing. In a phone-sized window the bar has only play and the
+  title.
+- **Now playing**: the title, where the sound comes from and what it plays on, previous and next in
+  the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
+  and the next three items of the queue.
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.
+
+### The room plan
+
+Now playing shows the speakers of the [layout in use](saved-layouts.md) from above, with you in the
+middle and the front at the top.
+
+| On the plan | What it is |
+|---|---|
+| Circle | A speaker at ear level. Its distance from you is to scale |
+| Diamond on the inner ring | A height speaker |
+| Small circle outside the ring | A low speaker, near the floor |
+| Rectangle | A subwoofer |
+| Dashed box | A stereo zone |
+| Glow | Its sound: the louder, the wider |
+| Outline only | Quiet for a second or more while something plays |
+| Dark, no glow | Nothing plays |
+
+Hover over a speaker for its full name. With the keyboard, Tab goes to the plan and the arrow keys
+move between speakers. In a phone-sized window the plan has no labels.
 
 ### Controlling another computer
 

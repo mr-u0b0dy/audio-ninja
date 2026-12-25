@@ -67,6 +67,32 @@ describe('describeNowPlaying', () => {
     });
   });
 
+  it('says which phone or app sends the music', () => {
+    const dlna = { id: 'dlna', label: 'DLNA / UPnP', enabled: true, state: 'active' as const };
+    const sent = (track: object, name?: string) => ({
+      policy: 'last_wins' as const,
+      active: {
+        receiver: 'dlna',
+        sender: { address: '192.168.1.9', ...(name ? { name } : {}) },
+        track,
+      },
+      receivers: [{ ...dlna, name: 'Living room', port: 49210 }],
+    });
+    const track = { title: 'Tidal Lines', artist: 'The Lowlands' };
+    expect(describeNowPlaying(withStream({}), empty, sent(track, 'Pixel 9'))).toEqual({
+      title: 'Tidal Lines',
+      artist: 'The Lowlands',
+      detail: 'DLNA / UPnP, from Pixel 9',
+    });
+    expect(describeNowPlaying(withStream({}), empty, sent({}))).toEqual({
+      title: 'Unknown title',
+      detail: 'DLNA / UPnP, from 192.168.1.9',
+    });
+    const failed = withStream({ state: 'failed', last_error: 'HTTP 404' });
+    expect(describeNowPlaying(failed, empty, sent(track))?.detail).toBe('Stopped: HTTP 404');
+    expect(describeNowPlaying(withFile('/music/a.flac'), empty, sent(track))?.title).toBe('a');
+  });
+
   it('names a live input by its device', () => {
     const live = {
       device: 'USB Audio',

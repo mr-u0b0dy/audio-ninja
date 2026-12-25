@@ -1,7 +1,8 @@
-/** jsdom has no `matchMedia`; this one answers `min-width` and `max-width` for a set width. */
+/** jsdom has no `matchMedia`; this one answers for a set width and for reduced motion. */
 import { act } from '@testing-library/react';
 
 let width = 1280;
+let reducedMotion = false;
 const lists = new Set<FakeList>();
 
 class FakeList extends EventTarget {
@@ -15,6 +16,7 @@ class FakeList extends EventTarget {
   }
 
   evaluate(): boolean {
+    if (this.media === '(prefers-reduced-motion: reduce)') return reducedMotion;
     const min = /min-width:\s*(\d+)px/.exec(this.media)?.[1];
     const max = /max-width:\s*(\d+)px/.exec(this.media)?.[1];
     if (min === undefined && max === undefined) return false;
@@ -24,6 +26,7 @@ class FakeList extends EventTarget {
 
 export function installMatchMedia(): void {
   width = 1280;
+  reducedMotion = false;
   lists.clear();
   window.matchMedia = (media: string) => {
     const list = new FakeList(media);
@@ -34,8 +37,17 @@ export function installMatchMedia(): void {
 
 /** Before or after rendering; components follow. */
 export function setWidth(next: number): void {
+  width = next;
+  tellAll();
+}
+
+export function setReducedMotion(next: boolean): void {
+  reducedMotion = next;
+  tellAll();
+}
+
+function tellAll(): void {
   act(() => {
-    width = next;
     for (const list of lists) {
       const matches = list.evaluate();
       if (matches === list.matches) continue;
