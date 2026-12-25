@@ -14,7 +14,7 @@
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
-//! | `rtp:<speaker id>` | one channel on an Audio Ninja network speaker ([`rtp`]) |
+//! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
 //! | `aes67` | the AES67 stream, one channel per stream channel ([`aes67`]) |
 //! | `http:<name>` | an HTTP audio stream, a stereo zone ([`http_stream`]) |

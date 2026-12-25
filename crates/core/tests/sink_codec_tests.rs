@@ -82,6 +82,8 @@ impl Listener {
             name: String::new(),
             version: String::new(),
             codecs: codecs.iter().map(|c| c.to_string()).collect(),
+            mode: None,
+            facing: 0,
         });
         let mut buf = [0u8; 2048];
         socket.send(&hello).await.unwrap();
@@ -168,7 +170,7 @@ impl SpeakerSink for Recorder {
     }
     fn write_interleaved(&mut self, samples: &[f32]) -> usize {
         self.2.lock().unwrap().extend_from_slice(samples);
-        samples.len()
+        samples.len() / self.0.channels // whole frames, as every sink
     }
 }
 
@@ -264,7 +266,7 @@ async fn test_a_speaker_without_opus_keeps_getting_pcm() {
         assert_eq!(p.sample_rate, 44_100);
         match &p.payload {
             Payload::Pcm(s) => pcm.extend(s.iter().map(|&x| proto::from_l16(x))),
-            Payload::Opus(_) => panic!("Opus to a speaker that has none"),
+            other => panic!("{other:?} to a speaker that has no Opus"),
         }
     }
     assert!(snr(&pcm, &audio) > 80.0);
