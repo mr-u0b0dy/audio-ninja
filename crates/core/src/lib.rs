@@ -1,29 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-pub mod ble;
 pub mod calibration;
 pub mod clock;
-pub mod control;
 pub mod decode;
 pub mod dsp;
 pub mod dspconfig;
-pub mod fec;
-pub mod ffmpeg;
 pub mod flac;
 pub mod hoa;
 pub mod hrtf;
-pub mod iamf;
 pub mod input;
-pub mod jitter;
 pub mod latency;
 pub mod live;
 pub mod loudness;
 pub mod mapping;
 pub mod measure;
 pub mod meter;
-pub mod network;
 pub mod output;
-pub mod pipeline;
 pub mod ptp;
 pub mod render;
 pub mod resample;
@@ -31,9 +23,7 @@ pub mod router;
 pub mod sink;
 pub mod speaker;
 pub mod speaker_proto;
-pub mod sync;
 pub mod timesync;
-pub mod transport;
 pub mod vbap;
 
 use serde::{Deserialize, Serialize};

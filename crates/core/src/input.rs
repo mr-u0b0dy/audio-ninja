@@ -280,8 +280,10 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
     let host = cpal::default_host();
     let mut devices = Vec::new();
 
-    // Add system loopback placeholder (cpal doesn't directly support loopback;
-    // on Linux this requires PulseAudio monitor sources or ALSA loopback module)
+    // Listed but not capturable: cpal has no system-audio capture, so
+    // `open_live_input` reports this name as not found. Until roadmap D1 adds
+    // capture, system audio needs a monitor source or a loopback device, which
+    // is listed below like any other input.
     devices.push(InputDevice::new(
         "loopback".to_string(),
         "System Audio Loopback".to_string(),

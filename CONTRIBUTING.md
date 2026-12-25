@@ -241,10 +241,11 @@ All source files must include the SPDX license identifier:
 ### Architecture Guidelines
 
 **Separation of Concerns**
-- `iamf`: Parsing and decoding
+- `crates/iamf`: IAMF decoding (libiamf)
+- `decode`: File decoding (WAV, FLAC)
 - `render`: Spatial audio rendering (VBAP, HOA)
-- `transport`: Network protocols (RTP, UDP)
-- `control`: Speaker management (BLE, WiFi)
+- `sink`: Outputs (local devices, RTP speakers, Snapcast, Sendspin, AES67)
+- `clock`, `timesync`, `ptp`: Engine time and clock sync
 - `calibration`: Room measurement and correction
 - `dsp`: Audio processing filters
 
@@ -274,13 +275,11 @@ All source files must include the SPDX license identifier:
 **Test Organization**
 ```
 tests/
-  ├── ble_tests.rs          # BLE control plane
   ├── calibration_tests.rs  # Room calibration
-  ├── fec_tests.rs          # Forward error correction
   ├── hoa_tests.rs          # HOA decoder
-  ├── iamf_tests.rs         # IAMF parsing/rendering
-  ├── network_tests.rs      # Network transport
-  ├── transport_tests.rs    # RTP, sync, jitter
+  ├── mapping_tests.rs      # Layout presets, downmix/upmix
+  ├── speaker_tests.rs      # Native RTP speakers
+  ├── timesync_tests.rs     # Clock sync over UDP
   └── vbap_tests.rs         # VBAP renderer
 ```
 
@@ -339,15 +338,16 @@ audio-ninja/
 │   ├── core/              # Core library
 │   │   ├── src/
 │   │   │   ├── lib.rs     # Library root
-│   │   │   ├── iamf.rs    # IAMF parsing
+│   │   │   ├── decode.rs  # WAV/FLAC decoding
 │   │   │   ├── vbap.rs    # VBAP renderer
 │   │   │   ├── hoa.rs     # HOA decoder
 │   │   │   ├── hrtf.rs    # Binaural rendering
 │   │   │   ├── loudness.rs # ITU-R BS.1770
 │   │   │   ├── drc.rs     # Dynamic range control
-│   │   │   ├── transport.rs # RTP transport
-│   │   │   ├── network.rs # UDP/networking
-│   │   │   ├── sync.rs    # Clock sync
+│   │   │   ├── speaker_proto.rs # Native speaker protocol (RTP)
+│   │   │   ├── clock.rs   # Engine time, clock-offset estimation
+│   │   │   ├── timesync.rs # Clock sync over UDP
+│   │   │   ├── sink/      # Outputs: devices and network speakers
 │   │   │   ├── calibration.rs # Room calibration
 │   │   │   └── ...
 │   │   ├── examples/      # Example programs

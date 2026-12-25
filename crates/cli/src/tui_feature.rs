@@ -21,7 +21,7 @@
 //! Displays daemon status and system statistics at a glance.
 //! 
 //! ### Speakers
-//! Shows connected speakers. Press 'd' to discover new speakers.
+//! Shows connected speakers. Network speakers join by themselves and are listed as outputs.
 //! 
 //! ### Layout
 //! Manage speaker layout configurations. Available presets: stereo, 5.1, 7.1

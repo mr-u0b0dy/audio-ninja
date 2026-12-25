@@ -30,11 +30,8 @@ curl http://127.0.0.1:8080/api/v1/status
 # Get daemon info
 curl http://127.0.0.1:8080/api/v1/info
 
-# Discover speakers on network
-curl -X POST http://127.0.0.1:8080/api/v1/speakers/discover
-
-# List discovered speakers
-curl http://127.0.0.1:8080/api/v1/speakers
+# List the outputs, network speakers included
+curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
 ## API Overview
@@ -63,7 +60,7 @@ The Audio Ninja REST API provides complete control over the audio engine:
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/api/v1/speakers` | GET | List discovered speakers |
-| `/api/v1/speakers/discover` | POST | Scan network for speakers |
+| `/api/v1/speakers/discover` | POST | Deprecated, does nothing |
 | `/api/v1/speakers/{uuid}` | GET | Get speaker configuration |
 | `/api/v1/speakers/{uuid}` | DELETE | Remove speaker |
 

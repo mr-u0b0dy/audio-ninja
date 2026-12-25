@@ -1,44 +1,27 @@
-# Audio Codec Integration
+# Audio Codecs
 
-Supported audio formats and codecs in Audio Ninja.
+What Audio Ninja can play today, and what is planned.
 
-## Supported Codecs
+| Codec | Container | Status |
+|-------|-----------|--------|
+| PCM (integer and float) | WAV | Plays |
+| FLAC | FLAC | Plays |
+| IAMF (Opus, FLAC, LPCM inside) | `.iamf` | Decoder bundled, [not wired into playback yet](/processing/iamf_decoder.md) |
+| Opus, Ogg Vorbis, MP3, AAC, ALAC | Various | Planned |
 
-| Codec | Container | Status | Quality |
-|-------|-----------|--------|---------|
-| PCM | WAV, RAW | ✅ Stable | Lossless |
-| Opus | Ogg, WebM | ✅ Stable | Variable |
-| AAC | MP4, M4A | 🔄 Planned | Lossy |
-| FLAC | FLAC | 🔄 Planned | Lossless |
-| AC-3 | MPEG-TS | 🔄 Deferred | Lossy |
-
-## Usage
-
-### Play WAV File (PCM)
+## Play a file
 
 ```bash
-audio-ninja play /path/to/audio.wav
+audio-ninja transport load-file /path/to/audio.flac
+audio-ninja transport play
 ```
 
-### Play Opus Stream
-
-```bash
-audio-ninja play https://example.com/stream.opus
-```
-
-### Convert Format
-
-```bash
-# FFmpeg integration (planned)
-ffmpeg -i input.mp4 -c:a opus output.opus
-```
+The path is read by the daemon, so it must exist on the daemon's computer. A file in a
+format that isn't supported is refused with an error.
 
 ## See Also
 
+- [IAMF Decoder](/processing/iamf_decoder.md)
 - [Loudness Normalization](/processing/loudness.md)
 - [Calibration Guide](/processing/calibration.md)
 - [Configuration Guide](/guide/configuration.md)
-
----
-
-
