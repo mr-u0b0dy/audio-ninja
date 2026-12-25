@@ -79,6 +79,17 @@ pub enum ProcessingCommands {
     Off,
 }
 
+/// A sink's kind, with "Stereo zone" for sinks that play a downmix of the
+/// whole layout.
+pub(crate) fn kind_label(sink: &Value) -> String {
+    let kind = sink["kind"].as_str().unwrap_or("").to_string();
+    if sink["capabilities"]["stereo_zone"] == true {
+        format!("{kind} (Stereo zone)")
+    } else {
+        kind
+    }
+}
+
 pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
     match cmd {
         SinkCommands::List { json } => {
@@ -106,7 +117,7 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                     mark,
                     id,
                     s["capabilities"]["max_channels"].as_u64().unwrap_or(0),
-                    s["kind"].as_str().unwrap_or("")
+                    kind_label(s)
                 );
             }
             println!("\n* default sink   > open now");
@@ -640,6 +651,15 @@ pub async fn config(client: &ApiClient, json_out: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_stereo_zones_are_labelled() {
+        let zone = json!({"kind": "dlna", "capabilities": {"stereo_zone": true}});
+        assert_eq!(kind_label(&zone), "dlna (Stereo zone)");
+        let plain = json!({"kind": "local_device", "capabilities": {"stereo_zone": false}});
+        assert_eq!(kind_label(&plain), "local_device");
+    }
+
     use super::*;
 
     #[test]

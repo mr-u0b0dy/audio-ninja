@@ -560,7 +560,14 @@ async function loadSinks() {
 }
 
 function sinkLabel(sink) {
-    return sink.name === sink.id ? sink.id : `${sink.name} (${sink.id})`;
+    const label = sink.name === sink.id ? sink.id : `${sink.name} (${sink.id})`;
+    return isStereoZone(sink) && !/stereo zone/i.test(label) ? `${label} · Stereo zone` : label;
+}
+
+// Stereo-zone sinks (HTTP streams, DLNA renderers) play a stereo downmix
+// of the whole layout; they are not routed speaker by speaker.
+function isStereoZone(sink) {
+    return sink?.capabilities?.stereo_zone === true;
 }
 
 function renderDefaultSink() {
@@ -578,7 +585,7 @@ function renderDefaultSink() {
     }
     const sink = appState.sinks.find(s => s.id === select.value);
     document.getElementById('sinkChannels').textContent = sink ? `${sink.channels} (up to ${sink.capabilities?.max_channels ?? sink.channels})` : '—';
-    document.getElementById('sinkKind').textContent = sink ? sink.kind.replace(/_/g, ' ') : '—';
+    document.getElementById('sinkKind').textContent = sink ? sink.kind.replace(/_/g, ' ') + (isStereoZone(sink) ? ' · Stereo zone' : '') : '—';
     document.getElementById('sinkClock').textContent = sink ? sink.clock_domain : '—';
 }
 
