@@ -173,10 +173,7 @@ fn bed(layout: i32) -> SoundSystem {
 /// What `system` leaves to be fitted to `room`: 0 when every channel has a
 /// speaker of its own and every speaker a channel.
 fn misfit(system: SoundSystem, room: &[SpeakerDescriptor]) -> f32 {
-    let mains: Vec<Label> = labels(system)
-        .into_iter()
-        .filter(|l| !l.is_lfe())
-        .collect();
+    let mains: Vec<Label> = labels(system).into_iter().filter(|l| !l.is_lfe()).collect();
     let map = PositionMap::new(&mains, room, Spread::Front);
     let column = |i: usize| (0..room.len()).map(move |o| (i, o));
     // A speaker no channel is meant for is only reached through others: the
@@ -193,7 +190,9 @@ fn misfit(system: SoundSystem, room: &[SpeakerDescriptor]) -> f32 {
     let mut shared = 0.0;
     for a in 0..mains.len() {
         for b in 0..a {
-            let dot: f32 = column(a).map(|(i, o)| map.gain(i, o) * map.gain(b, o)).sum();
+            let dot: f32 = column(a)
+                .map(|(i, o)| map.gain(i, o) * map.gain(b, o))
+                .sum();
             shared += dot * dot;
         }
     }

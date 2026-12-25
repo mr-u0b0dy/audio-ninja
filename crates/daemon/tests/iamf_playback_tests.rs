@@ -168,3 +168,73 @@ async fn aac_iamf_file_is_rejected() {
     assert_eq!(code, StatusCode::BAD_REQUEST);
     assert!(body.to_string().contains("AAC"), "{body}");
 }
+
+#[path = "../../iamf/tests/common/iamf_writer.rs"]
+mod iamf_writer;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mix_presentation_can_be_chosen() {
+    use iamf_writer::{write, Element, Kind, Measured, Mix};
+    let object = |id, azimuth| Element {
+        id,
+        kind: Kind::Object {
+            azimuth,
+            elevation: 0,
+        },
+        channels: vec![iamf_writer::sine(500.0, 9_600)],
+    };
+    let mix = |id, name, element, lkfs| Mix {
+        id,
+        label: Some(("en", name)),
+        elements: vec![element],
+        loudness: vec![Measured::Speakers(0, lkfs)],
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("two.iamf");
+    let mixes = [mix(1, "Film", 1, -23.0), mix(2, "Commentary", 2, -18.0)];
+    std::fs::write(&path, write(&[object(1, 30), object(2, -30)], &mixes)).unwrap();
+
+    let app = app();
+    let load = |id: Option<u32>| {
+        let mut body = json!({ "file_path": path.to_string_lossy() });
+        if let Some(id) = id {
+            body["mix_presentation_id"] = id.into();
+        }
+        send(&app, "POST", "/api/v1/transport/load-file", Some(body))
+    };
+    let (code, body) = load(None).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["iamf"]["layout"], "stereo");
+    assert_eq!(body["iamf"]["mix_presentation_id"], 1);
+    assert_eq!(body["iamf"]["loudness_lkfs"], -23.0);
+    assert_eq!(
+        body["iamf"]["mix_presentations"][1],
+        json!({ "id": 2, "names": [{ "language": "en", "name": "Commentary" }] })
+    );
+
+    let (code, body) = load(Some(2)).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(status(&app).await["iamf"]["mix_presentation_id"], 2);
+
+    let (code, body) = load(Some(9)).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_files_have_no_mix_presentations() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    (0..960).for_each(|i| w.write_sample(i as i16).unwrap());
+    w.finalize().unwrap();
+    let app = app();
+    let (code, body) = load(&app, &path).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["iamf"], Value::Null);
+}

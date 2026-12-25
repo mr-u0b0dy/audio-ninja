@@ -123,10 +123,17 @@ fn mix(body: &[u8]) -> Option<Mix> {
     let mut f = Fields(body);
     let id = f.leb()?;
     let labels = f.leb()?;
-    let languages = (0..labels).map(|_| f.string()).collect::<Option<Vec<_>>>()?;
+    let languages = (0..labels)
+        .map(|_| f.string())
+        .collect::<Option<Vec<_>>>()?;
     let names = languages
         .into_iter()
-        .map(|language| Some(MixName { language, name: f.string()? }))
+        .map(|language| {
+            Some(MixName {
+                language,
+                name: f.string()?,
+            })
+        })
         .collect::<Option<Vec<_>>>()?;
     let sub_mixes = f.leb()?;
     let mut elements = Vec::new();
@@ -211,8 +218,8 @@ pub(super) fn binaural_as_stereo(descriptors: &[u8]) -> Vec<u8> {
         if kind != OBU_AUDIO_ELEMENT {
             continue;
         }
-        if let Some(layer) = first_layer(&descriptors[body.clone()])
-            .and_then(|at| out.get_mut(body.start + at))
+        if let Some(layer) =
+            first_layer(&descriptors[body.clone()]).and_then(|at| out.get_mut(body.start + at))
         {
             if i32::from(*layer >> 4) == BINAURAL {
                 *layer = STEREO << 4 | (*layer & 0x0f);

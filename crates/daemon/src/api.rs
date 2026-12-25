@@ -884,6 +884,9 @@ pub struct OutputDeviceInfo {
 #[derive(Deserialize)]
 pub struct LoadFileRequest {
     pub file_path: String,
+    /// IAMF: the mix presentation to play instead of the best fit.
+    #[serde(default)]
+    pub mix_presentation_id: Option<u32>,
 }
 
 #[derive(Deserialize, Default)]
@@ -1030,13 +1033,15 @@ pub async fn load_audio_file(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let audio = state.engine.read().await.audio();
     let path = req.file_path.clone();
-    let info = tokio::task::spawn_blocking(move || crate::engine::load_audio_file(&audio, &path))
-        .await
-        .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| {
-            warn!("failed to load {}: {}", req.file_path, e);
-            error_response(StatusCode::BAD_REQUEST, e)
-        })?;
+    let mix = req.mix_presentation_id;
+    let info =
+        tokio::task::spawn_blocking(move || crate::engine::load_audio_file(&audio, &path, mix))
+            .await
+            .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+            .map_err(|e| {
+                warn!("failed to load {}: {}", req.file_path, e);
+                error_response(StatusCode::BAD_REQUEST, e)
+            })?;
     // The mode follows what is loaded.
     state
         .engine
@@ -1053,6 +1058,7 @@ pub async fn load_audio_file(
         "channel_labels": info.channel_labels,
         "total_frames": info.total_frames,
         "codec": info.codec,
+        "iamf": info.iamf,
     })))
 }
 
@@ -1205,6 +1211,7 @@ pub fn playback_status_view(
         "total_samples": media.and_then(|m| m.total_frames).unwrap_or(0),
         "sample_rate": media.map(|m| m.sample_rate).unwrap_or(48000),
         "channels": media.map(|m| m.channels).unwrap_or(0),
+        "iamf": media.and_then(|m| m.iamf.as_ref()),
         "transport_state": snap.state,
         "underruns": snap.underruns,
         "output": snap.output_name,

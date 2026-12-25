@@ -1089,3 +1089,98 @@ fn test_moving_a_speaker_while_playing_moves_the_sound() {
     let left = &tapped(&tap, "null:6")[4];
     assert!(left[played..].iter().all(|x| (x - l).abs() < 1e-3));
 }
+
+#[path = "../../../iamf/tests/common/iamf_writer.rs"]
+mod iamf_writer;
+
+/// The level of a `iamf_writer::sine` in one channel, 1 = as written.
+fn level_of(x: &[f32]) -> f32 {
+    let rms = (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
+    rms / (0.25 / 2f32.sqrt())
+}
+
+/// An IAMF object is rendered for the layout, follows a layout switch
+/// without losing its place, and goes to the ears when headphones are on.
+#[test]
+fn test_iamf_object_follows_the_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("object.iamf");
+    // Two seconds of an object at the left side.
+    std::fs::write(&path, iamf_writer::object(90, 0, 96_000)).unwrap();
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let wire = |layout: &SpeakerLayout| -> Vec<Route> {
+        let ids = layout.ids();
+        let routes = ids.iter().enumerate();
+        routes.map(|(i, id)| route(id, "null:8", i)).collect()
+    };
+    let seven = SpeakerLayout::surround_7_1();
+    h.switch_layout(&seven, wire(&seven)).unwrap();
+    let info = h.load(path).unwrap();
+    assert_eq!(info.iamf.as_ref().unwrap().layout, "7.1");
+    assert_eq!(info.channels, 8);
+
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    // The writer's sine is 500 Hz: whole periods in 9600 frames.
+    let levels = |out: &[Vec<f32>], from: usize| -> Vec<f32> {
+        out.iter()
+            .map(|c| level_of(&c[from..from + 4_800]))
+            .collect()
+    };
+    let side = seven.ids().iter().position(|id| id == "SL").unwrap();
+    let got = levels(&tapped(&tap, "null:8"), 0);
+    for (i, l) in got.iter().enumerate() {
+        let want = if i == side { 1.0 } else { 0.0 };
+        assert!((l - want).abs() < 0.02, "7.1: {got:?}");
+    }
+
+    // In 5.1 the side is between the front and the surround.
+    let five = SpeakerLayout::surround_5_1();
+    h.switch_layout(&five, wire(&five)).unwrap();
+    let snap = h.snapshot();
+    assert_eq!(snap.media.unwrap().iamf.unwrap().layout, "5.1");
+    std::thread::sleep(Duration::from_millis(300));
+    let out = tapped(&tap, "null:8");
+    let got = levels(&out, out[0].len() - 4_800);
+    assert!((got[0] - 0.37).abs() < 0.03 && (got[4] - 0.93).abs() < 0.03);
+    assert!(got[1] < 0.01 && got[5] < 0.01, "5.1: {got:?}");
+    // The sine carried on where it was: one switch, no gap but the mute.
+    assert!(out.iter().all(|c| largest_step(c) < 0.03));
+
+    // Headphones: the left ear, on the front pair.
+    h.set_processing(crate::processing::ProcessingConfig {
+        binaural: true,
+        ..h.snapshot().processing
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let out = tapped(&tap, "null:8");
+    let got = levels(&out, out[0].len() - 4_800);
+    assert!(got[0] > 1.1 * got[1] && got[1] > 0.0, "ears: {got:?}");
+    assert!(got[2..].iter().all(|l| *l < 1e-3), "ears: {got:?}");
+    h.stop();
+}
+
+/// The file's loudness is known, so the gain is right from the first block.
+#[test]
+fn test_iamf_loudness_metadata_sets_the_gain_at_once() {
+    use crate::processing::{LoudnessSetting, ProcessingConfig};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("object.iamf");
+    // Says −20 LKFS.
+    std::fs::write(&path, iamf_writer::object(30, 0, 48_000)).unwrap();
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.set_processing(ProcessingConfig {
+        loudness: Some(LoudnessSetting::Custom { lufs: -26.0 }),
+        ..Default::default()
+    });
+    h.load(path).unwrap();
+    let out = first_samples(&h, 9_600);
+    let first = level_of(&out[0][..960]);
+    let later = level_of(&out[0][8_640..9_600]);
+    assert!((first - 0.501).abs() < 0.01, "first block: {first}");
+    assert!((later - first).abs() < 0.001, "{first} then {later}");
+}

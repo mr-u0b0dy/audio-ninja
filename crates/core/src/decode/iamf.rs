@@ -28,10 +28,10 @@ use audio_ninja_iamf::{
     SoundSystem, StreamInfo,
 };
 use mix::{MeasuredOn, Mix};
-use target::Content;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
+use target::Content;
 
 pub(crate) use mp4::looks_like_mp4;
 
@@ -591,9 +591,11 @@ impl IamfSource {
         if headphones {
             let ready = self.mixes.iter().find(|m| self.is_binaural(&m.elements));
             let measured = || {
-                self.mixes
-                    .iter()
-                    .find(|m| m.loudness.iter().any(|(on, _)| *on == MeasuredOn::Headphones))
+                self.mixes.iter().find(|m| {
+                    m.loudness
+                        .iter()
+                        .any(|(on, _)| *on == MeasuredOn::Headphones)
+                })
             };
             if let Some(m) = ready.or_else(measured) {
                 return Ok(Some(m.id));

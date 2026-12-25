@@ -146,7 +146,10 @@ fn a_7_1_4_bed_folds_onto_5_1_and_stereo() {
     assert!(gain(l, voice("M+030")) > 0.95 && gain(r, voice("M+030")).abs() < 0.01);
     assert!(gain(r, voice("M-030")) > 0.95 && gain(l, voice("M-030")).abs() < 0.01);
     let centre = (gain(l, voice("M+000")), gain(r, voice("M+000")));
-    assert!((centre.0 - centre.1).abs() < 0.01 && centre.0 > 0.6, "{centre:?}");
+    assert!(
+        (centre.0 - centre.1).abs() < 0.01 && centre.0 > 0.6,
+        "{centre:?}"
+    );
     for v in ["M+090", "M+135", "U+045", "U+135"] {
         assert!(gain(l, voice(v)) > 0.3, "{v}: {}", gain(l, voice(v)));
         assert!(gain(r, voice(v)).abs() < 0.01, "{v}");
@@ -229,14 +232,15 @@ fn objects_find_speakers_that_stand_elsewhere() {
             // adds up there, as in any downmix.
             assert!((0.63..1.6).contains(&energy), "{az}: {g:?}");
             // The loudest speaker is one of the two nearest.
-            let distance = |s: &SpeakerDescriptor| {
-                (s.azimuth + az as f32 + 180.0).rem_euclid(360.0) - 180.0
-            };
+            let distance =
+                |s: &SpeakerDescriptor| (s.azimuth + az as f32 + 180.0).rem_euclid(360.0) - 180.0;
             let mut near: Vec<usize> = (0..room.len())
                 .filter(|&i| !room[i].is_subwoofer())
                 .collect();
             near.sort_by(|&a, &b| {
-                distance(&room[a]).abs().total_cmp(&distance(&room[b]).abs())
+                distance(&room[a])
+                    .abs()
+                    .total_cmp(&distance(&room[b]).abs())
             });
             let loudest = (0..g.len()).max_by(|&a, &b| g[a].total_cmp(&g[b])).unwrap();
             assert!(near[..2].contains(&loudest), "{az}: {g:?}");

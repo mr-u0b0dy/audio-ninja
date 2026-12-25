@@ -164,9 +164,8 @@ pub fn write(elements: &[Element], mixes: &[Mix]) -> Vec<u8> {
             if let Kind::Object { azimuth, elevation } = e.kind {
                 let mut ext = vec![1, 3]; // one parameter: polar
                 ext.extend(param(id()));
-                let bits = ((azimuth as u32 & 0x1ff) << 15)
-                    | ((elevation as u32 & 0xff) << 7)
-                    | 0x7f;
+                let bits =
+                    ((azimuth as u32 & 0x1ff) << 15) | ((elevation as u32 & 0xff) << 7) | 0x7f;
                 ext.extend(&bits.to_be_bytes()[1..]);
                 b.extend(leb(ext.len()));
                 b.extend(ext);
@@ -194,7 +193,11 @@ pub fn write(elements: &[Element], mixes: &[Mix]) -> Vec<u8> {
     let frames = elements[0].channels[0].len().div_ceil(FRAME);
     for f in 0..frames {
         for &(sid, e, first, n) in &plan {
-            let mut body = if sid < 18 { Vec::new() } else { leb(sid.into()) };
+            let mut body = if sid < 18 {
+                Vec::new()
+            } else {
+                leb(sid.into())
+            };
             for t in f * FRAME..(f + 1) * FRAME {
                 for ch in &elements[e].channels[first..first + n] {
                     let x = ch.get(t).copied().unwrap_or(0.0);
