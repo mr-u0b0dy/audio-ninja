@@ -4,6 +4,7 @@
 
 mod calibrate;
 mod dlna;
+mod receivers;
 mod setup;
 mod token;
 mod tui;
@@ -84,6 +85,10 @@ enum Commands {
     /// DLNA/UPnP renderers (Sonos included) as stereo zones
     #[command(subcommand)]
     Dlna(dlna::DlnaCommands),
+
+    /// Let phones and apps play to Audio Ninja (DLNA/UPnP)
+    #[command(subcommand)]
+    Receivers(receivers::ReceiverCommands),
 
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
@@ -552,6 +557,7 @@ async fn main() -> Result<()> {
         Commands::Sinks(cmd) => setup::sinks(&client, cmd).await?,
         Commands::Routing(cmd) => setup::routing(&client, cmd).await?,
         Commands::Dlna(cmd) => dlna::dlna(&client, cmd).await?,
+        Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,
