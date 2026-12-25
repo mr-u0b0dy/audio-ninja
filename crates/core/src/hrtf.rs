@@ -498,6 +498,10 @@ pub struct SphericalHeadVirtualizer {
     at: usize,
     gain: f32,
     rotation_deg: f32,
+    /// Where each channel's speaker stands (azimuth positive to the left,
+    /// elevation), `None` for a subwoofer; the usual channel orders if this
+    /// is `None`.
+    room: Option<Vec<Option<(f32, f32)>>>,
 }
 
 /// Longest delay is about 0.66 ms (32 samples at 48 kHz); 256 covers 192 kHz.
@@ -512,6 +516,22 @@ impl SphericalHeadVirtualizer {
             at: 0,
             gain: 1.0,
             rotation_deg: 0.0,
+            room: None,
+        }
+    }
+
+    /// Virtual speakers where the speakers of a layout stand, one channel
+    /// each, in order. The sphere has no pinna: a height changes the delay
+    /// and shadow between the ears, but is not heard as above.
+    ///
+    /// Every speaker has the level it would have in a stereo pair, however
+    /// many there are, so the sum can pass full scale: limit it.
+    pub fn for_speakers(rate: u32, speakers: &[crate::SpeakerDescriptor]) -> Self {
+        let direction =
+            |s: &crate::SpeakerDescriptor| (!s.is_subwoofer()).then_some((-s.azimuth, s.elevation));
+        Self {
+            room: Some(speakers.iter().map(direction).collect()),
+            ..Self::new(rate)
         }
     }
 
@@ -522,24 +542,38 @@ impl SphericalHeadVirtualizer {
     }
 
     fn configure(&mut self, channels: usize) {
-        let speakers = virtual_speakers(channels);
-        let mains = speakers.iter().filter(|s| s.is_some()).count().max(1);
+        let speakers = match &self.room {
+            Some(room) => {
+                let mut room = room.clone();
+                room.resize(channels, Some((0.0, 0.0)));
+                room
+            }
+            None => virtual_speakers(channels)
+                .into_iter()
+                .map(|az| az.map(|az| (az, 0.0)))
+                .collect(),
+        };
+        let mains = match self.room {
+            Some(_) => 2,
+            None => speakers.iter().filter(|s| s.is_some()).count().max(1),
+        };
         // Low frequencies reach both ears from every speaker: keep a
         // full-scale signal in all main channels from summing far past
         // full scale.
         self.gain = 1.0 / (2.0 * mains as f32).sqrt();
         self.paths = speakers
             .into_iter()
-            .map(|az| {
-                az.map(|az| {
+            .map(|direction| {
+                direction.map(|(az, el)| {
                     let az = az + self.rotation_deg;
                     let incidence = |ear: f32| {
                         let d = (az - ear).rem_euclid(360.0);
-                        if d > 180.0 {
-                            360.0 - d
-                        } else {
-                            d
+                        let d = if d > 180.0 { 360.0 - d } else { d };
+                        if el == 0.0 {
+                            return d;
                         }
+                        let cos = el.to_radians().cos() * d.to_radians().cos();
+                        cos.clamp(-1.0, 1.0).acos().to_degrees()
                     };
                     (
                         EarPath::new(incidence(90.0), self.rate),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The codec a one-channel network sink sends, and the encoders behind it.
+//! The codec a network sink sends, and the encoders behind it.
 //!
 //! Audio Ninja speakers ([`super::rtp`]) take PCM or Opus; Snapcast clients
 //! ([`super::snapcast`]) take PCM, FLAC or Opus. Every coded piece of audio
@@ -85,17 +85,18 @@ pub struct CodecStatus {
     pub available: Vec<SinkCodec>,
 }
 
-/// Codes one channel as Opus packets with exact presentation times.
+/// Codes one or two channels as Opus packets with exact presentation times.
 pub(crate) struct OpusStream {
     encoder: OpusEncoder,
     rate: u32,
+    channels: usize,
     /// Present when the engine does not run at [`OPUS_RATE`].
     resampler: Option<Resampler>,
     /// Frames written since the last reset, at `rate`...
     fed: u64,
     /// ...and frames coded since then, at [`OPUS_RATE`].
     coded: u64,
-    /// Frames waiting for a whole packet, at [`OPUS_RATE`].
+    /// Samples waiting for a whole packet, interleaved, at [`OPUS_RATE`].
     pending: Vec<f32>,
     /// When the last write ended.
     end_ns: i64,
@@ -103,17 +104,24 @@ pub(crate) struct OpusStream {
 }
 
 impl OpusStream {
+    /// One channel.
     pub(crate) fn new(rate: u32) -> Self {
-        let mut encoder = OpusEncoder::new(OPUS_RATE as i32, 1, Application::Audio)
-            .expect("48 kHz mono is valid");
-        encoder.bitrate_bps = OPUS_BITRATE;
+        Self::with_channels(rate, 1)
+    }
+
+    /// `channels` is 1, or 2 for left and right interleaved.
+    pub(crate) fn with_channels(rate: u32, channels: usize) -> Self {
+        let mut encoder = OpusEncoder::new(OPUS_RATE as i32, channels, Application::Audio)
+            .expect("48 kHz mono and stereo are valid");
+        encoder.bitrate_bps = OPUS_BITRATE * channels as i32;
         Self {
             encoder,
             rate,
-            resampler: (rate != OPUS_RATE).then(|| Resampler::new(rate, OPUS_RATE, 1)),
+            channels,
+            resampler: (rate != OPUS_RATE).then(|| Resampler::new(rate, OPUS_RATE, channels)),
             fed: 0,
             coded: 0,
-            pending: Vec::with_capacity(4 * OPUS_FRAME),
+            pending: Vec::with_capacity(4 * OPUS_FRAME * channels),
             end_ns: 0,
             packet: vec![0; OPUS_MAX_BYTES],
         }
@@ -140,22 +148,26 @@ impl OpusStream {
         if self.fed > 0 && (pts_ns - self.end_ns).abs() > GAP_NS {
             self.finish(emit);
         }
+        let frames = (samples.len() / self.channels) as u64;
         // Times follow the newest write, so a timeline that is moved a
         // little (drift) moves the packets with it.
         let start_ns = pts_ns - frames_to_ns(self.fed, self.rate);
         let clamped = samples.iter().map(|s| s.clamp(-1.0, 1.0));
         match &mut self.resampler {
             Some(r) => {
+                let n = self.channels;
                 let out = r.process(&AudioBlock {
                     sample_rate: self.rate,
-                    channels: vec![clamped.collect()],
+                    channels: (0..n)
+                        .map(|c| clamped.clone().skip(c).step_by(n).collect())
+                        .collect(),
                 });
-                self.pending.extend_from_slice(&out.channels[0]);
+                interleave(&out, &mut self.pending);
             }
             None => self.pending.extend(clamped),
         }
-        self.fed += samples.len() as u64;
-        self.end_ns = pts_ns + frames_to_ns(samples.len() as u64, self.rate);
+        self.fed += frames;
+        self.end_ns = pts_ns + frames_to_ns(frames, self.rate);
         self.code(start_ns, emit);
     }
 
@@ -166,10 +178,11 @@ impl OpusStream {
         }
         let start_ns = self.end_ns - frames_to_ns(self.fed, self.rate);
         if let Some(r) = &mut self.resampler {
-            self.pending.extend_from_slice(&r.flush().channels[0]);
+            interleave(&r.flush(), &mut self.pending);
         }
         // The last input frames come out one look-ahead later.
-        let len = (self.pending.len() + self.encoder.lookahead()).next_multiple_of(OPUS_FRAME);
+        let frames = self.pending.len() / self.channels + self.encoder.lookahead();
+        let len = frames.next_multiple_of(OPUS_FRAME) * self.channels;
         self.pending.resize(len, 0.0);
         self.code(start_ns, emit);
         self.reset();
@@ -179,16 +192,22 @@ impl OpusStream {
     fn code(&mut self, start_ns: i64, emit: &mut dyn FnMut(i64, &[u8])) {
         let early = frames_to_ns(self.encoder.lookahead() as u64, OPUS_RATE);
         let mut used = 0;
-        for frame in self.pending.as_chunks::<OPUS_FRAME>().0 {
+        for frame in self.pending.chunks_exact(OPUS_FRAME * self.channels) {
             let pts = start_ns + frames_to_ns(self.coded, OPUS_RATE) - early;
             match self.encoder.encode(frame, OPUS_FRAME, &mut self.packet) {
                 Ok(n) => emit(pts, &self.packet[..n]),
                 Err(e) => debug!("Opus encoder: {e}"),
             }
             self.coded += OPUS_FRAME as u64;
-            used += OPUS_FRAME;
+            used += frame.len();
         }
         self.pending.drain(..used);
+    }
+}
+
+fn interleave(block: &AudioBlock, out: &mut Vec<f32>) {
+    for i in 0..block.frame_len() {
+        out.extend(block.channels.iter().map(|ch| ch[i]));
     }
 }
 
@@ -311,6 +330,36 @@ mod tests {
             let snr = 10.0 * (sig / err).log10();
             // One 48 kHz sample of delay alone would leave 25 dB.
             assert!(snr > 30.0, "{rate} Hz: {snr:.1} dB");
+        }
+    }
+
+    #[test]
+    fn test_stereo_opus_keeps_the_sides_apart() {
+        for rate in [48_000, 44_100] {
+            let input: Vec<f32> = tone(rate, rate as usize / 4)
+                .into_iter()
+                .flat_map(|x| [x, 0.0])
+                .collect();
+            let mut s = OpusStream::with_channels(rate, 2);
+            let mut packets: Vec<(i64, Vec<u8>)> = Vec::new();
+            let mut emit = |pts: i64, p: &[u8]| packets.push((pts, p.to_vec()));
+            for (i, b) in input.chunks(2 * 1024).enumerate() {
+                s.push(frames_to_ns(i as u64 * 1024, rate), b, &mut emit);
+            }
+            s.finish(&mut emit);
+            assert!((packets[0].0 + 6_500_000).abs() <= 1, "look-ahead");
+            assert_eq!(packets.len(), 13, "250 ms and the look-ahead");
+            let mut d = OpusDecoder::new(OPUS_RATE as i32, 2).unwrap();
+            let (mut left, mut right) = (0.0f32, 0.0f32);
+            for (_, p) in &packets {
+                let mut pcm = vec![0.0; 2 * OPUS_FRAME];
+                assert_eq!(d.decode(p, OPUS_FRAME, &mut pcm).unwrap(), OPUS_FRAME);
+                for f in pcm.as_chunks::<2>().0 {
+                    left = left.max(f[0].abs());
+                    right = right.max(f[1].abs());
+                }
+            }
+            assert!(left > 0.4 && right < 0.05, "{rate} Hz: {left} {right}");
         }
     }
 

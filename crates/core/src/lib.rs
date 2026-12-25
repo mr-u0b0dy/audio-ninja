@@ -12,6 +12,7 @@ pub mod hrtf;
 pub mod input;
 pub mod latency;
 pub mod layout;
+pub mod listener;
 pub mod live;
 pub mod loudness;
 pub mod mapping;

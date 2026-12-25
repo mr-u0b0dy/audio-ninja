@@ -78,6 +78,7 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
         id: "den".into(),
         name: "Den".into(),
         output: Some("null:1".into()),
+        request: None,
     })
     .await
     .unwrap();

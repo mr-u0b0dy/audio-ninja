@@ -7,13 +7,26 @@
 //! second; the daemon answers `welcome` and streams to the address the
 //! hellos come from. A speaker that stays silent for a few seconds is
 //! forgotten; `bye` forgets it at once. A `hello` lists the `codecs` the
-//! speaker decodes; one that lists none takes PCM.
+//! speaker decodes; one that lists none takes PCM. It may ask for what it
+//! wants to hear with `mode` (a [`RenderMode`](crate::listener::RenderMode))
+//! and `facing`; one that does not plays the channel it is wired to. The
+//! `welcome` repeats the `mode` the daemon understood, so a speaker can tell
+//! an older daemon, which sends it one channel or nothing.
 //!
-//! **Media** (UDP, daemon → speaker): RTP version 2, one channel. Payload
-//! type 96 is 16-bit big-endian PCM (L16); payload type 97 is one Opus
-//! packet (RFC 6716), sent only to speakers that list `opus`, always at a
-//! sample rate of 48000. The RTP timestamp counts frames. A one-byte header extension (RFC 8285, profile `0xBEDE`) carries element
-//! 1, 16 bytes, big-endian:
+//! **Media** (UDP, daemon → speaker): RTP version 2. The payload type says
+//! what is inside:
+//!
+//! | type | payload |
+//! |---|---|
+//! | 96 | one channel, 16-bit big-endian PCM (L16) |
+//! | 97 | one channel, one Opus packet (RFC 6716) |
+//! | 98 | left and right interleaved, L16 |
+//! | 99 | left and right, one Opus packet |
+//!
+//! Opus goes only to speakers that list `opus`, always at a sample rate of
+//! 48000; two channels go only to speakers whose `mode` asks for a mix. The
+//! RTP timestamp counts frames. A one-byte header extension (RFC 8285,
+//! profile `0xBEDE`) carries element 1, 16 bytes, big-endian:
 //!
 //! | bytes | field |
 //! |---|---|
@@ -33,15 +46,20 @@ pub const VERSION: u8 = 1;
 pub const CONTROL_HEADER_LEN: usize = 6;
 /// Larger control datagrams are refused.
 pub const MAX_CONTROL_LEN: usize = 1024;
-/// Payload type of L16 packets.
+/// Payload type of one-channel L16 packets.
 pub const PAYLOAD_TYPE: u8 = 96;
-/// Payload type of Opus packets.
+/// Payload type of one-channel Opus packets.
 pub const PAYLOAD_TYPE_OPUS: u8 = 97;
+/// Payload type of stereo L16 packets.
+pub const PAYLOAD_TYPE_STEREO: u8 = 98;
+/// Payload type of stereo Opus packets.
+pub const PAYLOAD_TYPE_OPUS_STEREO: u8 = 99;
 /// The rate Opus packets are timed and played at.
 pub const OPUS_RATE: u32 = 48_000;
 /// What a speaker built from this crate decodes, as `hello` lists it.
 pub const CODECS: [&str; 2] = ["pcm", "opus"];
-/// 10 ms at 48 kHz; 960 payload bytes keep packets well inside an MTU.
+/// Samples in an L16 packet, over all its channels: 10 ms of one channel
+/// at 48 kHz, 5 ms of two. 960 payload bytes keep packets well inside an MTU.
 pub const FRAMES_PER_PACKET: usize = 480;
 /// Larger media payloads are refused.
 pub const MAX_FRAMES_PER_PACKET: usize = 2048;
@@ -81,6 +99,16 @@ pub enum Control {
         /// and take PCM.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         codecs: Vec<String>,
+        /// What the speaker asks to hear, as
+        /// [`RenderMode`](crate::listener::RenderMode) writes it. Text here,
+        /// so a mode this version does not know costs the mode, not the
+        /// speaker.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
+        /// Which way the listener faces, in degrees to the right of the
+        /// layout's front.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        facing: i16,
     },
     Welcome {
         /// Port of the daemon's time-sync service (same host).
@@ -88,10 +116,17 @@ pub enum Control {
         /// Rate the stream currently runs at, if one is open.
         #[serde(default)]
         sample_rate: Option<u32>,
+        /// The `mode` of the speaker's hello, if the daemon understood one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
     },
     Bye {
         id: String,
     },
+}
+
+fn is_zero(x: &i16) -> bool {
+    *x == 0
 }
 
 /// A speaker id is safe to show and to put in a sink id: 1–64 characters
@@ -136,18 +171,63 @@ pub fn decode_control(b: &[u8]) -> Result<Control, ProtoError> {
 /// The audio in a media packet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Payload {
-    /// 16-bit samples.
+    /// 16-bit samples of one channel.
     Pcm(Vec<i16>),
-    /// One Opus packet.
+    /// One Opus packet, one channel.
     Opus(Vec<u8>),
+    /// 16-bit samples, left and right interleaved.
+    PcmStereo(Vec<i16>),
+    /// One Opus packet, left and right.
+    OpusStereo(Vec<u8>),
 }
 
 impl Payload {
+    /// 16-bit samples of one or two (interleaved) channels.
+    pub fn pcm(samples: Vec<i16>, channels: usize) -> Self {
+        match channels {
+            2 => Payload::PcmStereo(samples),
+            _ => Payload::Pcm(samples),
+        }
+    }
+
+    /// An Opus packet of one or two channels.
+    pub fn opus(packet: Vec<u8>, channels: usize) -> Self {
+        match channels {
+            2 => Payload::OpusStereo(packet),
+            _ => Payload::Opus(packet),
+        }
+    }
+
+    /// 1, or 2 for left and right.
+    pub fn channels(&self) -> usize {
+        match self {
+            Payload::Pcm(_) | Payload::Opus(_) => 1,
+            Payload::PcmStereo(_) | Payload::OpusStereo(_) => 2,
+        }
+    }
+
+    pub fn is_opus(&self) -> bool {
+        matches!(self, Payload::Opus(_) | Payload::OpusStereo(_))
+    }
+
+    /// The RTP payload type it is sent as.
+    pub fn payload_type(&self) -> u8 {
+        match self {
+            Payload::Pcm(_) => PAYLOAD_TYPE,
+            Payload::Opus(_) => PAYLOAD_TYPE_OPUS,
+            Payload::PcmStereo(_) => PAYLOAD_TYPE_STEREO,
+            Payload::OpusStereo(_) => PAYLOAD_TYPE_OPUS_STEREO,
+        }
+    }
+
     /// Frames the payload plays for: 0 for an Opus packet that is not one.
     pub fn frames(&self) -> usize {
         match self {
             Payload::Pcm(s) => s.len(),
-            Payload::Opus(p) => opus_pure::packet::samples_48k(p).unwrap_or(0),
+            Payload::PcmStereo(s) => s.len() / 2,
+            Payload::Opus(p) | Payload::OpusStereo(p) => {
+                opus_pure::packet::samples_48k(p).unwrap_or(0)
+            }
         }
     }
 }
@@ -177,11 +257,7 @@ impl MediaPacket {
     pub fn encode(&self, out: &mut Vec<u8>) {
         out.clear();
         out.push(0x80 | 0x10); // version 2, extension
-        let payload_type = match self.payload {
-            Payload::Pcm(_) => PAYLOAD_TYPE,
-            Payload::Opus(_) => PAYLOAD_TYPE_OPUS,
-        };
-        out.push(u8::from(self.marker) << 7 | payload_type);
+        out.push(u8::from(self.marker) << 7 | self.payload.payload_type());
         out.extend_from_slice(&self.sequence.to_be_bytes());
         out.extend_from_slice(&self.timestamp.to_be_bytes());
         out.extend_from_slice(&self.ssrc.to_be_bytes());
@@ -194,12 +270,12 @@ impl MediaPacket {
         out.extend_from_slice(&[0, 0]);
         out.resize(RTP_HEADER_LEN + 4 + EXT_WORDS * 4, 0);
         match &self.payload {
-            Payload::Pcm(samples) => {
+            Payload::Pcm(samples) | Payload::PcmStereo(samples) => {
                 for s in samples {
                     out.extend_from_slice(&s.to_be_bytes());
                 }
             }
-            Payload::Opus(packet) => out.extend_from_slice(packet),
+            Payload::Opus(packet) | Payload::OpusStereo(packet) => out.extend_from_slice(packet),
         }
     }
 
@@ -214,9 +290,11 @@ impl MediaPacket {
             return Err(ProtoError::Media("no header extension"));
         }
         let csrc = (b[0] & 0x0F) as usize * 4;
-        let opus = match b[1] & 0x7F {
-            PAYLOAD_TYPE => false,
-            PAYLOAD_TYPE_OPUS => true,
+        let (opus, channels) = match b[1] & 0x7F {
+            PAYLOAD_TYPE => (false, 1),
+            PAYLOAD_TYPE_OPUS => (true, 1),
+            PAYLOAD_TYPE_STEREO => (false, 2),
+            PAYLOAD_TYPE_OPUS_STEREO => (true, 2),
             _ => return Err(ProtoError::Media("unexpected payload type")),
         };
         let be16 = |i: usize| u16::from_be_bytes([b[i], b[i + 1]]);
@@ -255,19 +333,13 @@ impl MediaPacket {
             if sample_rate != OPUS_RATE {
                 return Err(ProtoError::Media("Opus at a rate other than 48000"));
             }
-            Payload::Opus(payload.to_vec())
+            Payload::opus(payload.to_vec(), channels)
         } else {
-            if !payload.len().is_multiple_of(2) {
+            if !payload.len().is_multiple_of(2 * channels) {
                 return Err(ProtoError::Length);
             }
-            Payload::Pcm(
-                payload
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|&c| i16::from_be_bytes(c))
-                    .collect(),
-            )
+            let samples = payload.as_chunks::<2>().0.iter();
+            Payload::pcm(samples.map(|&c| i16::from_be_bytes(c)).collect(), channels)
         };
         if opus && payload.frames() == 0 {
             return Err(ProtoError::Media("not an Opus packet"));
@@ -336,7 +408,7 @@ mod tests {
         for (i, v, why) in [
             (0, 0x40, "version"),
             (0, 0x80, "no extension"),
-            (1, 98, "payload type"),
+            (1, 100, "payload type"),
             (12, 0x00, "profile"),
         ] {
             let mut b = buf.clone();
@@ -394,22 +466,105 @@ mod tests {
             name: "Kitchen left".into(),
             version: "0.1.0".into(),
             codecs: CODECS.map(String::from).to_vec(),
+            mode: None,
+            facing: 0,
         };
         let b = encode_control(&hello);
         assert_eq!(&b[..6], b"ANSP\x01\x00");
         assert_eq!(decode_control(&b).unwrap(), hello);
-        // A speaker from before Opus lists no codecs.
+        let text = String::from_utf8(b[6..].to_vec()).unwrap();
+        assert!(!text.contains("mode") && !text.contains("facing"), "{text}");
+        // A speaker from before Opus lists no codecs, and asks for nothing.
         let old =
             b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"name\":\"A\",\"version\":\"0.1.0\"}";
         match decode_control(old).unwrap() {
-            Control::Hello { codecs, .. } => assert!(codecs.is_empty()),
+            Control::Hello {
+                codecs,
+                mode,
+                facing,
+                ..
+            } => assert!(codecs.is_empty() && mode.is_none() && facing == 0),
             m => panic!("{m:?}"),
         }
         let welcome = Control::Welcome {
             timesync_port: 9123,
             sample_rate: Some(48_000),
+            mode: None,
         };
         assert_eq!(decode_control(&encode_control(&welcome)).unwrap(), welcome);
+    }
+
+    #[test]
+    fn test_a_hello_asks_for_each_mode() {
+        use crate::listener::RenderMode;
+        for (mode, text) in [
+            (RenderMode::Channel("SL".into()), "channel:SL"),
+            (RenderMode::StereoZone, "stereo_zone"),
+            (RenderMode::Binaural, "binaural"),
+        ] {
+            let hello = Control::Hello {
+                id: "phone".into(),
+                name: "Phone".into(),
+                version: "0.2.0".into(),
+                codecs: vec![],
+                mode: Some(mode.to_string()),
+                facing: -90,
+            };
+            let b = encode_control(&hello);
+            let json: serde_json::Value = serde_json::from_slice(&b[6..]).unwrap();
+            assert_eq!(json["mode"], text);
+            assert_eq!(json["facing"], -90);
+            assert_eq!(decode_control(&b).unwrap(), hello);
+            assert_eq!(text.parse(), Ok(mode));
+
+            let welcome = Control::Welcome {
+                timesync_port: 1,
+                sample_rate: None,
+                mode: Some(text.into()),
+            };
+            assert_eq!(decode_control(&encode_control(&welcome)).unwrap(), welcome);
+        }
+        // A daemon from before modes ignores what it does not know, as this
+        // one ignores what a later speaker adds.
+        let later =
+            b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"mode\":\"ambisonic\",\"battery\":50}";
+        match decode_control(later).unwrap() {
+            Control::Hello { mode, .. } => assert_eq!(mode.as_deref(), Some("ambisonic")),
+            m => panic!("{m:?}"),
+        }
+    }
+
+    #[test]
+    fn test_stereo_media_round_trip() {
+        let p = MediaPacket {
+            payload: Payload::PcmStereo(vec![1, -1, 2, -2, 3, -3]),
+            ..packet()
+        };
+        assert_eq!((p.frames(), p.payload.channels()), (3, 2));
+        let mut buf = Vec::new();
+        p.encode(&mut buf);
+        assert_eq!(buf[1], 0x80 | 98);
+        assert_eq!(&buf[36..40], &[0, 1, 0xFF, 0xFF], "left, then right");
+        assert_eq!(MediaPacket::decode(&buf).unwrap(), p);
+        // Half a frame.
+        assert_eq!(
+            MediaPacket::decode(&buf[..buf.len() - 2]),
+            Err(ProtoError::Length)
+        );
+
+        let mut enc =
+            opus_pure::OpusEncoder::new(48_000, 2, opus_pure::Application::Audio).unwrap();
+        let mut opus = vec![0u8; 1200];
+        let n = enc.encode(&[0.1; 1920], 960, &mut opus).unwrap();
+        opus.truncate(n);
+        let p = MediaPacket {
+            payload: Payload::OpusStereo(opus),
+            ..packet()
+        };
+        assert_eq!((p.frames(), p.payload.channels()), (960, 2));
+        p.encode(&mut buf);
+        assert_eq!(buf[1], 0x80 | 99);
+        assert_eq!(MediaPacket::decode(&buf).unwrap(), p);
     }
 
     #[test]
