@@ -44,6 +44,7 @@ const EMPTY: DaemonState = {
   calibration: undefined,
   config: undefined,
   queue: undefined,
+  receivers: undefined,
   layout: undefined,
   sinkList: undefined,
   zones: undefined,

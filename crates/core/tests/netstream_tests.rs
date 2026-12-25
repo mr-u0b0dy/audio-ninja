@@ -94,6 +94,7 @@ fn fast(buffer_ms: u32, max_retries: u32) -> NetStreamOptions {
         first_retry: Duration::from_millis(10),
         max_retry_delay: Duration::from_millis(20),
         open_timeout: Duration::from_secs(5),
+        ..Default::default()
     }
 }
 
@@ -159,6 +160,89 @@ fn finite_stream_plays_to_its_end() {
     assert_eq!(st.state, NetState::Ended);
     assert_eq!(st.reconnects, 0);
     assert_eq!(st.station.as_deref(), Some("Test Radio"));
+}
+
+/// Fails with an error (not a clean end) after `left` bytes.
+struct Broken {
+    inner: Cursor<Vec<u8>>,
+    left: usize,
+}
+
+impl Read for Broken {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            return Err(std::io::Error::other("connection reset"));
+        }
+        let want = buf.len().min(self.left);
+        let n = self.inner.read(&mut buf[..want])?;
+        self.left -= n;
+        Ok(n)
+    }
+}
+
+/// A track sent without a length (a phone transcoding on the fly) ends at
+/// its end instead of being connected again.
+#[test]
+fn finite_option_ends_a_stream_without_a_length() {
+    let conn = connector(vec![
+        reply(fixture("tone.mp3"), "audio/mpeg", true),
+        reply(fixture("tone.mp3"), "audio/mpeg", true),
+    ]);
+    let connects = conn.connects.clone();
+    let opts = NetStreamOptions {
+        finite: true,
+        ..fast(200, 3)
+    };
+    let mut s = NetStream::open("http://phone/track", conn, opts).unwrap();
+    let frames = drain(&mut s, Duration::from_secs(5));
+    assert!((20_000..30_000).contains(&frames), "{frames} frames");
+    assert_eq!(connects.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(s.status().state, NetState::Ended);
+}
+
+/// A dropped connection in the middle of a track goes on from there: the
+/// track is neither cut short nor played twice.
+#[test]
+fn finite_stream_carries_on_after_a_drop() {
+    let whole = {
+        let conn = connector(vec![reply(fixture("tone.mp3"), "audio/mpeg", false)]);
+        let mut s = NetStream::open("http://phone/track", conn, fast(200, 3)).unwrap();
+        drain(&mut s, Duration::from_secs(5))
+    };
+    let mp3 = fixture("tone.mp3");
+    let half = mp3.len() / 2;
+    let mut cut = reply(mp3.clone(), "audio/mpeg", false);
+    cut.body = Box::new(Broken {
+        inner: Cursor::new(mp3.clone()),
+        left: half,
+    });
+    let conn = connector(vec![cut, reply(mp3, "audio/mpeg", false)]);
+    let connects = conn.connects.clone();
+    let opts = NetStreamOptions {
+        finite: true,
+        ..fast(200, 3)
+    };
+    let mut s = NetStream::open("http://phone/track", conn, opts).unwrap();
+    let frames = drain(&mut s, Duration::from_secs(5));
+    assert_eq!(connects.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(frames, whole);
+}
+
+#[test]
+fn start_ms_skips_the_beginning() {
+    let read = |start_ms| {
+        let conn = connector(vec![reply(fixture("tone.mp3"), "audio/mpeg", false)]);
+        let opts = NetStreamOptions {
+            start_ms,
+            ..fast(200, 3)
+        };
+        let mut s = NetStream::open("http://phone/track", conn, opts).unwrap();
+        drain(&mut s, Duration::from_secs(5))
+    };
+    // 200 ms at 44.1 kHz.
+    assert_eq!(read(0) - read(200), 8_820);
+    // Past the end: nothing is left to play, and it ends.
+    assert_eq!(read(60_000), 0);
 }
 
 #[test]

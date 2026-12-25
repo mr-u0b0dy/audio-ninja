@@ -46,7 +46,20 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
 - The API is plain HTTP: the token is not encrypted on the wire. Enable remote access
   only on trusted networks. TLS is not supported yet.
 
-See [Remote access and the API token](docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
+### Receivers
+
+- Receivers let phones and apps play to Audio Ninja (DLNA/UPnP so far). They are off until
+  turned on, and listen on ports of their own that never serve the control API.
+- UPnP has no authentication: while the DLNA receiver is on, any device on the local network
+  can play a URL on it, control what it plays and set the volume. Turn it on only on
+  networks you trust.
+- Requests from addresses outside the local network, with an `Origin` header, or to a host
+  name instead of an address are refused. URLs from other devices may not lead to loopback
+  or link-local addresses, directly, by name or through a redirect. Event callbacks go only
+  to the address that subscribed.
+
+See [Play from your phone](docs-site/src/guide/receivers.md) and
+[Remote access and the API token](docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
 
 ### Security Best Practices
 
