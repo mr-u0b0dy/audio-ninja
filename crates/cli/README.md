@@ -153,6 +153,7 @@ audio-ninja stats
 
 ```bash
 audio-ninja receivers enable dlna --name "Living room"   # music apps can find it
+audio-ninja receivers enable airplay                     # AirPlay 1 speaker, unencrypted senders only
 audio-ninja receivers list
 audio-ninja receivers policy keep-playing                # or last-wins (default)
 audio-ninja receivers disable dlna

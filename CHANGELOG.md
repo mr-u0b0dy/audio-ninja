@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **AirPlay 1 receiver (roadmap D4)**: `audio-ninja receivers enable airplay` makes Audio Ninja
+  an AirPlay 1 (RAOP) speaker, found over mDNS. It plays Apple Lossless and PCM at the time the
+  sender asks for, asks for lost packets again, and follows the sender's pause, volume, mute and
+  titles. Off by default; TCP port 49220 and UDP ports 49220 to 49222, for the local network
+  only. **Unencrypted senders only**: Audio Ninja has no Apple key, so iPhones, iPads and Macs
+  may see it and refuse to play, and AirPlay 2-only senders don't see it. `warning` on the
+  receiver says when a sender gave up for that reason. Tested with a simulated sender, and with
+  PulseAudio and PipeWire on a virtual network; not with any Apple device.
 - **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
   from above, each lit by its real level, with height speakers on a ring of their own, subs and
   stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
