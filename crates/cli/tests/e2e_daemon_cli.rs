@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -12,10 +13,34 @@ fn pick_free_port() -> u16 {
     port
 }
 
+/// Whether an HTTP server answers on the port. An accepted connection is not
+/// enough: about one run in thirty, a port accepted one before the daemon had
+/// bound it (probably a process that another test was starting still held a
+/// copy of `pick_free_port`'s listener).
+fn answers_http(host: &str, port: u16) -> bool {
+    let probe = || -> std::io::Result<bool> {
+        let mut stream = TcpStream::connect((host, port))?;
+        stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+        write!(stream, "GET /api/v1/status HTTP/1.0\r\n\r\n")?;
+        let mut start = [0u8; 5];
+        stream.read_exact(&mut start)?;
+        Ok(&start == b"HTTP/")
+    };
+    probe().unwrap_or(false)
+}
+
+/// A port that accepts connections but never answers is not a daemon.
+#[test]
+fn test_silent_listener_is_not_a_daemon() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    assert!(!answers_http("127.0.0.1", port));
+}
+
 fn wait_for_port(host: &str, port: u16, timeout: Duration) {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if TcpStream::connect((host, port)).is_ok() {
+        if answers_http(host, port) {
             return;
         }
         sleep(Duration::from_millis(100));
@@ -47,7 +72,7 @@ fn spawn_daemon(port: u16) -> Child {
         .spawn()
         .expect("spawn daemon");
 
-    // Wait until the TCP port is accepting connections
+    // Wait until the daemon answers
     // Building the daemon via `cargo run` can take time on first run
     wait_for_port("127.0.0.1", port, Duration::from_secs(60));
     child
@@ -204,4 +229,143 @@ fn e2e_setup_commands() {
 
     let _ = daemon.kill();
     let _ = daemon.wait();
+}
+
+/// Run the CLI, returning (success, stdout, stderr).
+fn try_cli(args: &[&str]) -> (bool, String, String) {
+    let output = Command::new("cargo")
+        .args(["run", "-p", "audio-ninja-cli", "--"])
+        .args(args)
+        .env_remove("AUDIO_NINJA_TOKEN")
+        .output()
+        .expect("run cli");
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).to_string(),
+        String::from_utf8_lossy(&output.stderr).to_string(),
+    )
+}
+
+/// Over real TCP: a daemon that asks this computer for the token too
+/// refuses the CLI without it, accepts `--token` and `AUDIO_NINJA_TOKEN`,
+/// and `token rotate` retires the old token.
+#[test]
+fn e2e_api_token() {
+    let dir = std::env::temp_dir().join(format!(
+        "audio-ninja-e2e-token-{}-{}",
+        std::process::id(),
+        pick_free_port()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("daemon.toml");
+    let token_file = dir.join("api-token");
+    let port = pick_free_port();
+    let mut daemon = Command::new("cargo")
+        .args([
+            "run",
+            "-p",
+            "audio-ninja-daemon",
+            "--",
+            "--bind",
+            "127.0.0.1",
+        ])
+        .args(["--port", &port.to_string(), "--output", "null"])
+        .arg("--config")
+        .arg(&config)
+        .arg("--require-token-for-loopback")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn daemon");
+    wait_for_port("127.0.0.1", port, Duration::from_secs(60));
+    let base = format!("http://127.0.0.1:{}", port);
+
+    let token = std::fs::read_to_string(&token_file)
+        .expect("the daemon made a token file")
+        .trim()
+        .to_string();
+    assert_eq!(token.len(), 64);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&token_file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    let (ok, _, stderr) = try_cli(&["--daemon", &base, "status"]);
+    assert!(!ok, "status worked without the token");
+    assert!(stderr.contains("API token"), "{stderr}");
+
+    let (ok, stdout, stderr) = try_cli(&["--daemon", &base, "--token", &token, "status"]);
+    assert!(ok, "{stderr}");
+    assert!(stdout.contains("\"status\""), "{stdout}");
+
+    let output = Command::new("cargo")
+        .args([
+            "run",
+            "-p",
+            "audio-ninja-cli",
+            "--",
+            "--daemon",
+            &base,
+            "info",
+        ])
+        .env("AUDIO_NINJA_TOKEN", &token)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "AUDIO_NINJA_TOKEN was not used");
+
+    let file_arg = token_file.to_str().unwrap();
+    let (ok, shown, stderr) = try_cli(&["token", "show", "--file", file_arg]);
+    assert!(ok, "{stderr}");
+    assert_eq!(shown.trim(), token);
+
+    let (ok, rotated, stderr) = try_cli(&["--daemon", &base, "--token", &token, "token", "rotate"]);
+    assert!(ok, "{stderr}");
+    let new_token = rotated.trim().to_string();
+    assert_ne!(new_token, token);
+    assert_eq!(
+        std::fs::read_to_string(&token_file).unwrap().trim(),
+        new_token
+    );
+    let (ok, _, _) = try_cli(&["--daemon", &base, "--token", &token, "status"]);
+    assert!(!ok, "the old token still works");
+    let (ok, _, stderr) = try_cli(&["--daemon", &base, "--token", &new_token, "status"]);
+    assert!(ok, "{stderr}");
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The default stays safe: on loopback with no remote access, the daemon
+/// makes no token and the CLI needs none.
+#[test]
+fn e2e_loopback_needs_no_token() {
+    let dir = std::env::temp_dir().join(format!(
+        "audio-ninja-e2e-notoken-{}-{}",
+        std::process::id(),
+        pick_free_port()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let port = pick_free_port();
+    let mut daemon = Command::new("cargo")
+        .args(["run", "-p", "audio-ninja-daemon", "--"])
+        .args(["--port", &port.to_string(), "--output", "null"])
+        .arg("--config")
+        .arg(dir.join("daemon.toml"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn daemon");
+    wait_for_port("127.0.0.1", port, Duration::from_secs(60));
+    let base = format!("http://127.0.0.1:{}", port);
+
+    let (ok, _, stderr) = try_cli(&["--daemon", &base, "status"]);
+    assert!(ok, "{stderr}");
+    assert!(!dir.join("api-token").exists());
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+    let _ = std::fs::remove_dir_all(&dir);
 }

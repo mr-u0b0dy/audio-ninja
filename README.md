@@ -17,7 +17,7 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
 - Network speakers: the bundled `audio-ninja-speaker` receiver (RTP), Snapcast clients,
   Sendspin players (partial: player role, PCM/FLAC) and AES67 receivers (software PTP,
   SAP announcement)
-- 3D spatial rendering: IAMF, VBAP, HOA, and a modelled binaural downmix
+- 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
 - Measured room calibration: per-speaker sweeps give trims, delays and EQ
 - Processing: DRC, BS.1770 loudness normalisation, limiter and volume
 - Built-in discovery (mDNS) and flexible speaker layouts (2.0 to 9.1.6+)
@@ -27,13 +27,13 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
 ```mermaid
 flowchart LR
   Clients[GUI / CLI / HTTP] --> Daemon[audio-ninja-daemon<br/>REST 8080]
-  Daemon --> Core[audio-ninja core<br/>IAMF, render, DSP]
-  Core --> Transport[UDP/RTP transport<br/>clock sync + FEC]
+  Daemon --> Core[audio-ninja core<br/>decode, render, DSP]
+  Core --> Transport[UDP/RTP transport<br/>clock sync]
   Transport --> Speakers[Speakers /<br/>Headphones]
 ```
 
 ## Quick Start
-- Prerequisites: Rust 1.88+, Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
+- Prerequisites: Rust 1.88+, CMake 3.16+ and a C compiler (for the bundled IAMF decoder), Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
@@ -63,7 +63,7 @@ cargo run -p audio-ninja-cli --release -- status
 - **Core**: [crates/core/](crates/core/) - Audio processing library
 
 ## Status
-- Completed: IAMF pipeline, VBAP/HOA, real-time engine with device and network-speaker
+- Completed: VBAP/HOA, real-time engine with device and network-speaker
   outputs, live input, calibration + DSP, CLI/GUI clients
 - Tested against loopback and simulated devices only so far: real-hardware validation of
   network speakers, AES67, Sendspin, live capture and calibration is still to do
@@ -73,8 +73,10 @@ cargo run -p audio-ninja-cli --release -- status
 - Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
 - Detailed task cards (v0.2: IAMF decode, stereo zones for Cast/DLNA/Bluetooth, receivers,
   packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
-- Note: IAMF decoding is not implemented yet; the IAMF pipeline currently uses stubs.
+- Note: IAMF playback is not implemented yet. The AOM libiamf
+  decoder is vendored and builds on all three OSes (`crates/iamf`, phase B1); wiring it into playback is B2–B3.
 
 ## License
 
-Apache License 2.0. See LICENSE for details.
+Apache License 2.0. See LICENSE for details. Bundled third-party code (libiamf, oar, Opus, libFLAC; all
+BSD-licensed) is listed in [NOTICE](NOTICE) and `crates/iamf-sys/VENDORED.md`.

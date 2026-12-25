@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/daemon", "crates/gui", "crates/cli", "crates/speaker"]
+members = ["crates/core", "crates/daemon", "crates/gui", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf"]
 
 [workspace.package]
 version = "0.1.0"
@@ -49,7 +49,6 @@ rtrb = "0.3"
 hound = "3.5"
 
 # Other
-bincode = "1.3"
 rand = "0.9"
 
 [profile.release]

@@ -7,7 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Daemon API token (A3)**: remote access is opt-in (`--bind 0.0.0.0`, or `bind` under
+  `[api]` in the setup file) and requests from other devices need
+  `Authorization: Bearer <token>`, or get `401`. The daemon makes a random token on first
+  use and keeps it in `api-token` next to the setup file (owner-only on Unix). Requests
+  from the daemon's own computer stay token-free unless `--require-token-for-loopback`
+  is set. The live events WebSocket also takes the token as `?access_token=` or a
+  `bearer.<token>` `Sec-WebSocket-Protocol` entry. The Origin guard is unchanged.
+  Tested in simulation and loopback only.
+
 ### Added
+- **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
+- **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
+  Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows
+  (needs CMake 3.16+ and a C compiler). New crates `audio-ninja-iamf-sys` (raw bindings) and
+  `audio-ninja-iamf` (safe streaming decoder: Opus, FLAC and LPCM to any libiamf layout).
+  AAC-LC is not built (fdk-aac licence) and libiamf's binaural renderer is left out.
+  Not yet wired into playback (B2). Third-party notices in the new `NOTICE` file.
+- **Daemon**: `POST /api/v1/auth/token/rotate` makes a new API token and retires the old one
+- **Daemon**: `[api]` section in the setup file (`bind`, `port`, `require_token_for_loopback`);
+  setup file version 2, version 1 files load unchanged
+- **CLI**: `--token` / `AUDIO_NINJA_TOKEN`, `audio-ninja token show` and `token rotate`;
+  the TUI sends the token too
+- **GUI**: API token field under Sources, sent with every daemon request
+- **Daemon**: live events over a WebSocket at `GET /api/v1/events`: transport, position (up to 4 Hz),
+  meters (1–20 Hz, opt-in), sinks, speakers, calibration and config, each with a daemon-wide `seq`.
+  Clients pick topics with `?topics=` or a subscribe message and get each topic's current state first
+- **GUI**: transport, meters, calibration, routing and config update from the event stream; polling
+  only runs while the stream is down
+- **TUI**: live transport and calibration from the event stream (footer shows `live`/`polling`); polls
+  every 2 s while the stream is down
 - **HTTP audio streams (roadmap A5)**: the stereo-zone sink `http:<name>` serves the whole
   layout folded into stereo at `/stream/http:<name>.wav|.l16|.flac` (16-bit WAV, raw
   `audio/L16`, FLAC) for players that pull a URL; DLNA and Cast outputs will reuse it.
@@ -40,14 +70,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
+  nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)
 - Logo path uses `public/` directory for correct Tauri production builds
+- `audio-ninja speaker discover` and the TUI's Speakers screen say that network speakers join
+  by themselves (`audio-ninja sinks list` shows them); they used to claim a search that never ran
+
+### Deprecated
+- `POST /api/v1/speakers/discover`: it never searched for anything. It still answers 202
+
+### Removed
+- **Legacy scaffolding in the `audio-ninja` crate (roadmap A2)**: modules `ble`, `control`,
+  `fec`, `ffmpeg`, `iamf`, `jitter`, `network`, `pipeline`, `sync` and `transport`, and the
+  speaker buffers and compensator in `latency`. Nothing in the engine used them. For IAMF
+  decoding use `audio-ninja-iamf`; for network speakers `speaker_proto` and `sink`; for clocks
+  `clock`, `timesync` and `ptp`
+- `bincode` and `uuid` dependencies of the `audio-ninja` crate
+- Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
 - Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
+- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
+- Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
 
 ## [0.1.0] - 2025-12-28
 

@@ -102,7 +102,7 @@ Base URL: `http://127.0.0.1:8080/api/v1`
 ### Speaker Management
 
 - **GET** `/speakers` - List all discovered speakers
-- **POST** `/speakers/discover` - Start speaker discovery
+- **POST** `/speakers/discover` - Deprecated, does nothing: speakers join by themselves (see `/sinks`)
 - **GET** `/speakers/:id` - Get single speaker info
 - **DELETE** `/speakers/:id` - Remove speaker
 
@@ -137,8 +137,10 @@ Base URL: `http://127.0.0.1:8080/api/v1`
 Command-line options:
 
 ```
--p, --port <PORT>      HTTP API port [default: 8080]
--b, --bind <ADDRESS>   Bind address [default: 127.0.0.1]
+-p, --port <PORT>      HTTP API port [default: 8080, or port under [api]]
+-b, --bind <ADDRESS>   Bind address [default: 127.0.0.1, or bind under [api]]
+    --require-token-for-loopback
+                       Ask for the API token from this computer too
 -v, --verbose          Enable verbose logging
 ```
 
@@ -150,8 +152,13 @@ By default, the daemon binds to `127.0.0.1` (localhost only). To allow network a
 ./audio-ninja-daemon --bind 0.0.0.0 --port 8080
 ```
 
-**Warning**: Exposing the API to the network allows any client to control your audio system.  
-Consider using a reverse proxy with authentication for production deployments.
+Other devices then need the API token (`Authorization: Bearer <token>`); the daemon
+makes it on first start and keeps it in `api-token` next to the setup file. Show it
+with `audio-ninja token show`, change it with `audio-ninja token rotate`. Requests from
+this computer don't need it unless you pass `--require-token-for-loopback` (do that
+behind a reverse proxy on the same machine). The API is plain HTTP, so use remote access
+only on a trusted network. See
+[Remote access and the API token](../../docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
 
 ## Development
 
@@ -170,11 +177,8 @@ cargo run -- --verbose
 # Test endpoint
 curl http://127.0.0.1:8080/api/v1/status
 
-# Discover speakers
-curl -X POST http://127.0.0.1:8080/api/v1/speakers/discover
-
-# Get speakers
-curl http://127.0.0.1:8080/api/v1/speakers
+# List the outputs, network speakers included
+curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
 ## Future Plans

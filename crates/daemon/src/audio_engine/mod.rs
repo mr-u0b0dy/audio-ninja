@@ -1257,6 +1257,17 @@ impl EngineThread {
         if wait > 0 {
             std::thread::sleep(Duration::from_nanos(wait as u64));
         }
+        // The sleep can overshoot by tens of ms (timer coalescing on macOS,
+        // a busy machine). Starting that late is not heard, but the start
+        // alignment would skip the late part of the prefill to catch up and
+        // leave the rings nearly empty. Move the anchor instead, unless a
+        // network sink already holds audio stamped for it.
+        let late = self.clock.now_ns() - start_at;
+        if late > 0 && o.lead_ns() == 0 {
+            if let Some(t) = &mut o.timeline {
+                t.anchor_ns += late;
+            }
+        }
         o.begin_run();
         o.set_running(true);
     }

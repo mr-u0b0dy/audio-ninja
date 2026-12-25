@@ -1,14 +1,16 @@
 # Configuration Guide
 
-How to start the daemon, and how it keeps your setup between runs.
+How to start the daemon, who can reach it, and how it keeps your setup between runs.
 
 ## Daemon options
 
 ```text
 audio-ninja-daemon [OPTIONS]
 
-  -p, --port <PORT>            HTTP API port [default: 8080]
-  -b, --bind <ADDRESS>         Bind address [default: 127.0.0.1]
+  -p, --port <PORT>            HTTP API port [default: 8080, or port under [api]]
+  -b, --bind <ADDRESS>         Address the API listens on [default: 127.0.0.1, or bind under [api]]
+      --require-token-for-loopback
+                               Ask for the API token from this computer too
   -v, --verbose                Debug logging
       --allow-origin <ORIGIN>  Another browser origin allowed to call the API (repeatable)
       --output <auto|cpal|null>
@@ -37,6 +39,56 @@ audio-ninja-daemon [OPTIONS]
 `--output auto` uses the default audio device, or discards audio at real-time pace when
 there is none. `null` always discards: use it on headless machines and in tests.
 
+## Remote access and the API token
+
+Out of the box the daemon listens on `127.0.0.1`, so only programs on the same computer
+can reach it. To control it from a phone, tablet or another computer, turn remote access
+on by listening on a network address:
+
+```bash
+audio-ninja-daemon --bind 0.0.0.0
+```
+
+or keep it in the setup file (flags win over the file):
+
+```toml
+[api]
+bind = "0.0.0.0"
+port = 8080
+```
+
+The first time the daemon starts with remote access on, it makes a random **API token**
+and saves it in `api-token` next to the setup file (readable only by you on Linux and
+macOS; on Windows it sits in your own profile folder). Every request from another device
+must send it:
+
+```bash
+# On the daemon computer: show the token
+audio-ninja token show
+
+# On another computer
+audio-ninja --daemon http://192.168.1.20:8080 --token <token> status
+export AUDIO_NINJA_TOKEN=<token>      # or set it once for the CLI and TUI
+curl -H "Authorization: Bearer <token>" http://192.168.1.20:8080/api/v1/status
+```
+
+A request without the token, or with a wrong one, gets `401 Unauthorized`.
+
+- **This computer** doesn't need the token, so the CLI, TUI and desktop app keep working
+  without setup. If a reverse proxy on the same machine forwards requests from the
+  network, every request looks local: start the daemon with
+  `--require-token-for-loopback` (or `require_token_for_loopback = true` under `[api]`).
+  Then the CLI on the daemon computer reads the token file by itself, and the desktop
+  app takes the token under **Sources → API token**.
+- **Changing the token**: `audio-ninja token rotate` makes a new one straight away; the
+  old one stops working, so give the new one to your other devices.
+- **Plain HTTP**: the token and everything else travel unencrypted. Turn remote access on
+  only on a network you trust.
+- **Browsers**: web pages other than the desktop app still get `403` (see
+  `--allow-origin`), token or not.
+- **`--no-config`**: the token isn't saved; the daemon makes a new one each start and
+  prints it in its log.
+
 ## The setup file
 
 The daemon remembers your setup: the speaker layout, which sink each speaker plays on
@@ -61,7 +113,7 @@ and any problems the daemon had with it.
 # Audio Ninja daemon setup. The daemon rewrites this file when the setup
 # changes; edit it only while the daemon is stopped.
 
-version = 1
+version = 2
 default_sink = "cpal:hdmi:CARD=PCH,DEV=0"
 zones = ["http:kitchen"]
 
@@ -102,7 +154,11 @@ name = "kitchen"
 buffer_ms = 1000
 ```
 
-Every section is optional. Missing settings take their defaults.
+Every section is optional. Missing settings take their defaults. An `[api]` section
+(see [Remote access](#remote-access-and-the-api-token)) appears only when you add one.
+
+Files written before version 2 load as they are; the daemon writes `version = 2` the
+next time it saves.
 
 ### When something cannot be restored
 

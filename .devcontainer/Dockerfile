@@ -10,9 +10,10 @@ RUN apt-get update && apt-get install -y \
     # Audio (ALSA, PulseAudio)
     libasound2-dev \
     libpulse-dev \
-    # Additional tools
+    # Additional tools (cmake builds the bundled IAMF decoder)
     pkg-config \
     build-essential \
+    cmake \
     curl \
     git \
     && rm -rf /var/lib/apt/lists/*

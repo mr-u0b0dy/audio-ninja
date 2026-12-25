@@ -4,13 +4,10 @@
 
 use std::process::Command;
 
-/// Helper to run CLI command via cargo
+/// Helper to run the CLI that cargo built for these tests (`cargo run` would
+/// build it a second time when the tests use other features)
 fn run_cli(args: &[&str]) -> std::process::Output {
-    Command::new("cargo")
-        .arg("run")
-        .arg("-p")
-        .arg("audio-ninja-cli")
-        .arg("--")
+    Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
         .args(args)
         .output()
         .expect("Failed to execute CLI")
@@ -53,6 +50,19 @@ fn test_speaker_help() {
     assert!(stdout.contains("get"));
     assert!(stdout.contains("remove"));
     assert!(stdout.contains("stats"));
+}
+
+/// Speakers join the daemon by themselves, so there is no search to start
+/// and no daemon to ask.
+#[test]
+fn test_speaker_discover_says_how_speakers_join() {
+    let output = run_cli(&["--daemon", "http://127.0.0.1:1", "speaker", "discover"]);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stdout.contains("join by themselves"), "{stdout}");
+    assert!(stdout.contains("audio-ninja sinks list"), "{stdout}");
 }
 
 #[test]

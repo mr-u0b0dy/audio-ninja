@@ -100,6 +100,46 @@ Feature requests are welcome! Please:
 - **Commits**: Keep commits atomic and well-described
 - **Size**: Prefer smaller, focused PRs over large changes
 
+### CI and Branch Rules
+
+`.github/workflows/ci.yml` runs only what a change needs:
+
+| Job | When | Runs on | What it checks |
+|-----|------|---------|----------------|
+| Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
+| Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
+| Docs Site | PRs that change `docs-site/` | Linux | The site builds |
+| CI passed | Every PR | Linux | Every job above passed or wasn't needed |
+| Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
+| Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
+
+- A PR that changes only Markdown, `docs-site/`, `.claude/` or `assets/` skips Lint and Test.
+- A new push to a PR cancels the run before it.
+- Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
+- The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
+- The desktop app (`crates/gui`) isn't compiled in CI, only checked for formatting. Run `make dev` for it.
+
+`main` is protected by the `protected` ruleset:
+
+- Changes land through pull requests only.
+- The branch must be up to date with `main` before it merges. GitHub re-runs the checks after an update.
+- One check must pass: `CI passed`. It covers Linux, macOS and Windows.
+- Repository admins can bypass the rules.
+
+A required check is matched by its job name, so don't rename `CI passed`: that would block every merge until the ruleset is updated. Add a new PR job to its `needs` list and to its check. Don't require the other jobs in the ruleset: a skipped matrix job never reports its name, and the merge would wait forever.
+
+The `ci` nextest profile (`.config/nextest.toml`) retries a failed test twice, because shared runners sometimes pause for tens of milliseconds. A test that only passes on a retry shows as FLAKY: fix it, don't accept it.
+
+To check Windows-specific code from Linux before pushing, cross-run clippy:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features \
+  --target x86_64-pc-windows-msvc -- -D warnings
+```
+
+This needs `clang-cl` and `llvm-lib` for the few C build scripts (set `CC_x86_64_pc_windows_msvc=clang-cl` and `AR_x86_64_pc_windows_msvc=llvm-lib`). Without the Windows SDK, the `alloca` build script (pulled in by criterion) also needs a `malloc.h` on the include path that declares `void *_alloca(size_t);`. The cross-check doesn't run tests; CI does.
+
 ## Development Guidelines
 
 ### Coding Style
@@ -208,10 +248,11 @@ All source files must include the SPDX license identifier:
 ### Architecture Guidelines
 
 **Separation of Concerns**
-- `iamf`: Parsing and decoding
+- `crates/iamf`: IAMF decoding (libiamf)
+- `decode`: File decoding (WAV, FLAC)
 - `render`: Spatial audio rendering (VBAP, HOA)
-- `transport`: Network protocols (RTP, UDP)
-- `control`: Speaker management (BLE, WiFi)
+- `sink`: Outputs (local devices, RTP speakers, Snapcast, Sendspin, AES67)
+- `clock`, `timesync`, `ptp`: Engine time and clock sync
 - `calibration`: Room measurement and correction
 - `dsp`: Audio processing filters
 
@@ -241,13 +282,11 @@ All source files must include the SPDX license identifier:
 **Test Organization**
 ```
 tests/
-  ├── ble_tests.rs          # BLE control plane
   ├── calibration_tests.rs  # Room calibration
-  ├── fec_tests.rs          # Forward error correction
   ├── hoa_tests.rs          # HOA decoder
-  ├── iamf_tests.rs         # IAMF parsing/rendering
-  ├── network_tests.rs      # Network transport
-  ├── transport_tests.rs    # RTP, sync, jitter
+  ├── mapping_tests.rs      # Layout presets, downmix/upmix
+  ├── speaker_tests.rs      # Native RTP speakers
+  ├── timesync_tests.rs     # Clock sync over UDP
   └── vbap_tests.rs         # VBAP renderer
 ```
 
@@ -306,15 +345,16 @@ audio-ninja/
 │   ├── core/              # Core library
 │   │   ├── src/
 │   │   │   ├── lib.rs     # Library root
-│   │   │   ├── iamf.rs    # IAMF parsing
+│   │   │   ├── decode.rs  # WAV/FLAC decoding
 │   │   │   ├── vbap.rs    # VBAP renderer
 │   │   │   ├── hoa.rs     # HOA decoder
 │   │   │   ├── hrtf.rs    # Binaural rendering
 │   │   │   ├── loudness.rs # ITU-R BS.1770
 │   │   │   ├── drc.rs     # Dynamic range control
-│   │   │   ├── transport.rs # RTP transport
-│   │   │   ├── network.rs # UDP/networking
-│   │   │   ├── sync.rs    # Clock sync
+│   │   │   ├── speaker_proto.rs # Native speaker protocol (RTP)
+│   │   │   ├── clock.rs   # Engine time, clock-offset estimation
+│   │   │   ├── timesync.rs # Clock sync over UDP
+│   │   │   ├── sink/      # Outputs: devices and network speakers
 │   │   │   ├── calibration.rs # Room calibration
 │   │   │   └── ...
 │   │   ├── examples/      # Example programs

@@ -19,9 +19,9 @@ actions:
     link: https://github.com/mr-u0b0dy/audio-ninja
 
 features:
-  - title: IAMF Rendering
+  - title: IAMF (in progress)
     icon: 🎵
-    details: Complete IAMF format support with object/channel/scene-based audio parsing and rendering
+    details: The AOM reference decoder (libiamf) is bundled; IAMF playback is being built on it
     
   - title: 3D Spatial Audio
     icon: 🎧
@@ -29,7 +29,7 @@ features:
     
   - title: Network Transport
     icon: 🌐
-    details: UDP/RTP with PTP/NTP sync, mDNS discovery, and Forward Error Correction (FEC)
+    details: Native RTP speakers, Snapcast, Sendspin and AES67 outputs kept in time by one clock, with mDNS discovery
     
   - title: Room Calibration
     icon: 📊
@@ -50,7 +50,6 @@ highlights:
       - **250+ tests** with comprehensive test coverage
       - **Performance benchmarks** for VBAP, HOA, and HRTF
       - **Cross-platform CI** with automated releases
-      - **BLE GATT profiles** for speaker control and pairing
       - **DSP Pipeline** with loudness (ITU-R BS.1770) and dynamic range control
 
   - title: Production Ready
@@ -84,7 +83,6 @@ highlights:
 ## Latest Features
 
 ### Version 0.1.0 Release
-- ✅ Core IAMF parser and renderer
 - ✅ VBAP 3D spatial rendering
 - ✅ HOA (Higher-Order Ambisonics) decoder
 - ✅ HRTF binaural processing
@@ -93,7 +91,6 @@ highlights:
 - ✅ Desktop GUI (Tauri)
 - ✅ Room calibration system
 - ✅ Network transport with sync
-- ✅ BLE control interface
 
 ## Documentation Structure
 

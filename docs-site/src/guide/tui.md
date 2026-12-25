@@ -35,10 +35,9 @@ The main status screen showing:
 Management interface for connected speakers:
 - Lists all currently connected speakers
 - Shows speaker details (ID, status, capabilities)
-- Press [d] to initiate speaker discovery
+- Network speakers join by themselves; `audio-ninja sinks list` shows them
 
 **Commands**:
-- [d] - Discover speakers on the network
 - [↑↓] - Select speaker
 - [←→] - Switch tabs
 
@@ -126,10 +125,11 @@ crates/cli/src/
 ### Data Flow
 1. User runs `audio-ninja tui`
 2. TUI initializes and loads initial data from daemon API
-3. Event loop runs with 250ms input poll timeout
-4. Keyboard input updates app state
-5. Frame is redrawn with new state
-6. Loop continues until user quits
+3. A background task keeps the daemon's [event stream](../api/events.md) open; events update the app state (polls every 2 s while the stream is down)
+4. Event loop runs with 100ms input poll timeout
+5. Keyboard input updates app state
+6. Frame is redrawn with new state
+7. Loop continues until user quits
 
 ### Key Components
 
@@ -160,7 +160,6 @@ The TUI fetches data from the daemon REST API:
 | `/api/v1/status` | Daemon status |
 | `/api/v1/info` | Daemon information |
 | `/api/v1/speakers` | List speakers |
-| `/api/v1/speakers/discover` | Start discovery |
 | `/api/v1/layout` | Current layout |
 | `/api/v1/transport/status` | Playback status |
 | `/api/v1/calibration/status` | Calibration status |
@@ -179,7 +178,6 @@ audio-ninja tui
 ```
 
 ### Future Features (Planned)
-- Auto-refresh with configurable intervals
 - Multi-speaker level metering
 - Latency visualization
 - Interactive speaker calibration
@@ -217,7 +215,8 @@ audio-ninja tui
 
 - **Memory**: Minimal footprint (~5-10MB)
 - **CPU**: Low idle usage (<1%)
-- **Refresh Rate**: 60 FPS maximum (250ms input poll)
+- **Refresh Rate**: 60 FPS maximum (100ms input poll)
+- **Updates**: live from the daemon's [event stream](../api/events.md); the footer shows `live`, or `polling` (every 2 s) while the stream is down
 - **Network**: Async API calls, no blocking I/O
 
 ## Build Instructions
@@ -266,10 +265,9 @@ cargo run -p audio-ninja-cli --release -- tui
 
 # In TUI:
 # 1. Press [→] to go to Speakers screen
-# 2. Press [d] to discover speakers
-# 3. Press [→] to go to Layout screen
-# 4. View available presets
-# 5. Press [→] to go to Transport
-# 6. Press [p] to start playback
-# 7. Press [q] to quit
+# 2. Press [→] to go to Layout screen
+# 3. View available presets
+# 4. Press [→] to go to Transport
+# 5. Press [p] to start playback
+# 6. Press [q] to quit
 ```

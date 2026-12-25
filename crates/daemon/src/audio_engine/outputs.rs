@@ -66,7 +66,13 @@ impl Outputs {
     }
 
     pub(super) fn set_running(&self, on: bool) {
+        let since = time_origin().elapsed().as_nanos() as i64;
         for s in &self.sinks {
+            if on {
+                s.shared()
+                    .running_since_ns
+                    .store(since.max(1), Ordering::Release);
+            }
             s.shared().running.store(on, Ordering::Release);
         }
     }

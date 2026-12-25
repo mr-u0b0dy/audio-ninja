@@ -49,11 +49,13 @@ outputs by `latency_ms` is left to the router work that consumes it (C1/C2 per-s
   PRD makes A5 define the zone path C1/C2 consume. Config change is additive with an
   old-format load test.
 
-## For A3 (auth)
+## With A3 (auth)
 
-`/stream/` must stay outside bearer-token auth: its stream token in `?t=` is its access
-check. `/api/v1/streams` and `/api/v1/zones` should be authenticated like the rest of the API
-(the listing shows share tokens).
+Merged with A3 before landing: `/stream/` is left alone by A3's token check (`auth.rs`
+already skips it) and checks its own stream token; `/api/v1/streams` and `/api/v1/zones`
+need the API token like the rest of the API. The stream hub takes A3's resolved port, and the
+server keeps peer addresses (both features need them). Covered by
+`test_stream_routes_and_the_api_token`.
 
 ## Tests
 
@@ -64,10 +66,11 @@ check. `/api/v1/streams` and `/api/v1/zones` should be authenticated like the re
   registry.
 - `crates/core/tests/router_tests.rs`: zone gains by id; 7.1.4 downmix keeps every speaker
   but LFE.
-- `crates/daemon/tests/http_stream_routing_tests.rs` (2): end to end over a real HTTP
+- `crates/daemon/tests/http_stream_routing_tests.rs` (3): end to end over a real HTTP
   connection (make stream, zone it, play a file, WAV and FLAC decode with the tone on the
   left, `ffprobe` on the live URL, HEAD, 403/404, reconnect, delete removes the zone);
-  saved streams and zones restore.
+  saved streams and zones restore; with remote access on, the stream API answers 401 without
+  the API token while a device on the network fetches `/stream/` with only its stream token.
 - `crates/daemon/src/persist.rs`: a config from before this change loads; streams and zones
   round-trip alongside routes.
 

@@ -6,7 +6,7 @@ Welcome to Audio Ninja! This guide will help you get up and running with the wir
 
 Audio Ninja is an open-source wireless immersive audio platform with:
 
-- **IAMF Support**: Complete parsing and rendering of Immersive Audio Format
+- **IAMF (in progress)**: The reference decoder is bundled; playback is not wired up yet
 - **3D Spatial Audio**: Multiple rendering algorithms (VBAP, HOA, HRTF)
 - **Network Transport**: Wireless speaker delivery with sync and error correction
 - **Room Calibration**: Automatic acoustic measurement and optimization
@@ -24,9 +24,9 @@ GUI/CLI Clients → REST API (port 8080) → Audio Ninja Daemon → Core Engine 
 ```
 
 The core engine handles:
-- IAMF parsing and rendering
+- WAV and FLAC decoding
 - Spatial audio calculations (VBAP, HOA, HRTF)
-- Network transport (RTP, FEC)
+- Network speakers (RTP, Snapcast, Sendspin, AES67)
 - Room calibration and DSP
 - Speaker synchronization
 

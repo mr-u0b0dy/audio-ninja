@@ -466,3 +466,140 @@ async fn test_saved_streams_and_zones_are_restored() {
     assert!(text.contains("name = \"added\""), "{text}");
     assert!(text.contains("http:saved"), "{text}");
 }
+
+/// With remote access on (A3): the stream API needs the API token like the
+/// rest of the API, while `/stream/` takes no API token and checks its own
+/// stream token, so a renderer on the network can fetch it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_stream_routes_and_the_api_token() {
+    use audio_ninja_daemon::auth::{self, ApiAuth};
+    use audio_ninja_daemon::origin_guard::AllowedOrigins;
+    use axum::extract::ConnectInfo;
+    use std::sync::Arc;
+
+    let state = AppState::new(OutputKind::Null);
+    let auth_cfg = Arc::new(ApiAuth::new(Some("s3cret".into()), true, None));
+    let origins = AllowedOrigins::new(Vec::<String>::new()).unwrap();
+    let routes = Router::new()
+        .route(
+            "/api/v1/streams",
+            get(streams::list_streams).post(streams::create_stream),
+        )
+        .route("/api/v1/streams/{name}", delete(streams::delete_stream))
+        .route(
+            "/api/v1/zones",
+            get(streams::get_zones).post(streams::set_zones),
+        )
+        .route("/stream/{file}", get(streams::serve_stream));
+    let app = auth::secure(routes, auth_cfg, &origins).with_state(state);
+
+    async fn call(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        bearer: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(t) = bearer {
+            req = req.header("authorization", format!("Bearer {t}"));
+        }
+        let body = match body {
+            Some(v) => {
+                req = req.header("content-type", "application/json");
+                Body::from(serde_json::to_vec(&v).unwrap())
+            }
+            None => Body::empty(),
+        };
+        let mut req = req.body(body).unwrap();
+        // A device on the network.
+        req.extensions_mut().insert(ConnectInfo(
+            "192.168.1.20:51000".parse::<SocketAddr>().unwrap(),
+        ));
+        let resp = app.clone().oneshot(req).await.unwrap();
+        let status = resp.status();
+        if uri.starts_with("/stream/") {
+            return (status, Value::Null); // an endless body: don't read it
+        }
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    let make = json!({"name": "remote"});
+    assert_eq!(
+        call(&app, "POST", "/api/v1/streams", None, Some(make.clone()))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, "GET", "/api/v1/streams", None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, "GET", "/api/v1/zones", None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/v1/zones",
+            None,
+            Some(json!({"zones": []}))
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, "DELETE", "/api/v1/streams/remote", None, None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (code, made) = call(&app, "POST", "/api/v1/streams", Some("s3cret"), Some(make)).await;
+    assert_eq!(code, StatusCode::CREATED, "{made}");
+    assert_eq!(
+        call(&app, "GET", "/api/v1/zones", Some("s3cret"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let path = made["paths"]["l16"].as_str().unwrap().to_string();
+
+    // The renderer has no API token, only the stream URL.
+    assert_eq!(call(&app, "GET", &path, None, None).await.0, StatusCode::OK);
+    assert_eq!(
+        call(&app, "GET", "/stream/http:remote.l16?t=wrong", None, None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN,
+        "the stream token still counts"
+    );
+    // The API token does not stand in for the stream token.
+    assert_eq!(
+        call(&app, "GET", "/stream/http:remote.l16", Some("s3cret"), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            "/api/v1/streams/remote",
+            Some("s3cret"),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+}

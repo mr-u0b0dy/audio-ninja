@@ -7,12 +7,11 @@
 
 use anyhow::Result;
 use axum::{
-    middleware,
     routing::{delete, get, post},
     Router,
 };
 use clap::Parser;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use tracing::info;
 
@@ -21,7 +20,9 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 
 use audio_ninja_daemon::{
     api,
-    origin_guard::{reject_unknown_origins, AllowedOrigins},
+    auth::{self, ApiAuth, TokenFile, TokenSource},
+    events,
+    origin_guard::AllowedOrigins,
     persist::ConfigStore,
     streams, AppState, OutputKind,
 };
@@ -30,13 +31,21 @@ use audio_ninja_daemon::{
 #[command(name = "audio-ninja-daemon")]
 #[command(about = "Audio Ninja background engine daemon", long_about = None)]
 struct Args {
-    /// HTTP API port
-    #[arg(short, long, default_value = "8080")]
-    port: u16,
+    /// HTTP API port [default: 8080, or `port` under `[api]` in the setup
+    /// file]
+    #[arg(short, long)]
+    port: Option<u16>,
 
-    /// Bind address
-    #[arg(short, long, default_value = "127.0.0.1")]
-    bind: String,
+    /// Address the HTTP API listens on [default: 127.0.0.1, or `bind` under
+    /// `[api]` in the setup file]. Any address other than loopback (e.g.
+    /// 0.0.0.0) lets other devices in, and they need the API token.
+    #[arg(short, long)]
+    bind: Option<String>,
+
+    /// Ask for the API token from this computer too, not just from other
+    /// devices (use it behind a reverse proxy on the same machine)
+    #[arg(long)]
+    require_token_for_loopback: bool,
 
     /// Enable verbose logging
     #[arg(short, long)]
@@ -336,6 +345,9 @@ async fn main() -> Result<()> {
     let sendspin_key = store
         .as_ref()
         .map(|s| s.path().with_file_name("sendspin-key"));
+    let token_file = store
+        .as_ref()
+        .map(|s| TokenFile::new(auth::token_path_for(s.path())));
     let (app_state, saved) = match store {
         Some(store) => {
             info!("Setup file: {}", store.path().display());
@@ -346,6 +358,24 @@ async fn main() -> Result<()> {
             (AppState::new(args.output), false)
         }
     };
+
+    // How the API is reached: flags, then `[api]` in the setup file, then
+    // this computer only.
+    let api_config = app_state
+        .config_view()
+        .map(|v| v.config.api)
+        .unwrap_or_default();
+    let bind = args
+        .bind
+        .clone()
+        .or(api_config.bind)
+        .unwrap_or_else(|| "127.0.0.1".into());
+    let bind_ip: IpAddr = bind
+        .parse()
+        .map_err(|e| anyhow::anyhow!("bind address {bind:?}: {e}"))?;
+    let port = args.port.or(api_config.port).unwrap_or(8080);
+    let require_token_for_loopback =
+        args.require_token_for_loopback || api_config.require_token_for_loopback;
 
     // Before restoring, so saved routes to Snapcast clients are valid.
     let _mdns = match args.snapcast_port {
@@ -372,7 +402,7 @@ async fn main() -> Result<()> {
     }
     // Before restoring, so saved zones on HTTP streams are valid.
     let hub = streams::hub(&app_state).await;
-    hub.set_port(args.port);
+    hub.set_port(port);
     for name in &args.http_streams {
         let stream = hub
             .add_stream(name, audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS)
@@ -396,7 +426,7 @@ async fn main() -> Result<()> {
         let host = if args.speaker_port.is_some() {
             &args.speaker_bind
         } else {
-            &args.bind
+            &bind
         };
         let addr: SocketAddr = format!("{}:{}", host, port).parse()?;
         let socket = tokio::net::UdpSocket::bind(addr).await?;
@@ -411,6 +441,38 @@ async fn main() -> Result<()> {
     }
 
     let allowed_origins = AllowedOrigins::new(&args.allow_origins)?;
+
+    // Other devices always need the token; this computer only when asked.
+    let remote = !auth::is_loopback(bind_ip);
+    let (api_auth, token_source) = ApiAuth::setup(
+        token_file,
+        remote || require_token_for_loopback,
+        !require_token_for_loopback,
+    )
+    .map_err(|e| anyhow::anyhow!("API token: {e}"))?;
+    match &token_source {
+        TokenSource::Created(path) => info!(
+            "Made an API token in {}; show it with `audio-ninja token show`",
+            path.display()
+        ),
+        TokenSource::Loaded(path) => info!("API token: {}", path.display()),
+        TokenSource::Unsaved(token) => tracing::warn!(
+            "API token (not saved, --no-config; a new one is made each start): {token}"
+        ),
+        TokenSource::None => {}
+    }
+    if remote {
+        tracing::warn!(
+            "Remote access is on: other devices can reach the API with the token. \
+             It travels as plain HTTP, so use this only on a network you trust."
+        );
+    } else {
+        info!("The API is reachable from this computer only (use --bind 0.0.0.0 to allow other devices)");
+    }
+    if require_token_for_loopback {
+        info!("Requests from this computer need the API token too");
+    }
+    let api_auth = Arc::new(api_auth);
 
     // Build REST API routes
     let app = Router::new()
@@ -474,8 +536,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/stats/sync", get(api::stats_sync))
         .route("/api/v1/stats/audio-levels", get(api::stats_audio_levels))
         .route("/api/v1/speakers/{id}/stats", get(api::speaker_stats))
-        // HTTP audio streams and stereo zones (streams.rs). /stream/ checks
-        // its own stream token.
+        // HTTP audio streams and stereo zones (streams.rs). /api/v1/streams
+        // and /api/v1/zones need the API token like the rest; /stream/ is
+        // left alone by the token check (auth.rs) and checks its own stream
+        // token.
         .route(
             "/api/v1/streams",
             get(streams::list_streams).post(streams::create_stream),
@@ -486,22 +550,22 @@ async fn main() -> Result<()> {
             get(streams::get_zones).post(streams::set_zones),
         )
         .route("/stream/{file}", get(streams::serve_stream))
-        // Only the GUI (and origins passed with --allow-origin) may call the
-        // API from a browser; see origin_guard.rs.
-        .layer(middleware::from_fn_with_state(
-            allowed_origins.clone(),
-            reject_unknown_origins,
-        ))
-        .layer(allowed_origins.cors_layer())
-        .with_state(app_state);
+        // Live events (WebSocket)
+        .route("/api/v1/events", get(events::events_ws))
+        // API token
+        .merge(auth::routes(api_auth.clone()));
+    // Only the GUI (and origins passed with --allow-origin) may call the API
+    // from a browser (origin_guard.rs), and requests from other devices need
+    // the token (auth.rs).
+    let app = auth::secure(app, api_auth, &allowed_origins).with_state(app_state);
 
     // Start server
-    let addr: SocketAddr = format!("{}:{}", args.bind, args.port).parse()?;
+    let addr = SocketAddr::new(bind_ip, port);
     info!("Listening on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    // Peer addresses let stream tokens be bound to the renderer they were
-    // issued for.
+    // The peer address tells the token check who is on this computer,
+    // and binds stream tokens to the renderer they were issued for.
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

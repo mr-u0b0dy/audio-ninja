@@ -1,15 +1,34 @@
 name: CI
 
+# What runs when (CONTRIBUTING.md, "CI and Branch Rules", has the same list):
+#
+# - Pull request: Lint and Test on the code that changed, Docs Site only when
+#   docs-site/ changed. "CI passed" sums them up and is the one required check.
+# - Push to main: nothing is tested twice. A merged pull request was tested up
+#   to date with main, so only a direct push, or a change that makes the caches
+#   stale, runs Lint and Test. The docs site is deployed when it changed.
+# - Nightly, and by hand: everything, plus the slow jobs that rarely find
+#   anything new (release builds, Clippy off Linux, coverage).
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '37 20 * * *'
+  workflow_dispatch:
+
 # Read-only by default. Only docs-deploy below can publish to GitHub Pages;
-# the build and test jobs (which run pull request code) never get that token.
+# the lint and test jobs (which run pull request code) never get that token.
 permissions:
   contents: read
 
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+# A new push to a pull request stops the run it replaces. Every other run gets
+# a group of its own and always finishes.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,377 +38,184 @@ jobs:
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
-      docs_only: ${{ steps.compute.outputs.docs_only }}
+      lint: ${{ steps.pick.outputs.lint }}
+      test: ${{ steps.pick.outputs.test }}
+      site: ${{ steps.pick.outputs.site }}
+      nightly: ${{ steps.pick.outputs.nightly }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Filter paths
-        id: filter
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            docs:
-              - 'docs-site/**'
-              - 'docs/**'
-              - '*.md'
-              - '.github/copilot-instructions.md'
-            non_docs:
-              - '**'
-              - '!docs-site/**'
-              - '!docs/**'
-              - '!*.md'
-              - '!.github/copilot-instructions.md'
-
-      - name: Compute docs-only flag
-        id: compute
+      # Uses the API instead of a checkout. Anything it can't work out counts
+      # as "run it".
+      - name: Pick the jobs this change needs
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ steps.filter.outputs.docs }}" = "true" ] && [ "${{ steps.filter.outputs.non_docs }}" = "false" ]; then
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          repo="repos/$GITHUB_REPOSITORY"
+          names='(.previous_filename // empty), .filename'
+
+          pick() {
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) pick true true true true ;;
+            schedule)
+              last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
+                --jq '.workflow_runs[0].head_sha') || last=
+              if [ "$last" = "$GITHUB_SHA" ]; then
+                echo "main hasn't changed since the last nightly run that passed"
+                pick false false false false
+              fi
+              pick true true false true
+              ;;
+            pull_request)
+              files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
+              ;;
+            push)
+              files=$(gh api "$repo/compare/$BEFORE...$GITHUB_SHA" --jq ".files[] | $names") || files=
+              ;;
+          esac
+          echo "Changed files:"; echo "$files"
+
+          # Unknown, or as many files as the compare API lists at most.
+          if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
+            pick true true true false
           fi
 
-  fmt:
-    name: Format Check
-    runs-on: ubuntu-latest
+          any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          any_other_than() { grep -qvE "$1" <<<"$files" && echo true || echo false; }
+
+          # No crate embeds a Markdown file (include_str!). If one ever does,
+          # its file has to count as code here.
+          docs='\.md$|^(docs-site|\.claude|assets)/|^(LICENSE|NOTICE)$'
+          # The desktop app isn't built in CI, and no other crate depends on
+          # it, so the tests have nothing to say about it. Lint formats it.
+          gui='^crates/gui/'
+
+          site=$(any '^docs-site/')
+          lint=$(any_other_than "$docs")
+          test=$(any_other_than "$docs|$gui")
+
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$test" = true ]; then
+            merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
+              --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
+            # Only caches saved on main can be read by every pull request.
+            stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
+            if [ "$merged" = true ] && [ "$stale" = false ]; then
+              echo "Merged from a pull request that passed: not testing it again"
+              lint=false test=false
+            fi
+          fi
+          pick "$lint" "$test" "$site" false
+
+  # One Linux job, so the three checks share one setup and one build. Each step
+  # runs even if an earlier one failed, to show every problem in one go.
+  lint:
+    name: Lint
     needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
 
-      - name: Check formatting
+      - name: Format
         run: cargo fmt --all -- --check
 
-  clippy:
-    name: Clippy Lints
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
       - name: Install ALSA headers (cpal backend)
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-profiles-${{ hashFiles('.cargo/config.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+      # Cargo.lock isn't committed. Write one first, so the cache key changes
+      # when a dependency does.
+      - name: Resolve dependencies
+        if: ${{ !cancelled() }}
+        run: cargo generate-lockfile
 
-      - name: Run clippy
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # --all-targets also checks that the benchmarks and examples compile.
+      - name: Clippy
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings
 
-  build:
-    name: Build (${{ matrix.os }} / ${{ matrix.profile }})
-    runs-on: ${{ matrix.os }}
-    needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        profile: [dev, release]
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - os: macos-latest
-            target: x86_64-apple-darwin
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - name: Rustdoc
+        if: ${{ !cancelled() }}
+        run: cargo doc --workspace --exclude audio-ninja-gui --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Install ALSA headers (cpal backend)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-${{ matrix.profile }}-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('.cargo/config.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ matrix.profile }}-cargo-
-            ${{ runner.os }}-cargo-
-
-      - name: Build workspace (dev)
-        if: matrix.profile == 'dev'
-        run: cargo build --workspace --exclude audio-ninja-gui --all-features
-
-      - name: Build workspace (release)
-        if: matrix.profile == 'release'
-        run: cargo build --workspace --exclude audio-ninja-gui --all-features --release
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        if: matrix.profile == 'release'
-        with:
-          name: binaries-${{ matrix.os }}-${{ matrix.target }}
-          path: |
-            target/release/audio-ninja
-            target/release/audio-ninja-daemon
-            target/release/audio-ninja-speaker
-          retention-days: 7
-
+  # Builds the whole workspace in the dev profile, libiamf included, so there
+  # is no separate build job.
   test:
     name: Test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     runs-on: ${{ matrix.os }}
-    needs: [changes, build]
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - os: macos-latest
-            target: x86_64-apple-darwin
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      # Clippy only sees the Linux code. This makes the compiler's own warnings
+      # (unused code, for example) fail for macOS and Windows code too.
+      RUSTFLAGS: -D warnings
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      - uses: dtolnay/rust-toolchain@stable
 
       - name: Install ALSA headers (cpal backend)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-dev-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('.cargo/config.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-dev-cargo-
-            ${{ runner.os }}-cargo-
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
 
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@v2
         with:
           tool: nextest
 
       # Unit, integration and binary tests, except the CLI's e2e tests (they
       # need LAN discovery). The `ci` profile in .config/nextest.toml retries
       # a failed test twice: real-time tests fail when the runner pauses.
-      # `shell: bash` runs with pipefail, so a failing test fails the step
-      # (the log is still uploaded below).
       - name: Run tests
-        shell: bash
-        run: |
-          mkdir -p target/test-results
-          cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --all-features --tests -E 'not test(e2e_)' 2>&1 \
-            | tee target/test-results/test-output.txt
+        run: cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --all-features --tests -E 'not test(e2e_)'
 
       - name: Run doc tests
         run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
 
-      - name: Upload test log
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-results-${{ matrix.os }}
-          path: target/test-results/test-output.txt
-          retention-days: 7
-
-  benchmarks:
-    name: Benchmarks
-    runs-on: ubuntu-latest
+  docs-site:
+    name: Docs Site
     needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-profiles-${{ hashFiles('.cargo/config.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
-      - name: Build benchmarks
-        run: cargo bench -p audio-ninja --bench main_benchmarks --no-run
-
-  docs:
-    name: Documentation Validation
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
+    timeout-minutes: 10
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Validate Markdown (Non-blocking)
-        run: |
-          npm install -g markdownlint-cli2
-          markdownlint-cli2 "docs-site/**/*.md" || echo "⚠️ Markdown lint warnings (non-blocking)"
-
-      - name: Check for ASCII diagrams
-        run: |
-          # Skip this check - tree diagrams in code blocks are acceptable
-          echo "✓ Skipping ASCII diagram check (tree diagrams in code blocks are OK)"
-
-
-  documentation:
-    name: Documentation
-    runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.docs_only == 'false' || github.event_name == 'pull_request'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install ALSA headers (cpal backend)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-
-      - name: Build documentation
-        run: cargo doc --workspace --exclude audio-ninja-gui --no-deps --all-features
-        env:
-          RUSTDOCFLAGS: -D warnings
-
-  coverage:
-    name: Code Coverage & Test Results
-    runs-on: ubuntu-latest
-    needs: test
-    if: always() && needs.test.result == 'success'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools-preview
-
-      - name: Install ALSA headers (cpal backend)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-
-      - name: Verify llvm-tools
-        run: rustup component list --installed | grep llvm-tools
-
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@cargo-llvm-cov
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-profiles-${{ hashFiles('.cargo/config.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
-      - name: Generate coverage
-        run: cargo llvm-cov --workspace --exclude audio-ninja-gui --all-features --lcov --output-path lcov.info -- --skip e2e_
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
-        with:
-          files: lcov.info
-          fail_ci_if_error: false
-          token: ${{ secrets.CODECOV_TOKEN }}
-        continue-on-error: true
-
-      - name: Generate coverage report
-        run: |
-          cargo llvm-cov report
-          echo "Coverage report generated successfully"
-
-      - name: Download test results from all jobs
-        uses: actions/download-artifact@v4
-        if: always()
-        with:
-          path: all-test-results
-
-      - name: Publish test results
-        uses: EnricoMi/publish-unit-test-result-action@v2
-        if: always()
-        with:
-          files: all-test-results/**/test-results-*.xml
-          check_name: Test Results Summary
-          comment_title: Test Results
-        continue-on-error: true
-
-      - name: Upload Test Analytics to Codecov
-        uses: codecov/test-results-action@v1
-        if: always()
-        with:
-          files: all-test-results/**/test-results*.xml
-          token: ${{ secrets.CODECOV_TOKEN }}
-
-      - name: Upload coverage artifacts
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: coverage-report
-          path: lcov.info
-          retention-days: 30
-  docs-build:
-    name: Build Documentation Site
-    runs-on: ubuntu-latest
-    needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '18'
 
@@ -402,15 +228,17 @@ jobs:
         run: npm run docs:build
 
       - name: Upload artifact for GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs-site/src/.vuepress/dist
 
   docs-deploy:
     name: Deploy to GitHub Pages
+    needs: docs-site
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: docs-build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -424,3 +252,107 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # The one check the `protected` ruleset requires, so jobs above can be added,
+  # renamed or dropped without touching the ruleset. The Test checks can't be
+  # required by name: when a matrix job is skipped, GitHub never reports
+  # "Test (macos-latest)" and the merge would wait for it forever.
+  # always(): without it a failed or cancelled run would skip this job, and
+  # GitHub counts a skipped check as passed.
+  ci-passed:
+    name: CI passed
+    needs: [changes, lint, test, docs-site]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job passed or wasn't needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e '
+            .changes as $c
+            | $c.result == "success"
+              and (.lint.result == "success" or ($c.outputs.lint == "false" and .lint.result == "skipped"))
+              and (.test.result == "success" or ($c.outputs.test == "false" and .test.result == "skipped"))
+              and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
+          ' <<<"$NEEDS"
+
+  # The release profile (LTO, panic = "abort") and Clippy on the systems Lint
+  # doesn't cover. The binaries can be downloaded from the run for a week.
+  release-build:
+    name: Release Build (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install ALSA headers (cpal backend)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - name: Build workspace (release)
+        run: cargo build --workspace --exclude audio-ninja-gui --all-features --release
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.os }}
+          # Windows binaries end in .exe; each OS uploads the names it has.
+          path: |
+            target/release/audio-ninja
+            target/release/audio-ninja-daemon
+            target/release/audio-ninja-speaker
+            target/release/audio-ninja.exe
+            target/release/audio-ninja-daemon.exe
+            target/release/audio-ninja-speaker.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Clippy
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings
+
+  coverage:
+    name: Coverage
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - name: Install ALSA headers (cpal backend)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov,nextest
+
+      - name: Generate coverage
+        run: cargo llvm-cov nextest --workspace --exclude audio-ninja-gui --all-features --lcov --output-path lcov.info -E 'not test(e2e_)'
+        env:
+          NEXTEST_PROFILE: ci
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: lcov.info
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+        continue-on-error: true

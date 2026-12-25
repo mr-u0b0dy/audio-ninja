@@ -2,10 +2,11 @@
 
 //! Which web pages may call the daemon's HTTP API.
 //!
-//! The daemon has no authentication, so anything that can reach the port can
-//! drive it. Native clients (the CLI, scripts, `curl`) send no `Origin`
-//! header and are unaffected. Browsers do send one, and any web page the
-//! user happens to visit can make their browser call `http://127.0.0.1:8080`.
+//! Requests from this computer don't need the API token by default (see
+//! `auth.rs`), so anything running locally can drive the daemon. Native
+//! clients (the CLI, scripts, `curl`) send no `Origin` header and are
+//! unaffected. Browsers do send one, and any web page the user happens to
+//! visit can make their browser call `http://127.0.0.1:8080`.
 //! A permissive CORS policy let those pages read every response; and even
 //! without CORS, a page can fire "simple" cross-origin requests such as an
 //! empty `POST /transport/play` that never get a preflight. So requests that
@@ -57,7 +58,7 @@ impl AllowedOrigins {
         CorsLayer::new()
             .allow_origin(AllowOrigin::list(self.0.iter().cloned()))
             .allow_methods([Method::GET, Method::POST, Method::DELETE])
-            .allow_headers([header::CONTENT_TYPE])
+            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
     }
 }
 

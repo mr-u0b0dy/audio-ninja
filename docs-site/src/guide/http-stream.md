@@ -13,7 +13,10 @@ measured on real speakers yet.
 ## What you need
 
 - A running daemon that the player can reach: start it with `--bind 0.0.0.0` (or the
-  computer's address) so other devices on your network can connect.
+  computer's address) so other devices on your network can connect. That turns on remote
+  access: API calls from other devices, `/api/v1/streams` and `/api/v1/zones` included, then
+  need the API token (see [Remote access](configuration.md#remote-access-and-the-api-token)).
+  Stream URLs don't: players use the stream token in the URL.
 - A player that can open an HTTP URL (WAV, FLAC or raw 16-bit PCM).
 
 ## Make a stream

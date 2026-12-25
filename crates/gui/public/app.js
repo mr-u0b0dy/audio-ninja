@@ -5,6 +5,25 @@ const { invoke } = window.__TAURI__?.core ?? { invoke: async (cmd) => { throw ne
 
 const DAEMON_API = 'http://127.0.0.1:8080/api/v1';
 
+// ===== API token =====
+// The daemon asks for its token from other devices, and from this computer
+// only when started with --require-token-for-loopback. Kept on this machine.
+const TOKEN_KEY = 'audioNinjaToken';
+let daemonNeedsToken = false;
+
+function apiToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+
+function authHeaders(headers = {}) {
+    const token = apiToken();
+    return token ? { ...headers, Authorization: `Bearer ${token}` } : headers;
+}
+
+function noteAuth(res) {
+    daemonNeedsToken = res.status === 401;
+}
+
 // ===== State =====
 const appState = {
     daemon_connected: false,
@@ -24,6 +43,7 @@ const appState = {
     lastError: undefined,           // undefined until the first status read
     playback_total_samples: 0,
     playback_total_duration: 0,
+    eventsLive: false,               // the daemon's event stream is open: no polling
 };
 let restored = {};
 
@@ -71,7 +91,8 @@ async function readError(res, path) {
 }
 
 async function daemonGet(path) {
-    const res = await fetch(`${DAEMON_API}${path}`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${DAEMON_API}${path}`, { headers: authHeaders(), signal: AbortSignal.timeout(3000) });
+    noteAuth(res);
     if (!res.ok) throw new Error(await readError(res, path));
     return res.json();
 }
@@ -79,9 +100,10 @@ async function daemonGet(path) {
 async function daemonPost(path, body) {
     const res = await fetch(`${DAEMON_API}${path}`, {
         method: 'POST',
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        headers: authHeaders(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    noteAuth(res);
     if (!res.ok) throw new Error(await readError(res, path));
     const text = await res.text();
     try { return text ? JSON.parse(text) : null; } catch { return null; }
@@ -216,7 +238,38 @@ function applyRestoredState() {
 }
 
 // ===== Event Listeners =====
+function setTokenStatus() {
+    const el = document.getElementById('apiTokenStatus');
+    if (!el) return;
+    if (daemonNeedsToken) {
+        el.textContent = apiToken() ? 'The daemon refused this token.' : 'The daemon asks for its token.';
+    } else {
+        el.textContent = apiToken() ? 'Token saved on this computer.' : 'No token saved (none needed so far).';
+    }
+}
+
+function setupTokenField() {
+    const input = document.getElementById('apiToken');
+    if (!input) return;
+    input.value = apiToken();
+    document.getElementById('apiTokenSave').addEventListener('click', () => {
+        const token = input.value.trim();
+        try {
+            if (token) localStorage.setItem(TOKEN_KEY, token);
+            else localStorage.removeItem(TOKEN_KEY);
+        } catch { /* storage blocked */ }
+        daemonNeedsToken = false;
+        setTokenStatus();
+        connectionRetryDelay = 1000;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        checkDaemonConnection();
+    });
+    setTokenStatus();
+}
+
 function setupEventListeners() {
+    setupTokenField();
     // Processing: applied as you change it
     document.getElementById('drcPreset').addEventListener('change', () => applyProcessing());
     document.getElementById('loudnessTarget').addEventListener('change', () => applyProcessing());
@@ -303,16 +356,29 @@ async function checkDaemonConnection() {
         reconnectTimer = null;
         dot.className = 'conn-dot conn-online';
         text.textContent = 'Connected';
+        setTokenStatus();
         text.title = 'Daemon v' + data.version;
         daemonEl.textContent = 'Connected (v' + data.version + ')';
-        document.getElementById('statusUptime').textContent = formatUptime(data.uptime_secs);
+        uptimeBase = { secs: data.uptime_secs, at: Date.now() };
+        showUptime();
         document.getElementById('meterBridge').classList.remove('is-offline');
-        if (!wasConnected) loadFromDaemon();
+        // Read everything first, then let events take over, so an older
+        // reply can't land on top of a newer event.
+        if (!wasConnected) loadFromDaemon().finally(openEventStream);
+        else openEventStream();
     } catch {
         appState.daemon_connected = false;
         daemonEl.textContent = 'Disconnected';
         silenceMeters();
         document.getElementById('meterBridge').classList.add('is-offline');
+        setTokenStatus();
+        if (daemonNeedsToken) {
+            // Retrying won't help until the token is entered.
+            dot.className = 'conn-dot conn-offline';
+            text.textContent = 'Needs token';
+            daemonEl.textContent = 'Needs the API token';
+            return;
+        }
         if (connectionRetryDelay >= MAX_RETRY_DELAY) {
             dot.className = 'conn-dot conn-offline';
             text.textContent = 'Offline';
@@ -325,6 +391,14 @@ async function checkDaemonConnection() {
             connectionRetryDelay = Math.min(connectionRetryDelay * 2, MAX_RETRY_DELAY);
         }
     }
+}
+
+// Uptime from the last status read, counted on locally while events flow.
+let uptimeBase = null;
+function showUptime() {
+    if (!uptimeBase) return;
+    const secs = uptimeBase.secs + Math.floor((Date.now() - uptimeBase.at) / 1000);
+    document.getElementById('statusUptime').textContent = formatUptime(secs);
 }
 
 function formatUptime(secs) {
@@ -644,68 +718,72 @@ const MODE_VALUES = { FilePlayback: 'file', LiveStream: 'stream', Mixed: 'mixed'
 let isSeeking = false;
 async function updatePlaybackStatus() {
     try {
-        const data = await daemonGet('/transport/playback-status');
-        const state = data.transport_state || 'Stopped';
-        appState.playback_state = state === 'Playing' ? 'playing' : (state === 'Paused' ? 'paused' : 'idle');
-        const playing = state === 'Playing';
-
-        const stateEl = document.getElementById('playbackState');
-        stateEl.textContent = state;
-        stateEl.classList.toggle('is-playing', playing);
-        document.getElementById('playBtn').classList.toggle('is-active', playing);
-        setStatusIndicator('statusTransport', playing, state, state);
-        document.getElementById('statusTransport').classList.toggle('is-playing', playing);
-
-        const rate = data.sample_rate ? (data.sample_rate / 1000) + ' kHz' : '—';
-        document.getElementById('playbackSampleRate').textContent = rate;
-        document.getElementById('statusSampleRate').textContent = rate;
-        document.getElementById('playbackMode').textContent = MODE_LABELS[data.mode] || data.mode || 'File';
-        const modeSelect = document.getElementById('transportMode');
-        if (MODE_VALUES[data.mode] && document.activeElement !== modeSelect) {
-            modeSelect.value = MODE_VALUES[data.mode];
-            document.getElementById('transportModeHelp').textContent = MODE_HELP[modeSelect.value];
-        }
-
-        if (data.live && !data.file) {
-            const bridgeFile = document.getElementById('bridgeFile');
-            const name = 'Live: ' + data.live.device;
-            if (bridgeFile.textContent !== name) {
-                bridgeFile.textContent = name;
-                bridgeFile.title = name;
-                document.getElementById('currentFile').textContent = name;
-            }
-        }
-
-        if (data.file) {
-            const bridgeFile = document.getElementById('bridgeFile');
-            if (bridgeFile.title !== data.file) {
-                const name = String(data.file).split(/[\\/]/).pop();
-                bridgeFile.textContent = name;
-                bridgeFile.title = data.file;
-                document.getElementById('currentFile').textContent = name;
-                document.getElementById('audioFile').value = data.file;
-            }
-        }
-
-        if (data.total_samples > 0 && data.sample_rate) {
-            const totalDuration = data.total_samples / data.sample_rate;
-            const position = (data.position || 0) / data.sample_rate;
-            if (!isSeeking) {
-                document.getElementById('playbackPosition').textContent = formatTime(position);
-                document.getElementById('seekSlider').value = Math.round((position / totalDuration) * 1000);
-            }
-            document.getElementById('playbackDuration').textContent = formatTime(totalDuration);
-            appState.playback_total_duration = totalDuration;
-            appState.playback_total_samples = data.total_samples;
-        }
-        if (Number.isFinite(data.underruns)) document.getElementById('statUnderruns').textContent = data.underruns;
-        document.getElementById('statTimeline').textContent = fmtMs(data.timeline_error_ms, 2);
-        // Report engine errors that happen while the GUI is open, not ones from before.
-        if (appState.lastError !== undefined && data.last_error && data.last_error !== appState.lastError) {
-            showResult(data.last_error, 'error');
-        }
-        appState.lastError = data.last_error;
+        renderPlaybackStatus(await daemonGet('/transport/playback-status'));
     } catch { /* daemon offline: the connection check reports it */ }
+}
+
+// Shows GET /transport/playback-status, or a `transport` event (same shape).
+function renderPlaybackStatus(data) {
+    const state = data.transport_state || 'Stopped';
+    appState.playback_state = state === 'Playing' ? 'playing' : (state === 'Paused' ? 'paused' : 'idle');
+    const playing = state === 'Playing';
+
+    const stateEl = document.getElementById('playbackState');
+    stateEl.textContent = state;
+    stateEl.classList.toggle('is-playing', playing);
+    document.getElementById('playBtn').classList.toggle('is-active', playing);
+    setStatusIndicator('statusTransport', playing, state, state);
+    document.getElementById('statusTransport').classList.toggle('is-playing', playing);
+
+    const rate = data.sample_rate ? (data.sample_rate / 1000) + ' kHz' : '—';
+    document.getElementById('playbackSampleRate').textContent = rate;
+    document.getElementById('statusSampleRate').textContent = rate;
+    document.getElementById('playbackMode').textContent = MODE_LABELS[data.mode] || data.mode || 'File';
+    const modeSelect = document.getElementById('transportMode');
+    if (MODE_VALUES[data.mode] && document.activeElement !== modeSelect) {
+        modeSelect.value = MODE_VALUES[data.mode];
+        document.getElementById('transportModeHelp').textContent = MODE_HELP[modeSelect.value];
+    }
+
+    if (data.live && !data.file) {
+        const bridgeFile = document.getElementById('bridgeFile');
+        const name = 'Live: ' + data.live.device;
+        if (bridgeFile.textContent !== name) {
+            bridgeFile.textContent = name;
+            bridgeFile.title = name;
+            document.getElementById('currentFile').textContent = name;
+        }
+    }
+
+    if (data.file) {
+        const bridgeFile = document.getElementById('bridgeFile');
+        if (bridgeFile.title !== data.file) {
+            const name = String(data.file).split(/[\\/]/).pop();
+            bridgeFile.textContent = name;
+            bridgeFile.title = data.file;
+            document.getElementById('currentFile').textContent = name;
+            document.getElementById('audioFile').value = data.file;
+        }
+    }
+
+    if (data.total_samples > 0 && data.sample_rate) {
+        const totalDuration = data.total_samples / data.sample_rate;
+        const position = (data.position || 0) / data.sample_rate;
+        if (!isSeeking) {
+            document.getElementById('playbackPosition').textContent = formatTime(position);
+            document.getElementById('seekSlider').value = Math.round((position / totalDuration) * 1000);
+        }
+        document.getElementById('playbackDuration').textContent = formatTime(totalDuration);
+        appState.playback_total_duration = totalDuration;
+        appState.playback_total_samples = data.total_samples;
+    }
+    if (Number.isFinite(data.underruns)) document.getElementById('statUnderruns').textContent = data.underruns;
+    document.getElementById('statTimeline').textContent = fmtMs(data.timeline_error_ms, 2);
+    // Report engine errors that happen while the GUI is open, not ones from before.
+    if (appState.lastError !== undefined && data.last_error && data.last_error !== appState.lastError) {
+        showResult(data.last_error, 'error');
+    }
+    appState.lastError = data.last_error;
 }
 
 function formatTime(secs) {
@@ -1112,7 +1190,8 @@ async function setTestTone(speakerId) {
         appState.lastError = error.message;   // the engine reports the same error; show it once
         showResult('Could not play the test tone: ' + error.message, 'error');
     }
-    if (!appState.toneSpeaker) updateAudioLevels();
+    if (!appState.toneSpeaker && !appState.eventsLive) updateAudioLevels();
+    syncMeterSubscription();
     document.getElementById('toneOffBtn').disabled = !appState.toneSpeaker;
     document.querySelectorAll('#routingBody tr[data-speaker]').forEach(tr => {
         const btn = tr.querySelector('.btn-tone');
@@ -1124,12 +1203,16 @@ async function setTestTone(speakerId) {
 
 // ===== Monitor =====
 async function updateStats() {
+    await Promise.allSettled([updateEngineStats(), loadSinks()]);
+}
+
+// Engine stats on Monitor; not part of the event stream.
+async function updateEngineStats() {
     await Promise.allSettled([
         updateLatencyStats(),
         updateDaemonStats(),
         updateNetworkStats(),
         updateSyncViz(),
-        loadSinks(),
     ]);
 }
 
@@ -1316,7 +1399,7 @@ async function applyCalibration() {
 
 async function exportCalibration() {
     try {
-        const res = await fetch(`${DAEMON_API}/calibration/export`, { signal: AbortSignal.timeout(5000) });
+        const res = await fetch(`${DAEMON_API}/calibration/export`, { headers: authHeaders(), signal: AbortSignal.timeout(5000) });
         if (!res.ok) throw new Error(await readError(res, '/calibration/export'));
         const pre = document.getElementById('exportText');
         pre.textContent = await res.text();
@@ -1338,6 +1421,7 @@ async function copyExport() {
 
 function pollCalibration() {
     clearInterval(calPollInterval);
+    if (appState.eventsLive) return;   // calibration events carry the progress
     calPollInterval = setInterval(async () => {
         try {
             const status = await daemonGet('/calibration/status');
@@ -1691,38 +1775,200 @@ function renderSpeakerMeters() {
 
 async function updateAudioLevels() {
     try {
-        const data = await daemonGet('/stats/audio-levels');
-        setMeterTarget('inputL', data.input_db_left);
-        setMeterTarget('inputR', data.input_db_right);
-        setMeterTarget('outputL', data.output_db_left);
-        setMeterTarget('outputR', data.output_db_right);
-        appState.speakerLevels = data.speakers || [];
-        appState.speakerLevels.forEach(l => setMeterTarget('spk:' + l.speaker_id, l.peak_db));
-        if (data.clipping) document.getElementById('meterClip').setAttribute('aria-pressed', 'true');
-        if (currentView === 'speakers') drawLayout(currentLayoutView().speakers);
+        renderAudioLevels(await daemonGet('/stats/audio-levels'));
     } catch {
         silenceMeters();
     }
 }
 
+// Shows GET /stats/audio-levels, or a `meters` event (same shape).
+function renderAudioLevels(data) {
+    setMeterTarget('inputL', data.input_db_left);
+    setMeterTarget('inputR', data.input_db_right);
+    setMeterTarget('outputL', data.output_db_left);
+    setMeterTarget('outputR', data.output_db_right);
+    appState.speakerLevels = data.speakers || [];
+    appState.speakerLevels.forEach(l => setMeterTarget('spk:' + l.speaker_id, l.peak_db));
+    if (data.clipping) document.getElementById('meterClip').setAttribute('aria-pressed', 'true');
+    if (currentView === 'speakers') drawLayout(currentLayoutView().speakers);
+}
+
 // ===== Polling =====
 function startStatusPolling() {
     // Meters at 10 Hz while sound is (or may be) coming out.
+    // Everything here except the engine stats is pushed by the event stream
+    // while it is open; these only run when it is down.
     setInterval(() => {
+        if (appState.eventsLive) return;
         if (appState.daemon_connected && (appState.playback_state === 'playing' || appState.toneSpeaker)) updateAudioLevels();
     }, 100);
 
     // Playback position: 4 Hz while playing, 1 Hz otherwise.
     setInterval(() => {
+        if (appState.eventsLive) return;
         if (appState.daemon_connected && appState.playback_state === 'playing') updatePlaybackStatus();
     }, 250);
     setInterval(() => {
+        if (appState.eventsLive) return;
         if (appState.daemon_connected && appState.playback_state !== 'playing') updatePlaybackStatus();
     }, 1000);
 
-    // Connection and engine stats every 3 s.
+    // Connection and engine stats every 3 s. With the event stream open, the
+    // connection is the socket itself, and the engine stats (CPU, network,
+    // sync, latency; not in the stream) refresh only while Monitor is shown.
     setInterval(async () => {
+        if (appState.eventsLive) {
+            showUptime();
+            if (currentView === 'monitor' && !document.hidden) await updateEngineStats();
+            return;
+        }
         await checkDaemonConnection();
         if (appState.daemon_connected) await updateStats();
     }, 3000);
+}
+
+// ===== Live events (GET /api/v1/events) =====
+const EVENT_TOPICS = ['transport', 'position', 'sinks', 'speakers', 'calibration', 'config'];
+let eventSocket = null;
+let eventRetryDelay = 1000;
+let eventRetryTimer = null;
+let lastTransport = null;
+let metersSubscribed = false;
+let eventWatchdog = null;
+// The daemon sends a heartbeat every 15 s: this long without any message
+// means the connection is dead even though it hasn't closed.
+const EVENT_SILENCE_MS = 45000;
+
+function feedEventWatchdog(ws) {
+    clearTimeout(eventWatchdog);
+    eventWatchdog = setTimeout(() => ws.close(), EVENT_SILENCE_MS);
+}
+
+// Run `load` after an event; if one is already running, run it once more
+// when it ends, so replies land in order and the last one is current.
+const refetchState = new Map();
+async function refetch(load) {
+    const s = refetchState.get(load) || { running: false, again: false };
+    refetchState.set(load, s);
+    if (s.running) { s.again = true; return; }
+    s.running = true;
+    try {
+        do {
+            s.again = false;
+            await load();
+        } while (s.again);
+    } finally {
+        s.running = false;
+    }
+}
+
+function openEventStream() {
+    if (eventSocket || eventRetryTimer) return;
+    const url = DAEMON_API.replace(/^http/, 'ws') + '/events?topics=' + EVENT_TOPICS.join(',');
+    let ws;
+    try {
+        // Browsers can't set Authorization on a WebSocket; the daemon takes
+        // the token as a `bearer.<token>` subprotocol instead.
+        const token = apiToken();
+        ws = token ? new WebSocket(url, [`bearer.${token}`]) : new WebSocket(url);
+    } catch {
+        scheduleEventStream();
+        return;
+    }
+    eventSocket = ws;
+    metersSubscribed = false;
+    ws.onopen = () => {
+        eventRetryDelay = 1000;
+        appState.eventsLive = true;
+        feedEventWatchdog(ws);
+    };
+    ws.onmessage = (msg) => {
+        feedEventWatchdog(ws);
+        let ev;
+        try { ev = JSON.parse(msg.data); } catch { return; }
+        handleEvent(ev);
+    };
+    ws.onclose = () => {
+        clearTimeout(eventWatchdog);
+        eventSocket = null;
+        const wasLive = appState.eventsLive;
+        appState.eventsLive = false;
+        if (wasLive) {
+            // Back to polling: find out at once whether the daemon is still there.
+            checkDaemonConnection();
+            loadCalibrationStatus();
+        }
+        scheduleEventStream();
+    };
+}
+
+function scheduleEventStream() {
+    if (eventRetryTimer) return;
+    eventRetryTimer = setTimeout(() => {
+        eventRetryTimer = null;
+        if (appState.daemon_connected) openEventStream();
+    }, eventRetryDelay);
+    eventRetryDelay = Math.min(eventRetryDelay * 2, MAX_RETRY_DELAY);
+}
+
+// Meters only while sound is (or may be) coming out, as when polling.
+function syncMeterSubscription() {
+    const want = appState.playback_state === 'playing' || !!appState.toneSpeaker;
+    if (!eventSocket || eventSocket.readyState !== WebSocket.OPEN || want === metersSubscribed) return;
+    metersSubscribed = want;
+    eventSocket.send(JSON.stringify({
+        type: 'subscribe',
+        topics: want ? [...EVENT_TOPICS, 'meters'] : EVENT_TOPICS,
+        meter_hz: 10,
+    }));
+    if (!want) silenceMeters();
+}
+
+function handleEvent(ev) {
+    const data = ev.data || {};
+    switch (ev.type) {
+        case 'transport':
+            lastTransport = data;
+            renderPlaybackStatus(data);
+            syncMeterSubscription();
+            break;
+        case 'position':
+            if (lastTransport) {
+                Object.assign(lastTransport, data);
+                renderPlaybackStatus(lastTransport);
+            }
+            break;
+        case 'meters':
+            renderAudioLevels(data);
+            break;
+        case 'sinks':
+            refetch(loadSinks);
+            break;
+        case 'speakers': {
+            const tone = data.test_tone || null;
+            if (tone !== appState.toneSpeaker) {
+                appState.toneSpeaker = tone;
+                document.getElementById('toneOffBtn').disabled = !tone;
+                syncMeterSubscription();
+            }
+            // Don't throw away wiring the user is editing.
+            const editing = document.getElementById('routingBody').contains(document.activeElement);
+            if (!appState.routingDirty && !editing) refetch(loadLayoutAndRouting);
+            break;
+        }
+        case 'calibration':
+            renderCalibration(data);
+            break;
+        case 'config': {
+            refetch(loadConfigView);
+            const editing = document.getElementById('view-processing').contains(document.activeElement);
+            if (!processingTimer && !editing) refetch(loadProcessing);
+            break;
+        }
+        case 'lagged':
+            loadFromDaemon();
+            break;
+        default:
+            break;   // hello, subscribed, heartbeat, error
+    }
 }
