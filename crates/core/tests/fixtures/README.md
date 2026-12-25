@@ -1,0 +1,18 @@
+# Test fixtures
+
+Half-second test tones (440 Hz left, 660 Hz right; the 5.1 Opus file has
+440 Hz on the front channels only), made with FFmpeg's `sine` source for the
+decoder and network-stream tests. They are generated audio, not recordings,
+and are covered by the project's licence.
+
+| File | Codec | Container |
+|------|-------|-----------|
+| `tone.mp3` | MP3 | raw MPEG audio |
+| `tone.m4a` | AAC-LC | MP4 |
+| `tone.aac` | AAC-LC | ADTS (how internet radio sends AAC) |
+| `tone.ogg` | Vorbis | Ogg |
+| `tone.opus` | Opus, stereo | Ogg |
+| `tone-5.1.opus` | Opus, 5.1 (mapping family 1) | Ogg |
+| `tone-alac.m4a` | ALAC | MP4 |
+
+Example: `ffmpeg -f lavfi -i sine=frequency=440:sample_rate=44100:duration=0.5 -f lavfi -i sine=frequency=660:sample_rate=44100:duration=0.5 -filter_complex "[0][1]amerge=inputs=2[a]" -map "[a]" -c:a libmp3lame -b:a 64k tone.mp3`

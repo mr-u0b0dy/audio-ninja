@@ -2,6 +2,7 @@
 
 pub mod calibration;
 pub mod clock;
+pub mod codecs;
 pub mod decode;
 pub mod dsp;
 pub mod dspconfig;
@@ -16,6 +17,8 @@ pub mod loudness;
 pub mod mapping;
 pub mod measure;
 pub mod meter;
+pub mod netstream;
+pub mod opus;
 pub mod output;
 pub mod ptp;
 pub mod render;

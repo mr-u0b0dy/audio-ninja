@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Network streams and the play queue against a local test HTTP server:
+//! an Icecast-style live stream (ICY metadata, then a dropped connection),
+//! a file served with a length, and a missing page.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::routing::{delete, get, post};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+    Router,
+};
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tower::util::ServiceExt;
+
+use audio_ninja_daemon::persist::{ConfigStore, DaemonConfig};
+use audio_ninja_daemon::{api, netstream, queue, AppState, OutputKind};
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures")
+        .join(name)
+}
+
+fn app(state: AppState) -> Router {
+    Router::new()
+        .route(
+            "/api/v1/transport/load-url",
+            post(netstream::load_url_route),
+        )
+        .route("/api/v1/transport/play", post(api::transport_play))
+        .route("/api/v1/transport/stop", post(api::transport_stop))
+        .route("/api/v1/transport/seek", post(api::transport_seek))
+        .route(
+            "/api/v1/transport/playback-status",
+            get(api::playback_status),
+        )
+        .route(
+            "/api/v1/queue",
+            get(queue::get_queue).post(queue::add).delete(queue::clear),
+        )
+        .route("/api/v1/queue/move", post(queue::move_item))
+        .route("/api/v1/queue/play", post(queue::play))
+        .route("/api/v1/queue/next", post(queue::next))
+        .route("/api/v1/queue/previous", post(queue::previous))
+        .route("/api/v1/queue/{id}", delete(queue::remove))
+        .with_state(state)
+}
+
+async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let mut req = Request::builder().method(method).uri(uri);
+    let body = match body {
+        Some(v) => {
+            req = req.header("content-type", "application/json");
+            Body::from(serde_json::to_vec(&v).unwrap())
+        }
+        None => Body::empty(),
+    };
+    let resp = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// Insert an ICY block naming `title` after the first `metaint` bytes, and
+/// empty blocks after the rest.
+fn with_icy(audio: &[u8], metaint: usize, title: &str) -> Vec<u8> {
+    let meta = format!("StreamTitle='{title}';");
+    let blocks = meta.len().div_ceil(16);
+    let mut block = vec![blocks as u8];
+    block.extend_from_slice(meta.as_bytes());
+    block.resize(1 + blocks * 16, 0);
+    let mut out = Vec::new();
+    for (i, chunk) in audio.chunks(metaint).enumerate() {
+        out.extend_from_slice(chunk);
+        if chunk.len() == metaint {
+            out.extend_from_slice(if i == 0 { &block } else { &[0u8] });
+        }
+    }
+    out
+}
+
+/// A test HTTP server. `/live` is Icecast-like (no length, ICY metadata)
+/// and closes the connection after half a second of audio; `/tone.mp3` and
+/// `/tone.ogg` are files with a length; anything else is a 404.
+struct TestServer {
+    base: String,
+    live_connections: Arc<AtomicUsize>,
+}
+
+async fn test_server() -> TestServer {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let live_connections = Arc::new(AtomicUsize::new(0));
+    let count = live_connections.clone();
+    let mp3 = std::fs::read(fixture("tone.mp3")).unwrap();
+    let ogg = std::fs::read(fixture("tone.ogg")).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let (mp3, ogg, count) = (mp3.clone(), ogg.clone(), count.clone());
+            tokio::spawn(async move {
+                let mut req = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match sock.read(&mut buf).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let req = String::from_utf8_lossy(&req).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let wants_icy = req.to_ascii_lowercase().contains("icy-metadata: 1");
+                let (head, body) = match path.as_str() {
+                    "/live" => {
+                        let n = count.fetch_add(1, Ordering::SeqCst);
+                        let title = if n == 0 { "Artist - Song" } else { "Next Song" };
+                        let body = if wants_icy {
+                            with_icy(&mp3, 1000, title)
+                        } else {
+                            mp3.clone()
+                        };
+                        let icy = if wants_icy {
+                            "icy-metaint: 1000\r\n"
+                        } else {
+                            ""
+                        };
+                        (
+                            format!(
+                                "HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n\
+                                 icy-name: Test FM\r\n{icy}\r\n"
+                            ),
+                            body,
+                        )
+                    }
+                    "/tone.mp3" | "/tone.ogg" => {
+                        let (ct, body) = if path.ends_with("mp3") {
+                            ("audio/mpeg", mp3)
+                        } else {
+                            ("audio/ogg", ogg)
+                        };
+                        (
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\n\
+                                 Content-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            ),
+                            body,
+                        )
+                    }
+                    _ => (
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\
+                         Connection: close\r\n\r\n"
+                            .to_string(),
+                        Vec::new(),
+                    ),
+                };
+                let _ = sock.write_all(head.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+                let _ = sock.shutdown().await;
+            });
+        }
+    });
+    TestServer {
+        base,
+        live_connections,
+    }
+}
+
+/// Poll playback status until `done` holds; fails after `limit`.
+async fn wait_for(app: &Router, limit: Duration, done: impl Fn(&Value) -> bool) -> Value {
+    let give_up = Instant::now() + limit;
+    loop {
+        let (_, v) = send(app, "GET", "/api/v1/transport/playback-status", None).await;
+        if done(&v) {
+            return v;
+        }
+        assert!(Instant::now() < give_up, "timed out; last status: {v}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn icecast_stream_plays_with_titles_and_reconnects() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+    let url = format!("{}/live", server.base);
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/transport/load-url",
+        Some(json!({ "url": url, "buffer_ms": 200 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["codec"], "mp3");
+    assert_eq!(body["sample_rate"], 44_100);
+    assert_eq!(body["stream"]["station"], "Test FM");
+
+    let (status, _) = send(&app, "POST", "/api/v1/transport/play", None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The ICY title is read and the stream plays.
+    let v = wait_for(&app, Duration::from_secs(10), |v| {
+        v["stream"]["title"].is_string() && v["position"].as_u64().unwrap_or(0) > 4_410
+    })
+    .await;
+    assert_eq!(v["transport_state"], "Playing");
+    assert_eq!(v["stream"]["url"], url);
+
+    // The server closes after half a second of audio: the stream connects
+    // again and carries on with the next title.
+    let v = wait_for(&app, Duration::from_secs(15), |v| {
+        v["stream"]["reconnects"].as_u64().unwrap_or(0) >= 1 && v["stream"]["title"] == "Next Song"
+    })
+    .await;
+    assert!(server.live_connections.load(Ordering::SeqCst) >= 2, "{v}");
+
+    // A stream cannot seek.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/transport/seek",
+        Some(json!({ "position": 0 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    send(&app, "POST", "/api/v1/transport/stop", None).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn load_url_refuses_bad_requests() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+
+    for (body, want) in [
+        (
+            json!({ "url": "ftp://example.com/a.mp3" }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (json!({ "url": "not a url" }), StatusCode::BAD_REQUEST),
+        (
+            json!({ "url": format!("{}/live", server.base), "buffer_ms": 50 }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({ "url": format!("{}/missing", server.base) }),
+            StatusCode::BAD_GATEWAY,
+        ),
+    ] {
+        let (status, resp) = send(
+            &app,
+            "POST",
+            "/api/v1/transport/load-url",
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, want, "{body} -> {resp}");
+        assert!(resp["error"].is_string());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queue_moves_on_at_the_end_of_each_track() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+
+    // A file, a URL with a length, and another file.
+    let items = [
+        json!({ "file": fixture("tone.mp3"), "title": "One" }),
+        json!({ "url": format!("{}/tone.ogg", server.base) }),
+        json!({ "file": fixture("tone-alac.m4a") }),
+    ];
+    let mut ids = Vec::new();
+    for item in items {
+        let (status, body) = send(&app, "POST", "/api/v1/queue", Some(item)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        ids.push(body["item"]["id"].as_str().unwrap().to_string());
+    }
+
+    let (status, body) = send(&app, "POST", "/api/v1/queue/play", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["playing"]["id"], ids[0].as_str());
+
+    // Each tone is half a second; the queue loads and plays the next one
+    // when the last ends.
+    let give_up = Instant::now() + Duration::from_secs(20);
+    let mut seen = vec![0usize];
+    loop {
+        let (_, q) = send(&app, "GET", "/api/v1/queue", None).await;
+        let i = q["current_index"].as_u64().map(|i| i as usize);
+        if let Some(i) = i {
+            if seen.last() != Some(&i) {
+                seen.push(i);
+            }
+        }
+        let (_, st) = send(&app, "GET", "/api/v1/transport/playback-status", None).await;
+        if i == Some(2) && st["transport_state"] == "Stopped" {
+            break;
+        }
+        assert!(Instant::now() < give_up, "queue stuck: {q} {st}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(seen, vec![0, 1, 2]);
+
+    // Next past the end is refused; previous goes back one.
+    let (status, _) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = send(&app, "POST", "/api/v1/queue/previous", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["playing"]["id"], ids[1].as_str());
+    send(&app, "POST", "/api/v1/transport/stop", None).await;
+}
+
+#[tokio::test]
+async fn queue_api_edits_and_refuses_bad_items() {
+    let app = app(AppState::new(OutputKind::Null));
+
+    for bad in [
+        json!({}),
+        json!({ "file": "a.flac", "url": "http://x/a.mp3" }),
+        json!({ "url": "file:///etc/passwd" }),
+        json!({ "file": "  " }),
+    ] {
+        let (status, _) = send(&app, "POST", "/api/v1/queue", Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let mut ids = Vec::new();
+    for f in ["a.flac", "b.flac", "c.flac"] {
+        let (_, body) = send(&app, "POST", "/api/v1/queue", Some(json!({ "file": f }))).await;
+        ids.push(body["item"]["id"].as_str().unwrap().to_string());
+    }
+    let (_, body) = send(
+        &app,
+        "POST",
+        "/api/v1/queue",
+        Some(json!({ "url": "http://radio.example/stream", "position": 0 })),
+    )
+    .await;
+    assert_eq!(
+        body["queue"]["items"][0]["url"],
+        "http://radio.example/stream"
+    );
+
+    let (status, q) = send(
+        &app,
+        "POST",
+        "/api/v1/queue/move",
+        Some(json!({ "id": ids[2], "to": 0 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(q["items"][0]["file"], "c.flac");
+
+    let (status, q) = send(&app, "DELETE", &format!("/api/v1/queue/{}", ids[0]), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(q["items"].as_array().unwrap().len(), 3);
+    let (status, _) = send(&app, "DELETE", "/api/v1/queue/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A file that is not there: playing it fails and says why.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/queue/play",
+        Some(json!({ "id": ids[2] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+
+    let (_, q) = send(&app, "DELETE", "/api/v1/queue", None).await;
+    assert_eq!(q["items"].as_array().unwrap().len(), 0);
+    let (status, _) = send(&app, "POST", "/api/v1/queue/play", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn queue_survives_a_restart_and_old_files_load_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+
+    // A file written before the queue existed loads with an empty queue,
+    // and its other settings are kept.
+    std::fs::write(&path, "version = 2\ndefault_sink = \"null\"\nzones = []\n").unwrap();
+    let state = AppState::with_config(OutputKind::Null, ConfigStore::new(&path));
+    state.restore().await;
+    let a = app(state);
+    let (_, q) = send(&a, "GET", "/api/v1/queue", None).await;
+    assert_eq!(q["items"].as_array().unwrap().len(), 0);
+
+    send(
+        &a,
+        "POST",
+        "/api/v1/queue",
+        Some(json!({ "file": "one.flac" })),
+    )
+    .await;
+    send(
+        &a,
+        "POST",
+        "/api/v1/queue",
+        Some(json!({ "url": "https://radio.example/live", "title": "Radio" })),
+    )
+    .await;
+
+    let stored: DaemonConfig = ConfigStore::new(&path).load().unwrap().unwrap();
+    assert_eq!(stored.queue.items.len(), 2);
+    assert_eq!(stored.default_sink.as_deref(), Some("null"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[[queue.items]]"), "{text}");
+
+    // A new daemon on the same file has the same queue.
+    let state = AppState::with_config(OutputKind::Null, ConfigStore::new(&path));
+    state.restore().await;
+    let b = app(state);
+    let (_, q) = send(&b, "GET", "/api/v1/queue", None).await;
+    assert_eq!(q["items"][0]["file"], "one.flac");
+    assert_eq!(q["items"][1]["url"], "https://radio.example/live");
+    assert_eq!(q["items"][1]["title"], "Radio");
+}

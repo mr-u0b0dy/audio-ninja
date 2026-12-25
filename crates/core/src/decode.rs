@@ -6,7 +6,8 @@
 //! real-time engine, with sample-accurate seek. It picks a backend from the
 //! file's contents:
 //!
-//! - symphonia (pure Rust) for WAV (PCM and float) and FLAC;
+//! - symphonia (pure Rust) for WAV (PCM and float), FLAC, MP3, AAC-LC (MP4
+//!   and ADTS), Vorbis and Opus (Ogg) and ALAC (MP4); see [`crate::codecs`];
 //! - libiamf for IAMF: standalone `.iamf` streams and IAMF in MP4
 //!   (cargo feature `iamf`, on by default).
 
@@ -82,6 +83,15 @@ impl FileDecoder {
         })
     }
 
+    /// Decode from any byte stream (a network stream, which cannot seek),
+    /// with symphonia. `hint` names the format when it is known, e.g. from a
+    /// content type.
+    pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
+        Ok(Self {
+            backend: Backend::Symphonia(Box::new(SymphoniaSource::open_stream(mss, hint)?)),
+        })
+    }
+
     pub fn info(&self) -> &MediaInfo {
         match &self.backend {
             Backend::Symphonia(s) => s.info(),
@@ -145,10 +155,14 @@ impl SymphoniaSource {
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);
         }
+        Self::open_stream(mss, &hint)
+    }
 
+    /// Open the default audio track of a byte stream.
+    pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
         let probed = symphonia::default::get_probe()
             .format(
-                &hint,
+                hint,
                 mss,
                 &FormatOptions::default(),
                 &MetadataOptions::default(),
@@ -171,16 +185,15 @@ impl SymphoniaSource {
         let sample_rate = params
             .sample_rate
             .ok_or_else(|| DecodeError::Unsupported("unknown sample rate".into()))?;
+        // MP4 (AAC, ALAC) may not declare the channels: then the first
+        // decoded packet tells.
         let channels = params.channels.map(|c| c.count()).unwrap_or(0);
-        if channels == 0 {
-            return Err(DecodeError::Unsupported("unknown channel count".into()));
-        }
-        let codec = symphonia::default::get_codecs()
+        let codec = crate::codecs::registry()
             .get_codec(params.codec)
             .map(|d| d.short_name.to_string())
             .unwrap_or_else(|| "unknown".into());
 
-        let decoder = symphonia::default::get_codecs()
+        let decoder = crate::codecs::registry()
             .make(params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
 
@@ -192,7 +205,7 @@ impl SymphoniaSource {
         };
         let track_id = track.id;
 
-        Ok(Self {
+        let mut source = Self {
             format,
             decoder,
             track_id,
@@ -202,7 +215,17 @@ impl SymphoniaSource {
             skip_frames: 0,
             position: 0,
             eof: false,
-        })
+        };
+        // Packets that fail to decode are skipped; give up after a few.
+        let mut tries = 0;
+        while source.info.channels == 0 && !source.eof && tries < 64 {
+            source.decode_next_packet()?;
+            tries += 1;
+        }
+        if source.info.channels == 0 {
+            return Err(DecodeError::Unsupported("unknown channel count".into()));
+        }
+        Ok(source)
     }
 
     pub fn info(&self) -> &MediaInfo {
@@ -329,6 +352,10 @@ impl SymphoniaSource {
         let skip = (self.skip_frames as usize).min(frames);
         self.skip_frames -= skip as u64;
 
+        if self.info.channels == 0 {
+            self.info.channels = src_channels;
+            self.pending = vec![Vec::new(); src_channels];
+        }
         let channels = self.info.channels;
         for frame in samples.chunks_exact(src_channels).skip(skip) {
             for (ch, pending) in self.pending.iter_mut().enumerate().take(channels) {
@@ -345,7 +372,7 @@ impl SymphoniaSource {
             .iter()
             .find(|t| t.id == self.track_id)
             .ok_or_else(|| DecodeError::Decode("track disappeared".into()))?;
-        self.decoder = symphonia::default::get_codecs()
+        self.decoder = crate::codecs::registry()
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
         Ok(())

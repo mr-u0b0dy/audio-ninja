@@ -153,6 +153,20 @@ delay_ms = 0.0
 [[http_streams]]
 name = "kitchen"
 buffer_ms = 1000
+
+# The play queue (see Internet radio and the play queue); `current` is the
+# id of the item last played.
+[queue]
+current = "5bf4571a-85e0-40b6-b4e9-d3c64ff79774"
+
+[[queue.items]]
+id = "5bf4571a-85e0-40b6-b4e9-d3c64ff79774"
+file = "/home/me/music/one.flac"
+
+[[queue.items]]
+id = "9bcd12c4-9498-419e-9a98-2318488decb9"
+url = "https://radio.example/stream.mp3"
+title = "Morning radio"
 ```
 
 Every section is optional. Missing settings take their defaults. An `[api]` section

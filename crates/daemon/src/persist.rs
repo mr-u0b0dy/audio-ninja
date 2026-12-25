@@ -14,6 +14,7 @@ use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
 use crate::processing::ProcessingConfig;
+pub use crate::queue::QueueConfig;
 
 /// Version of the file format. History:
 /// - 1: layout, default sink, routes, processing.
@@ -72,6 +73,9 @@ pub struct DaemonConfig {
     /// Stereo-zone sinks playing a downmix of the whole layout.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<String>,
+    /// The play queue; files without it load with an empty queue.
+    #[serde(skip_serializing_if = "QueueConfig::is_empty")]
+    pub queue: QueueConfig,
 }
 
 /// One saved HTTP audio stream.
@@ -98,6 +102,7 @@ impl Default for DaemonConfig {
             api: ApiConfig::default(),
             http_streams: Vec::new(),
             zones: Vec::new(),
+            queue: QueueConfig::default(),
         }
     }
 }

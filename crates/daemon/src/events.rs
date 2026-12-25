@@ -72,10 +72,12 @@ pub enum Topic {
     Calibration,
     /// Processing settings and the stored setup.
     Config,
+    /// The play queue.
+    Queue,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 7] = [
+    pub const ALL: [Topic; 8] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
@@ -83,6 +85,7 @@ impl Topic {
         Topic::Speakers,
         Topic::Calibration,
         Topic::Config,
+        Topic::Queue,
     ];
 
     pub fn name(self) -> &'static str {
@@ -94,6 +97,7 @@ impl Topic {
             Topic::Speakers => "speakers",
             Topic::Calibration => "calibration",
             Topic::Config => "config",
+            Topic::Queue => "queue",
         }
     }
 
@@ -304,10 +308,20 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     // Position and timeline error go out as `position` events.
     let key = without(
         transport.clone(),
-        &["position", "timeline_error_ms", "live"],
+        &["position", "timeline_error_ms", "live", "stream"],
     );
     // A live input's stats move all the time; its device is what matters.
-    let key = json!({ "t": key, "live": snap.live.as_ref().map(|l| &l.device) });
+    // A stream's buffer level and underrun count move too; its state and
+    // title are what matter.
+    let stream_key = snap.stream.as_ref().map(|s| {
+        json!({ "url": s.url, "state": s.state, "title": s.title, "station": s.station,
+                "reconnects": s.reconnects, "last_error": s.last_error })
+    });
+    let key = json!({
+        "t": key,
+        "live": snap.live.as_ref().map(|l| &l.device),
+        "stream": stream_key,
+    });
     publish_if_changed(hub, sent, Topic::Transport, key, transport);
 
     // Position: at most 4 Hz while playing; at once when it stops, or when
@@ -382,6 +396,10 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         .and_then(|v| serde_json::to_value(v).ok());
     let config = json!({ "processing": snap.processing, "stored": stored });
     publish_if_changed(hub, sent, Topic::Config, config.clone(), config);
+
+    // Queue: the items and the current one.
+    let queue = serde_json::to_value(state.queue.view()).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::Queue, queue.clone(), queue);
 }
 
 // ===== WebSocket =====
