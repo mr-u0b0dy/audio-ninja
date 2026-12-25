@@ -2898,6 +2898,11 @@ export interface paths {
                             /** @example cpal:default */
                             default_sink: string | null;
                             active: components["schemas"]["SinkStatus"][];
+                            /** @description Connected network speakers that ask for what they hear; not outputs of the room */
+                            listeners?: (components["schemas"]["Listener"] & {
+                                underruns: number;
+                                device_errors: number;
+                            })[];
                         };
                     };
                 };
@@ -4369,6 +4374,27 @@ export interface components {
                 channels: number;
                 master: boolean;
             }[];
+            /** @description Connected network speakers that ask for what they hear; not outputs of the room */
+            listeners?: components["schemas"]["Listener"][];
+        };
+        /** @description A network speaker that asks for a channel, a stereo mix or a headphone mix of the layout */
+        Listener: {
+            /** @example rtp:phone */
+            id: string;
+            /** @example Phone */
+            name: string;
+            /**
+             * @description `binaural` (headphones), `stereo_zone` or `channel:<speaker id>`
+             * @example binaural
+             */
+            mode: string;
+            /**
+             * @description Which way the listener faces, in degrees to the right of the layout's front
+             * @example 0
+             */
+            facing: number;
+            /** @description Why it does not hear what it asked for */
+            problem: string | null;
         };
         SpeakersEvent: {
             /** @description Ids of the layout's speakers, in order */

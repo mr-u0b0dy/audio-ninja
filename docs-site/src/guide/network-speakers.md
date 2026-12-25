@@ -3,7 +3,8 @@
 `audio-ninja-speaker` turns any computer with an audio output into a speaker for Audio
 Ninja: a Raspberry Pi with a DAC, an old laptop, a mini PC behind an amplifier. Each one
 plays one channel of your layout, in time with every other speaker and with whatever is
-wired to the daemon's computer.
+wired to the daemon's computer. It can also [ask for more](#headphones-and-stereo-mixes): the
+whole room on headphones, or a stereo mix.
 
 It is Audio Ninja's own protocol, built for speakers you set up yourself. To use
 Snapcast clients you already have, see [Snapcast speakers](snapcast.md).
@@ -66,6 +67,40 @@ audio-ninja routing set \
 The wiring is saved. A speaker that is switched off keeps its place and plays again
 when it comes back.
 
+## Headphones and stereo mixes
+
+A speaker can ask for what it plays, and needs no wiring then:
+
+```bash
+audio-ninja-speaker --id my-headphones --mode binaural
+```
+
+| `--mode` | You hear |
+|---|---|
+| `binaural` | the whole layout on headphones: every speaker from its own direction |
+| `stereo_zone` | a stereo mix of the whole layout, for a pair of speakers in another room |
+| `channel:SL` | the channel of one layout speaker, here `SL` |
+| none | the channel you wire to it, as above |
+
+- Headphones and stereo mixes join and leave while the room plays, and the room does not
+  notice. Sound from a file starts within a second or so. A live input restarts once, with a
+  short gap, when the first network speaker joins.
+- `--facing 90` turns the mix for somebody who faces 90 degrees to the right of the layout's
+  front; negative is to the left. The default is the front.
+- The daemon makes a mix only while somebody asks for it.
+- Nothing is saved on the daemon. The speaker asks again each time it starts.
+- A mix goes before wiring: a wired speaker that asks for one stops playing its channel, and
+  gets it back when you start it without `--mode`. For a single channel it is the other way
+  round: wiring goes first, because it has the trim and delay.
+- Mixes follow the volume, loudness and DRC settings. Trim, delay and EQ of the room's speakers
+  are left out, and calibration signals are not sent to them.
+- If the room itself plays the headphone render (`processing set --binaural true`), both mixes
+  pass that on.
+
+`audio-ninja sinks list` shows these speakers apart from the room's outputs. The headphone mix
+uses the same simple head model as [binaural rendering](../spatial/hrtf.md): left and right are
+clear, front, back and height are weak.
+
 ## Save bandwidth: Opus
 
 A speaker gets uncompressed audio (PCM) unless you choose Opus for it:
@@ -80,7 +115,8 @@ audio-ninja sinks codec rtp:living-left opus
 | `opus` | about 120 kbit/s | lossy, 96 kbit/s for one channel |
 
 The numbers include network headers and were measured in a test with music-like sound. Use
-Opus for speakers on busy Wi-Fi, or when you have many of them; keep PCM on a cable. The
+Opus for speakers on busy Wi-Fi, or when you have many of them; keep PCM on a cable. A stereo
+or headphone mix takes about twice as much. The
 choice is saved, works for a speaker that is switched off, and takes effect while playing
 after a short gap. `pcm` goes back.
 
@@ -96,7 +132,7 @@ The daemon is the clock. Each speaker:
 
 1. keeps an estimate of the daemon's clock from the time-sync service (one exchange a
    second, fastest round trips only);
-2. receives each packet (10 ms of PCM or 20 ms of Opus) about 150 ms before it is due, stamped with the moment
+2. receives each packet (10 ms of PCM, 5 ms of a stereo mix, or 20 ms of Opus) about 150 ms before it is due, stamped with the moment
    it must be heard;
 3. starts its output so the first frame is heard on time, then checks every 50 ms when
    frames are actually heard. If that is more than 1 ms off, it skips or holds back
@@ -119,10 +155,11 @@ been measured on real hardware**: check yours with `audio-ninja measure-sync` (s
 - **Large timing fixes are audible.** Drift is followed one sample at a time, which is
   hard to hear, but a jump of over 1 ms (after a stall or a clock step) skips or holds
   back that much audio at once.
-- **One channel per speaker.** For a stereo pair, run two speakers (`--id`, `--output`)
-  on one machine or use two machines.
-- **No authentication or encryption.** Anyone on the network can connect a speaker or
-  listen to the stream. Only turn the speaker port on in a network you trust.
+- **One wired channel per speaker.** For a stereo pair in your layout, run two speakers
+  (`--id`, `--output`) on one machine or use two machines.
+- **No authentication or encryption.** Anyone on the network can connect a speaker, ask for a
+  mix of what is playing, or listen to a stream. Only turn the speaker port on in a network
+  you trust.
 
 ## Protocol
 
@@ -137,17 +174,25 @@ Version 1, all UDP. A speaker sends a `hello` every second to the speaker port. 
 `codecs` lists what the speaker decodes. It is optional: without it, or without `opus` in it,
 the speaker gets PCM.
 
-The daemon answers `{"type": "welcome", "timesync_port": 4851, "sample_rate": 48000}`. A
-speaker that sends nothing for 5 seconds is gone; `{"type": "bye", "id": "..."}` leaves at
-once.
+Two more optional fields ask for what the speaker plays: `"mode"` is `"channel:<speaker id>"`,
+`"stereo_zone"` or `"binaural"`, and `"facing"` is a whole number of degrees to the right of
+the layout's front. Without `mode`, the speaker plays the channel wired to it.
 
-Audio is RTP, one channel, the RTP timestamp counting frames. The payload type says what is
-inside:
+The daemon answers `{"type": "welcome", "timesync_port": 4851, "sample_rate": 48000}`, with
+the `mode` it understood added. A daemon from before modes ignores the request and leaves
+`mode` out. A speaker that sends nothing for 5 seconds is gone; `{"type": "bye", "id": "..."}`
+leaves at once.
 
-- 96: 16-bit big-endian PCM.
-- 97: one Opus packet (RFC 6716). The sample rate is always 48000.
+Audio is RTP, the RTP timestamp counting frames. The payload type says what is inside:
 
-When the codec changes, the epoch changes too: drop what is queued and start a new decoder.
+- 96: one channel, 16-bit big-endian PCM.
+- 97: one channel, one Opus packet (RFC 6716).
+- 98: left and right interleaved, 16-bit big-endian PCM.
+- 99: left and right, one Opus packet.
+
+The sample rate of Opus is always 48000. Types 98 and 99 go only to speakers that ask for
+`stereo_zone` or `binaural`. When the codec changes, the epoch changes too: drop what is queued
+and start a new decoder. Do the same when the SSRC changes: that is a new stream.
 Each packet carries a one-byte header extension (RFC 8285, `0xBEDE`) with
 element 1, 16 bytes, big-endian:
 

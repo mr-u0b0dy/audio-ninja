@@ -1387,6 +1387,17 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SinkStatus'
+                  listeners:
+                    type: array
+                    description: Connected network speakers that ask for what they hear; not outputs of the room
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Listener'
+                        - type: object
+                          required: [underruns, device_errors]
+                          properties:
+                            underruns: { type: integer }
+                            device_errors: { type: integer }
 
   /sinks/default:
     post:
@@ -2457,6 +2468,29 @@ components:
               id: { type: string }
               channels: { type: integer }
               master: { type: boolean }
+        listeners:
+          type: array
+          description: Connected network speakers that ask for what they hear; not outputs of the room
+          items: { $ref: '#/components/schemas/Listener' }
+    Listener:
+      type: object
+      description: A network speaker that asks for a channel, a stereo mix or a headphone mix of the layout
+      required: [id, name, mode, facing, problem]
+      properties:
+        id: { type: string, example: 'rtp:phone' }
+        name: { type: string, example: Phone }
+        mode:
+          type: string
+          description: '`binaural` (headphones), `stereo_zone` or `channel:<speaker id>`'
+          example: binaural
+        facing:
+          type: integer
+          description: Which way the listener faces, in degrees to the right of the layout's front
+          example: 0
+        problem:
+          type: string
+          nullable: true
+          description: Why it does not hear what it asked for
     SpeakersEvent:
       type: object
       required: [layout_speakers, active_layout, routing_mode, routes, test_tone, discovered]

@@ -10,6 +10,11 @@ ears, so stereo and surround mixes keep their direction on headphones.
 audio-ninja processing set --binaural true
 ```
 
+That changes what the daemon's own outputs play. To listen on headphones while the room's
+speakers play on, start a [network speaker with `--mode
+binaural`](../guide/network-speakers.md#headphones-and-stereo-mixes) instead: it renders the
+layout's speakers from where they stand, heights included, and leaves the room alone.
+
 ## How it works
 
 Each ear hears each virtual speaker through a *spherical-head model* (the structural

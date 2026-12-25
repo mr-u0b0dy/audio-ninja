@@ -111,6 +111,35 @@ pub(crate) fn kind_label(sink: &Value) -> String {
     }
 }
 
+/// The network speakers that ask for what they hear, apart from the room's
+/// outputs; nothing if there are none.
+fn listeners_text(listeners: &Value) -> String {
+    let mut out = String::new();
+    for l in listeners.as_array().into_iter().flatten() {
+        let text = |k: &str| l[k].as_str().unwrap_or("?");
+        let hears = match text("mode") {
+            "binaural" => "the whole layout, on headphones".to_string(),
+            "stereo_zone" => "a stereo mix of the whole layout".to_string(),
+            m => match m.strip_prefix("channel:") {
+                Some(id) => format!("speaker {id}"),
+                None => m.to_string(),
+            },
+        };
+        let facing = match l["facing"].as_i64() {
+            Some(f) if f != 0 => format!(", facing {f}°"),
+            _ => String::new(),
+        };
+        let problem = l["problem"]
+            .as_str()
+            .map_or(String::new(), |p| format!(" ({p})"));
+        out += &format!("   {:<40} {hears}{facing}{problem}\n", text("id"));
+    }
+    if !out.is_empty() {
+        out.insert_str(0, "\nSpeakers that ask for what they hear:\n");
+    }
+    out
+}
+
 pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
     match cmd {
         SinkCommands::List { json } => {
@@ -142,6 +171,7 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                 );
             }
             println!("\n* default sink   > open now");
+            print!("{}", listeners_text(&v["listeners"]));
         }
         SinkCommands::Default { sink_id } => {
             client
@@ -703,6 +733,19 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn test_listeners_are_told_apart() {
+        assert_eq!(listeners_text(&Value::Null), "");
+        assert_eq!(listeners_text(&json!([])), "");
+        let text = listeners_text(&json!([
+            {"id": "rtp:phone", "mode": "binaural", "facing": -90, "problem": null},
+            {"id": "rtp:one", "mode": "channel:TFL", "facing": 0,
+             "problem": "speaker TFL is not in the layout"},
+        ]));
+        assert!(text.contains("the whole layout, on headphones, facing -90°\n"));
+        assert!(text.contains("speaker TFL (speaker TFL is not in the layout)\n"));
+    }
 
     #[test]
     fn test_parse_volume() {

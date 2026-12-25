@@ -372,7 +372,24 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         .iter()
         .map(|s| json!({ "id": s.id, "channels": s.channels, "master": s.master }))
         .collect();
-    let sinks = json!({ "default_sink": snap.default_sink, "active": active });
+    let listeners: Vec<Value> = snap
+        .listeners
+        .iter()
+        .map(|l| {
+            json!({
+                "id": l.id,
+                "name": l.name,
+                "mode": l.mode,
+                "facing": l.facing,
+                "problem": l.problem,
+            })
+        })
+        .collect();
+    let sinks = json!({
+        "default_sink": snap.default_sink,
+        "active": active,
+        "listeners": listeners,
+    });
     publish_if_changed(hub, sent, Topic::Sinks, sinks.clone(), sinks);
 
     // DLNA renderers count as discovered speakers too.
