@@ -2,8 +2,9 @@ name: CI
 
 # What runs when (CONTRIBUTING.md, "CI and Branch Rules", has the same list):
 #
-# - Pull request: Lint and Test on the code that changed, Docs Site only when
-#   docs-site/ changed. "CI passed" sums them up and is the one required check.
+# - Pull request: Lint and Test on the code that changed, UI only when the
+#   app's UI (crates/gui/ui/) changed, Docs Site only when docs-site/ changed.
+#   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
 #   stale, runs Lint and Test. The docs site is deployed when it changed.
@@ -48,6 +49,7 @@ jobs:
       test: ${{ steps.pick.outputs.test }}
       site: ${{ steps.pick.outputs.site }}
       nightly: ${{ steps.pick.outputs.nightly }}
+      ui: ${{ steps.pick.outputs.ui }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -62,20 +64,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true ;;
+            workflow_dispatch) pick true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false
+                pick false false false false false
               fi
-              pick true true false true
+              pick true true false true true
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -88,7 +90,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false
+            pick true true true false true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -100,22 +102,26 @@ jobs:
           # The desktop app isn't built in CI, and no other crate depends on
           # it, so the tests have nothing to say about it. Lint formats it.
           gui='^crates/gui/'
+          # The app's UI is a Node project with its own job; Rust lint has
+          # nothing to say about it.
+          ui_dir='^crates/gui/ui/'
 
           site=$(any '^docs-site/')
-          lint=$(any_other_than "$docs")
+          ui=$(any "$ui_dir|^\.github/workflows/ci\.yml$")
+          lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$test" = true ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false
+              lint=false test=false ui=false
             fi
           fi
-          pick "$lint" "$test" "$site" false
+          pick "$lint" "$test" "$site" false "$ui"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -206,6 +212,54 @@ jobs:
       - name: Run doc tests
         run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
 
+  # The app's UI (crates/gui/ui/, roadmap J1): tests and production build on
+  # every system the app ships on. Lint, formatting and the npm licence check
+  # (scripts/check-licenses.mjs; A6 can fold it into its licence job) run once.
+  ui:
+    name: UI (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: crates/gui/ui
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: npm run lint
+
+      - name: Format
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: npm run format:check
+
+      - name: Licences
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: npm run licenses
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
+
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
+
   docs-site:
     name: Docs Site
     needs: changes
@@ -261,7 +315,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, docs-site]
+    needs: [changes, lint, test, ui, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -276,6 +330,7 @@ jobs:
             | $c.result == "success"
               and (.lint.result == "success" or ($c.outputs.lint == "false" and .lint.result == "skipped"))
               and (.test.result == "success" or ($c.outputs.test == "false" and .test.result == "skipped"))
+              and (.ui.result == "success" or ($c.outputs.ui == "false" and .ui.result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 
