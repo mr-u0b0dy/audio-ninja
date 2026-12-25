@@ -33,6 +33,7 @@ use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{FileDecoder, MediaInfo};
 use audio_ninja::live::{LiveInput, LiveRead};
 use audio_ninja::meter::{fit_channels, measure_into};
+use audio_ninja::netstream::{NetRead, NetStream};
 use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
 use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix};
@@ -84,6 +85,8 @@ const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 96_000];
 enum Source {
     File(FileDecoder),
     Live(Box<LiveInput>),
+    /// A network stream (internet radio, a file over HTTP).
+    Net(Box<NetStream>),
 }
 
 /// One read from a [`Source`].
@@ -108,6 +111,11 @@ impl Source {
                 LiveRead::Block(b) => Read::Block(b),
                 LiveRead::Wait => Read::Wait,
             }),
+            Source::Net(n) => Ok(match n.read_block(frames) {
+                NetRead::Block(b) => Read::Block(b),
+                NetRead::Wait => Read::Wait,
+                NetRead::End => Read::End,
+            }),
         }
     }
 
@@ -120,11 +128,18 @@ impl Source {
                 l.reset();
                 Ok(frame)
             }
+            // A stream carries on from what is buffered.
+            Source::Net(_) => Ok(frame),
         }
     }
 
-    fn is_live(&self) -> bool {
-        matches!(self, Source::Live(_))
+    /// Why a seek request is refused, for sources that cannot seek.
+    fn seek_refusal(&self) -> Option<&'static str> {
+        match self {
+            Source::File(_) => None,
+            Source::Live(_) => Some("a live input cannot seek"),
+            Source::Net(_) => Some("a network stream cannot seek"),
+        }
     }
 }
 
@@ -310,6 +325,11 @@ impl EngineThread {
                 let r = self.load_live(input);
                 self.answer(reply, r);
             }
+            Command::LoadStream(stream, reply) => {
+                let media = stream.info().clone();
+                let r = self.load_source(Source::Net(stream), media, None);
+                self.answer(reply, r);
+            }
             Command::Play(reply) => {
                 let r = self.play();
                 self.answer(reply, r);
@@ -317,8 +337,8 @@ impl EngineThread {
             Command::Pause => self.pause(),
             Command::Stop => self.stop(),
             Command::Seek(frame) => {
-                if self.session.as_ref().is_some_and(|s| s.source.is_live()) {
-                    self.snap.last_error = Some("a live input cannot seek".into());
+                if let Some(why) = self.session.as_ref().and_then(|s| s.source.seek_refusal()) {
+                    self.snap.last_error = Some(why.into());
                 } else {
                     self.seek(frame);
                 }
@@ -759,6 +779,7 @@ impl EngineThread {
         let name = match (&path, &source) {
             (Some(p), _) => p.display().to_string(),
             (None, Source::Live(l)) => format!("live input {}", l.name()),
+            (None, Source::Net(n)) => format!("stream {}", n.url()),
             (None, Source::File(_)) => "file".into(),
         };
 
@@ -793,6 +814,8 @@ impl EngineThread {
 
         self.snap.file = path.clone();
         self.snap.live = None;
+        self.snap.stream = None;
+        self.snap.load_seq += 1;
         self.snap.media = Some(media.clone());
         self.snap.last_error = None;
         self.reset_levels();
@@ -823,6 +846,14 @@ impl EngineThread {
             self.seek(pos);
         }
         if self.session.as_ref().is_some_and(|s| s.at_end) {
+            if matches!(
+                self.session.as_ref().map(|s| &s.source),
+                Some(Source::Net(_))
+            ) {
+                return Err(ControlError::Conflict(
+                    "the stream has ended; load it again".into(),
+                ));
+            }
             self.seek(0);
         }
         // A live input kept capturing while stopped: play only the newest,
@@ -1282,6 +1313,7 @@ impl EngineThread {
         if s.draining && o.queued_frames() == 0 {
             o.set_running(false);
             s.at_end = true;
+            self.snap.track_ends += 1;
             self.snap.state = PlayState::Stopped;
             self.reset_levels();
             self.publish(true);
@@ -1337,7 +1369,11 @@ impl EngineThread {
                     device: l.name().to_string(),
                     stats: l.stats(),
                 }),
-                Source::File(_) => None,
+                Source::File(_) | Source::Net(_) => None,
+            };
+            self.snap.stream = match &s.source {
+                Source::Net(n) => Some(n.status()),
+                _ => None,
             };
             // The tone moves the master's counter; the file stays put.
             if self.tone.is_none() {

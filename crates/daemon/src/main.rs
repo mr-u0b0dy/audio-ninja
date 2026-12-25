@@ -21,10 +21,10 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    events,
+    events, netstream,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
-    streams, AppState, OutputKind,
+    queue, streams, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -495,6 +495,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/transport/status", get(api::transport_status))
         .route("/api/v1/transport/load-file", post(api::load_audio_file))
         .route("/api/v1/transport/load-input", post(api::load_live_input))
+        .route(
+            "/api/v1/transport/load-url",
+            post(netstream::load_url_route),
+        )
         .route("/api/v1/transport/mode", post(api::set_transport_mode))
         .route(
             "/api/v1/transport/playback-status",
@@ -550,6 +554,16 @@ async fn main() -> Result<()> {
             get(streams::get_zones).post(streams::set_zones),
         )
         .route("/stream/{file}", get(streams::serve_stream))
+        // Play queue (queue.rs)
+        .route(
+            "/api/v1/queue",
+            get(queue::get_queue).post(queue::add).delete(queue::clear),
+        )
+        .route("/api/v1/queue/move", post(queue::move_item))
+        .route("/api/v1/queue/play", post(queue::play))
+        .route("/api/v1/queue/next", post(queue::next))
+        .route("/api/v1/queue/previous", post(queue::previous))
+        .route("/api/v1/queue/{id}", delete(queue::remove))
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
         // API token

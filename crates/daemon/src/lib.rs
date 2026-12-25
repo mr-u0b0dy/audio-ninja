@@ -10,9 +10,11 @@ pub mod auth;
 pub mod calibrate;
 pub mod engine;
 pub mod events;
+pub mod netstream;
 pub mod origin_guard;
 pub mod persist;
 pub mod processing;
+pub mod queue;
 pub mod streams;
 
 pub use audio_engine::OutputKind;
@@ -35,6 +37,8 @@ pub struct AppState {
     pub calibration: Arc<calibrate::CalibrationService>,
     /// Live events for `GET /api/v1/events`.
     pub events: Arc<events::EventHub>,
+    /// The play queue (`/api/v1/queue`).
+    pub queue: Arc<queue::PlayQueue>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -81,6 +85,7 @@ impl AppState {
                 calibrate::system_recorder(),
             )),
             events: Arc::new(events::EventHub::new()),
+            queue: Arc::new(queue::PlayQueue::default()),
         }
     }
 
@@ -165,6 +170,9 @@ impl AppState {
                 ));
             }
         }
+
+        // The queue comes back as it was; nothing plays until asked.
+        self.queue.restore(&cfg.queue);
 
         for w in streams::restore_streams(self, &cfg.http_streams).await {
             handle.warn(w);

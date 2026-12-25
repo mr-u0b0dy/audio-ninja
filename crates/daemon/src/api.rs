@@ -1079,6 +1079,7 @@ pub fn playback_status_view(
         "mode": format!("{:?}", mode),
         "file": snap.file.as_ref().map(|p| p.to_string_lossy()),
         "live": snap.live,
+        "stream": snap.stream,
         "position": snap.position,
         "total_samples": media.and_then(|m| m.total_frames).unwrap_or(0),
         "sample_rate": media.map(|m| m.sample_rate).unwrap_or(48000),

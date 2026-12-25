@@ -12,6 +12,7 @@ use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
 use audio_ninja::live::{LiveInput, LiveStats};
 use audio_ninja::meter::ChannelLevels;
+use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
 use serde::Serialize;
@@ -63,6 +64,7 @@ pub(super) type Reply<T> = SyncSender<Result<T, ControlError>>;
 pub enum Command {
     Load(PathBuf, Reply<MediaInfo>),
     LoadLive(Box<LiveInput>, Reply<MediaInfo>),
+    LoadStream(Box<NetStream>, Reply<MediaInfo>),
     Play(Reply<()>),
     Pause,
     Stop,
@@ -158,6 +160,13 @@ pub struct EngineSnapshot {
     pub file: Option<PathBuf>,
     /// The live input being played instead of a file.
     pub live: Option<LiveStatus>,
+    /// The network stream being played instead of a file.
+    pub stream: Option<NetStreamStatus>,
+    /// Counts loads (file, live input or stream), so a watcher can tell
+    /// whether what it loaded is still what is loaded.
+    pub load_seq: u64,
+    /// Counts the times playback reached the end of what was loaded.
+    pub track_ends: u64,
     pub media: Option<MediaInfo>,
     /// Frames played (audible position).
     pub position: u64,
@@ -234,6 +243,12 @@ impl AudioEngineHandle {
     /// Play a live input instead of a file (stopped until Play).
     pub fn load_live(&self, input: LiveInput) -> Result<MediaInfo, String> {
         self.request(|r| Command::LoadLive(Box::new(input), r))
+            .map_err(|e| e.to_string())
+    }
+
+    /// Play a network stream instead of a file (stopped until Play).
+    pub fn load_stream(&self, stream: NetStream) -> Result<MediaInfo, String> {
+        self.request(|r| Command::LoadStream(Box::new(stream), r))
             .map_err(|e| e.to_string())
     }
 

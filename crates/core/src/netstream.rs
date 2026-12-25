@@ -14,7 +14,7 @@
 //! - **Reconnect**: when the connection fails, or a live stream (one with no
 //!   declared length) ends, the thread connects again after 0.5 s, doubling
 //!   up to 8 s, and gives up after [`NetStreamOptions::max_retries`]
-//!   attempts in a row. A stream with a declared length ends at its end, so
+//!   attempts in a row (after one retry, if no audio has come yet). A stream with a declared length ends at its end, so
 //!   a URL can be a track in the play queue.
 //! - **ICY metadata** ([`IcyReader`]): the de-facto SHOUTcast/Icecast
 //!   protocol: with `Icy-MetaData: 1` sent, the server answers
@@ -413,7 +413,14 @@ impl Worker {
                         delay = self.opts.first_retry;
                     }
                     failures += 1;
-                    if failures > self.opts.max_retries {
+                    // Before any audio came, one retry is enough to tell a
+                    // wrong URL from a hiccup; the caller is waiting.
+                    let limit = if out.is_some() {
+                        self.opts.max_retries
+                    } else {
+                        self.opts.max_retries.min(1)
+                    };
+                    if failures > limit {
                         self.shared.set_phase(Phase::Failed);
                         if let Some(tx) = first.take() {
                             let _ = tx.send(Err(error));
