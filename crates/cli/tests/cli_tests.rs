@@ -55,6 +55,19 @@ fn test_speaker_help() {
     assert!(stdout.contains("stats"));
 }
 
+/// Speakers join the daemon by themselves, so there is no search to start
+/// and no daemon to ask.
+#[test]
+fn test_speaker_discover_says_how_speakers_join() {
+    let output = run_cli(&["--daemon", "http://127.0.0.1:1", "speaker", "discover"]);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stdout.contains("join by themselves"), "{stdout}");
+    assert!(stdout.contains("audio-ninja sinks list"), "{stdout}");
+}
+
 #[test]
 fn test_layout_help() {
     let output = run_cli(&["layout", "--help"]);

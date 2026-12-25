@@ -44,35 +44,6 @@ fn main() {
 }
 ```
 
-### Network Streaming
-```rust
-// examples/network_sender.rs
-use audio_ninja::network::UdpRtpSender;
-use audio_ninja::AudioBlock;
-
-fn main() -> anyhow::Result<()> {
-    let mut sender = UdpRtpSender::new(
-        "0.0.0.0:0",
-        "192.168.1.100:5004",
-        12345
-    )?;
-    
-    // Enable FEC
-    sender.enable_fec(8);
-    
-    // Create audio block
-    let audio = AudioBlock {
-        channels: vec![vec![0.5; 480], vec![0.5; 480]],
-        sample_rate: 48000,
-    };
-    
-    sender.send_block(&audio)?;
-    println!("Sent audio block");
-    
-    Ok(())
-}
-```
-
 ### Room Calibration
 ```rust
 // examples/calibration_sweep.rs

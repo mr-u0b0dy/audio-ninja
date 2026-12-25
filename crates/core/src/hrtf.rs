@@ -135,8 +135,8 @@ impl HrtfDatabase {
         self.responses.insert(key, response);
     }
 
-    /// Load synthetic placeholder responses. These are not measured KEMAR
-    /// data and do not localize correctly; playback uses
+    /// Load synthetic test responses. Despite the name, these are not measured
+    /// KEMAR data and do not localize correctly; playback uses
     /// [`SphericalHeadVirtualizer`] instead.
     pub fn load_default_kemar(&mut self) -> Result<()> {
         // Create synthetic HRTF responses for testing

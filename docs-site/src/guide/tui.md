@@ -35,10 +35,9 @@ The main status screen showing:
 Management interface for connected speakers:
 - Lists all currently connected speakers
 - Shows speaker details (ID, status, capabilities)
-- Press [d] to initiate speaker discovery
+- Network speakers join by themselves; `audio-ninja sinks list` shows them
 
 **Commands**:
-- [d] - Discover speakers on the network
 - [↑↓] - Select speaker
 - [←→] - Switch tabs
 
@@ -161,7 +160,6 @@ The TUI fetches data from the daemon REST API:
 | `/api/v1/status` | Daemon status |
 | `/api/v1/info` | Daemon information |
 | `/api/v1/speakers` | List speakers |
-| `/api/v1/speakers/discover` | Start discovery |
 | `/api/v1/layout` | Current layout |
 | `/api/v1/transport/status` | Playback status |
 | `/api/v1/calibration/status` | Calibration status |
@@ -267,10 +265,9 @@ cargo run -p audio-ninja-cli --release -- tui
 
 # In TUI:
 # 1. Press [→] to go to Speakers screen
-# 2. Press [d] to discover speakers
-# 3. Press [→] to go to Layout screen
-# 4. View available presets
-# 5. Press [→] to go to Transport
-# 6. Press [p] to start playback
-# 7. Press [q] to quit
+# 2. Press [→] to go to Layout screen
+# 3. View available presets
+# 4. Press [→] to go to Transport
+# 5. Press [p] to start playback
+# 6. Press [q] to quit
 ```

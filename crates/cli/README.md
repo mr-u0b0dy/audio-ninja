@@ -38,7 +38,7 @@ audio-ninja stats
 # List all speakers
 audio-ninja speaker list
 
-# Discover speakers on the network
+# Show how network speakers join
 audio-ninja speaker discover
 
 # Get information about a specific speaker
@@ -133,11 +133,8 @@ It never sends that file's token to another computer.
 # Check daemon status
 audio-ninja status
 
-# Discover speakers
-audio-ninja speaker discover
-
-# Wait a few seconds, then list discovered speakers
-audio-ninja speaker list
+# List the outputs, network speakers included
+audio-ninja sinks list
 
 # Set stereo layout
 audio-ninja layout set stereo

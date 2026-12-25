@@ -4,24 +4,30 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[package.metadata]
+cargo-fuzz = true
+
 [dependencies]
 audio-ninja = { path = ".." }
 libfuzzer-sys = "0.4"
 
+# Not a member of the main workspace: it needs the nightly toolchain.
+[workspace]
+
 [[bin]]
-name = "fuzz_rtp_header"
-path = "fuzz_targets/fuzz_rtp_header.rs"
+name = "fuzz_speaker_protocol"
+path = "fuzz_targets/fuzz_speaker_protocol.rs"
 test = false
 doc = false
 
 [[bin]]
-name = "fuzz_sync_clock"
-path = "fuzz_targets/fuzz_sync_clock.rs"
+name = "fuzz_time_sync"
+path = "fuzz_targets/fuzz_time_sync.rs"
 test = false
 doc = false
 
 [[bin]]
-name = "fuzz_network_packet"
-path = "fuzz_targets/fuzz_network_packet.rs"
+name = "fuzz_ptp_message"
+path = "fuzz_targets/fuzz_ptp_message.rs"
 test = false
 doc = false

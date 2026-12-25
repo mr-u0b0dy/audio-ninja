@@ -158,7 +158,7 @@ fn draw_speakers(f: &mut Frame, area: Rect, app: &App) {
         text.push(Line::from(format!("{}", speakers)));
     } else {
         text.push(Line::from(Span::styled(
-            "No speakers connected. Press 'd' to discover.",
+            "None here. Network speakers join as outputs: audio-ninja sinks list",
             Style::default().fg(Color::Yellow),
         )));
     }

@@ -49,7 +49,6 @@ rtrb = "0.3"
 hound = "3.5"
 
 # Other
-bincode = "1.3"
 rand = "0.9"
 
 [profile.release]

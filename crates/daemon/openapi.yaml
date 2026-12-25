@@ -91,11 +91,15 @@ paths:
 
   /speakers/discover:
     post:
-      summary: Start speaker discovery
+      summary: Deprecated, does nothing
+      description: >-
+        Network speakers join by themselves and appear in `GET /sinks`. The route
+        stays so that existing clients don't get an error.
+      deprecated: true
       tags: [Speakers]
       responses:
         '202':
-          description: Discovery started
+          description: Accepted; nothing is started
 
   /speakers/{id}:
     get:
