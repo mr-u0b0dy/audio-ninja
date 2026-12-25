@@ -584,6 +584,8 @@ paths:
                   url: { type: string }
                   sample_rate: { type: integer, example: 44100 }
                   channels: { type: integer, example: 2 }
+                  channel_labels:
+                    $ref: '#/components/schemas/ChannelLabels'
                   codec: { type: string, example: mp3 }
                   stream:
                     $ref: '#/components/schemas/NetStreamStatus'
@@ -1489,6 +1491,15 @@ components:
         format: uuid
 
   schemas:
+    ChannelLabels:
+      type: array
+      description: >
+        What each channel is, in channel order, as an ITU-R BS.2051 label
+        (M+030 is front left). Empty when the file has a channel count
+        without a usual meaning.
+      items: { type: string }
+      example: [M+030, M-030]
+
     NetStreamStatus:
       type: object
       properties:
@@ -2306,6 +2317,8 @@ components:
         channels:
           type: integer
           example: 2
+        channel_labels:
+          $ref: '#/components/schemas/ChannelLabels'
         total_frames:
           type: integer
           format: int64
@@ -2652,6 +2665,11 @@ components:
           maximum: 0
           default: 0
           description: Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration.
+        spread:
+          type: string
+          enum: [front, fill]
+          default: front
+          description: Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy.
 
     SetTransportModeRequest:
       type: object

@@ -9,6 +9,7 @@
 use audio_ninja::hrtf::HeadphoneProfile;
 use audio_ninja::loudness::LoudnessTarget;
 use audio_ninja::render::{DRCPreset, ReferenceRenderer};
+use audio_ninja::spatial::Spread;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -44,6 +45,9 @@ pub struct ProcessingConfig {
     /// Playback volume in dB (0 is full; at the bottom of the range the
     /// output is silent). Not applied to the test tone or calibration.
     pub volume_db: f32,
+    /// Whether stereo and mono content plays on the front speakers only or
+    /// fills the room.
+    pub spread: Spread,
 }
 
 impl Default for ProcessingConfig {
@@ -54,6 +58,7 @@ impl Default for ProcessingConfig {
             headroom_db: 3.0,
             binaural: false,
             volume_db: 0.0,
+            spread: Spread::Front,
         }
     }
 }
@@ -162,6 +167,16 @@ mod tests {
         // Older settings files have no volume: full volume.
         let old: ProcessingConfig = serde_json::from_str(r#"{"headroom_db": 3.0}"#).unwrap();
         assert_eq!(old.volume_db, 0.0);
+    }
+
+    #[test]
+    fn test_spread_is_front_unless_set() {
+        // Older settings files have no spread.
+        let old: ProcessingConfig = serde_json::from_str(r#"{"headroom_db": 3.0}"#).unwrap();
+        assert_eq!(old.spread, Spread::Front);
+        let cfg: ProcessingConfig = serde_json::from_str(r#"{"spread": "fill"}"#).unwrap();
+        assert_eq!(cfg.spread, Spread::Fill);
+        assert!(serde_json::from_str::<ProcessingConfig>(r#"{"spread": "wide"}"#).is_err());
     }
 
     #[test]

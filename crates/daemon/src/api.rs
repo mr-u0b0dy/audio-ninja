@@ -1016,6 +1016,7 @@ pub async fn load_audio_file(
         "status": "loaded",
         "sample_rate": info.sample_rate,
         "channels": info.channels,
+        "channel_labels": info.channel_labels,
         "total_frames": info.total_frames,
         "codec": info.codec,
     })))

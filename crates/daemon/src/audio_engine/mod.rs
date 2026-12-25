@@ -7,14 +7,16 @@
 //! commands go in over a channel and state comes back as an [`EngineSnapshot`].
 //!
 //! ```text
-//! FileDecoder → meter(in) → ReferenceRenderer ─┬─ auto:   fit_channels → default sink
-//!                     (or the test tone)       └─ manual: bed per speaker → ChannelRouter
+//! FileDecoder → meter(in) → ReferenceRenderer ─┬─ auto:   default sink
+//!                     (or the test tone)       └─ manual: ChannelRouter
 //!                                                         (trim, delay) → one block per sink
 //!     → rtrb ring per sink → consumer (cpal callback | null thread)
 //! ```
 //!
-//! *Auto* routing (no routes) sends the rendered channels to the default sink
-//! by index. *Manual* routing wires each layout speaker to a sink channel.
+//! The renderer places the content's channels by position onto the *bed*: one
+//! channel per layout speaker, or per channel of the sink when there is no
+//! layout. *Auto* routing (no routes) plays it on the default sink, each
+//! speaker on the channel [`auto_channels`] gives it. *Manual* routing wires each layout speaker to a sink channel.
 //! The first sink is the master: it paces decoding and its consumed frames
 //! are the audible position. Other sinks take what fits; the rest is counted
 //! as overruns. Each sink's drift from the timeline is followed by
@@ -31,16 +33,22 @@ use std::time::{Duration, Instant};
 
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{FileDecoder, MediaInfo};
+use audio_ninja::layout::Label;
 use audio_ninja::live::{LiveInput, LiveRead};
-use audio_ninja::meter::{fit_channels, measure_into};
+use audio_ninja::meter::measure_into;
 use audio_ninja::netstream::{NetRead, NetStream};
 use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
-use audio_ninja::router::{validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix};
+use audio_ninja::router::{
+    stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
+};
 use audio_ninja::sink::{
     default_sink_id, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
 };
-use audio_ninja::AudioBlock;
+use audio_ninja::spatial::{
+    auto_channels, labels_for_count, room_labels, speakers_for_count, PositionMap, Spread,
+};
+use audio_ninja::{AudioBlock, SpeakerDescriptor};
 use tracing::{info, warn};
 
 pub use handle::{
@@ -182,7 +190,7 @@ impl Session {
 
 struct Tone {
     speaker: String,
-    /// Bed channel (manual) or output channel (auto) carrying the tone.
+    /// Bed channel carrying the tone.
     channel: usize,
     phase: f32,
     /// Where the loaded file was before the tone started.
@@ -193,7 +201,7 @@ struct Tone {
 
 struct Program {
     signal: Arc<Vec<f32>>,
-    /// Bed or output channel, and the frame the signal starts at.
+    /// Bed channel, and the frame the signal starts at.
     steps: Vec<(usize, u64)>,
     total: u64,
     /// Frames generated so far.
@@ -213,9 +221,20 @@ struct EngineThread {
     routes: Vec<Route>,
     /// Stereo-zone sinks, fed a downmix of the whole layout.
     zones: Vec<String>,
+    /// The layout's speaker ids, in order.
     layout: Vec<String>,
+    /// The same speakers, with where they stand.
+    room: Vec<SpeakerDescriptor>,
     /// How each layout speaker folds into a stereo zone, `(left, right)`.
     zone_gains: Vec<(f32, f32)>,
+    /// The auto sink's channel for each layout speaker, and as a map.
+    auto_channels: Vec<Option<usize>>,
+    auto_wiring: PositionMap,
+    /// Folds the bed onto the auto sink while stereo zones need the whole
+    /// bed; otherwise the renderer places content on that sink itself.
+    sink_fold: Option<PositionMap>,
+    /// The bed is in the auto sink's channel order, not the layout's.
+    bed_for_sink: bool,
     outputs: Option<Outputs>,
     session: Option<Session>,
     tone: Option<Tone>,
@@ -257,7 +276,12 @@ impl EngineThread {
             routes: Vec::new(),
             zones: Vec::new(),
             layout: Vec::new(),
+            room: Vec::new(),
             zone_gains: Vec::new(),
+            auto_channels: Vec::new(),
+            auto_wiring: PositionMap::by_index(0, 0),
+            sink_fold: None,
+            bed_for_sink: false,
             outputs: None,
             session: None,
             tone: None,
@@ -356,6 +380,7 @@ impl EngineThread {
                     self.volume = cfg.volume_gain();
                 }
                 self.snap.processing = cfg;
+                self.place_session();
             }
             Command::SetLayout(speakers, zone_gains, reply) => {
                 let r = self.set_layout(speakers, zone_gains);
@@ -486,7 +511,7 @@ impl EngineThread {
         let router = self.build_router(&sinks, rate)?;
         Ok(Outputs {
             routed: self.routed_count(ids),
-            zone_mix: ZoneDownmix::from_gains(self.zone_gains.clone()),
+            zone_mix: self.zone_mix(&sinks, self.routed_count(ids)),
             sinks,
             rate,
             router,
@@ -515,11 +540,12 @@ impl EngineThread {
                 .all(|s| s.channels() >= self.needed_channels(s.id()));
             if o.rate == rate && o.ids() == ids && wide_enough {
                 let router = self.build_router(&o.sinks, rate)?;
-                let zone_mix = ZoneDownmix::from_gains(self.zone_gains.clone());
+                let zone_mix = self.zone_mix(&o.sinks, o.routed);
                 if let Some(o) = &mut self.outputs {
                     o.router = router;
                     o.zone_mix = zone_mix;
                 }
+                self.wire_auto_sink();
                 return Ok(false);
             }
         }
@@ -544,6 +570,7 @@ impl EngineThread {
         info!("audio outputs: {} at {rate} Hz", outputs.ids().join(", "));
         self.snap.output_name = Some(outputs.ids().join(", "));
         self.outputs = Some(outputs);
+        self.wire_auto_sink();
         Ok(true)
     }
 
@@ -617,6 +644,92 @@ impl EngineThread {
             Some(r) if r.to_rate() == o.rate => r.reset(),
             _ => s.resampler = Some(Resampler::new(from, o.rate, s.media.channels)),
         }
+        self.place_session();
+    }
+
+    /// Tell the session's renderer where its channels go: onto the layout's
+    /// speakers, or without a layout onto the sink's channels.
+    fn place_session(&mut self) {
+        let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
+            return;
+        };
+        let auto_sink = (o.router.is_none() && o.routed > 0).then(|| o.master().channels());
+        self.sink_fold = None;
+        // The speakers content is placed on, and their channels when what is
+        // rendered goes to the auto sink as it is.
+        let mut speakers = self.room.clone();
+        let mut wires = None;
+        if let (Some(sink), false) = (auto_sink, self.room.is_empty()) {
+            // Auto routing reaches only the speakers the sink has channels
+            // for, so the others' share goes to those.
+            let (reached, channels): (Vec<_>, Vec<_>) = self
+                .room
+                .iter()
+                .zip(&self.auto_channels)
+                .filter_map(|(s, c)| Some((s.clone(), (*c)?)))
+                .unzip();
+            if o.routed < o.sinks.len() {
+                // Stereo zones carry the whole layout all the same: then the
+                // bed is that, and the sink's copy is folded.
+                let own = room_labels(&self.room);
+                let fold = PositionMap::new(&own, &reached, Spread::Front);
+                self.sink_fold = Some(fold.rewired(&channels, sink));
+            } else {
+                speakers = reached;
+                wires = Some((channels, sink));
+            }
+        }
+        let place = |labels: &[Label], channels: usize, spread: Spread| {
+            if speakers.is_empty() {
+                return PositionMap::for_sink(labels, channels, auto_sink.unwrap_or(2), spread);
+            }
+            let map = PositionMap::for_room(labels, channels, &speakers, spread);
+            match &wires {
+                Some((wires, sink)) => map.rewired(wires, *sink),
+                None => map,
+            }
+        };
+        let media = &s.media;
+        let content = place(
+            &media.channel_labels,
+            media.channels,
+            self.snap.processing.spread,
+        );
+        let ears = labels_for_count(2).unwrap_or_default();
+        let headphones = place(&ears, 2, Spread::Front);
+        s.renderer.set_placement(content, headphones);
+        // Glide only while playing, and only between beds that mean the same.
+        let for_sink = wires.is_some();
+        if self.snap.state != PlayState::Playing || self.bed_for_sink != for_sink {
+            s.renderer.settle_placement();
+        }
+        self.bed_for_sink = for_sink;
+    }
+
+    /// Work out which channel of the auto sink each layout speaker plays on.
+    fn wire_auto_sink(&mut self) {
+        let channels = match &self.outputs {
+            Some(o) if o.routed > 0 => o.master().channels(),
+            _ => 0,
+        };
+        self.auto_channels = auto_channels(&self.room, channels);
+        self.auto_wiring = PositionMap::wiring(&self.auto_channels, channels);
+    }
+
+    /// How the bed folds into the stereo zones.
+    fn zone_mix(&self, sinks: &[Box<dyn SpeakerSink>], routed: usize) -> ZoneDownmix {
+        if !self.layout.is_empty() {
+            return ZoneDownmix::from_gains(self.zone_gains.clone());
+        }
+        // Without a layout the bed is the auto sink's channels, or stereo.
+        let channels = match sinks.first() {
+            Some(s) if routed > 0 => s.channels(),
+            _ => 2,
+        };
+        ZoneDownmix::from_gains(match speakers_for_count(channels) {
+            Some(speakers) => speakers.iter().map(stereo_zone_gains_for).collect(),
+            None => vec![(1.0, 0.0), (0.0, 1.0)],
+        })
     }
 
     /// Apply a routing or default-sink change to whatever is playing.
@@ -659,9 +772,10 @@ impl EngineThread {
 
     fn set_layout(
         &mut self,
-        speakers: Vec<String>,
+        room: Vec<SpeakerDescriptor>,
         zone_gains: Vec<(f32, f32)>,
     ) -> Result<(), ControlError> {
+        let speakers: Vec<String> = room.iter().map(|s| s.id.clone()).collect();
         let before = self.routes.len();
         self.routes.retain(|r| speakers.contains(&r.speaker_id));
         if self.routes.len() != before {
@@ -678,6 +792,7 @@ impl EngineThread {
             self.stop_tone();
         }
         self.layout = speakers;
+        self.room = room;
         self.zone_gains = zone_gains;
         self.snap.layout_speakers = self.layout.clone();
         self.snap.routes = self.routes.clone();
@@ -841,6 +956,7 @@ impl EngineThread {
             draining: false,
             at_end: false,
         });
+        self.place_session();
         Ok(media)
     }
 
@@ -1038,10 +1154,10 @@ impl EngineThread {
         Ok(resume_at)
     }
 
-    /// The bed channel (manual) or output channel (auto) for a speaker.
+    /// The bed channel for a speaker, if its sink has a channel for it.
     fn tone_channel(&self, index: usize, speaker: &str) -> Result<usize, ControlError> {
         let o = self.outputs.as_ref().unwrap();
-        if o.router.is_none() && index >= o.master().channels() {
+        if o.router.is_none() && self.auto_channels.get(index).copied().flatten().is_none() {
             return Err(ControlError::Invalid(format!(
                 "speaker {speaker} has no channel on {} ({} channels); route it first",
                 o.master().id(),
@@ -1170,15 +1286,10 @@ impl EngineThread {
         }
     }
 
-    /// One block of the test tone, laid out like the renderer's output.
+    /// One block of the test tone: a bed with one channel per speaker.
     fn tone_block(&mut self) -> AudioBlock {
-        let o = self.outputs.as_ref().unwrap();
-        let width = if o.router.is_some() {
-            self.layout.len()
-        } else {
-            o.master().channels()
-        };
-        let rate = o.rate;
+        let rate = self.outputs.as_ref().unwrap().rate;
+        let width = self.layout.len();
         let tone = self.tone.as_mut().unwrap();
         let mut block = AudioBlock::silence(width, BLOCK_FRAMES, rate);
         if let Some(p) = &mut tone.program {
@@ -1206,7 +1317,8 @@ impl EngineThread {
         block
     }
 
-    /// Route one rendered block to the sinks and update the output meters.
+    /// Send one block to the sinks and update the output meters. The block is
+    /// the bed, or in auto mode without stereo zones what the auto sink plays.
     fn emit(&mut self, rendered: &AudioBlock) {
         let Some(o) = &mut self.outputs else { return };
         let frames = rendered.frame_len();
@@ -1216,8 +1328,7 @@ impl EngineThread {
             Some(router) => {
                 // A signal plan measures the bare speakers.
                 router.set_bypass(self.tone.as_ref().is_some_and(|t| t.program.is_some()));
-                let bed = fit_channels(rendered, self.layout.len());
-                router.process(&bed, &mut o.blocks);
+                router.process(rendered, &mut o.blocks);
                 measure_into(&o.blocks[0], &mut self.snap.output_levels);
                 update_speaker_levels(
                     &mut self.snap.speaker_levels,
@@ -1230,30 +1341,33 @@ impl EngineThread {
                 }
             }
             None if o.routed > 0 => {
-                let fitted = fit_channels(rendered, o.master().channels());
-                measure_into(&fitted, &mut self.snap.output_levels);
-                update_speaker_levels(
-                    &mut self.snap.speaker_levels,
-                    &self.layout,
-                    &self.snap.output_levels,
-                );
-                write_block(o.sinks[0].as_mut(), &fitted, pts, &mut self.interleaved);
-                tap_block(self.tap.as_ref(), o.sinks[0].id(), &fitted);
+                let channels = o.master().channels();
+                o.blocks
+                    .resize_with(1, || AudioBlock::silence(0, 0, o.rate));
+                let fitted = &mut o.blocks[0];
+                match (&self.tone, &self.sink_fold) {
+                    (Some(_), _) => self.auto_wiring.process(rendered, fitted),
+                    (None, Some(fold)) => fold.process(rendered, fitted),
+                    (None, None) => fitted.clone_from(rendered),
+                }
+                fitted.channels.resize_with(channels, || vec![0.0; frames]);
+                let fitted = &o.blocks[0];
+                measure_into(fitted, &mut self.snap.output_levels);
+                let levels: Vec<_> = self
+                    .auto_channels
+                    .iter()
+                    .map(|c| c.and_then(|c| self.snap.output_levels.get(c)).copied())
+                    .map(Option::unwrap_or_default)
+                    .collect();
+                update_speaker_levels(&mut self.snap.speaker_levels, &self.layout, &levels);
+                write_block(o.sinks[0].as_mut(), fitted, pts, &mut self.interleaved);
+                tap_block(self.tap.as_ref(), o.sinks[0].id(), fitted);
             }
             None => {}
         }
         // Stereo zones carry the whole layout, folded into two channels.
         if o.routed < o.sinks.len() {
-            let bed = if self.layout.is_empty() {
-                fit_channels(rendered, 2)
-            } else {
-                fit_channels(rendered, self.layout.len())
-            };
-            if self.layout.is_empty() {
-                o.zone_block.clone_from(&bed);
-            } else {
-                o.zone_mix.process(&bed, &mut o.zone_block);
-            }
+            o.zone_mix.process(rendered, &mut o.zone_block);
             if o.routed == 0 {
                 measure_into(&o.zone_block, &mut self.snap.output_levels);
             }

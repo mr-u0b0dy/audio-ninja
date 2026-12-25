@@ -173,46 +173,6 @@ fn test_layout_from_name_5_1() {
 }
 
 #[test]
-fn test_downmix_5_1_to_stereo() {
-    let input = vec![
-        vec![1.0; 100], // FL
-        vec![1.0; 100], // FR
-        vec![1.0; 100], // C
-        vec![0.5; 100], // LFE
-        vec![0.5; 100], // SL
-        vec![0.5; 100], // SR
-    ];
-
-    let output = downmix_channels(&input, 2);
-    assert_eq!(output.len(), 2);
-    assert_eq!(output[0].len(), 100);
-    assert_eq!(output[1].len(), 100);
-
-    // Check center was mixed in
-    assert!(output[0][0] > 1.0);
-    assert!(output[1][0] > 1.0);
-}
-
-#[test]
-fn test_upmix_stereo_to_5_1() {
-    let input = vec![
-        vec![1.0; 100], // L
-        vec![1.0; 100], // R
-    ];
-
-    let output = upmix_channels(&input, 6);
-    assert_eq!(output.len(), 6);
-
-    // Original channels preserved
-    assert_eq!(output[0], input[0]);
-    assert_eq!(output[1], input[1]);
-
-    // Extra channels are silence
-    assert_eq!(output[2][0], 0.0);
-    assert_eq!(output[5][0], 0.0);
-}
-
-#[test]
 fn test_vbap_stereo_center() {
     use audio_ninja::Position3;
 

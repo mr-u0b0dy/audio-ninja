@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Any mix on any speakers (roadmap L3)**: content is placed by position instead of by channel
+  number. Each channel plays on the speaker with its position; without one, it is panned between
+  the two around it (or, behind a stereo pair, goes to the nearer one), and height channels
+  without height speakers play at ear level in the same direction. Every channel keeps its
+  energy. What the channels are comes from the file (WAV mask, FLAC, Vorbis, Opus, ALAC, IAMF),
+  or from their number up to 7.1.4 and 22.2, and shows as `channel_labels` when it is loaded.
+  New `spread` setting (`POST /processing`, `processing set --spread fill`) plays stereo and mono
+  on every speaker instead of the front ones. Tested in simulation only.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).
@@ -117,6 +125,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **Fold-downs keep each channel's energy (roadmap L3)**: on a stereo output, surrounds are no
+  longer 3 dB down and a mono file plays 3 dB lower on each of the two speakers (it used to play
+  at full level on both). In a room with a centre speaker, mono plays there. Sides and backs of a
+  7.1 file are no longer swapped on a routed 7.1 layout. The library's `downmix_channels`,
+  `upmix_channels` and `fit_channels` are gone; use `spatial::PositionMap`.
 - **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
   nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)

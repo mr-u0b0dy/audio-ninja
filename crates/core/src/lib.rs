@@ -25,6 +25,7 @@ pub mod render;
 pub mod resample;
 pub mod router;
 pub mod sink;
+pub mod spatial;
 pub mod speaker;
 pub mod speaker_proto;
 pub mod timesync;

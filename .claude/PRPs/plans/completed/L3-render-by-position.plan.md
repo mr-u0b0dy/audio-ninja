@@ -40,7 +40,9 @@ channels, and a custom layout gets whatever its order says. `mapping::downmix_ch
 6. **Engine**: the map runs inside `ReferenceRenderer`, after loudness/DRC and before the
    limiter, so the limiter protects what the speakers actually get. Its output is the bed
    (one channel per layout speaker); auto routing without a layout uses the standard layout
-   for the sink's channel count. Map changes ramp over one block.
+   for the sink's channel count, and with one puts each speaker on its own channel of the
+   device (WAVE order), so a 7.1 device keeps its backs and sides. Map changes ramp over one
+   block.
 7. **Remove** `downmix_channels`, `upmix_channels`, `fit_channels`.
 
 ## Decisions

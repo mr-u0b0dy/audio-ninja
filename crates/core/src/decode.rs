@@ -11,12 +11,13 @@
 //! - libiamf for IAMF: standalone `.iamf` streams and IAMF in MP4
 //!   (cargo feature `iamf`, on by default).
 
+use crate::layout::{Label, Layer};
 use crate::AudioBlock;
 use serde::Serialize;
 use std::fs::File;
 use std::path::Path;
 
-use symphonia::core::audio::SampleBuffer;
+use symphonia::core::audio::{Channels, SampleBuffer};
 use symphonia::core::codecs::{Decoder as SymDecoder, DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
@@ -48,6 +49,75 @@ pub struct MediaInfo {
     pub total_frames: Option<u64>,
     /// Codec short name, e.g. `pcm_s16le` or `flac`.
     pub codec: String,
+    /// What each channel is, in channel order: its ITU-R BS.2051 label.
+    /// Empty when nothing says (an unusual channel count).
+    pub channel_labels: Vec<Label>,
+}
+
+/// The labels of a WAVE-style channel mask, in channel order (lowest bit
+/// first). Files without a mask are given the lowest bits for their channel
+/// count; past 5.1 that names channels no mix uses, so such a mask is read
+/// by count instead.
+fn labels_from_mask(mask: Channels) -> Vec<Label> {
+    use Layer::{Middle, Top, Upper};
+    let count = mask.count();
+    let unspecified = count > 6 && mask.bits() == (1u32 << count) - 1;
+    if unspecified {
+        return crate::spatial::labels_for_count(count).unwrap_or_default();
+    }
+    let has = |c: Channels| mask.contains(c);
+    // One pair of surrounds, tagged as sides or as backs, is the 5.1 pair;
+    // without a centre the backs are those of quad.
+    let (side, back) = if has(Channels::SIDE_LEFT) && has(Channels::REAR_LEFT) {
+        (90, 135)
+    } else if has(Channels::FRONT_CENTRE) {
+        (110, 110)
+    } else {
+        (90, 135)
+    };
+    let table = [
+        (Channels::FRONT_LEFT, Middle, 30),
+        (Channels::FRONT_RIGHT, Middle, -30),
+        (Channels::FRONT_CENTRE, Middle, 0),
+        (Channels::REAR_LEFT, Middle, back),
+        (Channels::REAR_RIGHT, Middle, -back),
+        (Channels::FRONT_LEFT_CENTRE, Middle, 15),
+        (Channels::FRONT_RIGHT_CENTRE, Middle, -15),
+        (Channels::REAR_CENTRE, Middle, 180),
+        (Channels::SIDE_LEFT, Middle, side),
+        (Channels::SIDE_RIGHT, Middle, -side),
+        (Channels::TOP_CENTRE, Top, 0),
+        (Channels::TOP_FRONT_LEFT, Upper, 45),
+        (Channels::TOP_FRONT_CENTRE, Upper, 0),
+        (Channels::TOP_FRONT_RIGHT, Upper, -45),
+        (Channels::TOP_REAR_LEFT, Upper, 135),
+        (Channels::TOP_REAR_CENTRE, Upper, 180),
+        (Channels::TOP_REAR_RIGHT, Upper, -135),
+        (Channels::REAR_LEFT_CENTRE, Middle, 160),
+        (Channels::REAR_RIGHT_CENTRE, Middle, -160),
+        (Channels::FRONT_LEFT_WIDE, Middle, 60),
+        (Channels::FRONT_RIGHT_WIDE, Middle, -60),
+        (Channels::FRONT_LEFT_HIGH, Upper, 30),
+        (Channels::FRONT_CENTRE_HIGH, Upper, 0),
+        (Channels::FRONT_RIGHT_HIGH, Upper, -30),
+    ];
+    // A lone channel is mono, whichever speaker its codec names.
+    if count == 1 && mask == Channels::FRONT_LEFT {
+        return vec![Label::Position {
+            layer: Middle,
+            angle: 0,
+        }];
+    }
+    mask.iter()
+        .filter_map(|c| match c {
+            Channels::LFE1 => Some(Label::Lfe(1)),
+            Channels::LFE2 => Some(Label::Lfe(2)),
+            _ => table
+                .iter()
+                .find(|(t, _, _)| *t == c)
+                .map(|&(_, layer, angle)| Label::Position { layer, angle }),
+        })
+        .collect()
 }
 
 /// Decodes one audio track of a file into fixed-size blocks.
@@ -202,6 +272,7 @@ impl SymphoniaSource {
             channels,
             total_frames: params.n_frames,
             codec,
+            channel_labels: params.channels.map(labels_from_mask).unwrap_or_default(),
         };
         let track_id = track.id;
 
@@ -354,6 +425,7 @@ impl SymphoniaSource {
 
         if self.info.channels == 0 {
             self.info.channels = src_channels;
+            self.info.channel_labels = labels_from_mask(spec.channels);
             self.pending = vec![Vec::new(); src_channels];
         }
         let channels = self.info.channels;

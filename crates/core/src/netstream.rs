@@ -37,8 +37,8 @@ use symphonia::core::io::{MediaSourceStream, ReadOnlySource};
 use symphonia::core::probe::Hint;
 
 use crate::decode::{DecodeError, FileDecoder, MediaInfo};
-use crate::meter::fit_channels;
 use crate::resample::Resampler;
+use crate::spatial::{speaker_at, PositionMap, Spread};
 use crate::AudioBlock;
 
 /// Audio buffered before playback starts, and again after an underrun.
@@ -524,6 +524,24 @@ impl Worker {
         o.resampler = (info.sample_rate != o.info.sample_rate)
             .then(|| Resampler::new(info.sample_rate, o.info.sample_rate, o.info.channels));
 
+        // Another channel layout than the first connection's: its channels go
+        // to the first one's by position.
+        let same = info.channels == o.info.channels
+            && (info.channel_labels == o.info.channel_labels || info.channel_labels.is_empty());
+        let map = (!same).then(|| {
+            let first: Vec<_> = o
+                .info
+                .channel_labels
+                .iter()
+                .map(|&l| speaker_at(l))
+                .collect();
+            if first.len() == o.info.channels {
+                PositionMap::for_room(&info.channel_labels, info.channels, &first, Spread::Front)
+            } else {
+                PositionMap::by_index(info.channels, o.info.channels)
+            }
+        });
+
         let mut played = false;
         loop {
             if self.stopped() {
@@ -531,10 +549,13 @@ impl Worker {
             }
             match decoder.read_block(DECODE_FRAMES) {
                 Ok(Some(block)) => {
-                    let block = if block.channels.len() == o.info.channels {
-                        block
-                    } else {
-                        fit_channels(&block, o.info.channels)
+                    let block = match &map {
+                        Some(m) => {
+                            let mut fitted = AudioBlock::silence(0, 0, block.sample_rate);
+                            m.process(&block, &mut fitted);
+                            fitted
+                        }
+                        None => block,
                     };
                     let block = match &mut o.resampler {
                         Some(r) => r.process(&block),

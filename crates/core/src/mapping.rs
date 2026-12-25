@@ -54,52 +54,6 @@ pub fn vbap_stereo(object_pos: &Position3, speakers: &[SpeakerDescriptor]) -> Ve
     gains
 }
 
-/// Downmix N channels to M channels using basic rules.
-pub fn downmix_channels(input: &[Vec<f32>], target_count: usize) -> Vec<Vec<f32>> {
-    if input.is_empty() || target_count == 0 {
-        return vec![];
-    }
-
-    let frame_len = input[0].len();
-
-    if input.len() == target_count {
-        return input.to_vec();
-    }
-
-    if input.len() > target_count {
-        // Simple truncation or mix
-        if target_count == 2 && input.len() >= 5 {
-            // 5.1 to stereo: FL+C/2, FR+C/2
-            let mut left = input[0].clone();
-            let mut right = input[1].clone();
-
-            if input.len() > 2 {
-                // Add center to both
-                for i in 0..frame_len {
-                    left[i] += input[2][i] * 0.707;
-                    right[i] += input[2][i] * 0.707;
-                }
-            }
-
-            return vec![left, right];
-        }
-
-        return input[..target_count].to_vec();
-    }
-
-    // Upmix: pad with silence
-    let mut output = input.to_vec();
-    while output.len() < target_count {
-        output.push(vec![0.0; frame_len]);
-    }
-    output
-}
-
-/// Upmix M channels to N channels with simple duplication or silence.
-pub fn upmix_channels(input: &[Vec<f32>], target_count: usize) -> Vec<Vec<f32>> {
-    downmix_channels(input, target_count)
-}
-
 /// Preset speakers: `(id, name, label, azimuth, elevation)`, azimuth in the
 /// app's convention (positive to the right). Ids are the ones v0.1 used, so
 /// routes saved against them keep working.

@@ -275,6 +275,7 @@ pub async fn load_url_route(
         "url": req.url,
         "sample_rate": info.sample_rate,
         "channels": info.channels,
+        "channel_labels": info.channel_labels,
         "codec": info.codec,
         "stream": status,
     })))

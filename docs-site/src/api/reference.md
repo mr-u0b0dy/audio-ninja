@@ -302,10 +302,15 @@ recognised from the file's contents. Loading stops playback of any previous file
   "status": "loaded",
   "sample_rate": 48000,
   "channels": 6,
+  "channel_labels": ["M+030", "M-030", "M+000", "LFE1", "M+110", "M-110"],
   "total_frames": 14400000,
   "codec": "flac"
 }
 ```
+
+`channel_labels` says what each channel is, as an ITU-R BS.2051 label. The channels play on
+the speakers at those positions (see [Any mix on any room](../spatial/position.md)). It is
+empty when the file's channel count has no usual meaning.
 
 For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`, and `channels` is the
 speaker layout the stream is decoded to (see
@@ -338,6 +343,7 @@ slow). Loading stops any file, input or other stream. Then call `POST /transport
   "url": "https://radio.example/stream.mp3",
   "sample_rate": 44100,
   "channels": 2,
+  "channel_labels": ["M+030", "M-030"],
   "codec": "mp3",
   "stream": {
     "url": "https://radio.example/stream.mp3",
@@ -474,7 +480,7 @@ and `total_samples` is `0`; otherwise `stream` is `null`.
 ### Processing
 
 #### `GET /processing`
-Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → limiter (headroom) → volume.
+Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → placing the channels on the speakers → limiter (headroom) → volume.
 
 **Response:**
 ```json
@@ -483,7 +489,8 @@ Get the processing chain settings. Processing runs in this order: DRC → loudne
   "drc": null,
   "headroom_db": 3.0,
   "binaural": false,
-  "volume_db": 0.0
+  "volume_db": 0.0,
+  "spread": "front"
 }
 ```
 
@@ -497,7 +504,8 @@ Replace the settings. Omitted fields take their defaults (shown above), so send 
   "drc": "music",
   "headroom_db": 6.0,
   "binaural": true,
-  "volume_db": -12.0
+  "volume_db": -12.0,
+  "spread": "fill"
 }
 ```
 
@@ -508,6 +516,7 @@ Replace the settings. Omitted fields take their defaults (shown above), so send 
 | `headroom_db` | 0.1…20.0 |
 | `binaural` | `true` downmixes to binaural stereo for headphones |
 | `volume_db` | −80…0: playback volume, ramped over one block. −80 is silent. It comes after the limiter, and the test tone and calibration sweeps ignore it |
+| `spread` | `"front"` plays stereo and mono on the front speakers only, `"fill"` on every speaker at the same total energy (see [Any mix on any room](../spatial/position.md#stereo-in-a-surround-room)) |
 
 **Response:** `200 OK` with the applied settings, or `400 Bad Request` with `{"error": "..."}`.
 
@@ -686,8 +695,11 @@ A **sink** is a destination for audio, named by a stable id:
 
 **Routing** decides which sink channel each layout speaker plays on:
 
-- **Auto** (no routes): the rendered channels go to the *default sink* in order. A 5.1 file
-  on a stereo device folds down to stereo.
+- **Auto** (no routes): everything plays on the *default sink*. One with 1 to 8 channels is taken to
+  have the usual speakers in WAVE order (5.1 is L R C LFE Ls Rs, 7.1 has its backs before
+  its sides), and each layout speaker plays on its own channel there. A layout with other
+  speakers goes in order, speaker 1 on channel 1. A 5.1 file on a stereo device folds down
+  to stereo.
 - **Manual**: each speaker is wired to a channel of a sink, with its own trim and delay.
   Speakers without a route are silent. Several sinks can be used at once; the first sink
   named in the routes is the *master*, which paces playback and defines the position.
@@ -1149,7 +1161,8 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
 
 - When a sink cannot run at the file's sample rate (AES67 runs only at 48 or 96 kHz, Sendspin at 44.1 or 48 kHz), the file is resampled to the first of 48, 44.1 and 96 kHz that every routed sink accepts. The open sinks' `sample_rate` shows the rate in use. Files play at their own rate whenever the sinks allow it.
 - Sinks on different devices run on different clocks and drift apart over long playback; the master sink paces playback and the others drop audio when full (counted as `overruns`). Each sink follows the schedule by skipping or repeating single frames (`slipped_frames`), at most 4 every 100 ms; a slip is a one-sample discontinuity, much quieter than a dropout but not the seamless correction resampling at a varying ratio would give.
-- In auto mode, channel counts are matched simply: mono plays on the front left and right, quad, 5.1 and 7.1 fold down to stereo (ITU-R BS.775, LFE dropped) or mono, 7.1 folds to 5.1, and other combinations keep the first channels (extra sink channels stay silent). In manual mode the file's channels map to layout speakers by position, with no upmix.
+- Files with a channel count that has no usual meaning (9 channels, say) have no positions: channel 1 plays on the layout's first speaker, and so on. Without a layout, the same goes for sinks with more than 8 channels, as long as the file fits.
+- There is no bass management yet: the LFE channel plays on the subwoofers as it is, and is dropped when the layout has none.
 - Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
 - Loudness normalization measures each file as it plays: the gain settles within a few seconds of the start of a track (see [Loudness](../processing/loudness.md)).
 - A live input is captured from a device, not from one application: for the computer's

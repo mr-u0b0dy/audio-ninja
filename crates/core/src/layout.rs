@@ -127,6 +127,13 @@ impl fmt::Display for Label {
     }
 }
 
+/// Written as its text (`"M+030"`).
+impl serde::Serialize for Label {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
 /// Why a layout was refused.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum LayoutError {

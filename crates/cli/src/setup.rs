@@ -74,6 +74,10 @@ pub enum ProcessingCommands {
         /// Playback volume in dB, -80 (silent) to 0 (full)
         #[arg(long, allow_hyphen_values = true)]
         volume: Option<f32>,
+        /// Where stereo and mono play: front (front speakers only) or fill
+        /// (every speaker)
+        #[arg(long, value_parser = ["front", "fill"])]
+        spread: Option<String>,
     },
     /// Turn loudness, DRC and binaural off
     Off,
@@ -309,6 +313,7 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
             headroom,
             binaural,
             volume,
+            spread,
         } => {
             let mut cfg = client.get("/processing").await?;
             if let Some(l) = loudness {
@@ -325,6 +330,9 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
             }
             if let Some(v) = volume {
                 cfg["volume_db"] = json!(v);
+            }
+            if let Some(s) = spread {
+                cfg["spread"] = json!(s);
             }
             client.post("/processing", Some(cfg)).await?
         }
@@ -344,6 +352,9 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
         Some(v) if v <= -80.0 => println!("Volume:    muted"),
         Some(v) => println!("Volume:    {v} dB"),
         None => {}
+    }
+    if let Some(s) = cfg["spread"].as_str() {
+        println!("Stereo:    {s}");
     }
     println!(
         "Binaural:  {}",

@@ -185,7 +185,8 @@ npm run docs:clean     # Clear cache
 - ✅ speaker_proto, speaker, sink: native RTP speakers, Snapcast, Sendspin and AES67 outputs
 - ✅ clock, timesync, ptp: engine clock, UDP time sync, software PTP
 - ✅ latency: latency budget and alignment per output path
-- ✅ mapping: VBAP stereo panning, downmix/upmix, layout presets (2.0, 5.1)
+- ✅ mapping: VBAP stereo panning, layout presets (2.0 to 9.1.6)
+- ✅ spatial: content rendered by position onto any layout (labels, pairwise VBAP, spread)
 - ✅ vbap: full 3D VBAP for arbitrary speaker arrays with elevation support
 - ✅ hoa: Higher-Order Ambisonics (1st/2nd/3rd order, Basic/Max-rE/In-Phase modes)
 - ✅ hrtf: Binaural rendering with 4 headphone profiles (Flat, ClosedBack, OpenBack, IEM)

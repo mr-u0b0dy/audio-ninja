@@ -19,6 +19,7 @@
 mod mp4;
 
 use super::{DecodeError, MediaInfo};
+use crate::layout::Label;
 use crate::AudioBlock;
 use audio_ninja_iamf::{
     Configure, Decoder, DecoderConfig, ElementType, Error as IamfError, ErrorCode, Sample,
@@ -359,6 +360,35 @@ fn decode_layout(info: &StreamInfo) -> SoundSystem {
         .unwrap_or(SoundSystem::Stereo)
 }
 
+/// What each channel libiamf renders for `system` is, in its channel order.
+fn labels(system: SoundSystem) -> Vec<Label> {
+    let names: &[&str] = match system {
+        SoundSystem::Mono => &["M+000"],
+        SoundSystem::Stereo => &["M+030", "M-030"],
+        SoundSystem::Surround3_1_2 => &["M+030", "M-030", "M+000", "LFE1", "U+030", "U-030"],
+        SoundSystem::Surround5_1 => &["M+030", "M-030", "M+000", "LFE1", "M+110", "M-110"],
+        SoundSystem::Surround5_1_2 => &[
+            "M+030", "M-030", "M+000", "LFE1", "M+110", "M-110", "U+030", "U-030",
+        ],
+        SoundSystem::Surround5_1_4 => &[
+            "M+030", "M-030", "M+000", "LFE1", "M+110", "M-110", "U+030", "U-030", "U+110", "U-110",
+        ],
+        SoundSystem::Surround7_1 => &[
+            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135",
+        ],
+        SoundSystem::Surround7_1_2 => &[
+            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045", "U-045",
+        ],
+        SoundSystem::Surround7_1_4 => &[
+            "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045",
+            "U-045", "U+135", "U-135",
+        ],
+        // Not a layout `decode_layout` picks.
+        _ => &[],
+    };
+    names.iter().filter_map(|n| Label::parse(n)).collect()
+}
+
 fn map_err(e: IamfError) -> DecodeError {
     match e {
         IamfError::UnsupportedCodec { .. } => DecodeError::Unsupported(e.to_string()),
@@ -471,6 +501,7 @@ impl IamfSource {
                 channels: 0,
                 total_frames: None,
                 codec: format!("iamf/{}", codec.codec),
+                channel_labels: Vec::new(),
             },
             units: layout.units,
             next_unit: 0,
@@ -508,6 +539,7 @@ impl IamfSource {
         let channels = source.decoder.channels();
         source.info.sample_rate = source.decoder.sample_rate().unwrap_or(stream.sample_rate);
         source.info.channels = channels;
+        source.info.channel_labels = labels(source.config.layout);
         source.info.total_frames = Some(total);
         source.pending = vec![Vec::new(); channels];
         Ok(source)
@@ -745,6 +777,24 @@ mod tests {
         }
         let last = layout.units[2];
         assert_eq!(last.offset + last.len, s.len() as u64 - 4);
+    }
+
+    #[test]
+    fn every_decode_layout_names_its_channels() {
+        use SoundSystem::*;
+        for system in [
+            Mono,
+            Stereo,
+            Surround3_1_2,
+            Surround5_1,
+            Surround5_1_2,
+            Surround5_1_4,
+            Surround7_1,
+            Surround7_1_2,
+            Surround7_1_4,
+        ] {
+            assert_eq!(labels(system).len(), system.channel_count(), "{system:?}");
+        }
     }
 
     #[test]

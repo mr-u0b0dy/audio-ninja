@@ -154,6 +154,7 @@ pub fn channel(name: &str, rate: u32, channels: usize, target_ms: u32) -> (LiveW
                 channels,
                 total_frames: None,
                 codec: "live".into(),
+                channel_labels: crate::spatial::labels_for_count(channels).unwrap_or_default(),
             },
             name: name.to_string(),
             channels,

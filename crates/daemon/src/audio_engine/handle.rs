@@ -15,6 +15,7 @@ use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
+use audio_ninja::SpeakerDescriptor;
 use serde::Serialize;
 
 use super::{EngineThread, REPLY_TIMEOUT};
@@ -70,8 +71,8 @@ pub enum Command {
     Stop,
     Seek(u64),
     SetProcessing(ProcessingConfig),
-    /// Speaker ids in layout order, and each one's stereo-zone fold.
-    SetLayout(Vec<String>, Vec<(f32, f32)>, Reply<()>),
+    /// The layout's speakers, and each one's stereo-zone fold.
+    SetLayout(Vec<SpeakerDescriptor>, Vec<(f32, f32)>, Reply<()>),
     SetRouting(Vec<Route>, Reply<()>),
     SetZones(Vec<String>, Reply<()>),
     SetDefaultSink(String, Reply<()>),
@@ -281,25 +282,40 @@ impl AudioEngineHandle {
     /// Tell the engine the layout's speaker ids, in order. Routes for
     /// speakers that are gone are dropped.
     ///
-    /// Stereo zones fold the speakers by id; [`Self::apply_layout`] folds
-    /// them by label, kind and position instead.
+    /// Ids say little about a speaker: the presets' ids stand where the
+    /// presets have them, others straight ahead, and stereo zones fold by
+    /// id. [`Self::apply_layout`] knows where the speakers really are.
     pub fn set_layout(&self, speakers: Vec<String>) -> Result<(), ControlError> {
         let gains = speakers
             .iter()
             .map(|s| audio_ninja::router::stereo_zone_gains(s))
             .collect();
+        let presets = ["5.1", "9.1.6"].map(audio_ninja::SpeakerLayout::from_preset);
+        let wide = speakers.iter().any(|s| s == "RL" || s == "RR");
+        let speakers = speakers
+            .into_iter()
+            .map(|id| {
+                presets
+                    .iter()
+                    .skip(usize::from(wide))
+                    .flatten()
+                    .find_map(|p| p.by_id(&id).cloned())
+                    .unwrap_or_else(|| SpeakerDescriptor::new(id, 0.0, 0.0, 1.0))
+            })
+            .collect();
         self.request(|r| Command::SetLayout(speakers, gains, r))
     }
 
-    /// Give the engine a layout: its speaker ids in order (routes for
-    /// speakers that are gone are dropped), and how each speaker folds into
-    /// a stereo zone, decided from its label, kind and position.
+    /// Give the engine a layout. Content is placed on its speakers by
+    /// position; routes for speakers that are gone are dropped; how each
+    /// speaker folds into a stereo zone is decided from its label, kind and
+    /// position.
     pub fn apply_layout(&self, layout: &audio_ninja::SpeakerLayout) -> Result<(), ControlError> {
-        let ids = layout.ids();
+        let speakers = layout.speakers.clone();
         let gains = audio_ninja::router::ZoneDownmix::from_layout(layout)
             .gains()
             .to_vec();
-        self.request(|r| Command::SetLayout(ids, gains, r))
+        self.request(|r| Command::SetLayout(speakers, gains, r))
     }
 
     /// Replace the routes. An empty list returns to auto routing.

@@ -121,6 +121,7 @@ zones = ["http:kitchen"]
 headroom_db = 3.0
 binaural = false
 volume_db = -6.0
+spread = "front"
 loudness = "film_home"
 drc = "music"
 
@@ -243,6 +244,9 @@ can rename, move or relabel speakers later without losing their routes. Set it w
 `POST /api/v1/layout`; the [API reference](../api/reference.md#layout-configuration)
 has the details. Stereo zones fold a custom layout into stereo by each speaker's label
 or position, so ids don't need to follow any naming.
+
+A file made for another layout is placed on your speakers by position; see
+[Any mix on any room](../spatial/position.md).
 
 ## Logging
 

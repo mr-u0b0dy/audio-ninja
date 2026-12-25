@@ -864,6 +864,8 @@ function processingFromForm() {
         headroom_db: parseFloat(document.getElementById('headroomDb').value),
         binaural: document.getElementById('binauralEnabled').checked,
         volume_db: parseFloat(document.getElementById('volumeDb').value),
+        // Not on this page: keep what is set.
+        spread: appState.processing?.spread,
     };
 }
 
