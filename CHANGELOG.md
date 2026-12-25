@@ -63,6 +63,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI**: the dev-profile build jobs (`Build (<os> / dev)`) are gone; the Test job already compiles the dev profile. Release builds stay on Linux, macOS and Windows
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)
 - Logo path uses `public/` directory for correct Tauri production builds
+- `audio-ninja speaker discover` and the TUI's Speakers screen say that network speakers join
+  by themselves (`audio-ninja sinks list` shows them); they used to claim a search that never ran
+
+### Deprecated
+- `POST /api/v1/speakers/discover`: it never searched for anything. It still answers 202
+
+### Removed
+- **Legacy scaffolding in the `audio-ninja` crate (roadmap A2)**: modules `ble`, `control`,
+  `fec`, `ffmpeg`, `iamf`, `jitter`, `network`, `pipeline`, `sync` and `transport`, and the
+  speaker buffers and compensator in `latency`. Nothing in the engine used them. For IAMF
+  decoding use `audio-ninja-iamf`; for network speakers `speaker_proto` and `sink`; for clocks
+  `clock`, `timesync` and `ptp`
+- `bincode` and `uuid` dependencies of the `audio-ninja` crate
+- Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
 - **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`

@@ -149,7 +149,6 @@ cargo run -p audio-ninja-daemon --release -- \
 
 ```bash
 sudo useradd -r -s /bin/false -G audio audio-ninja
-sudo usermod -a -G bluetooth audio-ninja  # If using BLE
 ```
 
 #### 2. Create Directories

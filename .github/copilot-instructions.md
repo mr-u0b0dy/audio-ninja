@@ -20,7 +20,7 @@ This repo is an OSS wireless immersive audio platform (IAMF-first) with flexible
 - **Daemon-first**: Core audio engine runs in daemon service; GUI/CLI are thin clients
 - **REST API**: Daemon exposes HTTP API on port 8080 for control and monitoring
 - **Production-Ready**: Audio I/O abstraction complete, trait-based for pluggable backends (see Audio I/O section)
-- Maintain clear separation: iamf (parse/decode), render (object/channel mapping), transport (RTP/WebRTC-style, sync), control (BLE/WiFi), calibration (measurement/EQ), dsp (filters).
+- Maintain clear separation: iamf (`crates/iamf`, libiamf decoding), decode (files), render (object/channel mapping), sink (outputs), clock/timesync/ptp (sync), calibration (measurement/EQ), dsp (filters).
 - Renderer must support arbitrary layouts (2.0 through height layouts like 9.1.6) with downmix/upmix rules.
 - Transport should carry timestamps and support PTP/NTP-based skew correction.
 - Calibration flow: measure → solve delays/trims/EQ → apply via DSP configs (e.g., CamillaDSP/BruteFIR).
@@ -181,24 +181,21 @@ npm run docs:clean     # Clear cache
 - ✅ GitHub Actions Release: automated binary builds (x86_64/aarch64 Linux)
 
 ### Core Modules (Completed)
-- ✅ iamf-core: parse/render with element types (channel/object/scene), metadata, mix presentations
-- ✅ transport-sync: RTP packet format, PTP/NTP/System clock sync, jitter buffer, loopback transport
-- ✅ latency: per-speaker latency compensation, multi-speaker sync buffers
+- ✅ crates/iamf, crates/iamf-sys: libiamf decoder (not wired into playback yet)
+- ✅ speaker_proto, speaker, sink: native RTP speakers, Snapcast, Sendspin and AES67 outputs
+- ✅ clock, timesync, ptp: engine clock, UDP time sync, software PTP
+- ✅ latency: latency budget and alignment per output path
 - ✅ mapping: VBAP stereo panning, downmix/upmix, layout presets (2.0, 5.1)
 - ✅ vbap: full 3D VBAP for arbitrary speaker arrays with elevation support
 - ✅ hoa: Higher-Order Ambisonics (1st/2nd/3rd order, Basic/Max-rE/In-Phase modes)
 - ✅ hrtf: Binaural rendering with 4 headphone profiles (Flat, ClosedBack, OpenBack, IEM)
 - ✅ loudness: ITU-R BS.1770-4 measurement, normalization, headroom management
 - ✅ drc: Dynamic Range Control with Speech/Music/Cinema presets
-- ✅ ffmpeg: demuxer/decoder stubs for Opus/AAC/FLAC/PCM
-- ✅ pipeline: demux→decode→render pipeline with IamfRenderBlock output
-- ✅ network: UDP/RTP sender/receiver, mDNS discovery, multi-speaker broadcast
-- ✅ fec: XOR-based FEC, loss statistics, packet concealment (silence/repeat/interpolate)
-- ✅ ble: GATT profiles for speaker control, pairing, calibration, layout config
+- ✅ decode: WAV and FLAC files
 - ✅ calibration: Sweep generation, IR analysis, FIR/IIR filter design, DSP export
 
 ### Format Support & Codecs
-- Integrate real libiamf/AOM reference decoder (replace stubs)
+- Wire the libiamf decoder into playback
 - Add FFmpeg bindings for AC-3, E-AC-3, TrueHD decoding (licensing permitting)
 - Dolby Atmos metadata parser for object positioning and mix presentations
 - Support additional codecs: Opus, AAC, FLAC beyond PCM
@@ -215,14 +212,12 @@ npm run docs:clean     # Clear cache
 ### Transport & Networking
 - ✅ Real UDP/RTP sender and receiver (replace loopback)
 - ✅ mDNS service discovery for speaker announcement/discovery
-- ✅ Packet loss handling and FEC (Forward Error Correction)
 - WiFi Direct peer-to-peer mode
 - RTSP session management
 - Sample-accurate sync across speakers (±5ms tolerance initially, ±1ms target)
 - Adaptive bitrate for varying network conditions
 
 ### Control Plane & API
-- ✅ BLE GATT profiles: pairing, speaker identity, layout config, trims, delays
 - ✅ REST API endpoints: speaker management, layout config, transport control, calibration
 - ✅ Desktop GUI client with Tauri
 - ✅ CLI tool for command-line control (audio-ninja binary)
@@ -269,7 +264,7 @@ npm run docs:clean     # Clear cache
 - ✅ End-to-end daemon ↔ CLI integration tests (5 tests passing)
 - GUI integration tests
 - End-to-end daemon ↔ GUI ↔ CLI integration tests
-- Fuzz testing: IAMF parser, RTP deserializer
+- Fuzz testing: more parsers (see `crates/core/fuzz`)
 - Benchmarking suite with regression tracking (VBAP, HRTF, loudness performance)
 
 ### Tooling & Documentation
@@ -304,11 +299,11 @@ npm run docs:clean     # Clear cache
 12. 🚧 **GUI Phase 2**: ✅ Architecture complete & production-ready. Logo available in assets/logo.png. Ready for: Magma theme CSS, I/O controls, transport panel, visualization, stats. Only needs ALSA/PulseAudio + FFmpeg bindings!
 
 ### Low Priority (Later)
-11. ✅ **Fuzz testing**: Added `cargo-fuzz` for IAMF/RTP parsers
+11. ✅ **Fuzz testing**: Added `cargo-fuzz` for the speaker protocol, time sync and PTP parsers
 12. ✅ **Cross-platform**: Test on macOS, add Windows support
 13. ✅ **Release automation**: GitHub Actions workflow for binary builds and releases
 14. ✅ **Design proper icons**: Icon design guide and generation script
-15. ✅ **Real codec integration**: Comprehensive guide for Opus, FLAC, AAC, FFmpeg
+15. **More codecs**: Opus and others (WAV and FLAC play today)
 16. ✅ **Firmware update mechanism**: Complete OTA update system with rollback
 17. **IAMF decoder**: Integrate libiamf/AOM reference implementation
 18. **ARM/embedded**: Configure cross-compilation targets

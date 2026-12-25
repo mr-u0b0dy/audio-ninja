@@ -221,8 +221,8 @@ pub fn solution_to_brutefir(solution: &CalibrationSolution, sample_rate: u32) ->
 /// and EQ to `sink_id`'s channels, so a calibration can be used with
 /// CamillaDSP instead of the engine.
 ///
-/// The capture and playback devices are placeholders (stdin to stdout):
-/// set them to the devices CamillaDSP should use.
+/// It reads from stdin and writes to stdout: set the capture and playback
+/// devices to the ones CamillaDSP should use.
 pub fn routes_to_camilladsp(
     routes: &[crate::router::Route],
     sink_id: &str,

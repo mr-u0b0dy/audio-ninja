@@ -29,10 +29,6 @@ pub async fn handle_input(app: &mut App) -> bool {
                     // Trigger refresh
                     return false;
                 }
-                KeyCode::Char('d') => {
-                    // Discover speakers
-                    return false;
-                }
                 KeyCode::Char('c') => {
                     // Start calibration
                     return false;

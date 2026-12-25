@@ -127,7 +127,8 @@ List all discovered speakers.
 ```
 
 #### `POST /speakers/discover`
-Start speaker discovery on the network.
+Deprecated: does nothing. Network speakers join by themselves once they are running and
+appear in `GET /sinks`. The route stays so that existing clients don't get an error.
 
 **Response:** `202 Accepted`
 
@@ -874,11 +875,8 @@ All requests and responses use `application/json` unless otherwise specified.
 # Get daemon status
 curl http://127.0.0.1:8080/api/v1/status
 
-# Discover speakers
-curl -X POST http://127.0.0.1:8080/api/v1/speakers/discover
-
-# List speakers
-curl http://127.0.0.1:8080/api/v1/speakers
+# List the outputs, network speakers included
+curl http://127.0.0.1:8080/api/v1/sinks
 
 # Set stereo layout
 curl -X POST http://127.0.0.1:8080/api/v1/layout \
@@ -922,8 +920,7 @@ curl http://127.0.0.1:8080/api/v1/stats
 
 ```bash
 audio-ninja status
-audio-ninja speaker discover
-audio-ninja speaker list
+audio-ninja sinks list
 audio-ninja layout set stereo
 audio-ninja transport play
 audio-ninja stats
