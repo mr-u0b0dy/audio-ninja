@@ -239,7 +239,11 @@ async fn test_corrupt_file_is_moved_aside() {
 async fn test_newer_file_is_never_overwritten() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("daemon.toml");
-    std::fs::write(&path, "version = 2\n").unwrap();
+    let newer = format!(
+        "version = {}\n",
+        audio_ninja_daemon::persist::CONFIG_VERSION + 1
+    );
+    std::fs::write(&path, &newer).unwrap();
 
     let (_, app) = restored(&path).await;
     send(
@@ -249,7 +253,7 @@ async fn test_newer_file_is_never_overwritten() {
         Some(json!({"binaural": true})),
     )
     .await;
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "version = 2\n");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
     let (_, config) = send(&app, "GET", "/api/v1/config", None).await;
     assert_eq!(config["persistent"], false);
 }

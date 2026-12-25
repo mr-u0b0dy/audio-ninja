@@ -178,6 +178,21 @@
                     </dl>
                     <p class="help">Layout, wiring, default output and processing are saved as you change them and restored when the daemon starts.</p>
                 </section>
+
+                <section class="module span-12">
+                    <h2 class="module-title">API token</h2>
+                    <div class="field-row">
+                        <div class="field">
+                            <label class="field-label" for="apiToken">Token</label>
+                            <input type="password" id="apiToken" autocomplete="off" spellcheck="false">
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button id="apiTokenSave" class="btn">Save token</button>
+                    </div>
+                    <p class="help" id="apiTokenStatus" aria-live="polite"></p>
+                    <p class="help">Needed only when the daemon asks for it (started with <code>--require-token-for-loopback</code>). Run <code>audio-ninja token show</code> on the daemon computer to see it.</p>
+                </section>
             </div>
         </section>
 

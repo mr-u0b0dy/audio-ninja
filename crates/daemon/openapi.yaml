@@ -1,7 +1,18 @@
 openapi: 3.0.3
 info:
   title: Audio Ninja Daemon API
-  description: REST API for controlling the Audio Ninja immersive audio engine
+  description: |
+    REST API for controlling the Audio Ninja immersive audio engine.
+
+    The daemon listens on 127.0.0.1 unless remote access is turned on
+    (`--bind`, or `bind` under `[api]` in the setup file). Requests from other
+    devices need `Authorization: Bearer <token>`; requests from the daemon's
+    own computer don't, unless it runs with `--require-token-for-loopback`.
+    A request without the token where one is needed gets 401 with
+    `WWW-Authenticate: Bearer`. Show the token with `audio-ninja token show`.
+    The live events WebSocket (`/events`, and only it) also takes the token
+    as `?access_token=<token>` or a `bearer.<token>` entry in
+    `Sec-WebSocket-Protocol`, because browsers can't set headers there.
   version: 0.1.0
   license:
     name: Apache 2.0
@@ -13,6 +24,19 @@ info:
 servers:
   - url: http://127.0.0.1:8080/api/v1
     description: Local daemon
+  - url: http://{host}:{port}/api/v1
+    description: Daemon on another computer (remote access on; needs the token)
+    variables:
+      host:
+        default: audio-ninja.local
+      port:
+        default: '8080'
+
+# Bearer token from other devices; none needed from the daemon's own computer
+# unless it runs with --require-token-for-loopback.
+security:
+  - {}
+  - bearerAuth: []
 
 paths:
   /status:
@@ -788,7 +812,111 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlaybackStatus'
 
+  /auth/token/rotate:
+    post:
+      summary: Make a new API token; the old one stops working at once
+      description: |
+        Saved to the token file next to the setup file (owner-only on Unix).
+        With `--no-config` the new token lives only until the daemon stops.
+      tags: [Auth]
+      responses:
+        '200':
+          description: The new token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, saved]
+                properties:
+                  token:
+                    type: string
+                    example: 3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c
+                  saved:
+                    type: boolean
+                    description: Whether the token was written to the token file
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: The new token could not be saved; the old one still works
+
+  /events:
+    get:
+      summary: Live events over a WebSocket
+      description: |
+        Upgrades to a WebSocket (send the usual `Upgrade: websocket` headers).
+        The daemon sends JSON events (see `Event`): first `hello`, then the
+        current state of each subscribed topic, then changes. Topics:
+        `transport` (same data as `/transport/playback-status`), `position`
+        (at most 4 Hz while playing), `meters` (same data as
+        `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
+        `calibration` (same data as `/calibration/status`) and `config`.
+        Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
+        `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
+
+        Change topics by sending
+        `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`.
+        OpenAPI 3.0 cannot describe WebSocket messages; see the Live Events
+        page in the docs for every event.
+      tags: [Events]
+      parameters:
+        - name: topics
+          in: query
+          required: false
+          description: Comma-separated topics. Default is every topic except `meters`.
+          schema:
+            type: string
+            example: transport,position,meters
+        - name: meter_hz
+          in: query
+          required: false
+          description: Meter events per second
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        '101':
+          description: Switching to the WebSocket protocol
+        '400':
+          description: Unknown topic or meter_hz out of range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Too many event clients
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        The daemon's API token, from `audio-ninja token show` on the daemon
+        computer (the `api-token` file next to the setup file).
+
+  responses:
+    Unauthorized:
+      description: The token is missing or wrong
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: the API token is wrong
+
   parameters:
     SpeakerId:
       name: id
@@ -800,6 +928,26 @@ components:
         format: uuid
 
   schemas:
+    Event:
+      type: object
+      description: One message on the `/events` WebSocket
+      required: [type, seq, ts_ms, data]
+      properties:
+        type:
+          type: string
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config]
+        seq:
+          type: integer
+          format: int64
+          description: Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
+          example: 42
+        ts_ms:
+          type: integer
+          format: int64
+          description: When the daemon sent it, in milliseconds since 1970 (UTC)
+        data:
+          type: object
+          description: Depends on `type`
     StatusResponse:
       type: object
       required: [status, version, uptime_secs]
@@ -1180,7 +1328,7 @@ components:
           properties:
             version:
               type: integer
-              example: 1
+              example: 2
             default_sink:
               type: string
             processing:
@@ -1191,6 +1339,20 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Route'
+            api:
+              type: object
+              description: How the API is reached (setup file version 2)
+              properties:
+                bind:
+                  type: string
+                  description: Listen address; absent means 127.0.0.1
+                  example: 0.0.0.0
+                port:
+                  type: integer
+                  description: Listen port; absent means 8080
+                require_token_for_loopback:
+                  type: boolean
+                  description: Ask for the token from the daemon's own computer too
         warnings:
           type: array
           items:
@@ -1734,6 +1896,8 @@ components:
           nullable: true
 
 tags:
+  - name: Auth
+    description: The API token for remote access
   - name: Status
     description: Daemon status and information
   - name: Speakers
@@ -1752,3 +1916,5 @@ tags:
     description: System, network, latency, sync, and audio level statistics
   - name: Audio I/O
     description: Input source and output device management
+  - name: Events
+    description: Live events over a WebSocket

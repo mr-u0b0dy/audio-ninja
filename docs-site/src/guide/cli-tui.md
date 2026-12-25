@@ -18,7 +18,9 @@ cargo run -p audio-ninja-cli --release -- tui
 ## Commands
 
 Besides the TUI, every engine setting has a command. `--daemon <URL>` picks the daemon
-(default `http://127.0.0.1:8080`); `audio-ninja <command> --help` explains each one.
+(default `http://127.0.0.1:8080`), and `--token <TOKEN>` (or `AUDIO_NINJA_TOKEN`) gives
+the API token a daemon on another computer asks for; `audio-ninja <command> --help`
+explains each one.
 
 | Command | What it does |
 |---|---|
@@ -39,6 +41,7 @@ Besides the TUI, every engine setting has a command. `--daemon <URL>` picks the 
 | `volume [DB]` | Show or set the playback volume: `volume -12`, `volume mute`, `volume 0` |
 | `loudness FILE [--target T] [--json]` | A file's integrated loudness (BS.1770), loudest 400 ms and peak; works without a daemon |
 | `config [--json]` | Where the setup is saved, what it holds, and any warnings |
+| `token show [--file F]`, `token rotate` | The API token other devices need (read from this computer), or a new one that retires the old (see [Remote access](configuration.md#remote-access-and-the-api-token)) |
 | `measure-sync generate`, `measure-sync analyze` | Click-track sync measurement; works without a daemon (see [Sync](../processing/sync.md)) |
 
 ```bash
@@ -127,8 +130,8 @@ Room calibration status and controls:
 ### Custom Daemon URL
 
 ```bash
-# Connect to remote daemon
-audio-ninja --daemon http://192.168.1.100:8080 tui
+# Connect to remote daemon (with its API token from `audio-ninja token show`)
+audio-ninja --daemon http://192.168.1.100:8080 --token <token> tui
 
 # Or use hostname
 audio-ninja --daemon http://audio-server:8080 tui
@@ -179,7 +182,8 @@ audio-ninja tui
 
 - **Memory**: ~5-10 MB
 - **CPU**: <1% idle usage
-- **Refresh Rate**: 60 FPS capable (250ms input poll)
+- **Refresh Rate**: 60 FPS capable (100ms input poll)
+- **Updates**: live from the daemon's [event stream](../api/events.md); the footer shows `live`, or `polling` (every 2 s) while the stream is down
 - **Network**: Non-blocking async API calls
 
 ## Architecture
@@ -204,7 +208,6 @@ The TUI is built with three main components:
 ## Future Enhancements
 
 Potential additions for future versions:
-- Auto-refresh with configurable intervals
 - Latency graphs and visualizations
 - Level metering displays
 - Interactive speaker configuration

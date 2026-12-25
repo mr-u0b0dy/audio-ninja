@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Daemon API token (A3)**: remote access is opt-in (`--bind 0.0.0.0`, or `bind` under
+  `[api]` in the setup file) and requests from other devices need
+  `Authorization: Bearer <token>`, or get `401`. The daemon makes a random token on first
+  use and keeps it in `api-token` next to the setup file (owner-only on Unix). Requests
+  from the daemon's own computer stay token-free unless `--require-token-for-loopback`
+  is set. The live events WebSocket also takes the token as `?access_token=` or a
+  `bearer.<token>` `Sec-WebSocket-Protocol` entry. The Origin guard is unchanged.
+  Tested in simulation and loopback only.
+
 ### Added
 - **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
@@ -15,6 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `audio-ninja-iamf` (safe streaming decoder: Opus, FLAC and LPCM to any libiamf layout).
   AAC-LC is not built (fdk-aac licence) and libiamf's binaural renderer is left out.
   Not yet wired into playback (B2). Third-party notices in the new `NOTICE` file.
+- **Daemon**: `POST /api/v1/auth/token/rotate` makes a new API token and retires the old one
+- **Daemon**: `[api]` section in the setup file (`bind`, `port`, `require_token_for_loopback`);
+  setup file version 2, version 1 files load unchanged
+- **CLI**: `--token` / `AUDIO_NINJA_TOKEN`, `audio-ninja token show` and `token rotate`;
+  the TUI sends the token too
+- **GUI**: API token field under Sources, sent with every daemon request
+- **Daemon**: live events over a WebSocket at `GET /api/v1/events`: transport, position (up to 4 Hz),
+  meters (1–20 Hz, opt-in), sinks, speakers, calibration and config, each with a daemon-wide `seq`.
+  Clients pick topics with `?topics=` or a subscribe message and get each topic's current state first
+- **GUI**: transport, meters, calibration, routing and config update from the event stream; polling
+  only runs while the stream is down
+- **TUI**: live transport and calibration from the event stream (footer shows `live`/`polling`); polls
+  every 2 s while the stream is down
 - **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
   - Magma/dark orange theme with CSS custom properties and smooth transitions
   - Audio level meters (input L/R, output L/R) with dBFS display
@@ -43,9 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
+- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
-- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
+- Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
 
 ## [0.1.0] - 2025-12-28
 
