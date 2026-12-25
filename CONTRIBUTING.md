@@ -108,15 +108,15 @@ Every pull request to `main` runs `.github/workflows/ci.yml`:
 |-----|---------|----------------|
 | Format Check | Linux | `cargo fmt --all -- --check` |
 | Clippy Lints | Linux, Windows | `cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings` |
-| Build | Linux, macOS, Windows (dev and release) | `cargo build --workspace --exclude audio-ninja-gui --all-features` |
+| Build | Linux, macOS, Windows | `cargo build --workspace --exclude audio-ninja-gui --all-features --release` (the dev profile is compiled by the Test job) |
 | Test | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests |
 
 `main` is protected by the `protected` ruleset:
 
 - Changes land through pull requests only.
 - The branch must be up to date with `main` before it merges. GitHub re-runs the checks after an update.
-- These checks must pass: `Format Check`, `Clippy Lints`, `Build (ubuntu-latest / dev)`, `Build (ubuntu-latest / release)`, `Build (macos-latest / dev)`, `Build (macos-latest / release)`, `Test (ubuntu-latest)`, `Test (macos-latest)`.
-- The Windows checks run on every PR: `Clippy Lints (windows-latest)`, `Build (windows-latest / dev)`, `Build (windows-latest / release)` and `Test (windows-latest)`. Treat a Windows failure like any other failure. The maintainer adds them to the required list in the ruleset.
+- These checks must pass: `Format Check`, `Clippy Lints`, `Build (ubuntu-latest / release)`, `Build (macos-latest / release)`, `Test (ubuntu-latest)`, `Test (macos-latest)`.
+- The Windows checks run on every PR: `Clippy Lints (windows-latest)`, `Build (windows-latest / release)` and `Test (windows-latest)`. Treat a Windows failure like any other failure. The maintainer adds them to the required list in the ruleset.
 - Repository admins can bypass the rules.
 
 A required check is matched by its job name. Renaming a required job (or changing its matrix so the name changes) blocks every merge until the ruleset is updated, so don't rename them. If you must, say so in the PR so the maintainer can update the ruleset.
