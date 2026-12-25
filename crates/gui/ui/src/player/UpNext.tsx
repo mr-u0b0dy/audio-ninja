@@ -15,8 +15,9 @@ export function UpNext() {
       <h2 id="up-next">Up next</h2>
       <ol>
         {next.slice(0, SHOWN).map((item) => {
-          const { title, detail } = item.file
-            ? nameOfFile(item.file)
+          const file = item.file ?? item.library;
+          const { title, detail } = file
+            ? nameOfFile(file)
             : { title: item.url ?? '', detail: 'Internet radio' };
           return (
             <li key={item.id}>

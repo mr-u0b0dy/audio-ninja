@@ -79,6 +79,14 @@ The Audio Ninja REST API provides complete control over the audio engine:
 | `/api/v1/transport/stop` | POST | Stop and reset playback |
 | `/api/v1/transport/status` | GET | Current playback state |
 
+### Music library
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/v1/library?path=` | GET | Browse folders and tracks |
+| `/api/v1/library/queue` | POST | Queue a track or folder |
+| `/api/v1/library/upload?name=` | POST | Send a file to the daemon |
+| `/api/v1/library/folders` | GET, POST | The library's folders |
+
 ### I/O Management
 | Endpoint | Method | Purpose |
 |----------|--------|---------|

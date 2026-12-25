@@ -49,6 +49,15 @@ describe('describeNowPlaying', () => {
     };
     expect(describeNowPlaying(withFile('/music/01.flac'), queue)?.title).toBe('Low Water');
     expect(describeNowPlaying(withFile('/music/other.flac'), queue)?.title).toBe('other');
+    // A track of the music library is queued by its library path.
+    const library = {
+      ...queue,
+      items: [{ id: '1', library: 'music/Tidal Lines/01.flac', title: 'Low Water' }],
+    };
+    expect(describeNowPlaying(withFile('/srv/Tidal Lines/01.flac'), library)?.title).toBe(
+      'Low Water',
+    );
+    expect(describeNowPlaying(withFile('/srv/other.flac'), library)?.title).toBe('other');
   });
 
   it('names streams by what they send, and says when one is in trouble', () => {
