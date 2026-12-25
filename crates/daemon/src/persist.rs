@@ -60,6 +60,26 @@ pub struct DaemonConfig {
     /// How the API is reached (version 2).
     #[serde(skip_serializing_if = "ApiConfig::is_default")]
     pub api: ApiConfig,
+    /// HTTP audio streams (`http:<name>` sinks); files without it load
+    /// as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub http_streams: Vec<HttpStreamConfig>,
+    /// Stereo-zone sinks playing a downmix of the whole layout.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<String>,
+}
+
+/// One saved HTTP audio stream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HttpStreamConfig {
+    pub name: String,
+    /// How much its players are expected to buffer.
+    #[serde(default = "default_stream_buffer_ms")]
+    pub buffer_ms: u32,
+}
+
+fn default_stream_buffer_ms() -> u32 {
+    audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS
 }
 
 impl Default for DaemonConfig {
@@ -71,6 +91,8 @@ impl Default for DaemonConfig {
             layout: None,
             routes: Vec::new(),
             api: ApiConfig::default(),
+            http_streams: Vec::new(),
+            zones: Vec::new(),
         }
     }
 }
@@ -225,6 +247,45 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn test_loads_a_config_from_before_http_streams() {
+        // Written by the daemon before HTTP streams and zones existed.
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        std::fs::write(
+            store.path(),
+            "version = 1\ndefault_sink = \"null\"\n\n[[routes]]\nspeaker_id = \"FL\"\nsink_id = \"null\"\nchannel = 0\n",
+        )
+        .unwrap();
+        let cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.default_sink.as_deref(), Some("null"));
+        assert_eq!(cfg.routes.len(), 1);
+        assert!(cfg.http_streams.is_empty());
+        assert!(cfg.zones.is_empty());
+    }
+
+    #[test]
+    fn test_http_streams_and_zones_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        let cfg = DaemonConfig {
+            http_streams: vec![HttpStreamConfig {
+                name: "kitchen".into(),
+                buffer_ms: 1500,
+            }],
+            zones: vec!["http:kitchen".into()],
+            // Zones (a plain array) after routes (tables) must still be valid TOML.
+            ..sample()
+        };
+        store.save(&cfg).unwrap();
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+        std::fs::write(store.path(), "[[http_streams]]\nname = \"x\"\n").unwrap();
+        assert_eq!(
+            store.load().unwrap().unwrap().http_streams[0].buffer_ms,
+            audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS
+        );
     }
 
     #[test]

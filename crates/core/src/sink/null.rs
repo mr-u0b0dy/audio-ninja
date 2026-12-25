@@ -26,6 +26,7 @@ pub(super) fn info(channels: usize) -> SinkInfo {
             discrete_channels: true,
             max_channels: channels,
             sample_rates: vec![44_100, 48_000, 88_200, 96_000, 192_000],
+            stereo_zone: false,
         },
         clock_domain: "system".to_string(),
         is_default: false,

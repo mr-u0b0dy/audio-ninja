@@ -297,3 +297,53 @@ fn test_bypass_ignores_trim_delay_and_eq() {
     // 10 ms of delay: the first 256 samples are silent again.
     assert!(out[0].channels[0].iter().all(|&x| x == 0.0));
 }
+
+#[test]
+fn test_zone_gains_by_speaker_id() {
+    use audio_ninja::router::stereo_zone_gains;
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    assert_eq!(stereo_zone_gains("FL"), (1.0, 0.0));
+    assert_eq!(stereo_zone_gains("FR"), (0.0, 1.0));
+    assert_eq!(stereo_zone_gains("C"), (h, h));
+    assert_eq!(stereo_zone_gains("LFE"), (0.0, 0.0));
+    assert_eq!(stereo_zone_gains("LFE2"), (0.0, 0.0));
+    for left in ["SL", "RL", "TFL", "TRL", "TSL", "WL"] {
+        assert_eq!(stereo_zone_gains(left), (h, 0.0), "{left}");
+    }
+    for right in ["SR", "RR", "TFR", "TRR", "TSR", "WR"] {
+        assert_eq!(stereo_zone_gains(right), (0.0, h), "{right}");
+    }
+    assert_eq!(stereo_zone_gains("custom"), (h, h));
+}
+
+#[test]
+fn test_zone_downmix_carries_the_whole_layout() {
+    use audio_ninja::router::ZoneDownmix;
+    // Every speaker of a 7.1.4 layout is heard in the zone (LFE aside).
+    let layout = audio_ninja::SpeakerLayout::from_preset("7.1.4").unwrap();
+    let ids: Vec<String> = layout.speakers.iter().map(|s| s.id.clone()).collect();
+    let mix = ZoneDownmix::new(&ids);
+    let mut out = AudioBlock::silence(0, 0, SR);
+    for (i, id) in ids.iter().enumerate() {
+        let mut bed = AudioBlock::silence(ids.len(), 64, SR);
+        bed.channels[i].fill(0.5);
+        mix.process(&bed, &mut out);
+        assert_eq!(out.channels.len(), 2);
+        let energy: f32 = out.channels.iter().map(|c| c[10] * c[10]).sum();
+        if id == "LFE" {
+            assert_eq!(energy, 0.0, "LFE is left out");
+        } else {
+            assert!(energy > 0.1, "{id} is missing from the zone");
+        }
+    }
+    // Left and right stay apart; the centre is shared.
+    let mut bed = AudioBlock::silence(ids.len(), 8, SR);
+    let fl = ids.iter().position(|s| s == "FL").unwrap();
+    let c = ids.iter().position(|s| s == "C").unwrap();
+    bed.channels[fl].fill(1.0);
+    bed.channels[c].fill(0.2);
+    mix.process(&bed, &mut out);
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    assert!((out.channels[0][0] - (1.0 + 0.2 * h)).abs() < 1e-6);
+    assert!((out.channels[1][0] - 0.2 * h).abs() < 1e-6);
+}

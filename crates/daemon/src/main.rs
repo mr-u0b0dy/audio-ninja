@@ -24,7 +24,7 @@ use audio_ninja_daemon::{
     events,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
-    AppState, OutputKind,
+    streams, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -148,6 +148,12 @@ struct Args {
     /// Neither read nor save the setup
     #[arg(long)]
     no_config: bool,
+
+    /// Serve an HTTP audio stream named NAME (the stereo-zone sink
+    /// `http:NAME`, at /stream/http:NAME.wav|.l16|.flac). Repeatable; streams
+    /// made through the API are saved in the setup instead
+    #[arg(long = "http-stream", value_name = "NAME")]
+    http_streams: Vec<String>,
 }
 
 /// Start the Snapcast server and, unless turned off, announce it.
@@ -394,6 +400,23 @@ async fn main() -> Result<()> {
         let clock = app_state.engine.read().await.audio().clock();
         start_aes67(clock, &args, dest)?;
     }
+    // Before restoring, so saved zones on HTTP streams are valid.
+    let hub = streams::hub(&app_state).await;
+    hub.set_port(port);
+    for name in &args.http_streams {
+        let stream = hub
+            .add_stream(name, audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS)
+            .map_err(|e| anyhow::anyhow!("--http-stream: {e}"))?;
+        info!(
+            "HTTP audio stream {} at {}",
+            stream.sink_id(),
+            audio_ninja::sink::http_stream::stream_path(
+                stream.sink_id(),
+                audio_ninja::sink::http_stream::StreamFormat::Wav,
+                stream.share_token()
+            )
+        );
+    }
     if saved {
         app_state.restore().await;
     }
@@ -513,6 +536,20 @@ async fn main() -> Result<()> {
         .route("/api/v1/stats/sync", get(api::stats_sync))
         .route("/api/v1/stats/audio-levels", get(api::stats_audio_levels))
         .route("/api/v1/speakers/{id}/stats", get(api::speaker_stats))
+        // HTTP audio streams and stereo zones (streams.rs). /api/v1/streams
+        // and /api/v1/zones need the API token like the rest; /stream/ is
+        // left alone by the token check (auth.rs) and checks its own stream
+        // token.
+        .route(
+            "/api/v1/streams",
+            get(streams::list_streams).post(streams::create_stream),
+        )
+        .route("/api/v1/streams/{name}", delete(streams::delete_stream))
+        .route(
+            "/api/v1/zones",
+            get(streams::get_zones).post(streams::set_zones),
+        )
+        .route("/stream/{file}", get(streams::serve_stream))
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
         // API token
@@ -527,7 +564,8 @@ async fn main() -> Result<()> {
     info!("Listening on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    // The peer address tells the token check who is on this computer.
+    // The peer address tells the token check who is on this computer,
+    // and binds stream tokens to the renderer they were issued for.
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

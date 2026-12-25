@@ -13,6 +13,7 @@ pub mod events;
 pub mod origin_guard;
 pub mod persist;
 pub mod processing;
+pub mod streams;
 
 pub use audio_engine::OutputKind;
 pub use engine::EngineState;
@@ -161,6 +162,19 @@ impl AppState {
                 handle.warn(format!(
                     "stored routing not applied ({e}); playing with auto routing, \
                      the routes are kept for next time"
+                ));
+            }
+        }
+
+        for w in streams::restore_streams(self, &cfg.http_streams).await {
+            handle.warn(w);
+        }
+        if !cfg.zones.is_empty() {
+            let a = audio.clone();
+            let zones = cfg.zones.clone();
+            if let Err(e) = run_blocking(move || a.set_zones(zones)).await {
+                handle.warn(format!(
+                    "stored stereo zones not applied ({e}); kept for next time"
                 ));
             }
         }

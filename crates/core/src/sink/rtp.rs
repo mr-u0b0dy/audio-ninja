@@ -89,6 +89,7 @@ fn sink_info(id: &str, name: &str, connected: bool) -> SinkInfo {
             discrete_channels: true,
             max_channels: 1,
             sample_rates: SAMPLE_RATES.to_vec(),
+            stereo_zone: false,
         },
         // Speakers follow the daemon clock through time sync.
         clock_domain: "audio-ninja".to_string(),

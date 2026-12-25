@@ -643,7 +643,9 @@ audio; `overruns` counts frames dropped because a non-master sink was full.
 `slipped_frames` is the number of single frames skipped (+) or repeated (−) in this run to
 keep the sink on schedule as its clock drifts; `timeline_error_ms` is `null` unless playing.
 
-`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin` or `aes67`.
+`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67` or
+`http_stream`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
+the whole layout (HTTP streams); add those to [`POST /zones`](#post-zones), not to routes.
 A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>`) or a
 Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
 connected; routes to it are accepted while it is away, and it plays again when it
@@ -736,6 +738,93 @@ Change topics with `{"type": "subscribe", "topics": ["transport", "meters"], "me
 An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients get `503`. A
 `heartbeat` arrives every 15 s. See [Live Events](events.md) for every event and message.
 
+### Streams & stereo zones
+
+A **stereo zone** is a sink that can only play stereo (an HTTP stream today; DLNA and Cast
+speakers later). It never gets speakers routed to it one by one: it always plays the whole
+layout folded into two channels (fronts at full level, centre and same-side surrounds and
+heights at −3 dB, LFE left out). Zones play next to the routed speakers, or next to the
+default sink in auto routing. See [HTTP audio streams](../guide/http-stream.md).
+
+#### `GET /zones`
+```json
+{ "zones": ["http:kitchen"] }
+```
+
+#### `POST /zones`
+Replace the zones (an empty list removes them all). Applies while playing.
+
+**Request Body:**
+```json
+{ "zones": ["http:kitchen"] }
+```
+
+Returns `400` for an unknown sink, a sink that is not a stereo zone, or one listed twice,
+and `409` if a sink cannot open. Saved in the setup.
+
+#### `GET /streams`
+The HTTP audio streams (`http:<name>` sinks). Each lists its paths with the stream's share
+token, and full URLs built from the request's `Host` header. Anyone with a URL can listen.
+
+```json
+{
+  "streams": [
+    {
+      "name": "kitchen",
+      "sink_id": "http:kitchen",
+      "sample_rate": 48000,
+      "buffer_ms": 1000,
+      "compensated_ms": 200,
+      "latency_ms": 800,
+      "clients": 1,
+      "connects": 3,
+      "disconnects": 2,
+      "in_use": true,
+      "formats": ["wav", "l16", "flac"],
+      "paths": {
+        "wav": "/stream/http:kitchen.wav?t=4f1c…",
+        "l16": "/stream/http:kitchen.l16?t=4f1c…",
+        "flac": "/stream/http:kitchen.flac?t=4f1c…"
+      },
+      "urls": { "wav": "http://192.168.1.20:8080/stream/http:kitchen.wav?t=4f1c…", "l16": "…", "flac": "…" }
+    }
+  ]
+}
+```
+
+`buffer_ms` is how much the players are expected to buffer. Audio goes out up to 200 ms
+early to make up for it (`compensated_ms`); the rest, `latency_ms`, is how long after the
+other outputs the stream is heard. The open sink reports the same value as its
+`device_latency_ms` in `GET /sinks` (`active`).
+
+#### `POST /streams`
+Make a stream; saved in the setup.
+
+```json
+{ "name": "kitchen", "buffer_ms": 1000 }
+```
+
+`name` is 1–32 of `a-z`, `0-9`, `-` and `_`; `buffer_ms` is 0–30000 (default 1000).
+Returns `201` with the stream, `400` for an invalid name or buffer, `409` if the name exists.
+
+#### `DELETE /streams/{name}`
+Remove a stream; it leaves the zones and its listeners' connections end. `204`, or `404`.
+
+#### `GET /stream/{sink-id}.{wav|l16|flac}?t=<token>`
+The stream itself, outside `/api/v1`. The stream token `t` is its only access check (no
+bearer token), so speakers the daemon instructs can fetch it; `403` for a missing, wrong or
+expired token, `404` for an unknown stream or format. `HEAD` returns the headers only.
+
+| Format | `Content-Type` | Contents |
+|---|---|---|
+| `wav` | `audio/wav` | 16-bit PCM WAV; the sizes are set to "unknown" |
+| `l16` | `audio/L16;rate=48000;channels=2` | raw 16-bit big-endian PCM, no header |
+| `flac` | `audio/flac` | 16-bit FLAC |
+
+While nothing plays the stream carries silence, so players keep the connection. When the
+engine changes sample rate, connections end and players reconnect at the new rate. MP3 is
+not offered: there is no permissively licensed encoder.
+
 ## Audio Output
 
 The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).
@@ -785,6 +874,17 @@ audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 `--sendspin-port <port>` makes the daemon a Sendspin server on that TCP port (on
 `--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
 See [Sendspin players](../guide/sendspin.md).
+
+### HTTP audio streams
+
+`--http-stream <name>` (repeatable) serves the stereo-zone sink `http:<name>` at
+`/stream/http:<name>.wav|.l16|.flac`; the URL with its token is logged at startup. Streams
+made with `POST /streams` are saved in the setup instead. See
+[HTTP audio streams](../guide/http-stream.md).
+
+```bash
+audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
+```
 
 ### AES67 stream
 

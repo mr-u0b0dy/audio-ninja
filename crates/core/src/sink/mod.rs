@@ -17,10 +17,12 @@
 //! | `rtp:<speaker id>` | one channel on an Audio Ninja network speaker ([`rtp`]) |
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
 //! | `aes67` | the AES67 stream, one channel per stream channel ([`aes67`]) |
+//! | `http:<name>` | an HTTP audio stream, a stereo zone ([`http_stream`]) |
 
 pub mod aes67;
 #[cfg(feature = "audio-backends")]
 mod cpal_sink;
+pub mod http_stream;
 mod net;
 mod null;
 pub mod rtp;
@@ -58,6 +60,8 @@ pub enum SinkKind {
     Sendspin,
     /// The AES67 stream.
     Aes67,
+    /// An HTTP audio stream that players pull.
+    HttpStream,
 }
 
 /// What a sink can honestly carry.
@@ -67,6 +71,9 @@ pub struct SinkCapabilities {
     pub discrete_channels: bool,
     pub max_channels: usize,
     pub sample_rates: Vec<u32>,
+    /// The sink plays a stereo downmix of the whole layout (a *stereo
+    /// zone*): speakers are not routed to it one by one.
+    pub stereo_zone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -369,7 +376,24 @@ pub fn list_sinks() -> Vec<SinkInfo> {
     if let Some(stream) = aes67::installed() {
         sinks.push(stream.probe());
     }
+    if let Some(hub) = http_stream::installed() {
+        sinks.extend(hub.sinks());
+    }
     sinks
+}
+
+/// The HTTP stream for an `http:<name>` sink id.
+fn http_stream_for(id: &str) -> Option<Result<Arc<http_stream::Stream>, SinkError>> {
+    let name = id.strip_prefix(http_stream::PREFIX)?;
+    Some(match http_stream::installed() {
+        _ if !http_stream::valid_name(name) => Err(SinkError::NotFound(id.to_string())),
+        Some(hub) => hub
+            .get(id)
+            .ok_or_else(|| SinkError::NotFound(format!("{id} (no such HTTP stream)"))),
+        None => Err(SinkError::NotFound(format!(
+            "{id} (HTTP streams are off in this process)"
+        ))),
+    })
 }
 
 /// The AES67 stream, for the `aes67` sink id.
@@ -458,6 +482,9 @@ pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
     if let Some(stream) = aes67_stream(id) {
         return Ok(stream?.probe());
     }
+    if let Some(stream) = http_stream_for(id) {
+        return Ok(stream?.probe());
+    }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::list()
@@ -535,6 +562,16 @@ pub fn open_sink_with_channels(
             return Err(SinkError::Open {
                 id: id.to_string(),
                 reason: format!("the AES67 stream has {have} channels, {min_channels} needed"),
+            });
+        }
+        return Ok(Box::new(stream.open(sample_rate)?));
+    }
+    if let Some(stream) = http_stream_for(id) {
+        let stream = stream?;
+        if min_channels > http_stream::CHANNELS {
+            return Err(SinkError::Open {
+                id: id.to_string(),
+                reason: format!("HTTP streams are stereo, {min_channels} channels needed"),
             });
         }
         return Ok(Box::new(stream.open(sample_rate)?));

@@ -328,6 +328,7 @@ impl Aes67Stream {
                 discrete_channels: true,
                 max_channels: ch,
                 sample_rates: SAMPLE_RATES.to_vec(),
+                stereo_zone: false,
             },
             clock_domain: "ptp".to_string(),
             is_default: false,

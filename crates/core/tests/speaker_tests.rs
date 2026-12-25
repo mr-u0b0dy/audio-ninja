@@ -38,6 +38,7 @@ fn recorder(channels: usize) -> (Box<dyn SpeakerSink>, Arc<SinkShared>, Recorded
                 discrete_channels: true,
                 max_channels: channels,
                 sample_rates: vec![RATE],
+                stereo_zone: false,
             },
             clock_domain: "test".into(),
             is_default: false,

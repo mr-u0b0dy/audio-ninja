@@ -66,7 +66,7 @@ pub enum RouteError {
         channel: usize,
         channels: usize,
     },
-    #[error("sink {0} cannot carry discrete speaker channels")]
+    #[error("sink {0} cannot carry discrete speaker channels (a stereo zone plays the whole layout: add it to the zones instead)")]
     NotDiscrete(String),
     #[error("{0}")]
     OutOfRange(String),
@@ -315,5 +315,80 @@ impl ChannelRouter {
     /// Unrouted speakers read silence.
     pub fn speaker_levels(&self) -> &[ChannelLevels] {
         &self.levels
+    }
+}
+
+/// Gain of the centre, and of surrounds and heights into their own side,
+/// when folding a layout into stereo (ITU-R BS.775 style, −3 dB).
+const ZONE_SIDE_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// How one layout speaker folds into a stereo zone: `(left, right)` gains.
+///
+/// Decided from the speaker id until layouts carry positions for every
+/// speaker (roadmap L1): `FL`/`L` and `FR`/`R` go straight to their side;
+/// the centre (`C`, `FC`, `TC`, …) goes to both at −3 dB; any other id
+/// ending in `L` or `R` (surrounds, rears, wides, heights) goes to that side
+/// at −3 dB; LFE (`LFE…`, `SUB`, `SW`) is left out, as in the ITU downmix;
+/// anything else is treated as a centre speaker.
+pub fn stereo_zone_gains(speaker_id: &str) -> (f32, f32) {
+    let id = speaker_id.trim().to_ascii_uppercase();
+    match id.as_str() {
+        "FL" | "L" => (1.0, 0.0),
+        "FR" | "R" => (0.0, 1.0),
+        _ if id.starts_with("LFE") || id == "SUB" || id == "SW" => (0.0, 0.0),
+        "C" | "FC" | "TC" | "TFC" | "TBC" | "BC" => (ZONE_SIDE_GAIN, ZONE_SIDE_GAIN),
+        _ if id.ends_with('L') => (ZONE_SIDE_GAIN, 0.0),
+        _ if id.ends_with('R') => (0.0, ZONE_SIDE_GAIN),
+        _ => (ZONE_SIDE_GAIN, ZONE_SIDE_GAIN),
+    }
+}
+
+/// The stereo-zone path: folds the whole layout (one bed channel per
+/// speaker, in layout order) into the two channels a stereo-zone sink
+/// plays. Zone sinks get no per-speaker routes; they always carry the full
+/// layout, so nothing is lost on a speaker that can only play stereo.
+///
+/// `process` is allocation-free once its output block has been sized.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZoneDownmix {
+    gains: Vec<(f32, f32)>,
+}
+
+impl ZoneDownmix {
+    pub fn new(speakers: &[String]) -> Self {
+        Self {
+            gains: speakers.iter().map(|s| stereo_zone_gains(s)).collect(),
+        }
+    }
+
+    /// The `(left, right)` gain of each speaker, in layout order.
+    pub fn gains(&self) -> &[(f32, f32)] {
+        &self.gains
+    }
+
+    /// Fold `bed` into `out` (two channels, as long as `bed`). Bed channels
+    /// beyond the layout are ignored.
+    pub fn process(&self, bed: &AudioBlock, out: &mut AudioBlock) {
+        let frames = bed.frame_len();
+        out.sample_rate = bed.sample_rate;
+        out.channels.resize_with(2, Vec::new);
+        for ch in &mut out.channels {
+            ch.clear();
+            ch.resize(frames, 0.0);
+        }
+        let (left, right) = out.channels.split_at_mut(1);
+        let (left, right) = (&mut left[0], &mut right[0]);
+        for (input, &(gl, gr)) in bed.channels.iter().zip(&self.gains) {
+            if gl != 0.0 {
+                for (o, &x) in left.iter_mut().zip(input) {
+                    *o += gl * x;
+                }
+            }
+            if gr != 0.0 {
+                for (o, &x) in right.iter_mut().zip(input) {
+                    *o += gr * x;
+                }
+            }
+        }
     }
 }
