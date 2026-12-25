@@ -110,6 +110,9 @@ pub struct SinkShared {
     pub hold_continues: AtomicBool,
     /// Consume audio only while set.
     pub running: AtomicBool,
+    /// When `running` was last set, in ns since [`time_origin`] (0 if
+    /// never). Lets a consumer that wakes late start its run on time.
+    pub running_since_ns: AtomicI64,
     /// Engine request: discard everything queued. Cleared by the consumer.
     pub flush: AtomicBool,
     /// Engine hint: the stream is ending, so an empty ring is not an underrun.
