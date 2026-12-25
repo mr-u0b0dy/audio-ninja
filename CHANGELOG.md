@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Typed API client and live state for the new app (roadmap J2)**: `crates/gui/ui/src/api/`
+  has TypeScript types generated from `crates/daemon/openapi.yaml` (CI fails when they are
+  stale; `make ui-types` updates them), a small client with token support and clear errors,
+  and one store that follows the daemon's live events: it reconnects with back-off, stops at
+  a refused token, and takes meters only while something shows them. The app's starting page
+  now says whether it is connected to the daemon. `openapi.yaml` describes what each live
+  event carries, and which fields are always there.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).

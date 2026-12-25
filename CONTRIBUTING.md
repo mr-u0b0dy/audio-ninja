@@ -108,7 +108,7 @@ Feature requests are welcome! Please:
 |-----|------|---------|----------------|
 | Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
-| UI | PRs that change `crates/gui/ui/` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier and the npm licence check |
+| UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, the npm licence check, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | Docs Site | PRs that change `docs-site/` | Linux | The site builds |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
