@@ -5,7 +5,7 @@ import { describeNowPlaying } from '../player/nowPlaying';
 export function Announcer() {
   const playing = useDaemonState((s) =>
     s.transport?.transport_state === 'Playing'
-      ? describeNowPlaying(s.transport, s.queue)?.title
+      ? describeNowPlaying(s.transport, s.queue, s.receivers)?.title
       : undefined,
   );
   return (

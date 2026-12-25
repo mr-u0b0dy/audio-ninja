@@ -118,6 +118,7 @@ describe('the shell at 1280 px', () => {
       ...daemon.topics.config.processing,
       loudness: 'streaming_music',
       binaural: true,
+      spread: 'fill',
     };
     await open('#/sources');
     const slider = screen.getByRole('slider', { name: 'Volume' });
@@ -135,6 +136,7 @@ describe('the shell at 1280 px', () => {
         headroom_db: 3,
         binaural: true,
         volume_db: -80,
+        spread: 'fill',
       });
     });
     // The first and the last: the one in between was overtaken.

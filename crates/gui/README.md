@@ -26,8 +26,8 @@ A modern, intuitive desktop application for professional audio processing with D
 The app is being rebuilt as one React + Vite + TypeScript frontend for the desktop app, the
 daemon-served web UI and Android (roadmap track J, design in
 `docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
-desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing);
-the screens follow in J4 to J8. The old page in `public/` still runs in a browser
+desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing)
+and Now playing; the other screens follow in J5 to J8. The old page in `public/` still runs in a browser
 (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
 
 It needs Node.js 22.12 or newer. From the repository root:
@@ -53,6 +53,9 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
   `ThemeProvider` keeps the choice.
 - **Font**: Schibsted Grotesk, bundled from `ui/src/assets/fonts/` with its OFL licence.
   Never load fonts from a CDN.
+- **The room plan** (`ui/src/room/`): `<LiveRoomPlan />` follows the daemon. `<RoomPlan />` draws
+  only what it is given (layout, levels, zones, batteries, the listener's place), so it also works
+  without one. `geometry.ts` has the places and converts between the drawing and metres.
 - **The daemon** (`ui/src/api/`): screens read it through one store and never poll.
   - `useDaemonState((s) => s.transport)` gives a live part of the state. A part is
     `undefined` until the daemon has sent it. `s.connection` says whether the state is
@@ -76,7 +79,8 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
     queries (600 and 1024 px) for the rest.
   - Settings sections are files in `ui/src/views/settings/`. `#/settings/daemons` opens at the
     section whose heading has the id `settings-daemons`.
-- **Shared parts**: `ui/src/player/` (`usePlayer`, `PlayButton`, `Progress`, `VolumeSlider`),
+- **Shared parts**: `ui/src/player/` (`usePlayer`, `PlayButton`, `SkipButton`, `Progress`, `Seek`,
+  `VolumeSlider`, `UpNext`),
   `ui/src/components/` (`View`, `EmptyState`, `ErrorBanner`, `Icon`, and the `.button` classes) and
   `ui/src/daemons/` (`StatusDot`, the picker, the pairing screen).
 - **Tests at a width**: `setWidth(375)` from `ui/src/test/viewport.ts`.

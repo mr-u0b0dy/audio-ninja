@@ -1,0 +1,138 @@
+# Loudspeaker configurations for sound systems A to J, Recommendation ITU-R BS.2051-3:
+# label, nominal azimuth (positive to the LEFT, as in the standard), nominal elevation.
+#
+# Taken from the EBU ADM Renderer (github.com/ebu/ebu_adm_renderer, commit 5bb17b4,
+# ear/core/data/2051_layouts.yaml), the reference implementation of ITU-R BS.2127, and
+# compared with AOM's libiamf (crates/iamf-sys/vendor, olr/object_audio_renderer/layout.c):
+# the two agree on every speaker except M+SC and M-SC. ITU's own document was not opened.
+#
+# M+SC and M-SC stand at the edges of the screen and have no angle in the standard; EBU
+# uses 15 degrees, libiamf 25. In systems other than F and H the subwoofer has no position
+# either; both use the one it has there.
+
+system A 0+2+0
+M+030     30    0
+M-030    -30    0
+
+system B 0+5+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+110    110    0
+M-110   -110    0
+
+system C 2+5+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+110    110    0
+M-110   -110    0
+U+030     30   30
+U-030    -30   30
+
+system D 4+5+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+110    110    0
+M-110   -110    0
+U+030     30   30
+U-030    -30   30
+U+110    110   30
+U-110   -110   30
+
+system E 4+5+1
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+110    110    0
+M-110   -110    0
+U+030     30   30
+U-030    -30   30
+U+110    110   30
+U-110   -110   30
+B+000      0  -30
+
+system F 3+7+0
+M+000      0    0
+M+030     30    0
+M-030    -30    0
+U+045     45   30
+U-045    -45   30
+M+090     90    0
+M-090    -90    0
+M+135    135    0
+M-135   -135    0
+UH+180   180   45
+LFE1      45  -30
+LFE2     -45  -30
+
+system G 4+9+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+090     90    0
+M-090    -90    0
+M+135    135    0
+M-135   -135    0
+U+045     45   30
+U-045    -45   30
+U+135    135   30
+U-135   -135   30
+M+SC      15    0
+M-SC     -15    0
+
+system H 9+10+3
+M+060     60    0
+M-060    -60    0
+M+000      0    0
+LFE1      45  -30
+M+135    135    0
+M-135   -135    0
+M+030     30    0
+M-030    -30    0
+M+180    180    0
+LFE2     -45  -30
+M+090     90    0
+M-090    -90    0
+U+045     45   30
+U-045    -45   30
+U+000      0   30
+T+000      0   90
+U+135    135   30
+U-135   -135   30
+U+090     90   30
+U-090    -90   30
+U+180    180   30
+B+000      0  -30
+B+045     45  -30
+B-045    -45  -30
+
+system I 0+7+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+090     90    0
+M-090    -90    0
+M+135    135    0
+M-135   -135    0
+
+system J 4+7+0
+M+030     30    0
+M-030    -30    0
+M+000      0    0
+LFE1      45  -30
+M+090     90    0
+M-090    -90    0
+M+135    135    0
+M-135   -135    0
+U+045     45   30
+U-045    -45   30
+U+135    135   30
+U-135   -135   30

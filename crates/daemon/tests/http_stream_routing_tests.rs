@@ -328,6 +328,15 @@ async fn test_http_stream_zone_end_to_end() {
         .iter()
         .find(|s| s.id == "http:living")
         .expect("zone sink open");
+    // The auto sink has two channels for the layout's six speakers: it
+    // plays the left tone on the left, like the zone.
+    assert!(
+        snap.output_levels[0].peak_db > -20.0,
+        "{:?}",
+        snap.output_levels
+    );
+    assert_eq!(snap.output_levels[1].peak_db, -120.0);
+    assert_eq!(snap.output_levels.len(), 2);
     assert!(
         (zone.device_latency_ms - 100.0).abs() < 0.5,
         "{}",

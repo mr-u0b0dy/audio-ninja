@@ -2,6 +2,7 @@
 
 use crate::hrtf::{HeadphoneProfile, SphericalHeadVirtualizer};
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};
+use crate::spatial::PositionMap;
 use crate::{AudioBlock, SpeakerLayout};
 use std::time::Duration;
 
@@ -70,7 +71,17 @@ pub struct ReferenceRenderer {
     headroom_manager: HeadroomManager,
     drc: Option<DynamicRangeControl>,
     binaural: Option<SphericalHeadVirtualizer>,
+    placement: Option<Placement>,
     sample_rate: u32,
+}
+
+/// Where the rendered channels go: see [`ReferenceRenderer::set_placement`].
+struct Placement {
+    content: PositionMap,
+    headphones: PositionMap,
+    /// The maps used until the last change, to glide from.
+    before: Option<(PositionMap, PositionMap)>,
+    placed: AudioBlock,
 }
 
 impl ReferenceRenderer {
@@ -81,6 +92,7 @@ impl ReferenceRenderer {
             headroom_manager: HeadroomManager::new(3.0, sample_rate),
             drc: None,
             binaural: None,
+            placement: None,
             sample_rate,
         }
     }
@@ -170,6 +182,37 @@ impl ReferenceRenderer {
         }
     }
 
+    /// Place the rendered channels onto the speakers: `content` maps the
+    /// content's channels, `headphones` the two ears when binaural rendering
+    /// is on. The limiter then works on what each speaker gets. Without a
+    /// placement the channels come out as they went in.
+    ///
+    /// A change for the same number of speakers glides over the next block,
+    /// unless [`Self::settle_placement`] is called first.
+    pub fn set_placement(&mut self, content: PositionMap, headphones: PositionMap) {
+        let before = match self.placement.take() {
+            Some(p) if p.content == content && p.headphones == headphones => {
+                self.placement = Some(p);
+                return;
+            }
+            Some(p) if p.content.outputs() == content.outputs() => Some((p.content, p.headphones)),
+            _ => None,
+        };
+        self.placement = Some(Placement {
+            content,
+            headphones,
+            before,
+            placed: AudioBlock::silence(0, 0, self.sample_rate),
+        });
+    }
+
+    /// Start the next block at the current placement, without a glide.
+    pub fn settle_placement(&mut self) {
+        if let Some(p) = &mut self.placement {
+            p.before = None;
+        }
+    }
+
     /// Check if binaural rendering is enabled
     pub fn has_binaural(&self) -> bool {
         self.binaural.is_some()
@@ -201,6 +244,24 @@ impl Renderer for ReferenceRenderer {
         if let Some(binaural) = &mut self.binaural {
             let (left, right) = binaural.process(&input.channels);
             input.channels = vec![left, right];
+        }
+
+        // Each channel to the speakers at (or around) its position.
+        if let Some(p) = &mut self.placement {
+            let binaural = self.binaural.is_some();
+            let map = if binaural { &p.headphones } else { &p.content };
+            match p.before.take() {
+                Some((content, headphones)) => {
+                    let from = if binaural { &headphones } else { &content };
+                    map.process_from(from, &input, &mut p.placed);
+                    std::mem::swap(&mut input, &mut p.placed);
+                }
+                None if map.is_identity() && map.inputs() == input.channels.len() => {}
+                None => {
+                    map.process(&input, &mut p.placed);
+                    std::mem::swap(&mut input, &mut p.placed);
+                }
+            }
         }
 
         // Apply headroom protection (always enabled), on the final channels.

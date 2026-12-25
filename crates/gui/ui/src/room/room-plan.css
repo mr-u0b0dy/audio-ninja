@@ -1,0 +1,191 @@
+/* The room from above, on squared paper. */
+.room-plan {
+  --square: 24px;
+  --square-line: color-mix(in srgb, var(--line) 45%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 360px;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(var(--square-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--square-line) 1px, transparent 1px);
+  background-size: var(--square) var(--square);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.room-plan__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.room-plan__caption {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.room-plan__zones,
+.room-plan__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: 0;
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--muted);
+  list-style: none;
+}
+
+.room-plan__zone {
+  padding: var(--space-1) var(--space-3);
+  background: var(--panel);
+  border: var(--zone-border-width) dashed var(--zone);
+  border-radius: var(--radius-row);
+}
+
+.room-plan__zone-name {
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.room-plan__legend li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.room-plan__drawing {
+  flex: 1 1 280px;
+  width: 100%;
+  min-height: 0;
+  max-height: 640px;
+  overflow: visible;
+}
+
+.room-plan__drawing[data-picking] {
+  cursor: crosshair;
+}
+
+.room-plan__ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 55%, transparent);
+  stroke-dasharray: 4 4;
+}
+
+.room-plan__ring--height {
+  stroke: color-mix(in srgb, var(--height) 55%, transparent);
+}
+
+.room-plan__label {
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.room-plan__you circle {
+  fill: var(--ink);
+}
+
+/* Speakers: the colour says which layer, the fill whether it plays. */
+.speaker {
+  --colour: var(--live);
+
+  outline: none;
+}
+
+.speaker--height {
+  --colour: var(--height);
+}
+
+.speaker--sub {
+  --colour: var(--lfe);
+}
+
+.speaker__mark {
+  fill: var(--colour);
+  stroke: var(--colour);
+  stroke-width: 2;
+}
+
+.speaker--rest .speaker__mark {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+.speaker--quiet .speaker__mark {
+  fill: var(--panel);
+}
+
+.speaker__glow {
+  fill: var(--colour);
+  opacity: 0.22;
+}
+
+.speaker__glow--far {
+  opacity: 0.12;
+}
+
+.speaker__focus {
+  fill: none;
+  stroke: none;
+}
+
+.speaker:focus-visible .speaker__focus {
+  stroke: var(--live);
+  stroke-width: var(--focus-ring-width);
+}
+
+.speaker__label {
+  font-weight: var(--weight-semibold);
+  fill: var(--ink);
+}
+
+.speaker__battery rect {
+  fill: var(--panel);
+  stroke: var(--error);
+}
+
+.speaker__battery text {
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  fill: var(--error);
+}
+
+/* Without a height to fill, the drawing needs its own, large enough to read its labels. */
+@media (max-width: 1023px) {
+  .room-plan__drawing {
+    flex: none;
+    height: 440px;
+  }
+}
+
+/* The drawing is about half as large here: labels would be too small to read. Each speaker
+   keeps its name for screen readers. */
+@media (max-width: 599px) {
+  .room-plan {
+    --square: 20px;
+
+    min-height: 0;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .room-plan__drawing {
+    height: 250px;
+  }
+
+  .speaker__battery {
+    transform: scale(1.7);
+  }
+
+  .room-plan__label,
+  .room-plan__legend {
+    display: none;
+  }
+}

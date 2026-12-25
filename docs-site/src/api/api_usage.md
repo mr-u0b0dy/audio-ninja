@@ -237,6 +237,9 @@ Response (shortened):
 curl -X POST http://127.0.0.1:8080/api/v1/layout \
   -H "Content-Type: application/json" \
   -d '{"preset": "7.1.4"}'
+
+# The names it takes
+curl -s http://127.0.0.1:8080/api/v1/layouts/presets | jq -r '.presets[].id'
 ```
 
 ### Custom Layout Configuration

@@ -18,6 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
+  from above, each lit by its real level, with height speakers on a ring of their own, subs and
+  stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
+  "Stereo → your 7.1.4 room", previous and next, a position slider you can drag, the volume and
+  the next items of the queue. The arrow keys move between speakers and screen readers hear each
+  one's name and whether it plays; with reduced motion the glow stands still. Tested with
+  simulated outputs only.
+- **Preset layout library (roadmap L2)**: 27 ready-made layouts, up from 9, in four groups:
+  small rooms (mono to 3.1.2 and quad), home theatre extras (5.1.4 with wides, 7.2.4, 9.1.4,
+  9.2.6, and 9.1 to 13.1 with heights in the style of Auro-3D), the IAMF layouts, and ITU-R
+  BS.2051 sound systems A to J up to 22.2. They are data (`crates/core/presets/layouts.toml`),
+  and a test checks every angle against the BS.2051-3 tables, as read from the EBU's and AOM's
+  reference renderers. `GET /api/v1/layouts/presets`
+  and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
+  by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
 - **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
   window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
   Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
@@ -72,6 +87,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the next item at the end of a track, is kept in the setup file (`[queue]`; older files
   load with an empty queue) and has its own `queue` event. HE-AAC (AAC+) and playlist files
   are not supported yet. Tested against a local test server only.
+- **Any mix on any speakers (roadmap L3)**: content is placed by position instead of by channel
+  number. Each channel plays on the speaker with its position; without one, it is panned between
+  the two around it (or, behind a stereo pair, goes to the nearer one), and height channels
+  without height speakers play at ear level in the same direction. Every channel keeps its
+  energy. What the channels are comes from the file (WAV mask, FLAC, Vorbis, Opus, ALAC, IAMF),
+  or from their number up to 7.1.4 and 22.2, and shows as `channel_labels` when it is loaded.
+  New `spread` setting (`POST /processing`, `processing set --spread fill`) plays stereo and mono
+  on every speaker instead of the front ones. Tested in simulation only.
 - **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
   `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
   system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that
@@ -161,6 +184,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **Fold-downs keep each channel's energy (roadmap L3)**: on a stereo output, surrounds are no
+  longer 3 dB down and a mono file plays 3 dB lower on each of the two speakers (it used to play
+  at full level on both). In a room with a centre speaker, mono plays there. Sides and backs of a
+  7.1 file are no longer swapped on a routed 7.1 layout. The library's `downmix_channels`,
+  `upmix_channels` and `fit_channels` are gone; use `spatial::PositionMap`.
+- **Preset height speakers sit where BS.2051 has them (roadmap L2)**: 30° up instead of 45° in
+  `5.1.2`, `7.1.4` and `9.1.6`, and above the fronts (±30° instead of ±45°) in `5.1.2`. Names,
+  speaker ids and wiring are the same, and a layout already in your setup keeps its angles until
+  you set the preset again. The library's `mapping::PRESET_NAMES` is now `presets::preset_names()`.
 - **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
   nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)

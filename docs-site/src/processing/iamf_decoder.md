@@ -46,9 +46,9 @@ audio-ninja transport play
   `codec` in the load response reads `iamf/opus`, `iamf/flac` or `iamf/lpcm`.
 - **Layout**: libiamf renders the stream to the largest speaker layout it carries
   (a stereo stream plays as stereo, a 7.1.4 bed as 7.1.4); streams with ambisonics
-  or objects are rendered to 7.1.4. The channels then go to your outputs as for a
-  WAV file with that many channels. Fitting the stream to your own layout is
-  phase B3.
+  or objects are rendered to 7.1.4. The channels then go to your
+  speakers [by position](../spatial/position.md), as for any other file. Choosing a mix
+  and panning objects straight onto your layout is phase B3.
 - **Length and position**: exact. The length counts the samples the stream says
   to trim at its start and end.
 - **Seek**: supported and sample-accurate. libiamf can't seek, so a seek starts a

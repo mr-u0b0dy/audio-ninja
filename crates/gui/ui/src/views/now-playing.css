@@ -1,9 +1,25 @@
 .now-playing {
-  max-width: 480px;
+  min-height: 100%;
+}
+
+.now-playing__main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(280px, 400px) minmax(0, 1fr);
+  gap: 40px;
+  min-height: 0;
+}
+
+.now-playing__player {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
 }
 
 .now-playing h1 {
   font-size: var(--text-40);
+  line-height: 1.05;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
@@ -13,7 +29,41 @@
   color: var(--muted);
 }
 
-/* A column: the progress bar keeps its own height. */
+.now-playing__artist {
+  margin: 0;
+  font-size: var(--text-20);
+}
+
+.now-playing__transport {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* A column: the bar of what can't be moved keeps its own height. */
 .now-playing .progress {
   flex: none;
+}
+
+@media (max-width: 1023px) {
+  .now-playing__main {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}
+
+@media (max-width: 599px) {
+  .now-playing__main {
+    gap: var(--space-4);
+  }
+
+  .now-playing__player {
+    gap: 14px;
+  }
+
+  .now-playing__transport {
+    justify-content: center;
+    gap: var(--space-5);
+  }
 }

@@ -109,6 +109,7 @@ export default defineUserConfig({
             "quick-start.md",
             "installation.md",
             "configuration.md",
+            "preset-layouts.md",
             "saved-layouts.md",
             "snapcast.md",
             "network-speakers.md",
@@ -142,6 +143,7 @@ export default defineUserConfig({
           icon: "cube",
           children: [
             "overview.md",
+            "position.md",
             "vbap.md",
             "hoa.md",
             "hrtf.md",
