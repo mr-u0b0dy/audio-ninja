@@ -528,6 +528,16 @@ pub fn set_codec(id: &str, codec: SinkCodec) -> Result<CodecStatus, SinkError> {
     })
 }
 
+/// Describe what speakers can be wired to on a sink. A network speaker that
+/// asks for a mix at the moment still has the one channel its route uses once
+/// it stops asking.
+pub fn probe_wired(id: &str) -> Result<SinkInfo, SinkError> {
+    match rtp_speaker(id) {
+        Some(speaker) => speaker.map(|(server, speaker)| server.probe_wired(speaker)),
+        None => probe_sink(id),
+    }
+}
+
 /// Describe a sink without opening it.
 pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
     if let Some(ch) = null_channels(id) {

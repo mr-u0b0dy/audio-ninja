@@ -370,6 +370,12 @@ impl RtpServer {
         lock(&self.peers).get(id)?.request()
     }
 
+    /// Describe the channel wired to speaker `id`, whatever it asks for.
+    pub fn probe_wired(&self, id: &str) -> SinkInfo {
+        let peer = lock(&self.peers).get(id).cloned();
+        peer.map_or_else(|| self.probe(id), |p| p.info_as(None))
+    }
+
     /// Describe the sink for speaker `id`, there or not.
     pub fn probe(&self, id: &str) -> SinkInfo {
         match lock(&self.peers).get(id) {

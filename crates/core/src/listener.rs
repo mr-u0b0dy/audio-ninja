@@ -117,7 +117,8 @@ impl ListenerRequest {
 #[derive(Clone, Debug)]
 pub struct ListenerMix {
     kind: Kind,
-    /// Speakers the mix was made for: the bed's width.
+    /// Speakers the mix was made for. The bed may have channels after these,
+    /// which are not heard.
     width: usize,
     limiter: Limiter,
 }
@@ -174,7 +175,7 @@ impl ListenerMix {
     pub fn process(&mut self, bed: &AudioBlock, out: &mut AudioBlock) {
         let frames = bed.frame_len();
         out.sample_rate = bed.sample_rate;
-        let fits = bed.channels.len() == self.width;
+        let fits = bed.channels.len() >= self.width;
         match &mut self.kind {
             Kind::Channel(index) => {
                 out.channels.resize_with(1, Vec::new);
@@ -187,7 +188,7 @@ impl ListenerMix {
                 return; // limited already, as the speaker's own channel is
             }
             Kind::Binaural(v) if fits => {
-                let (left, right) = v.process(&bed.channels);
+                let (left, right) = v.process(&bed.channels[..self.width]);
                 out.channels = vec![left, right];
             }
             Kind::Stereo(mix) if fits => mix.process(bed, out),
@@ -404,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn test_a_bed_of_another_width_is_silence() {
+    fn test_a_bed_that_is_too_narrow_is_silence() {
         let room = preset("5.1");
         for mode in [
             RenderMode::Channel("FL".into()),
