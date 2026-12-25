@@ -8,7 +8,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::{
-    consume_into, ring_capacity, RingSink, SinkCapabilities, SinkInfo, SinkKind, SinkShared,
+    consume_into_counting, ring_capacity, RingSink, SinkCapabilities, SinkInfo, SinkKind,
+    SinkShared,
 };
 
 pub(super) fn info(channels: usize) -> SinkInfo {
@@ -30,6 +31,14 @@ pub(super) fn info(channels: usize) -> SinkInfo {
         is_default: false,
     }
 }
+
+/// A wake-up this late (it sleeps 5 ms) means the thread was paused. The
+/// engine keeps ~100 ms queued, so only a pause of the whole process or
+/// machine, not of the sink alone, can leave the ring short after one.
+const STALL: Duration = Duration::from_millis(50);
+/// How long after such a pause the engine gets to refill the ring before a
+/// short ring counts as an underrun again.
+const RECOVERY: Duration = Duration::from_millis(50);
 
 /// Stops and joins the pacing thread when the sink is dropped.
 struct PacingThread {
@@ -73,10 +82,25 @@ pub(super) fn open(channels: usize, sample_rate: u32) -> RingSink {
                 let started = Instant::now();
                 let mut frames_due: u64 = 0;
                 let mut was_running = false;
+                let mut last_wake = started;
+                // Underruns aren't counted until then (after a pause).
+                let mut quiet_until = started;
                 while alive.load(Ordering::Acquire) {
                     std::thread::sleep(Duration::from_millis(5));
-                    // Pace against the wall clock so sleep jitter doesn't drift.
                     let now = Instant::now();
+                    if now.duration_since(last_wake) >= STALL {
+                        quiet_until = now + RECOVERY;
+                    }
+                    last_wake = now;
+                    // This thread was just paused along with the engine (a
+                    // VM or the whole process stopping): a short ring is not
+                    // the engine falling behind, so it isn't counted while
+                    // the engine refills. The frames are still consumed, so
+                    // the sink stays on real time.
+                    let quiet = now < quiet_until;
+                    // Pace against the wall clock so sleep jitter doesn't
+                    // drift. Measured at `now`, so a pause later in this
+                    // pass falls into the next one, which sees it.
                     let target =
                         (now.duration_since(started).as_secs_f64() * sample_rate as f64) as u64;
                     let mut n = ((target - frames_due) as usize).min(sample_rate as usize);
@@ -97,12 +121,13 @@ pub(super) fn open(channels: usize, sample_rate: u32) -> RingSink {
                     // time; the first of them was "heard" that long ago.
                     let first_due =
                         now.checked_sub(Duration::from_secs_f64(n as f64 / sample_rate as f64));
-                    consume_into(
+                    consume_into_counting(
                         &mut consumer,
                         &shared,
                         &mut scratch[..n * channels],
                         channels,
                         first_due,
+                        !quiet,
                     );
                 }
             })

@@ -232,6 +232,19 @@ pub(crate) fn consume_into(
     channels: usize,
     heard_at: Option<Instant>,
 ) {
+    consume_into_counting(consumer, shared, out, channels, heard_at, true);
+}
+
+/// [`consume_into`], counting a short ring as an underrun only if
+/// `count_underrun`.
+pub(crate) fn consume_into_counting(
+    consumer: &mut rtrb::Consumer<f32>,
+    shared: &SinkShared,
+    out: &mut [f32],
+    channels: usize,
+    heard_at: Option<Instant>,
+    count_underrun: bool,
+) {
     if shared.flush.load(Ordering::Acquire) {
         let n = consumer.slots();
         if let Ok(chunk) = consumer.read_chunk(n) {
@@ -312,7 +325,7 @@ pub(crate) fn consume_into(
         shared.heard_at_ns.store(ns.max(1), Ordering::Release);
     }
 
-    if lead + take < want && !shared.draining.load(Ordering::Acquire) {
+    if count_underrun && lead + take < want && !shared.draining.load(Ordering::Acquire) {
         shared.underruns.fetch_add(1, Ordering::Relaxed);
     }
     shared
@@ -589,6 +602,17 @@ mod tests {
         let shared = SinkShared::default();
         shared.running.store(true, Ordering::Release);
         (rx, shared)
+    }
+
+    #[test]
+    fn test_short_ring_not_counted_when_asked() {
+        let (mut rx, shared) = ring(2);
+        let mut out = [0.0f32; 4];
+        consume_into_counting(&mut rx, &shared, &mut out, 1, None, false);
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+        assert_eq!(&out[..2], &[1.0, 2.0]);
+        consume_into(&mut rx, &shared, &mut out, 1, None);
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 1);
     }
 
     #[test]
