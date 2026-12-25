@@ -1,0 +1,231 @@
+.app-name {
+  margin: 0;
+  font-size: var(--text-20);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.02em;
+}
+
+.shell {
+  display: flex;
+  height: 100dvh;
+}
+
+.shell__skip {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 2;
+  background: var(--panel);
+}
+
+.shell__skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.shell__column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shell__content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* It takes focus from code only; the ring would frame the whole page. */
+.shell__content:focus {
+  outline: none;
+}
+
+/* Rail */
+
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 216px;
+  padding: var(--space-5) 20px;
+  overflow-y: auto;
+  border-right: var(--border-width) solid var(--line);
+}
+
+.rail__name {
+  padding: var(--space-1) var(--space-3) var(--space-5);
+}
+
+.rail__gap {
+  flex: 1;
+}
+
+.rail__link {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.rail__link:hover,
+.daemon-link:hover {
+  background: var(--panel);
+}
+
+.rail__link[aria-current] {
+  font-weight: var(--weight-semibold);
+  color: var(--ground);
+  background: var(--ink);
+}
+
+/* Collapsed: the labels float beside the icons, so nothing may clip them. */
+
+.rail--collapsed {
+  align-items: center;
+  width: 72px;
+  padding: var(--space-4) 0;
+  overflow: visible;
+}
+
+.rail--collapsed .rail__link,
+.daemon-link--compact {
+  position: relative;
+  justify-content: center;
+  width: var(--touch-target);
+  padding: 0;
+}
+
+.rail--collapsed .rail__label,
+.daemon-link--compact .daemon-link__label {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--space-2));
+  z-index: 1;
+  width: max-content;
+  max-width: 240px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  color: var(--ground);
+  pointer-events: none;
+  background: var(--ink);
+  border-radius: var(--radius-row);
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.rail__link:hover .rail__label,
+.rail__link:focus-visible .rail__label,
+.daemon-link--compact:hover .daemon-link__label,
+.daemon-link--compact:focus-visible .daemon-link__label {
+  opacity: 1;
+}
+
+/* Tabs */
+
+.tabs {
+  display: flex;
+  flex: none;
+  min-height: 76px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--panel);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.tabs__link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-13);
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.tabs__link:focus-visible {
+  outline-offset: -4px;
+}
+
+.tabs__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+.tabs__link[aria-current] {
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
+.tabs__link[aria-current] .tabs__icon {
+  color: var(--ground);
+  background: var(--ink);
+}
+
+/* Mini player */
+
+.mini-player {
+  flex: none;
+  background: var(--panel);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.mini-player__bar {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-5);
+}
+
+.mini-player__now {
+  flex: 0 1 260px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mini-player__title,
+.mini-player__detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-player__title {
+  font-weight: var(--weight-semibold);
+}
+
+.mini-player__detail {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.shell--tablet .mini-player__now {
+  flex-basis: 180px;
+}
+
+/* The volume keeps to the right when there is no progress to push it there. */
+.mini-player__bar .volume {
+  margin-left: auto;
+}
+
+.shell--phone .mini-player__bar {
+  padding: var(--space-2) var(--space-4);
+}
+
+.shell--phone .mini-player__now {
+  flex: 1;
+}

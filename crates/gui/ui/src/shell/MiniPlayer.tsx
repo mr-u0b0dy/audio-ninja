@@ -1,0 +1,30 @@
+import { ErrorBanner } from '../components/ErrorBanner';
+import { PlayButton } from '../player/PlayButton';
+import { Progress } from '../player/Progress';
+import { VolumeSlider } from '../player/VolumeSlider';
+import { usePlayer } from '../player/usePlayer';
+import { href } from './router';
+
+/** What is playing, on every view but Now playing. The phone's has no room for the rest. */
+export function MiniPlayer({ phone }: { phone: boolean }) {
+  const player = usePlayer();
+  const { now, volume, problem, dismiss } = player;
+  return (
+    <section className="mini-player" aria-label="Player">
+      {problem ? <ErrorBanner onDismiss={dismiss}>{problem}</ErrorBanner> : null}
+      <div className="mini-player__bar">
+        <PlayButton player={player} />
+        <a className="mini-player__now" href={href('now-playing')}>
+          <span className="mini-player__title">{now?.title ?? 'Nothing playing'}</span>
+          {now ? <span className="mini-player__detail">{now.detail}</span> : null}
+        </a>
+        {phone ? null : (
+          <>
+            <Progress />
+            <VolumeSlider volume={volume} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

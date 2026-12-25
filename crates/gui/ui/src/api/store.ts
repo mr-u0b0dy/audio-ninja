@@ -81,6 +81,9 @@ const RESOURCES = Object.keys(FOLLOWS) as ResourceName[];
 /** Events come in bursts (all topics on connect); wait this long and read once. */
 const SETTLE_MS = 30;
 
+/** A daemon on the same network answers at once; a wrong address may never. */
+const CHECK_LIMIT_MS = 8_000;
+
 /** Meter updates per second while something shows them. */
 const METER_HZ = 10;
 
@@ -153,6 +156,16 @@ export class DaemonStore {
     // Another daemon's state would be wrong, not just old.
     if (!sameDaemon) this.set(EMPTY);
     if (wasStarted) this.start();
+  }
+
+  /**
+   * Whether `connection` works, without switching to it: rejects with the `ApiError` that says
+   * why not. For the pairing screen.
+   */
+  async check(connection: DaemonConnection, signal?: AbortSignal): Promise<void> {
+    const { fetch } = this.options;
+    const api = new ApiClient({ ...connection, ...(fetch ? { fetch } : {}) });
+    await api.get('/status', { timeoutMs: CHECK_LIMIT_MS, ...(signal ? { signal } : {}) });
   }
 
   /** Try a lost connection again now, not when the wait is over. */

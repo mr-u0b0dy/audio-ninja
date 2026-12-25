@@ -1,0 +1,81 @@
+.play-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  color: var(--ground);
+  background: var(--live);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.play-button--large {
+  width: 68px;
+  height: 68px;
+}
+
+.play-button:disabled {
+  color: var(--muted);
+  background: var(--line);
+  cursor: default;
+}
+
+.progress {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.progress__track {
+  flex: 1;
+  min-width: 48px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 2px;
+}
+
+.progress__fill {
+  height: 100%;
+  background: var(--ink);
+}
+
+.progress__time,
+.progress--live {
+  font-size: var(--text-13);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.volume input {
+  flex: 1;
+  width: 120px;
+  min-width: 80px;
+  accent-color: var(--ink);
+}
+
+.volume__value {
+  width: 48px;
+  text-align: right;
+}
+
+/* A finger needs a taller target than the slider's own line. */
+@media (max-width: 599px) {
+  .volume input {
+    height: var(--touch-target);
+  }
+}

@@ -26,8 +26,9 @@ A modern, intuitive desktop application for professional audio processing with D
 The app is being rebuilt as one React + Vite + TypeScript frontend for the desktop app, the
 daemon-served web UI and Android (roadmap track J, design in
 `docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
-desktop app embeds. For now it shows a starting page; the old page in `public/` still runs in
-a browser (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
+desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing);
+the screens follow in J4 to J8. The old page in `public/` still runs in a browser
+(`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
 
 It needs Node.js 22.12 or newer. From the repository root:
 
@@ -63,8 +64,22 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
   - `store.connect({ address, token })` switches daemon or token; `parseAddress` reads what
     someone typed and `saveConnection` keeps it on the device.
   - Tests use `MockDaemon` (`ui/src/test/mockDaemon.ts`), a daemon in memory.
-  - The desktop app's security policy (`tauri.conf.json`) allows only the daemon on this
-    computer at port 8080 for now; the daemon picker (J3) has to widen it.
+  - The desktop app's security policy (`tauri.conf.json`) lets the app connect to any host, since
+    a daemon can be anywhere on the network, and load everything else only from itself.
+    `ui/src/test/csp.test.ts` pins it.
+- **The shell** (`ui/src/shell/`): the frame around every screen.
+  - Each screen is one file in `ui/src/views/`, wrapped in `<View title="...">`. Build it there,
+    with its own folder and CSS file beside it if it grows; the shell needs no change.
+  - `useRoute()` gives the open view and what follows it: `#/room/edit` is `room` with `rest`
+    `['edit']`. Link with `<a href={href('room', 'edit')}>`.
+  - `useLayout()` says `phone`, `tablet` or `desktop`, for what differs in structure. Use CSS media
+    queries (600 and 1024 px) for the rest.
+  - Settings sections are files in `ui/src/views/settings/`. `#/settings/daemons` opens at the
+    section whose heading has the id `settings-daemons`.
+- **Shared parts**: `ui/src/player/` (`usePlayer`, `PlayButton`, `Progress`, `VolumeSlider`),
+  `ui/src/components/` (`View`, `EmptyState`, `ErrorBanner`, `Icon`, and the `.button` classes) and
+  `ui/src/daemons/` (`StatusDot`, the picker, the pairing screen).
+- **Tests at a width**: `setWidth(375)` from `ui/src/test/viewport.ts`.
 - **Plain `cargo build`** without the UI built gets a placeholder page, so the crate still
   compiles; `build.rs` writes it and prints a warning.
 
