@@ -148,7 +148,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: ${{ !cancelled() }}
         with:
-          save-if: true # trial run, to measure a warm cache
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # --all-targets also checks that the benchmarks and examples compile.
       - name: Clippy
@@ -191,7 +191,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: true # trial run, to measure a warm cache
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@v2
         with:
