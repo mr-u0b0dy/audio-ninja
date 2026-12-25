@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
+  `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
+  system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that
+  check the tokens against the UI spec and every colour pair's contrast. The desktop app now
+  opens this starting page; the screens follow in J3 to J8, and the old page in
+  `crates/gui/public/` still runs in a browser until J9 retires it. `make ui` builds it,
+  `make run-gui-dev` runs it with live reload, and CI builds and tests it on Linux, macOS
+  and Windows. Needs Node.js 22.12 or newer.
 - **CI**: Windows (`windows-latest`) runs clippy, dev and release builds and the full nextest suite on every PR, alongside Linux and macOS. Branch rules and required checks documented in `CONTRIBUTING.md`
 - **IAMF decoder library (roadmap B1)**: AOM libiamf v2.0.1 vendored with its oar renderer,
   Opus 1.4 and libFLAC 1.4.3, built from source by `cargo build` on Linux, macOS and Windows

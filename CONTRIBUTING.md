@@ -108,6 +108,7 @@ Feature requests are welcome! Please:
 |-----|------|---------|----------------|
 | Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
+| UI | PRs that change `crates/gui/ui/` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier and the npm licence check |
 | Docs Site | PRs that change `docs-site/` | Linux | The site builds |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
@@ -117,7 +118,7 @@ Feature requests are welcome! Please:
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
 - The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
-- The desktop app (`crates/gui`) isn't compiled in CI, only checked for formatting. Run `make dev` for it.
+- The desktop app's Rust code (`crates/gui`) isn't compiled in CI, only checked for formatting. Its UI (`crates/gui/ui/`) has the UI job. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
 
 `main` is protected by the `protected` ruleset:
 

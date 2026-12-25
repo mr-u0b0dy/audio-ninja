@@ -19,8 +19,38 @@ A modern, intuitive desktop application for professional audio processing with D
 🚀 **Built with Modern Tech**
 - Tauri desktop framework (lightweight, secure)
 - Rust backend for performance
-- Vanilla JavaScript frontend (no dependencies)
 - Cross-platform (Windows, macOS, Linux)
+
+## The new UI (`ui/`)
+
+The app is being rebuilt as one React + Vite + TypeScript frontend for the desktop app, the
+daemon-served web UI and Android (roadmap track J, design in
+`docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
+desktop app embeds. For now it shows a starting page; the old page in `public/` still runs in
+a browser (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
+
+It needs Node.js 22.12 or newer. From the repository root:
+
+| Command | What it does |
+|---|---|
+| `make ui` | Install the UI's packages (only when `package-lock.json` changed) and build `ui/dist/` |
+| `make ui-check` | ESLint, Prettier check, Vitest tests and the npm licence check |
+| `make run-gui-dev` | Start Vite and open the desktop app on it, with live reload |
+| `make run-gui` | Build the UI and run the desktop app on the built files |
+| `make dev` | The UI build and checks, then the Rust checks |
+
+In `ui/`, `npm run dev` serves the UI alone at `http://localhost:5173`.
+
+- **Tokens**: `ui/src/styles/tokens.css` is the only place colours are written. Its values
+  match the spec's table, which a test checks. `ui/src/theme/usage.ts` says how each colour
+  is used, and the contrast test holds every pair to WCAG AA for that use. For example, the
+  LFE colour is only for marks: put its label in `--ink`.
+- **Theme**: follows the system unless `<html data-theme="light|dark">` picks one;
+  `ThemeProvider` keeps the choice.
+- **Font**: Schibsted Grotesk, bundled from `ui/src/assets/fonts/` with its OFL licence.
+  Never load fonts from a CDN.
+- **Plain `cargo build`** without the UI built gets a placeholder page, so the crate still
+  compiles; `build.rs` writes it and prints a warning.
 
 ## Building
 
@@ -61,6 +91,9 @@ On Linux you also need `webkit2gtk-4.1` and `gtk3` (Debian/Ubuntu:
 cd crates/gui
 cargo tauri dev
 ```
+
+This starts the Vite dev server for `ui/` first (`beforeDevCommand` in `tauri.conf.json`).
+`make run-gui-dev` does the same with the Tauri CLI from npm.
 
 ### Production Build
 ```bash

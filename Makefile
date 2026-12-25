@@ -1,4 +1,4 @@
-.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons
+.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev
 
 # Default target
 help:
@@ -10,6 +10,8 @@ help:
 	@echo "  make test         - Run all tests"
 	@echo "  make bench        - Build benchmarks (use 'make bench-run' to execute)"
 	@echo "  make check        - Full CI-like check (fmt + clippy + test + doc)"
+	@echo "  make ui           - Build the app's UI (crates/gui/ui, needs Node 22)"
+	@echo "  make ui-check     - Lint, format check, tests and licence check for the UI"
 	@echo ""
 	@echo "Code quality:"
 	@echo "  make fmt          - Format code with rustfmt"
@@ -22,6 +24,7 @@ help:
 	@echo "Running:"
 	@echo "  make run-daemon   - Run the daemon service"
 	@echo "  make run-gui      - Run the GUI client"
+	@echo "  make run-gui-dev  - Run the GUI with the Vite dev server (live reload)"
 	@echo "  make run-cli CMD='status' - Run CLI command"
 	@echo ""
 	@echo "Release:"
@@ -36,15 +39,15 @@ help:
 	@echo "  make clean-all    - Deep clean including cargo cache"
 
 # Development workflow
-dev: fmt clippy test
+dev: ui ui-check fmt clippy test
 	@echo "✅ Development checks passed!"
 
 # Build targets
 build:
 	cargo build --workspace
 
-release:
-	cargo build --workspace --release
+release: ui
+	cargo build --workspace --release --features audio-ninja-gui/custom-protocol
 	@echo "📦 Release binaries in target/release/"
 	@ls -lh target/release/audio-ninja-daemon target/release/audio-ninja 2>/dev/null || true
 
@@ -78,6 +81,25 @@ bench:
 bench-run:
 	cargo bench -p audio-ninja --bench main_benchmarks
 
+# App UI (crates/gui/ui): React + Vite + TypeScript
+UI_DIR := crates/gui/ui
+
+# Reinstall only when package-lock.json changes.
+$(UI_DIR)/node_modules/.package-lock.json: $(UI_DIR)/package-lock.json
+	cd $(UI_DIR) && npm ci --no-audit --no-fund
+
+.PHONY: ui-deps
+ui-deps: $(UI_DIR)/node_modules/.package-lock.json
+
+ui: ui-deps
+	cd $(UI_DIR) && npm run build
+
+ui-check: ui-deps
+	cd $(UI_DIR) && npm run lint && npm run format:check && npm test && npm run licenses
+
+ui-dev: ui-deps
+	cd $(UI_DIR) && npm run dev
+
 # Documentation
 doc:
 	cargo doc --workspace --no-deps --open
@@ -108,11 +130,12 @@ run-daemon:
 run-daemon-dev:
 	cargo run -p audio-ninja-daemon
 
-run-gui:
-	cargo run -p audio-ninja-gui --release
+run-gui: ui
+	cargo run -p audio-ninja-gui --release --features custom-protocol
 
-run-gui-dev:
-	cargo run -p audio-ninja-gui
+# Starts Vite (tauri.conf.json beforeDevCommand) and opens the app on it.
+run-gui-dev: ui-deps
+	cd crates/gui && npx -y @tauri-apps/cli@2 dev
 
 run-cli:
 	cargo run -p audio-ninja-cli --release -- $(CMD)
@@ -124,7 +147,7 @@ install:
 	@echo "✅ Installed to ~/.cargo/bin/"
 
 # Full check (CI-like)
-check: fmt-check clippy test doc-check
+check: fmt-check clippy test doc-check ui-check
 	@echo "✅ All checks passed!"
 
 # Maintenance
