@@ -70,7 +70,7 @@ cargo run -p audio-ninja-gui --release
 | 1 | **Monitor** | Engine readouts (transport, output latency, timeline error, underruns, CPU, memory), latency broken down per output (block, queue, device), a level for each speaker, network speakers and their sync |
 | 2 | **Sources** | Audio file and playback mode, input device (**Play this input** plays it live instead of a file), default output and the outputs currently open, where the setup is saved |
 | 3 | **Processing** | The chain in engine order: compression, loudness (preset or custom LUFS), binaural, headroom (limiter), volume. Changes apply to the engine as you make them; "Reset to defaults" keeps the volume |
-| 4 | **Speakers** | Layout preset with a top-down drawing (preview until you apply it), speaker positions, saved layouts, and the wiring table |
+| 4 | **Speakers** | [Layout preset](preset-layouts.md) with a top-down drawing (preview until you apply it), speaker positions, saved layouts, and the wiring table |
 | 5 | **Calibration** | Measure the speakers with a microphone, review delay, trim and room EQ per speaker, apply them to the routes or export a CamillaDSP config. See [Room Calibration](/processing/calibration.md) |
 
 The **meter bridge** along the bottom is on every view: transport, the loaded

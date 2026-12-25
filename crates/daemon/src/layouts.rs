@@ -6,6 +6,7 @@
 //! - `GET /api/v1/layouts`: the saved layouts and which one is active.
 //! - `POST /api/v1/layouts`: save a layout: a copy of a preset, a list of
 //!   speakers, or (with neither) the layout in use.
+//! - `GET /api/v1/layouts/presets`: the ready-made layouts, by group.
 //! - `GET|PUT|DELETE /api/v1/layouts/{id}`: one saved layout.
 //! - `POST /api/v1/layouts/{id}/activate`: play on it.
 //! - `GET /api/v1/layouts/{id}/export`, `POST /api/v1/layouts/import`: a
@@ -29,13 +30,14 @@ use axum::response::Json;
 use serde::{Deserialize, Serialize};
 
 use audio_ninja::layout::is_valid_id;
+use audio_ninja::presets::PresetGroup;
 use audio_ninja::router::{validate_routes, Route, SinkSlot};
 use audio_ninja::sink::probe_sink;
 use audio_ninja::SpeakerLayout;
 
 use crate::api::{
     blocking, check_layout_name, error_response, layout_from_request, ApiError, LayoutRequest,
-    LayoutView,
+    LayoutView, SpeakerView,
 };
 use crate::audio_engine::EngineSnapshot;
 use crate::persist::DaemonConfig;
@@ -326,6 +328,44 @@ async fn keep(state: &AppState, library: LayoutLibrary) {
 
 fn not_found(id: &str) -> ApiError {
     error_response(StatusCode::NOT_FOUND, format!("no saved layout {id:?}"))
+}
+
+/// One preset in `GET /layouts/presets`.
+#[derive(Serialize)]
+pub struct PresetView {
+    id: &'static str,
+    name: &'static str,
+    /// Other names the `preset` field takes for it.
+    aliases: &'static [String],
+    groups: &'static [String],
+    source: &'static str,
+    speakers: Vec<SpeakerView>,
+}
+
+#[derive(Serialize)]
+pub struct PresetList {
+    groups: &'static [PresetGroup],
+    presets: Vec<PresetView>,
+}
+
+/// GET /api/v1/layouts/presets - The ready-made layouts and their groups
+pub async fn list_presets() -> Json<PresetList> {
+    let library = audio_ninja::presets::library();
+    Json(PresetList {
+        groups: &library.groups,
+        presets: library
+            .presets
+            .iter()
+            .map(|p| PresetView {
+                id: &p.id,
+                name: &p.name,
+                aliases: &p.aliases,
+                groups: &p.groups,
+                source: &p.source,
+                speakers: p.speakers.iter().map(SpeakerView::from).collect(),
+            })
+            .collect(),
+    })
 }
 
 /// One line of `GET /layouts`.

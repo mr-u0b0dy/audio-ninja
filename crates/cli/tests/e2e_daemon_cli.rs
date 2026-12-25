@@ -175,6 +175,10 @@ fn e2e_saved_layouts() {
     let file = std::env::temp_dir().join(format!("audio-ninja-e2e-{port}.layout.json"));
     let path = file.to_str().unwrap();
 
+    let presets = cli(&["presets"]);
+    assert!(presets.contains("Home theatre extras"), "{presets}");
+    assert!(presets.contains("13.1-height"), "{presets}");
+
     cli(&["set", "stereo"]);
     cli(&["save", "Desk"]);
     cli(&["new", "5.1", "Living room"]);
