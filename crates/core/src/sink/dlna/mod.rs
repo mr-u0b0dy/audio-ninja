@@ -4,7 +4,7 @@
 //!
 //! Renderers are found by SSDP search ([`ssdp`]) and described by their
 //! device description. Each is a sink `dlna:<udn>`: opening it registers an
-//! HTTP stream for it in the [`StreamHub`](super::http_stream::StreamHub)
+//! HTTP stream for it in the [`StreamHub`]
 //! (A5), then points the renderer at that stream with AVTransport
 //! `SetAVTransportURI` and `Play`; closing it sends `Stop`. Volume goes
 //! through RenderingControl. The stream URL carries a token bound to the
