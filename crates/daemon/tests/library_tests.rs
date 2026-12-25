@@ -613,6 +613,34 @@ async fn test_other_devices_need_the_token_and_web_pages_are_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_a_folder_with_other_files_is_never_used_for_uploads() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = music(dir.path());
+    std::fs::copy(fixture("tone.mp3"), music.join("mine.mp3")).unwrap();
+    // A literal TOML string, as Windows paths have backslashes.
+    std::fs::write(
+        dir.path().join("daemon.toml"),
+        format!(
+            "[library.uploads]\ndir = '{}'\nkeep_days = 1\n",
+            music.display()
+        ),
+    )
+    .unwrap();
+    let app = daemon(dir.path()).await;
+    let audio = std::fs::read(fixture("tone.mp3")).unwrap();
+    let (code, body) = upload(&app, "a.mp3", audio).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "{body}");
+    let mine = "/api/v1/library/uploads/mine.mp3";
+    let (code, _) = send(&app, "DELETE", mine, None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    assert_eq!(browse(&app, "uploads").await.0, StatusCode::NOT_FOUND);
+    let (_, s) = send(&app, "GET", "/api/v1/library/folders", None).await;
+    assert_eq!(s["uploads"]["available"], false);
+    assert!(music.join("mine.mp3").exists());
+    assert!(!music.join("a.mp3").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_without_a_setup_file_there_are_no_uploads() {
     let app = router(AppState::new(OutputKind::Null));
     let audio = std::fs::read(fixture("tone.mp3")).unwrap();

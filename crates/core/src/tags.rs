@@ -112,9 +112,7 @@ fn layout_name(info: &MediaInfo) -> Option<String> {
     }
     let count = |f: &dyn Fn(&Label) -> bool| labels.iter().filter(|l| f(l)).count();
     let subs = count(&|l| l.is_lfe());
-    let ear = count(&|l| {
-        matches!(l, Label::Position { layer, .. } if *layer == Layer::Middle)
-    });
+    let ear = count(&|l| matches!(l, Label::Position { layer, .. } if *layer == Layer::Middle));
     let heights = labels.len() - subs - ear;
     Some(match (ear, subs, heights) {
         (1, 0, 0) => "mono".into(),

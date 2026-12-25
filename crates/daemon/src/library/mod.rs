@@ -107,7 +107,7 @@ pub struct Library {
 /// folder, or beside a setup file kept somewhere else.
 pub fn uploads_dir_for(setup_file: &Path) -> Option<PathBuf> {
     if crate::persist::ConfigStore::default_path().as_deref() == Some(setup_file) {
-        return dirs::data_dir().map(|d| d.join("audio-ninja").join(UPLOADS));
+        return dirs::data_local_dir().map(|d| d.join("audio-ninja").join(UPLOADS));
     }
     let file = std::path::absolute(setup_file).ok()?;
     Some(file.with_file_name(UPLOADS))
@@ -230,20 +230,22 @@ impl Library {
         if !settings.enabled {
             return Err("uploads are turned off".into());
         }
-        match (settings.dir, &self.uploads_dir) {
-            (Some(dir), _) => {
-                let dir = PathBuf::from(expand_home(&dir));
-                if dir.is_absolute() {
-                    Ok(dir)
-                } else {
-                    Err("the uploads folder in the setup file is not a full path".into())
-                }
-            }
-            (None, Some(dir)) => Ok(dir.clone()),
+        let dir = match (settings.dir, &self.uploads_dir) {
+            (Some(dir), _) => PathBuf::from(expand_home(&dir)),
+            (None, Some(dir)) => dir.clone(),
             (None, None) => {
-                Err("the daemon keeps no setup file, so it has no folder for uploads".into())
+                return Err(
+                    "the daemon keeps no setup file, so it has no folder for uploads".into(),
+                )
             }
+        };
+        if !dir.is_absolute() {
+            return Err("the uploads folder in the setup file is not a full path".into());
         }
+        // Every use goes through here, so nothing is listed in or deleted
+        // from a folder that is not the daemon's.
+        uploads::check(&dir).map_err(|e| e.to_string())?;
+        Ok(dir)
     }
 
     /// The folder on disk that a library path starts in. Checked each time:

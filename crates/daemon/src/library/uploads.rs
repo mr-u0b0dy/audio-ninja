@@ -89,20 +89,26 @@ pub enum UploadError {
     Io(#[from] io::Error),
 }
 
+/// Whether `dir` is the daemon's, or can become so: it is not there yet, or
+/// is empty.
+pub fn check(dir: &Path) -> io::Result<()> {
+    if dir.join(MARKER).is_file() || !dir.exists() || std::fs::read_dir(dir)?.next().is_none() {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "{} holds other files; uploads need a folder of their own",
+        dir.display()
+    )))
+}
+
 /// Make the uploads folder, or check that it is one.
-pub fn prepare(dir: &Path) -> io::Result<()> {
+fn prepare(dir: &Path) -> io::Result<()> {
+    check(dir)?;
     let marker = dir.join(MARKER);
     if marker.is_file() {
         return Ok(());
     }
-    if dir.exists() {
-        if std::fs::read_dir(dir)?.next().is_some() {
-            return Err(io::Error::other(format!(
-                "{} holds other files; uploads need a folder of their own",
-                dir.display()
-            )));
-        }
-    } else {
+    if !dir.exists() {
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]
