@@ -284,7 +284,6 @@ or position, so ids don't need to follow any naming.
 A file made for another layout is placed on your speakers by position; see
 [Any mix on any room](../spatial/position.md).
 
-
 To start from a ready-made one, see [Preset speaker layouts](preset-layouts.md). To keep
 several layouts and switch between them, see [Saved speaker
 layouts](saved-layouts.md).
