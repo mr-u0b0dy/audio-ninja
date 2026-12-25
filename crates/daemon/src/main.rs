@@ -24,7 +24,7 @@ use audio_ninja_daemon::{
     dlna, events, layouts, netstream,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
-    queue, streams, AppState, OutputKind,
+    queue, receivers, streams, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -604,6 +604,16 @@ async fn main() -> Result<()> {
         .route(
             "/api/v1/dlna/{udn}/volume",
             get(dlna::get_volume).post(dlna::set_volume),
+        )
+        // Receivers: what phones and apps send audio to (receivers/). Each
+        // listens on a port of its own; these routes only manage them.
+        .route(
+            "/api/v1/receivers",
+            get(receivers::list).post(receivers::set_policy),
+        )
+        .route(
+            "/api/v1/receivers/{id}",
+            get(receivers::get_one).post(receivers::update),
         )
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))

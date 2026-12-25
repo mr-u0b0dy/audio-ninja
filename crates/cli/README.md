@@ -149,6 +149,15 @@ audio-ninja transport play
 audio-ninja stats
 ```
 
+### Play from your phone
+
+```bash
+audio-ninja receivers enable dlna --name "Living room"   # music apps can find it
+audio-ninja receivers list
+audio-ninja receivers policy keep-playing                # or last-wins (default)
+audio-ninja receivers disable dlna
+```
+
 ### Scripting
 
 The CLI outputs JSON for easy parsing:

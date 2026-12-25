@@ -966,7 +966,7 @@ when the speaker's index has no channel on the default sink.
 
 Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
 `transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
-`speakers`, `calibration`, `config` and `queue`. Each topic's current state is sent on subscribe.
+`speakers`, `calibration`, `config`, `queue` and `receivers`. Each topic's current state is sent on subscribe.
 
 **Query Parameters:**
 - `topics` (optional): comma-separated topics; default is all but `meters`
@@ -1184,6 +1184,63 @@ latency, or restarts with the new format.
 #### `GET /dlna/{udn}/volume`, `POST /dlna/{udn}/volume`
 The renderer's own volume, 0–100 (UPnP RenderingControl): `{ "volume": 40 }`. `400` above
 100, `502` if the renderer does not answer or has no volume control.
+
+### Receivers
+
+What phones and apps can play to. All are off until turned on. A receiver listens on a port of
+its own, without a token, for devices on the local network; the API is not on that port. The
+first one is `dlna` (a UPnP MediaRenderer). See
+[Play from your phone](../guide/receivers.md). Tested in simulation only.
+
+#### `GET /receivers`
+```json
+{
+  "policy": "last_wins",
+  "active": {
+    "receiver": "dlna",
+    "sender": { "address": "192.168.1.9", "name": "Android/16 UPnP/1.0" },
+    "track": { "title": "Song", "artist": "The Band", "album": "LP", "duration_ms": 205000 }
+  },
+  "receivers": [
+    {
+      "id": "dlna",
+      "label": "DLNA / UPnP",
+      "enabled": true,
+      "state": "active",
+      "name": "Living room",
+      "port": 49210,
+      "address": "0.0.0.0:49210"
+    }
+  ]
+}
+```
+
+`active` is who sends what is playing or paused, or `null`. `sender.name` and the track's
+fields are there when the app gives them. `state` is `off`, `waiting` (on, nobody is sending),
+`active` or `error` (on, but it could not start: see `last_error`). `warning` appears when it
+runs but apps may not find it.
+
+#### `POST /receivers`
+What happens when a sender starts while something plays: `last_wins` (it takes over, the
+default) or `keep_playing` (it is refused). Saved; returns the same as `GET /receivers`.
+
+```json
+{ "policy": "keep_playing" }
+```
+
+#### `GET /receivers/{id}`
+One receiver; `404` if there is no such receiver.
+
+#### `POST /receivers/{id}`
+Turn it on or off, or change its name or port. Every field is optional, and all are saved. A
+change of name or port restarts it, which stops what it plays.
+
+```json
+{ "enabled": true, "name": "Living room", "port": 49210 }
+```
+
+Returns the receiver. `400` for a name that is empty or over 64 characters, or port 0; `409`
+if it cannot listen on the port, and everything stays as it was.
 
 ## Audio Output
 
