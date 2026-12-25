@@ -320,7 +320,10 @@ fn test_zone_gains_by_speaker_id() {
 fn test_zone_gains_from_layout_match_the_id_rule_for_presets() {
     use audio_ninja::router::{stereo_zone_gains, stereo_zone_gains_for};
     for name in audio_ninja::mapping::PRESET_NAMES {
-        for s in &audio_ninja::SpeakerLayout::from_preset(name).unwrap().speakers {
+        for s in &audio_ninja::SpeakerLayout::from_preset(name)
+            .unwrap()
+            .speakers
+        {
             assert_eq!(
                 stereo_zone_gains_for(s),
                 stereo_zone_gains(&s.id),

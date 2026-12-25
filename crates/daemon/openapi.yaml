@@ -158,6 +158,11 @@ paths:
           description: No layout configured
     post:
       summary: Set speaker layout
+      description: |
+        From a preset, or from your own speakers (1 to 64). Routes are keyed by speaker id,
+        so renaming, moving or relabelling a speaker keeps its routes; routes for ids no
+        longer in the layout are dropped. The v0.1 shape (`speaker_id` instead of `id`) is
+        still accepted.
       tags: [Layout]
       requestBody:
         required: true
@@ -167,11 +172,17 @@ paths:
               $ref: '#/components/schemas/LayoutRequest'
       responses:
         '200':
-          description: Layout configured
+          description: The new layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeakerLayout'
         '400':
-          description: Invalid request
-        '501':
-          description: Custom layouts not yet implemented
+          description: Unknown preset or invalid layout (the message says why); nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /transport/play:
     post:
@@ -1213,42 +1224,126 @@ components:
 
     SpeakerLayout:
       type: object
-      required: [speakers]
+      required: [name, speakers]
       properties:
+        name:
+          type: string
+          example: Living room
+        based_on:
+          type: string
+          description: The preset this layout started from
+          example: "5.1"
         speakers:
           type: array
+          maxItems: 64
           items:
-            $ref: '#/components/schemas/SpeakerPosition'
+            $ref: '#/components/schemas/LayoutSpeaker'
+
+    LayoutSpeaker:
+      type: object
+      required: [id, name, kind, azimuth, elevation, distance, max_spl_db, latency, role, position]
+      properties:
+        id:
+          type: string
+          description: Stable key used by routes, calibration and meters
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+          example: FL
+        name:
+          type: string
+          example: Front left
+        label:
+          type: string
+          description: ITU-R BS.2051 label (M+030 is front left, LFE1 a subwoofer)
+          example: M+030
+        kind:
+          type: string
+          enum: [full_range, subwoofer]
+        azimuth:
+          type: number
+          format: float
+          description: Degrees from straight ahead, positive to the right
+          minimum: -180
+          maximum: 180
+          example: -30.0
+        elevation:
+          type: number
+          format: float
+          minimum: -90
+          maximum: 90
+        distance:
+          type: number
+          format: float
+          description: Metres
+          example: 1.0
+        max_spl_db:
+          type: number
+          format: float
+        latency:
+          type: number
+          format: double
+          description: Seconds
+        role:
+          description: v0.1 role, derived from label and kind (a string, or {"Custom" = id})
+          oneOf:
+            - type: string
+            - type: object
+        position:
+          type: object
+          description: v0.1 Cartesian position in metres (x right, y front, z up), derived
+          properties:
+            x: {type: number, format: float}
+            y: {type: number, format: float}
+            z: {type: number, format: float}
 
     LayoutRequest:
       type: object
-      oneOf:
-        - required: [preset]
-          properties:
-            preset:
-              type: string
-              enum: [stereo, "2.1", "3.1", quad, "5.1", "5.1.2", "7.1", "7.1.4", "9.1.6"]
-              example: stereo
-        - required: [speakers]
-          properties:
-            speakers:
-              type: array
-              items:
-                type: object
-                required: [speaker_id, azimuth, elevation, distance]
-                properties:
-                  speaker_id:
-                    type: string
-                    format: uuid
-                  azimuth:
-                    type: number
-                    format: float
-                  elevation:
-                    type: number
-                    format: float
-                  distance:
-                    type: number
-                    format: float
+      properties:
+        preset:
+          type: string
+          enum: [stereo, "2.0", "2.1", "3.1", quad, "4.0", "5.1", "5.1.2", "7.1", "7.1.4", "9.1.6"]
+          description: Use this preset; with `speakers`, the same as `based_on`
+          example: stereo
+        name:
+          type: string
+          description: Layout name (defaults to the preset name, or "custom")
+        based_on:
+          type: string
+          description: Preset the speakers started from
+        speakers:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            description: Needs an `id` (or v0.1 `speaker_id`) and an `azimuth` or a `label`
+            properties:
+              id:
+                type: string
+              speaker_id:
+                type: string
+                description: v0.1 spelling of `id`
+              name:
+                type: string
+              label:
+                type: string
+                example: M+030
+              kind:
+                type: string
+                enum: [full_range, subwoofer]
+              azimuth:
+                type: number
+                format: float
+              elevation:
+                type: number
+                format: float
+                default: 0
+              distance:
+                type: number
+                format: float
+                default: 1
+              max_spl_db:
+                type: number
+                format: float
 
     TransportStatus:
       type: object

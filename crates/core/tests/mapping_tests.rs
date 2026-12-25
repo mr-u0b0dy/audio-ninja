@@ -87,14 +87,20 @@ fn test_reads_v0_1_speakers() {
     assert!((fl.azimuth - (-26.565)).abs() < 0.01, "{}", fl.azimuth);
     assert!((fl.distance - 1.118).abs() < 0.001);
     let p = fl.position();
-    assert!((p.x + 0.5).abs() < 1e-5 && (p.y - 1.0).abs() < 1e-5, "{p:?}");
+    assert!(
+        (p.x + 0.5).abs() < 1e-5 && (p.y - 1.0).abs() < 1e-5,
+        "{p:?}"
+    );
     assert_eq!(l.speakers[1].kind, SpeakerKind::Subwoofer);
     assert_eq!(l.speakers[1].label.as_deref(), Some("LFE1"));
     assert_eq!(l.speakers[2].label.as_deref(), Some("M+060"));
     assert_eq!(l.speakers[2].latency.as_millis(), 2);
     // A v0.1 custom speaker has no standard label; its id becomes its name.
     let custom = &l.speakers[3];
-    assert_eq!((custom.label.as_ref(), custom.name.as_str()), (None, "0b5c"));
+    assert_eq!(
+        (custom.label.as_ref(), custom.name.as_str()),
+        (None, "0b5c")
+    );
     assert!((custom.azimuth.abs() - 180.0).abs() < 1e-3);
     assert_eq!(l.based_on, None);
 }
@@ -124,7 +130,10 @@ fn test_validation() {
         speakers: s,
     };
     assert_eq!(layout(speakers(64)).validate(), Ok(()));
-    assert_eq!(layout(speakers(65)).validate(), Err(LayoutError::TooMany(65)));
+    assert_eq!(
+        layout(speakers(65)).validate(),
+        Err(LayoutError::TooMany(65))
+    );
     assert_eq!(layout(vec![]).validate(), Err(LayoutError::Empty));
     let mut dup = speakers(2);
     dup[1].id = "s0".into();

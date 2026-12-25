@@ -252,10 +252,7 @@ fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayout, ApiError
 
 fn speaker_from_request(sp: SpeakerRequest) -> Result<SpeakerDescriptor, String> {
     use audio_ninja::layout::{wrap_azimuth, Label, DEFAULT_DISTANCE_M, DEFAULT_MAX_SPL_DB};
-    let id = sp
-        .id
-        .or(sp.speaker_id)
-        .ok_or("every speaker needs an id")?;
+    let id = sp.id.or(sp.speaker_id).ok_or("every speaker needs an id")?;
     let label = match sp.label.filter(|l| !l.trim().is_empty()) {
         Some(text) => Some(Label::parse(&text).ok_or_else(|| {
             format!("speaker {id}: {text:?} is not an ITU-R BS.2051 label (like M+030, U-045, T+000 or LFE1)")
@@ -395,10 +392,10 @@ pub async fn calibration_start(
                 format!("speaker {id} is listed twice"),
             ));
         }
-        let is_lfe = layout.as_ref().and_then(|l| l.by_id(&id)).map_or_else(
-            || id.eq_ignore_ascii_case("lfe"),
-            |s| s.is_subwoofer(),
-        );
+        let is_lfe = layout
+            .as_ref()
+            .and_then(|l| l.by_id(&id))
+            .map_or_else(|| id.eq_ignore_ascii_case("lfe"), |s| s.is_subwoofer());
         speakers.push((id, is_lfe));
     }
     match state.calibration.start(audio, speakers, req) {

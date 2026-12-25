@@ -113,7 +113,7 @@ and any problems the daemon had with it.
 # Audio Ninja daemon setup. The daemon rewrites this file when the setup
 # changes; edit it only while the daemon is stopped.
 
-version = 2
+version = 3
 default_sink = "cpal:hdmi:CARD=PCH,DEV=0"
 zones = ["http:kitchen"]
 
@@ -126,17 +126,18 @@ drc = "music"
 
 [layout]
 name = "5.1"
+based_on = "5.1"
 
 [[layout.speakers]]
 id = "FL"
-role = "FrontLeft"
+name = "Front left"
+label = "M+030"
+kind = "full_range"
+azimuth = -30.0
+elevation = 0.0
+distance = 1.0
 max_spl_db = 110.0
 latency = 0.0
-
-[layout.speakers.position]
-x = -0.5
-y = 1.0
-z = 0.0
 
 # ... one [[layout.speakers]] per speaker
 
@@ -157,8 +158,11 @@ buffer_ms = 1000
 Every section is optional. Missing settings take their defaults. An `[api]` section
 (see [Remote access](#remote-access-and-the-api-token)) appears only when you add one.
 
-Files written before version 2 load as they are; the daemon writes `version = 2` the
-next time it saves.
+Files written by older versions load as they are; the daemon writes `version = 3` the
+next time it saves. Layouts from before version 3 (speakers with a `role` and an `x`,
+`y`, `z` position) are converted on loading: each speaker keeps its id, so its routes
+are unchanged, gets the BS.2051 label and name for its role, and keeps its position
+as azimuth, elevation and distance.
 
 ### When something cannot be restored
 
@@ -197,13 +201,25 @@ command.
 ### Standard layouts
 
 `layout set` accepts `stereo` (or `2.0`), `2.1`, `3.1`, `quad` (or `4.0`), `5.1`,
-`5.1.2`, `7.1` and `7.1.4`.
+`5.1.2`, `7.1`, `7.1.4` and `9.1.6`.
 
 ```text
 5.1:  FL (-30°)  C (0°)  FR (30°)
       SL (-110°)          SR (110°)
       LFE
 ```
+
+Azimuths are measured from straight ahead, positive to the right.
+
+### Your own layout
+
+Any arrangement of 1 to 64 speakers works. Give each speaker an id that you choose (it
+never changes, and routes use it), a name, a position (azimuth, elevation, distance) or
+an ITU-R BS.2051 label such as `M+030` or `LFE1`, and say which ones are subwoofers. You
+can rename, move or relabel speakers later without losing their routes. Set it with
+`POST /api/v1/layout`; the [API reference](../api/reference.md#layout-configuration)
+has the details. Stereo zones fold a custom layout into stereo by each speaker's label
+or position, so ids don't need to follow any naming.
 
 ## Logging
 

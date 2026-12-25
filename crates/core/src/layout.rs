@@ -140,7 +140,9 @@ pub enum LayoutError {
     DuplicateId(String),
     #[error("speaker {0}: the name must be 1 to {MAX_ID_LEN} characters")]
     BadName(String),
-    #[error("speaker {id}: {label:?} is not an ITU-R BS.2051 label (like M+030, U-045, T+000 or LFE1)")]
+    #[error(
+        "speaker {id}: {label:?} is not an ITU-R BS.2051 label (like M+030, U-045, T+000 or LFE1)"
+    )]
     BadLabel { id: String, label: String },
     #[error("label {0} is used by two speakers")]
     DuplicateLabel(String),
@@ -354,16 +356,16 @@ fn secs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
     if s.is_finite() && s >= 0.0 {
         Ok(Duration::from_secs_f64(s))
     } else {
-        Err(serde::de::Error::custom("latency must be a positive number"))
+        Err(serde::de::Error::custom(
+            "latency must be a positive number",
+        ))
     }
 }
 
 impl From<SpeakerRepr> for SpeakerDescriptor {
     fn from(r: SpeakerRepr) -> Self {
         let from_role = r.role.as_ref().and_then(role_info);
-        let label = r
-            .label
-            .or_else(|| from_role.map(|(l, _)| l.to_string()));
+        let label = r.label.or_else(|| from_role.map(|(l, _)| l.to_string()));
         let parsed = label.as_deref().and_then(Label::parse);
         let kind = r.kind.unwrap_or(
             if r.role == Some(SpeakerRole::Subwoofer) || parsed.is_some_and(Label::is_lfe) {
@@ -381,7 +383,11 @@ impl From<SpeakerRepr> for SpeakerDescriptor {
             (None, Some(p), _) => cartesian_to_spherical(p),
             (None, None, Some(l)) => {
                 let (az, el) = l.nominal();
-                (az, r.elevation.unwrap_or(el), r.distance.unwrap_or(DEFAULT_DISTANCE_M))
+                (
+                    az,
+                    r.elevation.unwrap_or(el),
+                    r.distance.unwrap_or(DEFAULT_DISTANCE_M),
+                )
             }
             (None, None, None) => (
                 0.0,
@@ -413,11 +419,15 @@ mod tests {
 
     #[test]
     fn test_labels_parse_and_print() {
-        for t in ["M+030", "M-030", "M+000", "M+180", "U-045", "T+000", "B+045", "LFE1", "LFE4"] {
+        for t in [
+            "M+030", "M-030", "M+000", "M+180", "U-045", "T+000", "B+045", "LFE1", "LFE4",
+        ] {
             assert_eq!(Label::parse(t).unwrap().to_string(), t);
         }
         assert_eq!(Label::parse("m+030").unwrap().to_string(), "M+030");
-        for t in ["M+30", "M030", "X+030", "T+030", "M+181", "LFE0", "LFE5", "", "M+03a"] {
+        for t in [
+            "M+30", "M030", "X+030", "T+030", "M+181", "LFE0", "LFE5", "", "M+03a",
+        ] {
             assert!(Label::parse(t).is_none(), "{t}");
         }
     }
@@ -441,7 +451,13 @@ mod tests {
 
     #[test]
     fn test_ids() {
-        for ok in ["FL", "kitchen-left", "sub_2", "a.b", "550e8400-e29b-41d4-a716-446655440000"] {
+        for ok in [
+            "FL",
+            "kitchen-left",
+            "sub_2",
+            "a.b",
+            "550e8400-e29b-41d4-a716-446655440000",
+        ] {
             assert!(is_valid_id(ok), "{ok}");
         }
         for bad in ["", "-x", "a b", "ä", &"x".repeat(65)] {

@@ -92,7 +92,7 @@ pub struct SpeakerDescriptor {
     pub elevation: f32,
     pub distance: f32,
     pub max_spl_db: f32,
-    #[serde(with = "duration_serde")]
+    #[serde(serialize_with = "duration_serde::serialize")]
     pub latency: Duration,
 }
 
@@ -135,7 +135,7 @@ impl SpeakerDescriptor {
 }
 
 mod duration_serde {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::{Serialize, Serializer};
     use std::time::Duration;
 
     pub fn serialize<S>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error>
@@ -143,14 +143,6 @@ mod duration_serde {
         S: Serializer,
     {
         duration.as_secs_f64().serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D>(deserializer: D) -> Result<Duration, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let secs = f64::deserialize(deserializer)?;
-        Ok(Duration::from_secs_f64(secs))
     }
 }
 
