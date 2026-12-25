@@ -4,7 +4,8 @@
 //!
 //! [`FileDecoder`] wraps symphonia (pure Rust) and delivers fixed-size,
 //! channel-major blocks for the real-time engine, with sample-accurate seek.
-//! Supported containers/codecs: WAV (PCM and float) and FLAC.
+//! Supported: WAV (PCM and float), FLAC, MP3, AAC-LC (MP4 and ADTS),
+//! Vorbis and Opus (Ogg), and ALAC (MP4); see [`crate::codecs`].
 
 use crate::AudioBlock;
 use serde::Serialize;
@@ -93,16 +94,15 @@ impl FileDecoder {
         let sample_rate = params
             .sample_rate
             .ok_or_else(|| DecodeError::Unsupported("unknown sample rate".into()))?;
+        // MP4 (AAC, ALAC) may not declare the channels: then the first
+        // decoded packet tells.
         let channels = params.channels.map(|c| c.count()).unwrap_or(0);
-        if channels == 0 {
-            return Err(DecodeError::Unsupported("unknown channel count".into()));
-        }
-        let codec = symphonia::default::get_codecs()
+        let codec = crate::codecs::registry()
             .get_codec(params.codec)
             .map(|d| d.short_name.to_string())
             .unwrap_or_else(|| "unknown".into());
 
-        let decoder = symphonia::default::get_codecs()
+        let decoder = crate::codecs::registry()
             .make(params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
 
@@ -114,7 +114,7 @@ impl FileDecoder {
         };
         let track_id = track.id;
 
-        Ok(Self {
+        let mut decoder = Self {
             format,
             decoder,
             track_id,
@@ -124,7 +124,17 @@ impl FileDecoder {
             skip_frames: 0,
             position: 0,
             eof: false,
-        })
+        };
+        // Packets that fail to decode are skipped; give up after a few.
+        let mut tries = 0;
+        while decoder.info.channels == 0 && !decoder.eof && tries < 64 {
+            decoder.decode_next_packet()?;
+            tries += 1;
+        }
+        if decoder.info.channels == 0 {
+            return Err(DecodeError::Unsupported("unknown channel count".into()));
+        }
+        Ok(decoder)
     }
 
     pub fn info(&self) -> &MediaInfo {
@@ -251,6 +261,10 @@ impl FileDecoder {
         let skip = (self.skip_frames as usize).min(frames);
         self.skip_frames -= skip as u64;
 
+        if self.info.channels == 0 {
+            self.info.channels = src_channels;
+            self.pending = vec![Vec::new(); src_channels];
+        }
         let channels = self.info.channels;
         for frame in samples.chunks_exact(src_channels).skip(skip) {
             for (ch, pending) in self.pending.iter_mut().enumerate().take(channels) {
@@ -267,7 +281,7 @@ impl FileDecoder {
             .iter()
             .find(|t| t.id == self.track_id)
             .ok_or_else(|| DecodeError::Decode("track disappeared".into()))?;
-        self.decoder = symphonia::default::get_codecs()
+        self.decoder = crate::codecs::registry()
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
         Ok(())

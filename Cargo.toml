@@ -44,7 +44,9 @@ tauri-build = "2"
 tauri-plugin-dialog = "2"
 
 # Audio engine
-symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "pcm"] }
+# D2: MP3, AAC-LC (pure-Rust decoder, no fdk-aac), Vorbis, ALAC and their
+# containers. Opus comes from opus-pure (crates/core/src/opus.rs).
+symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "pcm", "mp3", "aac", "alac", "vorbis", "ogg", "isomp4"] }
 rtrb = "0.3"
 hound = "3.5"
 
