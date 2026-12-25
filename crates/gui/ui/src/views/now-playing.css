@@ -1,0 +1,19 @@
+.now-playing {
+  max-width: 480px;
+}
+
+.now-playing h1 {
+  font-size: var(--text-40);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.now-playing__detail {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* A column: the progress bar keeps its own height. */
+.now-playing .progress {
+  flex: none;
+}

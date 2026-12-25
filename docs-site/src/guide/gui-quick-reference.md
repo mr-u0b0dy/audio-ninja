@@ -1,11 +1,36 @@
 # GUI Quick Reference
 
 ::: warning The app is being rebuilt
-On `main`, the desktop app now opens the starting page of the new app (roadmap J1, see
-[UI spec](../design/ui-spec.md)); its screens arrive over the next roadmap phases. This page
-describes the previous GUI, which still runs in a browser: see
+On `main`, the desktop app opens the new app ([UI spec](../design/ui-spec.md)). It has
+[the parts below](#the-new-app); most of its screens arrive over the next roadmap phases. The
+rest of this page describes the previous GUI, which still runs in a browser: see
 [Previewing in a browser](#previewing-in-a-browser).
 :::
+
+## The new app
+
+- **Views**: Now playing, Sources, Room, Sound, Calibrate, Health and Settings, in the rail on
+  the left. In a narrow window the rail shrinks to icons, and under 600 px it becomes tabs at the
+  bottom, with Sound, Calibrate, Health and Settings under **More**. Views that aren't ready yet
+  say so.
+- **Player**: play or pause, what is playing, how far along it is, and the volume. It sits at the
+  bottom of every view and fills Now playing. In a phone-sized window the bar has only play and
+  the title.
+- **Theme**: Light, Dark or System, in Settings.
+- **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
+  the app is connected. Click it to choose another daemon or add one.
+
+### Controlling another computer
+
+1. On that computer, start the daemon with [remote access](configuration.md#remote-access-and-the-api-token)
+   on, and run `audio-ninja token show` to see its code.
+2. In the app, open **Settings → Add a daemon**, and type the computer's address (such as
+   `192.168.1.20`) and the code.
+
+The app tries the address and code before it switches, and remembers both on this device. If the
+code changes, the app asks for the new one. **Forget** removes a daemon and its code from the list.
+
+## The previous GUI
 
 The desktop GUI (`crates/gui`) is a window onto the daemon: everything it shows
 comes from the daemon's API, and every change it makes is saved by the daemon
@@ -16,7 +41,7 @@ cargo run -p audio-ninja-daemon --release
 cargo run -p audio-ninja-gui --release
 ```
 
-## Views
+### Views
 
 | Key | View | What it holds |
 |---|---|---|
@@ -29,7 +54,7 @@ cargo run -p audio-ninja-gui --release
 The **meter bridge** along the bottom is on every view: transport, the loaded
 file, seek, and input/output meters with a clip LED.
 
-## Saved layouts
+### Saved layouts
 
 **Speakers → Saved layouts** keeps [several layouts](saved-layouts.md). Type a name, then
 *Start from the preset above* saves a copy of the preset picked under **Layout**, and *Save
@@ -38,7 +63,7 @@ downloads a layout as a file and *Import a file* adds one. A layout of your own 
 drawing and the preset list as "(in use)". Moving speakers by hand comes with the new app's
 layout editor.
 
-## Wiring speakers
+### Wiring speakers
 
 In **Speakers → Wiring** each speaker of the applied layout gets a row:
 
@@ -54,7 +79,7 @@ to playing every speaker on the default output in layout order. If the daemon
 refuses a change (an output that doesn't exist, a channel it doesn't have), the
 GUI shows the daemon's reason.
 
-## Keyboard
+### Keyboard
 
 | Key | Action |
 |---|---|
@@ -67,7 +92,7 @@ GUI shows the daemon's reason.
 You can also drop an audio file anywhere in the window to load it, or click the
 file name in the bridge.
 
-## What the indicators mean
+### What the indicators mean
 
 - **Connection** (title bar): green *Connected*; amber *Reconnecting in Ns* with
   doubling back-off; red *Offline* once retries reach 30 s. While offline the
@@ -80,7 +105,7 @@ file name in the bridge.
   the top of the workspace lists what was skipped.
 - **Simulated preview** badge: the graph is an illustration, not a measurement.
 
-## Previewing in a browser
+### Previewing in a browser
 
 The previous GUI runs in a normal browser, which is also how to use it now that the desktop
 app opens the new one:
