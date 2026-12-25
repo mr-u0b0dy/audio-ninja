@@ -2,6 +2,8 @@
 
 //! Decoding the audio: Apple Lossless (through symphonia) or 16-bit PCM.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CodecParameters, Decoder, DecoderOptions, CODEC_TYPE_ALAC};
 use symphonia::core::formats::Packet;
@@ -114,6 +116,19 @@ impl Format {
     }
 }
 
+/// How many frames an Apple Lossless packet says it holds, when it is not a
+/// full one: a flag at bit 19, and a 32-bit number from bit 23.
+fn frames_claimed(payload: &[u8]) -> Option<u32> {
+    let head: [u8; 7] = payload.get(..7)?.try_into().ok()?;
+    let single_or_pair = matches!(head[0] >> 5, 0 | 1 | 3);
+    if !single_or_pair || head[2] & 0x10 == 0 {
+        return None;
+    }
+    let mut n = [0; 8];
+    n[1..].copy_from_slice(&head);
+    Some((u64::from_be_bytes(n) >> 1) as u32)
+}
+
 /// Decodes one session's packets.
 pub struct PacketDecoder {
     format: Format,
@@ -160,13 +175,21 @@ impl PacketDecoder {
             );
             return Ok(&self.out);
         };
+        if frames_claimed(payload).is_some_and(|n| n > self.format.frames()) {
+            return Err("more frames than a packet holds".into());
+        }
         // Some senders leave out the end marker; the padding lets the
         // decoder look for it.
         let mut data = Vec::with_capacity(payload.len() + 4);
         data.extend_from_slice(payload);
         data.extend([0xff; 4]);
         let packet = Packet::new_from_boxed_slice(0, 0, 0, data.into());
-        let decoded = alac.decode(&packet).map_err(|e| e.to_string())?;
+        // The decoder was written for files and trusts them: a packet made
+        // to break it must cost only itself.
+        let result = catch_unwind(AssertUnwindSafe(|| alac.decode(&packet).map(|_| ())))
+            .map_err(|_| "the decoder failed".to_string())?;
+        result.map_err(|e| e.to_string())?;
+        let decoded = alac.last_decoded();
         let spec = *decoded.spec();
         if decoded.frames() == 0 {
             return Ok(&self.out);
@@ -235,10 +258,14 @@ mod tests {
         let mut d = PacketDecoder::new(Format::Alac(c)).unwrap();
         for frames in [352, 352, 100, 352] {
             let pcm = ramp(frames);
-            let out = d.decode(&alac_uncompressed(&pcm, 352)).unwrap();
+            let packet = alac_uncompressed(&pcm, 352);
+            assert_eq!(frames_claimed(&packet), (frames == 100).then_some(100));
+            let out = d.decode(&packet).unwrap();
             let back: Vec<i16> = out.iter().map(|x| (x * 32_768.0) as i16).collect();
             assert_eq!(back, pcm);
         }
+        let too_long = alac_uncompressed(&ramp(360), 352);
+        assert!(d.decode(&too_long).is_err());
     }
 
     #[test]

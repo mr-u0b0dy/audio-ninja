@@ -60,8 +60,10 @@ const LEAD_NS: i64 = 150_000_000;
 const TICK: Duration = Duration::from_millis(10);
 /// How often the engine is looked at.
 const LOOK: Duration = Duration::from_millis(100);
-/// Without audio for this long, a sender counts as paused.
-const SILENT: Duration = Duration::from_secs(10);
+/// When there has been nothing to play for this long, though the sender did
+/// not say so (it dropped off the network, or just stopped), it counts as
+/// paused. The outputs then start again together when audio is back.
+const SILENT: Duration = Duration::from_millis(300);
 /// The sender is asked for its time four times at once, then this often.
 const TIMING_EVERY: Duration = Duration::from_secs(3);
 /// A volume is saved once it has not moved for this long.
@@ -485,6 +487,8 @@ impl Connection {
                     None => Response::ok(),
                 }
             }
+            // How some senders check that the speaker is still there.
+            "POST" if req.uri.ends_with("/feedback") => Response::ok(),
             _ => Response::new(501),
         }
     }
@@ -720,6 +724,8 @@ struct Player {
     decoder: PacketDecoder,
     output: Output,
     writer: Option<LiveWriter>,
+    /// The frame after the last one handed to the engine.
+    next_frame: Option<u32>,
     /// Nothing has been due since the last start or flush, or for a while.
     halted: bool,
     last_audio: Instant,
@@ -756,6 +762,7 @@ impl Player {
             decoder,
             output: Output::None,
             writer: None,
+            next_frame: None,
             halted: true,
             last_audio: now,
             last_look: now,
@@ -871,11 +878,21 @@ impl Player {
             };
             if self.halted {
                 self.halted = false;
+                self.next_frame = None;
                 self.begin();
             }
             self.last_audio = Instant::now();
             let channels = self.format.channels();
             let silence = |frames: u32| vec![0.0; frames as usize * channels];
+            let (Item::Packet { rtp_time, .. } | Item::Lost { rtp_time }) = item;
+            // The sender left a short gap: keep it, or everything after it
+            // would play early.
+            let gap = self.next_frame.map_or(0, |n| rtp_time.wrapping_sub(n));
+            if (1..=self.format.rate() * SILENT.as_millis() as u32 / 1000).contains(&gap) {
+                if let Some(w) = &mut self.writer {
+                    w.push(&silence(gap), channels, |x| x);
+                }
+            }
             let hole;
             let samples = match &item {
                 Item::Packet { payload, .. } => match self.decoder.decode(payload) {
@@ -897,6 +914,7 @@ impl Player {
                     &hole
                 }
             };
+            self.next_frame = Some(rtp_time.wrapping_add((samples.len() / channels) as u32));
             if let Some(w) = &mut self.writer {
                 w.push(samples, channels, |x| x);
             }

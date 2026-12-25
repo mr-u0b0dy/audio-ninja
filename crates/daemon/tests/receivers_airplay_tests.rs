@@ -198,9 +198,14 @@ impl Phone {
     }
 
     async fn send(&mut self, method: &str, headers: &str, body: &[u8]) -> Answer {
+        self.send_to(method, "rtsp://127.0.0.1/1", headers, body)
+            .await
+    }
+
+    async fn send_to(&mut self, method: &str, uri: &str, headers: &str, body: &[u8]) -> Answer {
         self.cseq += 1;
         let mut req = format!(
-            "{method} rtsp://127.0.0.1/1 RTSP/1.0\r\nCSeq: {}\r\nUser-Agent: test/1\r\n{headers}",
+            "{method} {uri} RTSP/1.0\r\nCSeq: {}\r\nUser-Agent: test/1\r\n{headers}",
             self.cseq
         );
         if !body.is_empty() {
@@ -591,6 +596,29 @@ async fn a_pause_on_the_phone_pauses_and_a_seek_plays_no_old_audio() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_sender_that_drops_out_carries_on_when_it_is_back() {
+    let rig = rig().await;
+    let mut phone = Phone::connect(&rig).await;
+    let stream = phone.set_up(ALAC).await;
+    phone.record(1).await;
+    let playing = stream.play(1, 0, None, &[]);
+    rig.playing_live().await;
+    // Without a word.
+    drop(playing);
+    rig.until("it pauses", |r| {
+        r.audio.snapshot().state == PlayState::Paused
+    })
+    .await;
+    let dry = |r: &Rig| r.audio.snapshot().live.unwrap().stats.underflows;
+    let before = dry(&rig);
+    let _playing = stream.play(5_000, 0, None, &[]);
+    rig.playing_live().await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(rig.audio.snapshot().state, PlayState::Playing);
+    assert_eq!(dry(&rig), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_volume_mute_and_what_is_saved() {
     let rig = rig().await;
     let mut phone = Phone::connect(&rig).await;
@@ -699,6 +727,8 @@ async fn encrypted_audio_and_what_is_not_airplay_are_refused() {
     assert_eq!(phone.send("SETUP", "", b"").await.code, 455);
     assert_eq!(phone.send("FLUSH", "", b"").await.code, 455);
     assert_eq!(phone.send("POST", "", b"").await.code, 501);
+    let a = phone.send_to("POST", "/feedback", "", b"").await;
+    assert_eq!(a.code, 200, "PipeWire checks that we are there this way");
 
     // A challenge is not answered, and does not stop an unencrypted sender.
     let a = phone

@@ -12,8 +12,9 @@ use super::packets::{ns_to_ntp, ntp_to_ns, Sync, TimingReply};
 use crate::clock::{ClockEstimator, SyncSample};
 
 /// When the first frame is heard if the sender does not say, after it
-/// arrives.
-const DEFAULT_DELAY_NS: i64 = 1_000_000_000;
+/// arrives: what senders usually ask for. Some only say a second after they
+/// start (PipeWire), so it must be longer than that.
+const DEFAULT_DELAY_NS: i64 = 2_000_000_000;
 /// The longest delay a sender may ask for.
 const MAX_DELAY_SECONDS: u32 = 10;
 /// A sync packet says what is heard as it is sent. If the clocks say it
@@ -147,7 +148,7 @@ mod tests {
         assert_eq!(t.heard_at(0), None);
         t.on_audio(500, S);
         t.on_audio(900, S);
-        assert_eq!(t.heard_at(500), Some(2 * S), "a guess");
+        assert_eq!(t.heard_at(500), Some(3 * S), "a guess");
         let sync = Sync {
             heard: 500,
             ntp: 42,
