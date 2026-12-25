@@ -68,10 +68,15 @@ impl FileDecoder {
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);
         }
+        Self::open_stream(mss, &hint)
+    }
 
+    /// Decode from any byte stream (a network stream, which cannot seek).
+    /// `hint` names the format when it is known, e.g. from a content type.
+    pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
         let probed = symphonia::default::get_probe()
             .format(
-                &hint,
+                hint,
                 mss,
                 &FormatOptions::default(),
                 &MetadataOptions::default(),

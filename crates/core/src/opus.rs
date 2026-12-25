@@ -33,7 +33,7 @@ const OPUS_RATE: u32 = 48_000;
 const MAX_FRAME: usize = 5_760;
 
 enum Inner {
-    Single(Mono),
+    Single(Box<Mono>),
     Multi(Multistream),
 }
 
@@ -331,10 +331,10 @@ impl Decoder for OpusDecoder {
             .collect();
 
         let inner = if head.mapping_family == 0 {
-            Inner::Single(
+            Inner::Single(Box::new(
                 Mono::new(OPUS_RATE as i32, head.channels)
                     .map_err(|_| symphonia::core::errors::Error::Unsupported("opus: decoder"))?,
-            )
+            ))
         } else if head.mapping_family == 1 {
             Inner::Multi(Multistream::new(&head).ok_or(
                 symphonia::core::errors::Error::Unsupported("opus: invalid stream mapping"),

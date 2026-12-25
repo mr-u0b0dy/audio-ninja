@@ -16,6 +16,7 @@ pub mod loudness;
 pub mod mapping;
 pub mod measure;
 pub mod meter;
+pub mod netstream;
 pub mod opus;
 pub mod output;
 pub mod ptp;
