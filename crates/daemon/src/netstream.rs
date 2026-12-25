@@ -12,6 +12,7 @@
 //! Servers that answer with the old SHOUTcast v1 status line (`ICY 200 OK`)
 //! instead of HTTP are not supported; Icecast and SHOUTcast v2 answer HTTP.
 
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,6 +32,8 @@ use audio_ninja::netstream::{
     MAX_BUFFER_MS, MIN_BUFFER_MS,
 };
 
+use audio_ninja::receiver::may_fetch;
+
 use crate::AppState;
 
 /// Longest wait for a server to answer.
@@ -43,6 +46,8 @@ const STOP_POLL: Duration = Duration::from_millis(200);
 const CHUNKS_IN_FLIGHT: usize = 32;
 /// Beyond the buffer itself, how long loading waits for it to fill.
 const FILL_GRACE: Duration = Duration::from_secs(5);
+/// Redirects followed for a URL another device sent.
+const MAX_REDIRECTS: usize = 5;
 
 type ApiError = (StatusCode, Json<serde_json::Value>);
 
@@ -77,6 +82,84 @@ impl HttpConnector {
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Self { url, client, rt })
+    }
+
+    /// Like [`HttpConnector::new`], for a URL that another device sent
+    /// (`receivers`): nothing that `sender` may not have fetched
+    /// ([`may_fetch`]) is connected to, whether the URL names it, a name
+    /// resolves to it or a redirect leads to it. No proxy is used, because
+    /// the proxy would do the resolving.
+    pub fn for_sender(url: reqwest::Url, rt: Handle, sender: IpAddr) -> Result<Self, String> {
+        if !may_fetch_url(sender, &url) {
+            return Err(refusal(&url));
+        }
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() > MAX_REDIRECTS {
+                attempt.error("too many redirects")
+            } else if !may_fetch_url(sender, attempt.url()) {
+                let why = refusal(attempt.url());
+                attempt.error(why)
+            } else {
+                attempt.follow()
+            }
+        });
+        let client = reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
+            .no_proxy()
+            .redirect(redirects)
+            .dns_resolver(Arc::new(SenderResolver { sender }))
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Self { url, client, rt })
+    }
+}
+
+fn refusal(url: &reqwest::Url) -> String {
+    format!(
+        "{} is an address another device may not have this computer fetch from",
+        url.host_str().unwrap_or("the URL")
+    )
+}
+
+/// Whether `sender` may have `url` fetched, as far as its host is an
+/// address; names are checked when they are resolved.
+pub fn may_fetch_url(sender: IpAddr, url: &reqwest::Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    match host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+    {
+        Ok(ip) => may_fetch(sender, ip),
+        Err(_) => true,
+    }
+}
+
+/// Resolves names, leaving out addresses `sender` may not have fetched.
+struct SenderResolver {
+    sender: IpAddr,
+}
+
+impl reqwest::dns::Resolve for SenderResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let sender = self.sender;
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|a| may_fetch(sender, a.ip()))
+                .collect();
+            if found.is_empty() {
+                return Err(format!(
+                    "{} has no address another device may have this computer fetch from",
+                    name.as_str()
+                )
+                .into());
+            }
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
     }
 }
 
@@ -199,12 +282,38 @@ impl std::io::Read for ChunkReader {
 /// Open `url` and wait (bounded) for its buffer to fill. Blocking: call it
 /// off the async runtime, with `rt` a handle to it.
 pub fn open_url(url: &str, buffer_ms: u32, rt: Handle) -> Result<NetStream, String> {
-    let parsed = check_url(url)?;
-    let connector = HttpConnector::new(parsed, rt)?;
+    let connector = HttpConnector::new(check_url(url)?, rt)?;
     let opts = NetStreamOptions {
         buffer_ms,
         ..Default::default()
     };
+    open_and_fill(url, connector, opts)
+}
+
+/// Like [`open_url`], for a URL that `sender` sent: a track with an end
+/// (`finite`) or a live stream, from `start_ms` on.
+pub fn open_for_sender(
+    url: &str,
+    sender: IpAddr,
+    finite: bool,
+    start_ms: u64,
+    rt: Handle,
+) -> Result<NetStream, String> {
+    let connector = HttpConnector::for_sender(check_url(url)?, rt, sender)?;
+    let opts = NetStreamOptions {
+        finite,
+        start_ms,
+        ..Default::default()
+    };
+    open_and_fill(url, connector, opts)
+}
+
+fn open_and_fill(
+    url: &str,
+    connector: HttpConnector,
+    opts: NetStreamOptions,
+) -> Result<NetStream, String> {
+    let buffer_ms = opts.buffer_ms;
     let stream = NetStream::open(url, Box::new(connector), opts).map_err(|e| e.to_string())?;
     let give_up = Instant::now() + Duration::from_millis(buffer_ms as u64) + FILL_GRACE;
     while !stream.ready() && Instant::now() < give_up {

@@ -74,10 +74,12 @@ pub enum Topic {
     Config,
     /// The play queue.
     Queue,
+    /// What phones and apps can send to, and who is sending.
+    Receivers,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 8] = [
+    pub const ALL: [Topic; 9] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
@@ -86,6 +88,7 @@ impl Topic {
         Topic::Calibration,
         Topic::Config,
         Topic::Queue,
+        Topic::Receivers,
     ];
 
     pub fn name(self) -> &'static str {
@@ -98,6 +101,7 @@ impl Topic {
             Topic::Calibration => "calibration",
             Topic::Config => "config",
             Topic::Queue => "queue",
+            Topic::Receivers => "receivers",
         }
     }
 
@@ -410,6 +414,10 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     // Queue: the items and the current one.
     let queue = serde_json::to_value(state.queue.view()).unwrap_or(Value::Null);
     publish_if_changed(hub, sent, Topic::Queue, queue.clone(), queue);
+
+    // Receivers: which are on, and who is sending.
+    let receivers = serde_json::to_value(state.receivers.view(&snap)).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::Receivers, receivers.clone(), receivers);
 }
 
 // ===== WebSocket =====

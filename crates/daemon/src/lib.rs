@@ -16,6 +16,7 @@ pub mod origin_guard;
 pub mod persist;
 pub mod processing;
 pub mod queue;
+pub mod receivers;
 pub mod streams;
 
 pub use audio_engine::OutputKind;
@@ -40,6 +41,8 @@ pub struct AppState {
     pub events: Arc<events::EventHub>,
     /// The play queue (`/api/v1/queue`).
     pub queue: Arc<queue::PlayQueue>,
+    /// What phones and apps send audio to (`/api/v1/receivers`).
+    pub receivers: Arc<receivers::ReceiverHub>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -87,6 +90,7 @@ impl AppState {
             )),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
+            receivers: Arc::new(receivers::ReceiverHub::new()),
         }
     }
 
@@ -188,6 +192,10 @@ impl AppState {
                     "stored stereo zones not applied ({e}); kept for next time"
                 ));
             }
+        }
+        // Last, so a sender finds the rest of the setup in place.
+        for w in self.receivers.restore(self, &cfg.receivers).await {
+            handle.warn(w);
         }
     }
 
