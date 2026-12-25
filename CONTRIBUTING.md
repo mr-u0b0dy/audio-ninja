@@ -102,24 +102,31 @@ Feature requests are welcome! Please:
 
 ### CI and Branch Rules
 
-Every pull request to `main` runs `.github/workflows/ci.yml`:
+`.github/workflows/ci.yml` runs only what a change needs:
 
-| Job | Runs on | What it checks |
-|-----|---------|----------------|
-| Format Check | Linux | `cargo fmt --all -- --check` |
-| Clippy Lints | Linux, Windows | `cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings` |
-| Build | Linux, macOS, Windows | `cargo build --workspace --exclude audio-ninja-gui --all-features --release` (the dev profile is compiled by the Test job) |
-| Test | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests |
+| Job | When | Runs on | What it checks |
+|-----|------|---------|----------------|
+| Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
+| Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
+| Docs Site | PRs that change `docs-site/` | Linux | The site builds |
+| CI passed | Every PR | Linux | Every job above passed or wasn't needed |
+| Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
+| Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
+
+- A PR that changes only Markdown, `docs-site/`, `.claude/` or `assets/` skips Lint and Test.
+- A new push to a PR cancels the run before it.
+- Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
+- The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
+- The desktop app (`crates/gui`) isn't compiled in CI, only checked for formatting. Run `make dev` for it.
 
 `main` is protected by the `protected` ruleset:
 
 - Changes land through pull requests only.
 - The branch must be up to date with `main` before it merges. GitHub re-runs the checks after an update.
-- These checks must pass: `Format Check`, `Clippy Lints`, `Build (ubuntu-latest / release)`, `Build (macos-latest / release)`, `Test (ubuntu-latest)`, `Test (macos-latest)`.
-- The Windows checks run on every PR: `Clippy Lints (windows-latest)`, `Build (windows-latest / release)` and `Test (windows-latest)`. Treat a Windows failure like any other failure. The maintainer adds them to the required list in the ruleset.
+- One check must pass: `CI passed`. It covers Linux, macOS and Windows.
 - Repository admins can bypass the rules.
 
-A required check is matched by its job name. Renaming a required job (or changing its matrix so the name changes) blocks every merge until the ruleset is updated, so don't rename them. If you must, say so in the PR so the maintainer can update the ruleset.
+A required check is matched by its job name, so don't rename `CI passed`: that would block every merge until the ruleset is updated. Add a new PR job to its `needs` list and to its check. Don't require the other jobs in the ruleset: a skipped matrix job never reports its name, and the merge would wait forever.
 
 The `ci` nextest profile (`.config/nextest.toml`) retries a failed test twice, because shared runners sometimes pause for tens of milliseconds. A test that only passes on a retry shows as FLAKY: fix it, don't accept it.
 

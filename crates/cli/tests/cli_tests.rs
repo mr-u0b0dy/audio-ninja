@@ -4,13 +4,10 @@
 
 use std::process::Command;
 
-/// Helper to run CLI command via cargo
+/// Helper to run the CLI that cargo built for these tests (`cargo run` would
+/// build it a second time when the tests use other features)
 fn run_cli(args: &[&str]) -> std::process::Output {
-    Command::new("cargo")
-        .arg("run")
-        .arg("-p")
-        .arg("audio-ninja-cli")
-        .arg("--")
+    Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
         .args(args)
         .output()
         .expect("Failed to execute CLI")
