@@ -186,13 +186,19 @@ pub async fn delete_stream(
 #[derive(Serialize, Deserialize)]
 pub struct ZonesBody {
     pub zones: Vec<String>,
+    /// Zones that may not play, and why (a DLNA renderer that cannot reach
+    /// the daemon, or has not been seen lately).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// GET /api/v1/zones - The stereo-zone sinks in use
 pub async fn get_zones(State(state): State<AppState>) -> Json<ZonesBody> {
     let audio = state.engine.read().await.audio();
+    let zones = audio.snapshot().zones;
     Json(ZonesBody {
-        zones: audio.snapshot().zones,
+        warnings: crate::dlna::zone_warnings(&zones),
+        zones,
     })
 }
 
@@ -205,7 +211,12 @@ pub async fn set_zones(
     let audio = state.engine.read().await.audio();
     let zones = req.zones.clone();
     run(move || audio.set_zones(zones)).await?;
-    state.remember(move |cfg| cfg.zones = req.zones).await;
+    state
+        .remember(move |cfg| {
+            crate::dlna::remember_zones(cfg, &req.zones);
+            cfg.zones = req.zones;
+        })
+        .await;
     Ok(get_zones(State(state)).await)
 }
 

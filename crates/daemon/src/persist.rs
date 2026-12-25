@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use audio_ninja::router::Route;
+use audio_ninja::sink::dlna::{RememberedRenderer, RendererSettings};
+use audio_ninja::sink::http_stream::StreamFormat;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +78,55 @@ pub struct DaemonConfig {
     /// The play queue; files without it load with an empty queue.
     #[serde(skip_serializing_if = "QueueConfig::is_empty")]
     pub queue: QueueConfig,
+    /// DLNA renderers in use or with settings, so that saved zones work
+    /// before they are found again; files without it load as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dlna: Vec<DlnaRendererConfig>,
+}
+
+/// One remembered DLNA renderer (`dlna:<udn>` sink).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DlnaRendererConfig {
+    pub udn: String,
+    pub name: String,
+    /// Its device description URL.
+    pub location: String,
+    /// How much the renderer buffers.
+    #[serde(default = "default_dlna_buffer_ms")]
+    pub buffer_ms: u32,
+    /// `flac`, `wav` or `l16`; absent picks from what the renderer lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<StreamFormat>,
+}
+
+fn default_dlna_buffer_ms() -> u32 {
+    audio_ninja::sink::dlna::DEFAULT_BUFFER_MS
+}
+
+impl From<&DlnaRendererConfig> for RememberedRenderer {
+    fn from(c: &DlnaRendererConfig) -> Self {
+        RememberedRenderer {
+            udn: c.udn.clone(),
+            name: c.name.clone(),
+            location: c.location.clone(),
+            settings: RendererSettings {
+                buffer_ms: c.buffer_ms,
+                format: c.format,
+            },
+        }
+    }
+}
+
+impl From<RememberedRenderer> for DlnaRendererConfig {
+    fn from(r: RememberedRenderer) -> Self {
+        DlnaRendererConfig {
+            udn: r.udn,
+            name: r.name,
+            location: r.location,
+            buffer_ms: r.settings.buffer_ms,
+            format: r.settings.format,
+        }
+    }
 }
 
 /// One saved HTTP audio stream.
@@ -103,6 +154,7 @@ impl Default for DaemonConfig {
             http_streams: Vec::new(),
             zones: Vec::new(),
             queue: QueueConfig::default(),
+            dlna: Vec::new(),
         }
     }
 }
@@ -305,6 +357,64 @@ mod tests {
             store.load().unwrap().unwrap().http_streams[0].buffer_ms,
             audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS
         );
+    }
+
+    #[test]
+    fn test_loads_a_config_from_before_dlna() {
+        // Written by the daemon with streams and zones, before DLNA.
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        std::fs::write(
+            store.path(),
+            "version = 2\nzones = [\"http:kitchen\"]\n\n[[http_streams]]\nname = \"kitchen\"\nbuffer_ms = 1000\n",
+        )
+        .unwrap();
+        let cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.zones, ["http:kitchen"]);
+        assert!(cfg.dlna.is_empty());
+    }
+
+    #[test]
+    fn test_dlna_renderers_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        let cfg = DaemonConfig {
+            zones: vec!["dlna:RINCON_1".into()],
+            dlna: vec![
+                DlnaRendererConfig {
+                    udn: "RINCON_1".into(),
+                    name: "Kitchen".into(),
+                    location: "http://10.0.0.5:1400/xml/device_description.xml".into(),
+                    buffer_ms: 2500,
+                    format: Some(StreamFormat::Flac),
+                },
+                DlnaRendererConfig {
+                    udn: "abc".into(),
+                    name: "Den".into(),
+                    location: "http://10.0.0.6/d.xml".into(),
+                    buffer_ms: 2000,
+                    format: None,
+                },
+            ],
+            ..sample()
+        };
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("format = \"flac\""), "{text}");
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+        std::fs::write(
+            store.path(),
+            "[[dlna]]\nudn = \"x\"\nname = \"X\"\nlocation = \"http://h/d.xml\"\n",
+        )
+        .unwrap();
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(
+            loaded.dlna[0].buffer_ms,
+            audio_ninja::sink::dlna::DEFAULT_BUFFER_MS
+        );
+        assert_eq!(loaded.dlna[0].format, None);
+        let r = RememberedRenderer::from(&loaded.dlna[0]);
+        assert_eq!(DlnaRendererConfig::from(r), loaded.dlna[0]);
     }
 
     #[test]
