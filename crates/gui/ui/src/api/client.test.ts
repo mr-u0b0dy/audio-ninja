@@ -60,7 +60,7 @@ describe('ApiClient', () => {
     const { api, sent } = clientAnswering(() => Response.json({ id: 'sofa' }));
     await api.put('/layouts/{id}', { path: { id: 'sofa' }, body: { name: 'Sofa' } });
     expect(sent().url).toBe(`${ADDRESS}/api/v1/layouts/sofa`);
-    expect(sent().init).toMatchObject({ method: 'PUT', body: '{"name":"Sofa"}' });
+    expect(sent()).toMatchObject({ method: 'PUT', body: '{"name":"Sofa"}' });
   });
 
   it('refuses unknown paths and missing bodies at compile time', () => {
