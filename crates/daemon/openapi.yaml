@@ -1407,6 +1407,104 @@ paths:
         '404':
           description: No such stream, or an unknown format
 
+  /receivers:
+    get:
+      summary: What phones and apps can play to, who is sending, and the policy
+      description: >
+        Receivers are off until turned on. Each listens on a port of its own
+        for devices on the local network, without the API token; the API is
+        not on that port.
+      tags: [Receivers]
+      responses:
+        '200':
+          description: The receivers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiversView' }
+    post:
+      summary: Set what happens when a sender starts while something plays (saved)
+      tags: [Receivers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: { $ref: '#/components/schemas/TakeoverPolicy' }
+      responses:
+        '200':
+          description: The receivers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiversView' }
+
+  /receivers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: "`dlna`"
+        schema:
+          type: string
+    get:
+      summary: One receiver
+      tags: [Receivers]
+      responses:
+        '200':
+          description: The receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receiver' }
+        '404':
+          description: No such receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      summary: Turn a receiver on or off, or change its name or port (saved)
+      description: A new name or port restarts it, which stops what it plays.
+      tags: [Receivers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  description: What senders call it
+                port:
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+      responses:
+        '200':
+          description: The receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receiver' }
+        '400':
+          description: Bad name or port
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: It cannot listen on the port; everything stays as it was
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /dlna:
     get:
       summary: The DLNA/UPnP renderers (Sonos included) found or saved
@@ -1806,7 +1904,7 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue, receivers]
         seq:
           type: integer
           format: int64
@@ -1822,7 +1920,7 @@ components:
             Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
             `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
             `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-            `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+            `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
             `error` `ErrorEvent`. `heartbeat` is empty.
     HelloEvent:
       type: object
@@ -2509,6 +2607,9 @@ components:
             queue:
               type: object
               description: The saved play queue; absent when empty
+            receivers:
+              type: object
+              description: The takeover policy and each receiver's settings; absent until one is set up
             codecs:
               type: array
               description: Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none
@@ -2962,6 +3063,68 @@ components:
           items:
             type: string
 
+    TakeoverPolicy:
+      type: string
+      enum: [last_wins, keep_playing]
+      description: >
+        last_wins: a new sender takes over whatever plays. keep_playing: it is
+        refused until that is paused, stopped or over.
+
+    Receiver:
+      type: object
+      required: [id, label, enabled, state, name, port]
+      properties:
+        id: { type: string, example: dlna }
+        label: { type: string, example: DLNA / UPnP }
+        enabled: { type: boolean }
+        state:
+          type: string
+          enum: ["off", waiting, active, error]
+          description: >
+            waiting: on, nobody is sending. active: what it received is
+            playing or paused. error: on, but it could not start.
+        name: { type: string, example: Living room }
+        port: { type: integer, example: 49210 }
+        address:
+          type: string
+          description: Where it listens, while it runs
+          example: 0.0.0.0:49210
+        warning:
+          type: string
+          description: Why apps may not find it, though it runs
+        last_error:
+          type: string
+          description: Why it could not start
+
+    ReceiversView:
+      type: object
+      required: [policy, active, receivers]
+      properties:
+        policy: { $ref: '#/components/schemas/TakeoverPolicy' }
+        active:
+          type: object
+          nullable: true
+          description: Who sends what is playing or paused
+          required: [receiver, sender, track]
+          properties:
+            receiver: { type: string, example: dlna }
+            sender:
+              type: object
+              required: [address]
+              properties:
+                address: { type: string, example: 192.168.1.9 }
+                name: { type: string, description: What the sender calls itself }
+            track:
+              type: object
+              properties:
+                title: { type: string }
+                artist: { type: string }
+                album: { type: string }
+                duration_ms: { type: integer, format: int64 }
+        receivers:
+          type: array
+          items: { $ref: '#/components/schemas/Receiver' }
+
     DlnaRenderer:
       type: object
       properties:
@@ -3300,6 +3463,8 @@ tags:
     description: HTTP audio streams and stereo zones
   - name: Queue
     description: The play queue of files and stream URLs
+  - name: Receivers
+    description: What phones and apps can play to (DLNA/UPnP)
   - name: Calibration
     description: Room calibration
   - name: Statistics

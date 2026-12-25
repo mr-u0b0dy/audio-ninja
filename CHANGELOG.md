@@ -45,6 +45,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a refused token, and takes meters only while something shows them. The app's starting page
   now says whether it is connected to the daemon. `openapi.yaml` describes what each live
   event carries, and which fields are always there.
+- **Play from your phone (roadmap D3)**: music apps on the local network can find Audio Ninja
+  as a DLNA/UPnP renderer and play to it, with pause, seek, volume and mute, and events that
+  keep the app in step. Off by default: `audio-ninja receivers enable dlna`, or
+  `POST /api/v1/receivers/dlna`. It listens on its own port (49210) that never serves the
+  API, answers the local network only, and refuses URLs that lead back into the computer.
+  The last sender wins, or `keep_playing` refuses senders while something plays. New
+  `/api/v1/receivers`, `receivers` event topic and `[receivers]` in the setup file (additive;
+  older files load with receivers off). AirPlay, Spotify Connect and Snapcast input will
+  build on the same framework. Tested in simulation and loopback only
 - **Opus and FLAC for network speakers (roadmap C4)**: `audio-ninja sinks codec <sink>
   opus` (or `POST /api/v1/sinks/codec`) sends one channel to an `audio-ninja-speaker` or a
   Snapcast client as Opus, about 120 kbit/s instead of 820; Snapcast clients can also get

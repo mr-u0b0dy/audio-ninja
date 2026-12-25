@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::layouts::SavedLayout;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
+pub use crate::receivers::ReceiversConfig;
 
 /// Version of the file format. History:
 /// - 1: layout, default sink, routes, processing.
@@ -84,6 +85,10 @@ pub struct DaemonConfig {
     /// before they are found again; files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dlna: Vec<DlnaRendererConfig>,
+    /// What phones and apps can send audio to; files without it load with
+    /// every receiver off.
+    #[serde(skip_serializing_if = "ReceiversConfig::is_default")]
+    pub receivers: ReceiversConfig,
     /// Network speakers and Snapcast clients sent something other than PCM;
     /// files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -189,6 +194,7 @@ impl Default for DaemonConfig {
             zones: Vec::new(),
             queue: QueueConfig::default(),
             dlna: Vec::new(),
+            receivers: ReceiversConfig::default(),
             codecs: Vec::new(),
             active_layout: None,
             saved_layouts: Vec::new(),
@@ -356,6 +362,47 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn test_receivers_are_off_in_older_files_and_round_trip() {
+        use crate::receivers::ReceiverConfig;
+        use audio_ninja::receiver::TakeoverPolicy;
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("daemon.toml"));
+        // Version 3 before receivers existed.
+        std::fs::write(
+            store.path(),
+            "version = 3\nzones = [\"http:kitchen\"]\n\n[processing]\nvolume_db = -6.0\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert!(cfg.receivers.is_default());
+        assert!(!cfg.receivers.get("dlna").enabled);
+        assert_eq!(cfg.zones, ["http:kitchen"]);
+
+        // Nothing is written until a receiver is set up.
+        store.save(&cfg).unwrap();
+        assert!(!std::fs::read_to_string(store.path())
+            .unwrap()
+            .contains("receivers"));
+
+        cfg.receivers.policy = TakeoverPolicy::KeepPlaying;
+        cfg.receivers.each.insert(
+            "dlna".into(),
+            ReceiverConfig {
+                enabled: true,
+                name: Some("Living room".into()),
+                port: Some(5000),
+                identity: Some("abc".into()),
+                ..Default::default()
+            },
+        );
+        store.save(&cfg).unwrap();
+        assert_eq!(store.load().unwrap().unwrap().receivers, cfg.receivers);
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[receivers.dlna]"), "{text}");
     }
 
     #[test]
