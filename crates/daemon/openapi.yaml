@@ -2185,6 +2185,19 @@ components:
             queue:
               type: object
               description: The saved play queue; absent when empty
+            codecs:
+              type: array
+              description: Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none
+              items:
+                type: object
+                required: [sink_id, codec]
+                properties:
+                  sink_id:
+                    type: string
+                    example: rtp:living-left
+                  codec:
+                    type: string
+                    example: opus
             api:
               type: object
               description: How the API is reached (setup file version 2)

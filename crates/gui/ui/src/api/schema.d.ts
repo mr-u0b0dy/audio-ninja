@@ -3458,6 +3458,13 @@ export interface components {
                 http_streams?: Record<string, never>[];
                 /** @description The saved play queue; absent when empty */
                 queue?: Record<string, never>;
+                /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */
+                codecs?: {
+                    /** @example rtp:living-left */
+                    sink_id: string;
+                    /** @example opus */
+                    codec: string;
+                }[];
                 /** @description How the API is reached (setup file version 2) */
                 api?: {
                     /**
