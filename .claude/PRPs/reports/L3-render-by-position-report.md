@@ -45,8 +45,10 @@ mode, folding onto a stereo sink, the limiter after the fold, spread (`audio_eng
   every subwoofer with its energy shared, two go to the subwoofers with their labels, and a room
   without a subwoofer drops it. No +10 dB, no crossover. **L4 replaces that function** (or takes
   the LFE channels, which `Label::is_lfe` marks, out before the map).
-- **22.2 until L2**: 22.2 exists as content only (`CONTENT_22_2`). No 22.2 room preset was
-  added; a custom layout with those labels works.
+- **22.2**: the content layout is `CONTENT_22_2`; the 22.2 room is L2's preset, which merged
+  before this phase and has the same labels in the same order (tested). L2 also moved the
+  height speakers of 5.1.2 to ±30°, so a height channel now reaches 110° around its layer
+  (rear heights play on front heights when there are no others).
 - **No HOA for dense layouts** (the card names it): content channels are fixed points, and in a
   dense layout the nearest speaker or pair is already close. An HOA decode would spread every
   channel over many speakers. HOA remains for scene-based content (B3).

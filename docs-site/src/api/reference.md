@@ -243,10 +243,9 @@ is active afterwards.
 { "preset": "5.1" }
 ```
 
-Presets: `stereo` (or `2.0`), `2.1`, `3.1`, `quad` (or `4.0`), `5.1`, `5.1.2`, `7.1`,
-`7.1.4`, `9.1.6`. Their speaker ids (`FL`, `FR`, `C`, `LFE`, `SL`, `SR`, `RL`, `RR`,
-`TFL`, `TFR`, `TRL`, `TRR`, `WL`, `WR`, `TSL`, `TSR`) are the same as before layout
-model v2, so existing routes keep working. An optional `name` renames the layout.
+`preset` is an id or alias from [`GET /layouts/presets`](#get-layouts-presets), like
+`stereo`, `7.1.4` or `22.2`. Speaker ids (`FL`, `C`, `LFE`, `TFL`…) mean the same place in
+every preset, so routes survive a change of preset. An optional `name` renames the layout.
 
 **Your own speakers** (optionally `based_on` a preset, to record where you started):
 ```json
@@ -279,6 +278,47 @@ becomes the name.
 speakers, a repeated id or label, an invalid id or label, an `LFE` label on a full-range
 speaker, a speaker with neither azimuth nor label, or a position out of range. The
 current layout is left as it was.
+
+#### `GET /layouts/presets`
+The ready-made layouts, in the order to show them, and the groups to show them in. A preset
+can be in several groups. The list stays the same while the daemon runs. What each one is
+for: [Preset speaker layouts](../guide/preset-layouts.md).
+
+**Response:**
+```json
+{
+  "groups": [
+    { "id": "small-rooms", "name": "Small rooms", "description": "One to six speakers for a desk, a bedroom or a TV." }
+  ],
+  "presets": [
+    {
+      "id": "5.1.4",
+      "name": "5.1.4",
+      "aliases": ["4+5+0"],
+      "groups": ["iamf", "bs2051"],
+      "source": "BS.2051 sound system D (4+5+0)",
+      "speakers": [
+        {
+          "id": "FL",
+          "name": "Front left",
+          "label": "M+030",
+          "kind": "full_range",
+          "azimuth": -30.0,
+          "elevation": 0.0,
+          "distance": 1.0,
+          "max_spl_db": 110.0,
+          "latency": 0.0,
+          "role": "FrontLeft",
+          "position": { "x": -0.5, "y": 0.866, "z": 0.0 }
+        }
+      ]
+    }
+  ]
+}
+```
+
+An `id` never changes. `aliases` are other names the `preset` of a request takes, `source`
+says where the angles come from, and `speakers` are what `POST /layout` would set.
 
 ### Saved Layouts
 

@@ -42,6 +42,7 @@ symphonia.workspace = true
 opus-pure = "0.2.7"
 rtrb = "0.3"
 serde_json.workspace = true
+toml = "0.8"
 tracing.workspace = true
 rustfft = "6.4"
 snow = "0.10.3"

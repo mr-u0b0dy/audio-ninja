@@ -5,7 +5,7 @@
 
 use audio_ninja::decode::FileDecoder;
 use audio_ninja::layout::Label;
-use audio_ninja::mapping::{layout_from_name, PRESET_NAMES};
+use audio_ninja::presets::{layout_from_name, preset_names};
 use audio_ninja::spatial::{
     auto_channels, labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap,
     Spread, CONTENT_22_2,
@@ -109,6 +109,7 @@ fn test_7_1_on_5_1_2() {
 
 #[test]
 fn test_22_2_on_7_1_4() {
+    assert_eq!(room_labels(&preset("22.2")), CONTENT_22_2);
     let r = Render::new(CONTENT_22_2.to_vec(), preset("7.1.4"));
     r.assert_energy("22.2 on 7.1.4");
     r.assert_direct(&[
@@ -245,36 +246,31 @@ fn test_every_content_on_every_preset() {
         .iter()
         .map(|&n| (format!("{n} channels"), labels_for_count(n).unwrap()))
         .collect();
-    contents.extend(
-        PRESET_NAMES
-            .iter()
-            .map(|n| (n.to_string(), room_labels(&preset(n)))),
-    );
-    for name in PRESET_NAMES {
+    contents.extend(preset_names().map(|n| (n.to_string(), room_labels(&preset(n)))));
+    let mirror = |l: Label| match l {
+        Label::Position { layer, angle } if angle != 180 => Label::Position {
+            layer,
+            angle: -angle,
+        },
+        other => other,
+    };
+    for name in preset_names() {
         let own = Render::new(room_labels(&preset(name)), preset(name));
         assert!(own.map.is_identity(), "{name} on itself");
         for (what, content) in &contents {
             let what = format!("{what} on {name}");
             let r = Render::new(content.clone(), preset(name));
-            r.assert_energy(&what);
-            for (i, l) in content.iter().enumerate() {
-                let Label::Position { layer, angle } = *l else {
-                    continue;
-                };
-                let mirror = Label::Position {
-                    layer,
-                    angle: if angle == 180 { 180 } else { -angle },
-                };
-                let j = content.iter().position(|m| *m == mirror).unwrap();
-                for (o, s) in r.room.iter().enumerate() {
-                    let twin = match s.id.as_str() {
-                        "C" | "LFE" => s.id.clone(),
-                        id if id.ends_with('L') => format!("{}R", &id[..id.len() - 1]),
-                        id => format!("{}L", &id[..id.len() - 1]),
-                    };
-                    let p = r.room.iter().position(|s| s.id == twin).unwrap();
+            // A single speaker is the one exception; see its own test.
+            if r.room.len() > 1 {
+                r.assert_energy(&what);
+            }
+            let speakers = room_labels(&r.room);
+            for (i, l) in content.iter().enumerate().filter(|(_, l)| !l.is_lfe()) {
+                let j = content.iter().position(|m| *m == mirror(*l)).unwrap();
+                for (o, s) in speakers.iter().enumerate().filter(|(_, s)| !s.is_lfe()) {
+                    let p = speakers.iter().position(|m| *m == mirror(*s)).unwrap();
                     let (a, b) = (r.map.gain(i, o), r.map.gain(j, p));
-                    assert!((a - b).abs() < TOL, "{what}: {l} on {} {a} vs {b}", s.id);
+                    assert!((a - b).abs() < TOL, "{what}: {l} on {s} {a} vs {b}");
                 }
             }
         }

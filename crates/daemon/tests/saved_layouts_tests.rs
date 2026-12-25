@@ -20,6 +20,7 @@ fn app(state: AppState) -> Router {
         .route("/layout", get(api::get_layout).post(api::set_layout))
         .route("/routing", get(api::get_routing).post(api::set_routing))
         .route("/layouts", get(layouts::list_layouts).post(layouts::create))
+        .route("/layouts/presets", get(layouts::list_presets))
         .route("/layouts/import", post(layouts::import))
         .route(
             "/layouts/{id}",
@@ -345,4 +346,43 @@ async fn test_the_active_layout_is_the_one_in_use() {
     assert_eq!(live["speakers"], edited["speakers"]);
     let list = call(&app, 200, "GET", "/layouts", None).await;
     assert_eq!(list, json!({"active": null, "layouts": []}));
+}
+
+#[tokio::test]
+async fn test_presets_are_listed_by_group_and_can_be_used() {
+    let app = app(AppState::new(OutputKind::Null));
+    // A saved layout called "presets" cannot hide the list.
+    let named = json!({"preset": "stereo", "name": "Presets"});
+    call(&app, 201, "POST", "/layouts", Some(named)).await;
+
+    let list = call(&app, 200, "GET", "/layouts/presets", None).await;
+    let groups: Vec<&str> = list["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(groups, ["small-rooms", "home-theatre", "iamf", "bs2051"]);
+
+    let presets = list["presets"].as_array().unwrap();
+    assert_eq!(presets.len(), 27);
+    for p in presets {
+        let id = &p["id"];
+        assert!(p["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| groups.contains(&g.as_str().unwrap())));
+        // Setting it gives exactly the speakers the list shows.
+        let set = call(&app, 200, "POST", "/layout", Some(json!({"preset": id}))).await;
+        assert_eq!(set["speakers"], p["speakers"], "{id}");
+        for alias in p["aliases"].as_array().unwrap() {
+            let set = call(&app, 200, "POST", "/layout", Some(json!({"preset": alias}))).await;
+            assert_eq!(set["speakers"], p["speakers"], "{alias}");
+        }
+    }
+    let five = presets.iter().find(|p| p["id"] == "5.1").unwrap();
+    assert_eq!(five["groups"], json!(["iamf", "bs2051"]));
+    assert_eq!(five["speakers"][0]["label"], "M+030");
+    assert_eq!(five["speakers"][0]["azimuth"], -30.0);
 }

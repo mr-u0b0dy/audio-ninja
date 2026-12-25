@@ -99,15 +99,17 @@ impl From<&SpeakerLayout> for LayoutView {
         Self {
             name: l.name.clone(),
             based_on: l.based_on.clone(),
-            speakers: l
-                .speakers
-                .iter()
-                .map(|s| SpeakerView {
-                    role: s.role(),
-                    position: s.position(),
-                    speaker: s.clone(),
-                })
-                .collect(),
+            speakers: l.speakers.iter().map(SpeakerView::from).collect(),
+        }
+    }
+}
+
+impl From<&SpeakerDescriptor> for SpeakerView {
+    fn from(s: &SpeakerDescriptor) -> Self {
+        Self {
+            role: s.role(),
+            position: s.position(),
+            speaker: s.clone(),
         }
     }
 }
@@ -228,7 +230,9 @@ pub(crate) fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayou
         SpeakerLayout::from_preset(name).ok_or_else(|| {
             bad(format!(
                 "unknown preset {name:?}; known: {}",
-                audio_ninja::mapping::PRESET_NAMES.join(", ")
+                audio_ninja::presets::preset_names()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ))
         })
     };

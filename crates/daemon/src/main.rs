@@ -508,6 +508,7 @@ async fn main() -> Result<()> {
             "/api/v1/layouts",
             get(layouts::list_layouts).post(layouts::create),
         )
+        .route("/api/v1/layouts/presets", get(layouts::list_presets))
         .route("/api/v1/layouts/import", post(layouts::import))
         .route(
             "/api/v1/layouts/{id}",

@@ -54,8 +54,9 @@ const MAX_PAIR_GAP_DEG: f32 = 160.0;
 /// less than this is shared by the two.
 const SHARE_DEG: f32 = 20.0;
 /// A height channel further than this from the layer's nearest speaker is
-/// played at ear level instead.
-const HEIGHT_REACH_DEG: f32 = 100.0;
+/// played at ear level instead. Rear heights (±135°) still reach front
+/// heights above the fronts (±30°).
+const HEIGHT_REACH_DEG: f32 = 110.0;
 
 /// Fill: level of the surrounds and of the heights below the fronts.
 const FILL_SURROUND: f32 = std::f32::consts::FRAC_1_SQRT_2;
