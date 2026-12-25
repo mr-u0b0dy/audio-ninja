@@ -1,0 +1,60 @@
+.scaffold {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  max-width: 640px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-5);
+}
+
+.scaffold__name {
+  font-size: var(--text-28);
+}
+
+.scaffold__note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.scaffold__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+  font-size: var(--text-13);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.scaffold__key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.scaffold__mark {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: 50%;
+}
+
+.scaffold__mark--live {
+  background: var(--live);
+}
+
+.scaffold__mark--height {
+  background: var(--height);
+}
+
+.scaffold__mark--lfe {
+  border-radius: var(--radius-row);
+  background: var(--lfe);
+}
+
+.scaffold__mark--zone {
+  border: var(--zone-border-width) dashed var(--zone);
+}
