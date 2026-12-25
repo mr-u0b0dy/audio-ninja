@@ -1,0 +1,30 @@
+/* The picker is the first thing here, so it looks like something to press. */
+.more-daemon .daemon-link {
+  display: inline-flex;
+  padding: 0 var(--space-4);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  border: var(--border-width) solid var(--line);
+  border-radius: 999px;
+}
+
+.more {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more__link {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 56px;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.more__label {
+  flex: 1;
+}

@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
+  window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
+  Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
+  daemon** connects to a daemon on another computer with its address and token, tried before the
+  app switches to it. For that, the desktop app's security policy now allows HTTP and WebSocket
+  connections to any host; everything else still loads only from the app itself. Now playing has
+  the basic controls; the other screens say they aren't ready until J4 to J8 build them. The
+  window can now be made as narrow as a phone. Tested on Linux, with a second daemon on the same
+  computer.
 - **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
   while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
   preset, your own speakers, or the layout in use), changes, deletes, activates, exports
