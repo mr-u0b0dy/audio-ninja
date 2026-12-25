@@ -2967,7 +2967,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description `dlna` */
+                /** @description `dlna` or `airplay` */
                 id: string;
             };
             cookie?: never;
@@ -2978,7 +2978,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description `dlna` */
+                    /** @description `dlna` or `airplay` */
                     id: string;
                 };
                 cookie?: never;
@@ -3015,7 +3015,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description `dlna` */
+                    /** @description `dlna` or `airplay` */
                     id: string;
                 };
                 cookie?: never;
@@ -4518,7 +4518,7 @@ export interface components {
              * @example 0.0.0.0:49210
              */
             address?: string;
-            /** @description Why apps may not find it, though it runs */
+            /** @description Why apps may not find it, though it runs, or why the last sender could not play */
             warning?: string;
             /** @description Why it could not start */
             last_error?: string;
