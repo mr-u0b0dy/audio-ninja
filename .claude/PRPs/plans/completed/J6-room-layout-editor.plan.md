@@ -17,7 +17,7 @@ See and change what every speaker plays on, and place the speakers of a layout, 
    and all routes after a change to one speaker.
 4. **Layout draft** (`src/room/layoutDraft.ts`, no React): add, move, label, remove, compare.
 5. **Room view** (`src/views/room/`): plan, table (a list on a phone), wiring form, test tone, zones,
-   layout choice.
+   headphone listeners (C11), layout choice.
 6. **Editor** at `#/room/edit`: layouts and presets, the plan, the selected speaker; save, use,
    import, export, delete. Unsaved changes are kept and never dropped without asking.
 7. **Tests first** for 2 to 4; component tests for each state: loaded, empty, error, unavailable.
@@ -26,5 +26,5 @@ See and change what every speaker plays on, and place the speakers of a layout, 
 
 ## Not in scope
 
-Bass management (L4), the Bluetooth warning (C3), headphone listeners (C11), auto-place (L8),
-batteries (C12), measured distances (L6): nothing is shown for them until their backend is there.
+Bass management (L4), the Bluetooth warning (C3), auto-place (L8), batteries (C12), measured
+distances (L6): nothing is shown for them until their backend is there.

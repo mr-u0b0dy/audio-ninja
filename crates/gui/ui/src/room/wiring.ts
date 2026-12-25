@@ -28,19 +28,24 @@ const KINDS: Record<Sink['kind'], string> = {
   dlna: 'DLNA',
 };
 /** The daemon ends these names with the kind and any trouble: "den-pi (Snapcast, not connected)". */
-const NAMED = /^(.*) \((?:network speaker|Snapcast|Sendspin|DLNA, stereo zone)(?:, (.*))?\)$/;
+const NAMED =
+  /^(.*) \((?:network speaker|headphones|stereo zone|Snapcast|Sendspin|DLNA, stereo zone)(?:, (.*))?\)$/;
 
 export function outputName({ kind, name }: Pick<Sink, 'kind' | 'name'>): OutputName {
   if (kind === 'null') return { text: `${KINDS.null}, no sound`, trouble: null };
-  const [, who = name, trouble = null] = NAMED.exec(name) ?? [];
   // These two put the name in quotes: AES67 stream "amp" (8 ch).
-  const quoted = /^(?:AES67|HTTP) stream "(.*)" \(/.exec(who)?.[1];
-  return { text: `${KINDS[kind]} · ${quoted ?? who}`, trouble };
+  const quoted = /^(?:AES67|HTTP) stream "(.*)" \(/.exec(name)?.[1];
+  if (quoted !== undefined) return { text: `${KINDS[kind]} · ${quoted}`, trouble: null };
+  const [, who = name, trouble = null] = NAMED.exec(name) ?? [];
+  return { text: `${KINDS[kind]} · ${who}`, trouble };
 }
 
 /** Outputs a single speaker can be wired to. Stereo zones play a mix of everything instead. */
 export const canCarrySpeakers = ({ capabilities }: Pick<Sink, 'capabilities'>): boolean =>
   capabilities.discrete_channels && !capabilities.stereo_zone;
+
+/** What a network speaker asked for is a mix of the whole layout, not one speaker's channel. */
+export const isMix = (mode: string): boolean => !mode.startsWith('channel:');
 
 export type WiringState =
   | 'ok'
@@ -79,7 +84,13 @@ export interface WiringSource {
   sinks: readonly Sink[];
   defaultSink: string | null;
   active: Schemas['SinksEvent']['active'];
+  /** Network speakers that ask for what they hear. */
+  listeners?: readonly Pick<Schemas['Listener'], 'id' | 'mode'>[] | undefined;
 }
+
+/** Asked for a mix, an output takes no route; one it had waits until it stops asking. */
+export const playsMix = ({ listeners }: WiringSource, sinkId: string): boolean =>
+  listeners?.some((l) => l.id === sinkId && isMix(l.mode)) ?? false;
 
 /** The routes someone chose, those that can't play now included. Empty when wired automatically. */
 export function chosenRoutes({ speakers, storedRoutes }: WiringSource): readonly Route[] {
@@ -153,7 +164,8 @@ export function wiringOf(source: WiringSource): Wiring {
     if (!sink) {
       return { ...wired, state: 'missing', output: plainId(route.sink_id), problem: 'Not found' };
     }
-    const { text, trouble } = outputName(sink);
+    const { text, trouble: away } = outputName(sink);
+    const trouble = away ?? (playsMix(source, sink.id) ? 'plays its own mix' : null);
     return {
       ...wired,
       state: trouble ? 'trouble' : 'ok',

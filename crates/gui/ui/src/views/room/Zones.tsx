@@ -20,7 +20,10 @@ export function Zones({ action }: { action: Action }) {
   const streams = useRead(readStreams, [zones, streamSettings]).data;
 
   if (!sinks || !zones) return null;
-  const able = sinks.filter((s) => s.capabilities.stereo_zone);
+  // A network speaker that asks for the mix gets it without being a zone: see `Listeners`.
+  const able = sinks.filter(
+    (s) => s.capabilities.stereo_zone && (s.kind !== 'network_speaker' || zones.includes(s.id)),
+  );
   const gone = zones.filter((id) => !able.some((s) => s.id === id));
 
   const rows = [

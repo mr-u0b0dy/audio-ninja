@@ -3,7 +3,7 @@
 - **Plan**: [J6-room-layout-editor.plan.md](../plans/completed/J6-room-layout-editor.plan.md)
 - **Branch**: `feat/J6-room-layout-editor`
 - **Status**: built; tested with the mock daemon and, in WebKitGTK on Linux, with the real daemon
-  (null outputs and an HTTP stream zone). Not opened in the packaged desktop app, on macOS, on
+  (null outputs, an HTTP stream zone, and `audio-ninja-speaker` as a room speaker and as headphones). Not opened in the packaged desktop app, on macOS, on
   Windows or on a touch screen; no real speakers
 
 ## What was built (`crates/gui/ui/src/`)
@@ -16,6 +16,9 @@
 - `room/layoutDraft.ts`: changes to a layout before it is saved.
 - `views/room/`: `RoomOverview` (table or list, wiring form, test tone, zones, layout choice) and
   `LayoutEditor` (layouts and presets, plan, selected speaker) at `#/room/edit`.
+- `views/room/Listeners.tsx`: headphone listeners (C11, merged meanwhile), and apart from them the
+  network speakers that ask for a stereo mix or a channel. The wiring form doesn't offer an output
+  that plays a mix, which the daemon would refuse.
 - `test/room.ts`: `MockRoom`, which makes `MockDaemon` keep layouts, wiring and zones.
 
 ## Done when (J5 to J8)
@@ -34,7 +37,8 @@ what they said. The channels shown for an automatic 7.1 wiring are the ones the 
 
 - **L4**: the bass section goes in `SpeakerPanel` under the checkbox; the mockup has its words.
 - **C3**: a warning belongs in `WiringForm`, next to the note about what a change silences.
-- **C11, K4**: headphone listeners get their own section after `<Zones />` in `RoomOverview`.
+- **K4**: phones that listen show up in `Listeners.tsx` by themselves; it follows `listeners` in
+  the `sinks` event (C11).
 - **L6, L7**: "Measure distance with the mic" goes under the three numbers in `SpeakerPanel`.
 - **L8**: auto-place can use `placementAt`'s units: degrees and metres from the main seat.
 - **C12**: pass `batteries` to `RoomPlan`, and show the glyph in `SpeakerTable`'s "Plays on".

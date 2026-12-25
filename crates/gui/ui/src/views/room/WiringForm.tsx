@@ -3,7 +3,13 @@ import type { SubmitEvent } from 'react';
 
 import { useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
-import { autoChannels, canCarrySpeakers, changeRoutes, outputName } from '../../room/wiring';
+import {
+  autoChannels,
+  canCarrySpeakers,
+  changeRoutes,
+  outputName,
+  playsMix,
+} from '../../room/wiring';
 import type { WiredSpeaker, WiringSource } from '../../room/wiring';
 import { NumberField } from './NumberField';
 import type { Action } from './useAction';
@@ -97,14 +103,17 @@ export function WiringForm({
           {speaker.state === 'missing' && speaker.route ? (
             <option value={speaker.route.sink_id}>{speaker.output}, not found</option>
           ) : null}
-          {source.sinks.filter(canCarrySpeakers).map((s) => {
-            const { text, trouble } = outputName(s);
-            return (
-              <option key={s.id} value={s.id}>
-                {trouble ? `${text}, ${trouble}` : text}
-              </option>
-            );
-          })}
+          {source.sinks
+            .filter((s) => canCarrySpeakers(s) || playsMix(source, s.id))
+            .map((s) => {
+              const { text, trouble } = outputName(s);
+              const busy = playsMix(source, s.id);
+              return (
+                <option key={s.id} value={s.id} disabled={busy && s.id !== speaker.route?.sink_id}>
+                  {busy ? `${text}, plays its own mix` : trouble ? `${text}, ${trouble}` : text}
+                </option>
+              );
+            })}
         </select>
       </div>
       {channels > 1 ? (
@@ -150,7 +159,7 @@ export function WiringForm({
         onChange={setDelay}
       />
       {sink?.codec && codec ? (
-        <div className="room-field">
+        <div className="room-field wiring-form__codec">
           <label htmlFor={`${id}-codec`}>Sent as</label>
           <select
             id={`${id}-codec`}

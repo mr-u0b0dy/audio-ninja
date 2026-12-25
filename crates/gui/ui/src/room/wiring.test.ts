@@ -36,6 +36,7 @@ describe('outputName', () => {
     ['snapcast', 'den-pi (Snapcast)', 'Snapcast · den-pi', null],
     ['snapcast', 'den-pi (Snapcast, not connected)', 'Snapcast · den-pi', 'not connected'],
     ['network_speaker', 'rear (left) (network speaker)', 'Audio Ninja speaker · rear (left)', null],
+    ['network_speaker', 'Phone (headphones)', 'Audio Ninja speaker · Phone', null],
     ['sendspin', 'attic (Sendspin, not connected)', 'Sendspin · attic', 'not connected'],
     ['dlna', 'Sonos (DLNA, stereo zone, not seen)', 'DLNA · Sonos', 'not seen'],
     ['aes67', 'AES67 stream "amp" (8 ch)', 'AES67 · amp', null],
@@ -80,6 +81,19 @@ describe('wiringOf', () => {
       ['FR', 'ok', null, 'This computer · HDMI, channel 2'],
       ['C', 'unwired', 'No channel left', 'This computer · HDMI'],
     ]);
+  });
+
+  it('says when a network speaker plays a mix instead', () => {
+    const phone = sink('rtp:phone', 'network_speaker', 'Phone (network speaker)', 1);
+    const listening = (mode: string) =>
+      manual([route('FL', phone.id)], { sinks: [phone], listeners: [{ id: phone.id, mode }] });
+    expect(wired(listening('binaural'))[0]).toEqual([
+      'FL',
+      'trouble',
+      'Plays its own mix',
+      'Audio Ninja speaker · Phone',
+    ]);
+    expect(wired(listening('channel:FL'))[0]?.[1]).toBe('ok');
   });
 
   it('has nowhere to play without an output', () => {

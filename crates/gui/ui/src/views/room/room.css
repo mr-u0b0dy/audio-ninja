@@ -297,6 +297,10 @@
   grid-column: 1 / -1;
 }
 
+.wiring-form__codec {
+  grid-column: span 2;
+}
+
 .wiring-form__end {
   display: flex;
   flex-wrap: wrap;
@@ -318,6 +322,18 @@
   padding: var(--space-2) var(--space-3);
   border: var(--zone-border-width) dashed var(--zone);
   border-radius: var(--radius-row);
+}
+
+.room-listeners {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.room-listener {
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+  border-bottom: var(--border-width) solid var(--line);
 }
 
 .room-zone__text {

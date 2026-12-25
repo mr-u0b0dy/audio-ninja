@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { DaemonState } from '../../api';
@@ -12,6 +12,7 @@ import type { WiringSource } from '../../room/wiring';
 import { href } from '../../shell/router';
 import { useLayout } from '../../shell/useLayout';
 import { ConfirmButton } from './ConfirmButton';
+import { Listeners } from './Listeners';
 import { SpeakerTable } from './SpeakerTable';
 import { Zones } from './Zones';
 import { useAction } from './useAction';
@@ -65,6 +66,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
   const sinkList = useDaemonState((s) => s.sinkList);
   const sinksProblem = useDaemonState((s) => s.problems.sinkList);
   const active = useDaemonState((s) => s.sinks?.active);
+  const listeners = useDaemonState((s) => s.sinks?.listeners);
   const defaultSink = useDaemonState((s) => s.sinks?.default_sink ?? null);
   const storedRoutes = useDaemonState((s) => s.config?.stored?.config?.routes);
   const playing = useDaemonState((s) => s.transport?.transport_state === 'Playing');
@@ -86,6 +88,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
           sinks: sinkList.sinks,
           defaultSink,
           active: active ?? [],
+          listeners,
         }
       : null;
   const wiring = source && wiringOf(source);
@@ -190,7 +193,12 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
     </section>
   );
 
-  const zones = <Zones key="zones" action={action} />;
+  const zones = (
+    <Fragment key="zones">
+      <Zones action={action} />
+      <Listeners speakers={layout.speakers} />
+    </Fragment>
+  );
 
   return (
     <>

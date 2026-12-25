@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Room view and layout editor (roadmap J6)**: the new app's Room view has a row for every speaker
   with its output, trim, delay and live level. Press the output to change them, or the codec sent to
   a Snapcast client or network speaker; test one speaker at a time; turn stereo zones on and off and
-  see how far behind they are. **Edit layout** opens the editor: drag speakers to where they stand
+  see how far behind they are. Headphone listeners have a list of their own. **Edit layout** opens the editor: drag speakers to where they stand
   or type angle, height and distance, give them names and standard BS.2051 positions, start from any
   preset, and save, use, import, export or delete layouts. It works from the keyboard and in a
   phone-sized window. Tested with simulated outputs only.

@@ -260,6 +260,56 @@ describe('stereo zones', () => {
   });
 });
 
+describe('network speakers that ask for what they hear', () => {
+  const listener = (id: string, mode: string, part: Partial<Schemas['Listener']> = {}) => ({
+    id: `rtp:${id}`,
+    name: id,
+    mode,
+    facing: 0,
+    problem: null,
+    ...part,
+  });
+
+  it('are apart from the room, headphones first', async () => {
+    daemon.topics.sinks.listeners = [
+      listener('Phone', 'binaural', { facing: 330 }),
+      listener('Porch', 'stereo_zone', { problem: 'its output failed' }),
+      listener('Attic', 'channel:FR'),
+    ];
+    await open();
+    const headphones = screen.getByRole('region', { name: 'Headphones' });
+    expect(within(headphones).getAllByRole('listitem')).toHaveLength(1);
+    expect(headphones).toHaveTextContent('PhoneHeadphone mix, facing 30° left');
+    const others = screen.getByRole('region', { name: 'Speakers that choose for themselves' });
+    expect(others).toHaveTextContent('PorchStereo mix, facing the front · its output failed');
+    expect(others).toHaveTextContent('AtticPlays Front right');
+  });
+
+  it('come and go by themselves, and a mix can’t be wired', async () => {
+    // As the daemon describes one: two channels that no speaker can be wired to.
+    const phone = sink('rtp:Phone', 'network_speaker', 'Phone (headphones)', 2, {
+      capabilities: {
+        discrete_channels: false,
+        max_channels: 2,
+        sample_rates: [48_000],
+        stereo_zone: true,
+      },
+    });
+    room.sinks = [hdmi, phone];
+    await open();
+    expect(screen.queryByRole('region', { name: 'Headphones' })).not.toBeInTheDocument();
+    act(() => {
+      daemon.change('sinks', { listeners: [listener('Phone', 'binaural')] });
+    });
+    expect(await screen.findByRole('region', { name: 'Headphones' })).toBeInTheDocument();
+    await user.click(within(row(/Front left/)).getByRole('button', { name: /This computer/ }));
+    expect(
+      screen.getByRole('option', { name: 'Audio Ninja speaker · Phone, plays its own mix' }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: 'Phone on' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the layout', () => {
   it('switches to a saved one and names what isn’t wired', async () => {
     room.save('Living room', ['FL', 'FR']);

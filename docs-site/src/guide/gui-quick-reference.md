@@ -66,6 +66,10 @@ back, and forgets trims, delays and room correction.
 **Stereo zones** play a stereo mix of everything. Each has a switch and says how far behind the room
 it is.
 
+**Headphones** lists the listeners that [ask for a headphone mix](network-speakers.md#headphones-and-stereo-mixes)
+while they are connected. Network speakers started with another `--mode` are in a list of their own
+below. Neither needs wiring, and a speaker that plays a mix can't be wired until it stops asking.
+
 **Layout** switches between your [saved layouts](saved-layouts.md), also while music plays.
 
 ### The layout editor
