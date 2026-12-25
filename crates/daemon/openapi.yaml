@@ -499,7 +499,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoadFileResponse'
         '400':
-          description: File missing or not a supported format (WAV, FLAC)
+          description: File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC)
           content:
             application/json:
               schema:
@@ -544,6 +544,212 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /transport/load-url:
+    post:
+      summary: Play an HTTP(S) or Icecast stream, or an audio file over HTTP
+      description: |
+        Returns once the buffer has filled. A dropped connection is retried
+        (0.5 s doubling to 8 s, five attempts in a row); a stream with a
+        Content-Length ends at its end. Then call /transport/play.
+      tags: [Transport]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  description: http or https only
+                  example: https://radio.example/stream.mp3
+                buffer_ms:
+                  type: integer
+                  minimum: 200
+                  maximum: 30000
+                  default: 2000
+                  description: Audio buffered before playing, and again after the buffer runs dry
+      responses:
+        '200':
+          description: Stream loaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  status: { type: string, example: loaded }
+                  url: { type: string }
+                  sample_rate: { type: integer, example: 44100 }
+                  channels: { type: integer, example: 2 }
+                  codec: { type: string, example: mp3 }
+                  stream:
+                    $ref: '#/components/schemas/NetStreamStatus'
+        '400':
+          description: Not an http/https URL, or buffer_ms out of range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: The server can't be reached, answers with an error, or sends something that isn't audio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /queue:
+    get:
+      summary: The play queue
+      tags: [Queue]
+      responses:
+        '200':
+          description: Items and the current one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+    post:
+      summary: Add a file or URL to the queue
+      tags: [Queue]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Exactly one of file and url
+              properties:
+                file: { type: string, description: A path on the daemon's computer }
+                url: { type: string, description: http or https }
+                title: { type: string }
+                position: { type: integer, minimum: 0, description: "0 = first; default: the end" }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item: { $ref: '#/components/schemas/QueueItem' }
+                  queue: { $ref: '#/components/schemas/QueueView' }
+        '400':
+          description: Not exactly one of file and url, or not an http/https URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The queue is full (10000 items)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Clear the queue
+      tags: [Queue]
+      responses:
+        '200':
+          description: The empty queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+
+  /queue/{id}:
+    delete:
+      summary: Remove an item (the current one plays on, and the queue does not move on from it)
+      tags: [Queue]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '404':
+          description: No such item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /queue/move:
+    post:
+      summary: Move an item to another position
+      tags: [Queue]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, to]
+              properties:
+                id: { type: string }
+                to: { type: integer, minimum: 0, description: Past the end means last }
+      responses:
+        '200':
+          description: The queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '404':
+          description: No such item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /queue/play:
+    post:
+      summary: Load and play an item (default the current one, else the first)
+      tags: [Queue]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/QueuePlaying' }
+        '404':
+          description: No such item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409': { $ref: '#/components/responses/QueueNoItem' }
+        '502': { $ref: '#/components/responses/QueueLoadFailed' }
+
+  /queue/next:
+    post:
+      summary: Load and play the item after the current one
+      tags: [Queue]
+      responses:
+        '200': { $ref: '#/components/responses/QueuePlaying' }
+        '409': { $ref: '#/components/responses/QueueNoItem' }
+        '502': { $ref: '#/components/responses/QueueLoadFailed' }
+
+  /queue/previous:
+    post:
+      summary: Load and play the item before the current one (the first plays again)
+      tags: [Queue]
+      responses:
+        '200': { $ref: '#/components/responses/QueuePlaying' }
+        '409': { $ref: '#/components/responses/QueueNoItem' }
+        '502': { $ref: '#/components/responses/QueueLoadFailed' }
 
   /transport/mode:
     post:
@@ -1078,6 +1284,27 @@ components:
         computer (the `api-token` file next to the setup file).
 
   responses:
+    QueuePlaying:
+      description: The item is loaded and playing
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              playing: { $ref: '#/components/schemas/QueueItem' }
+              queue: { $ref: '#/components/schemas/QueueView' }
+    QueueNoItem:
+      description: No such item (an empty queue, or next at the end)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    QueueLoadFailed:
+      description: The item can't be loaded (a missing file, an unreachable stream)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Unauthorized:
       description: The token is missing or wrong
       headers:
@@ -1105,6 +1332,37 @@ components:
         format: uuid
 
   schemas:
+    NetStreamStatus:
+      type: object
+      properties:
+        url: { type: string }
+        state:
+          type: string
+          enum: [connecting, buffering, playing, reconnecting, ended, failed]
+        station: { type: string, nullable: true, description: icy-name }
+        title: { type: string, nullable: true, description: The latest ICY StreamTitle }
+        codec: { type: string, example: mp3 }
+        buffered_ms: { type: integer }
+        buffer_ms: { type: integer }
+        reconnects: { type: integer }
+        underruns: { type: integer }
+        last_error: { type: string, nullable: true }
+    QueueItem:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        file: { type: string }
+        url: { type: string }
+        title: { type: string }
+    QueueView:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/QueueItem' }
+        current: { type: string, nullable: true }
+        current_index: { type: integer, nullable: true }
     Event:
       type: object
       description: One message on the `/events` WebSocket
@@ -1112,7 +1370,7 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue]
         seq:
           type: integer
           format: int64
@@ -2215,6 +2473,11 @@ components:
           nullable: true
           description: How far the master sink is behind (+) or ahead (-) of schedule; null unless playing
           example: 0.6
+        stream:
+          description: The network stream being played, if any
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/NetStreamStatus'
         last_error:
           type: string
           nullable: true
@@ -2236,6 +2499,8 @@ tags:
     description: Sinks, speaker-to-channel routing and the test tone
   - name: Streams
     description: HTTP audio streams and stereo zones
+  - name: Queue
+    description: The play queue of files and stream URLs
   - name: Calibration
     description: Room calibration
   - name: Statistics

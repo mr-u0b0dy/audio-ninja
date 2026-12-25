@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
+  ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
+  with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).
+  `POST /api/v1/transport/load-url` plays HTTP(S) and Icecast streams: playback waits for
+  a buffer (`buffer_ms`, default 2 s, again after running dry), a dropped connection is
+  retried with back-off, and the station name and ICY title show in playback status and the
+  `transport` event. `/api/v1/queue` adds, removes, moves and plays files and URLs, moves on
+  to the next item at the end of a track, is kept in the setup file (`[queue]`; older files
+  load with an empty queue) and has its own `queue` event. HE-AAC (AAC+) and playlist files
+  are not supported yet. Tested against a local test server only.
 - **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
   `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
   system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that

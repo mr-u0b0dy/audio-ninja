@@ -284,7 +284,8 @@ current layout is left as it was.
 Positions and lengths are in **frames** (one sample per channel).
 
 #### `POST /transport/load-file`
-Open an audio file for playback. WAV (PCM or float) and FLAC are supported.
+Open an audio file for playback. WAV (PCM or float), FLAC, MP3, AAC-LC (`.m4a`, `.aac`),
+Ogg Vorbis, Opus and ALAC are supported (see [Audio Codecs](../processing/codecs.md)).
 Loading stops playback of any previous file.
 
 **Request:**
@@ -306,6 +307,53 @@ Loading stops playback of any previous file.
 ```
 
 `400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format.
+
+#### `POST /transport/load-url`
+Play an HTTP(S) or Icecast stream (internet radio), or an audio file served over HTTP, in
+any format `load-file` takes. The daemon fetches it, asking for ICY metadata, and the
+call returns once the buffer has filled (or a few seconds after that, if the stream is
+slow). Loading stops any file, input or other stream. Then call `POST /transport/play`.
+
+**Request:**
+```json
+{ "url": "https://radio.example/stream.mp3", "buffer_ms": 2000 }
+```
+
+| Field | Meaning |
+|-------|---------|
+| `url` | `http` or `https` only |
+| `buffer_ms` | Audio buffered before playing, and again after the buffer runs dry; 200–30000, default 2000 |
+
+**Response:** `200 OK`
+```json
+{
+  "success": true,
+  "status": "loaded",
+  "url": "https://radio.example/stream.mp3",
+  "sample_rate": 44100,
+  "channels": 2,
+  "codec": "mp3",
+  "stream": {
+    "url": "https://radio.example/stream.mp3",
+    "state": "buffering",
+    "station": "Example FM",
+    "title": "Artist - Song",
+    "codec": "mp3",
+    "buffered_ms": 2010,
+    "buffer_ms": 2000,
+    "reconnects": 0,
+    "underruns": 0,
+    "last_error": null
+  }
+}
+```
+
+`400 Bad Request` for a URL that isn't `http`/`https` or a `buffer_ms` out of range;
+`502 Bad Gateway` when the server can't be reached, answers with an error, or sends
+something that isn't audio. A dropped connection is retried (0.5 s, doubling up to 8 s,
+five attempts in a row); a stream with a `Content-Length` ends at its end instead. A
+stream can't seek (`POST /transport/seek` returns `400`). See
+[Internet radio and the play queue](../guide/streams-and-queue.md).
 
 #### `POST /transport/load-input`
 Play a live input instead of a file: a line in, a turntable preamp, or the computer's own
@@ -409,6 +457,10 @@ Get the loaded file and the audible position.
   "last_error": null
 }
 ```
+
+While a network stream is loaded, `stream` holds its state as in the `load-url` response
+(`state` is `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed`),
+and `total_samples` is `0`; otherwise `stream` is `null`.
 
 `position` counts frames the output has actually played, so it tracks what you hear.
 `total_samples` is the length in frames. `underruns` counts times the output ran out of audio. `timeline_error_ms` is how far playback is behind its schedule (see `GET /stats/latency`); `null` unless playing.
@@ -764,7 +816,7 @@ when the speaker's index has no channel on the default sink.
 
 Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
 `transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
-`speakers`, `calibration` and `config`. Each topic's current state is sent on subscribe.
+`speakers`, `calibration`, `config` and `queue`. Each topic's current state is sent on subscribe.
 
 **Query Parameters:**
 - `topics` (optional): comma-separated topics; default is all but `meters`
@@ -777,6 +829,53 @@ Upgrades to a WebSocket that pushes state changes as JSON events with `type` and
 Change topics with `{"type": "subscribe", "topics": ["transport", "meters"], "meter_hz": 20}`.
 An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients get `503`. A
 `heartbeat` arrives every 15 s. See [Live Events](events.md) for every event and message.
+
+### Play queue
+
+Files and stream URLs played one after another. When an item the queue started reaches
+its end, the next one loads and plays; a radio station never ends, so the queue stays on
+it until you skip. Something loaded with `load-file`, `load-url` or `load-input` is not
+part of the queue. The queue is kept in the setup file and survives a restart, without
+starting to play.
+
+#### `GET /queue`
+```json
+{
+  "items": [
+    { "id": "5bf4571a-…", "file": "/home/me/music/one.flac", "title": "One" },
+    { "id": "9bcd12c4-…", "url": "https://radio.example/stream.mp3" }
+  ],
+  "current": "5bf4571a-…",
+  "current_index": 0
+}
+```
+
+#### `POST /queue`
+Add a file (a path on the daemon's computer) or an `http`/`https` URL. Exactly one of
+`file` and `url`; `title` is optional, `position` (0 = first) defaults to the end.
+```json
+{ "url": "https://radio.example/stream.mp3", "title": "Morning radio", "position": 0 }
+```
+`201 Created` with `{"item": …, "queue": …}`; `400` without exactly one of `file` and
+`url`, or for a URL that isn't `http`/`https`; `409` past 10000 items. A missing file is
+only found when it is played.
+
+#### `DELETE /queue/{id}`
+Remove an item; `404` if there is none. Removing the current item lets it play on, and
+the queue doesn't move on from it. `DELETE /queue` clears the whole queue.
+
+#### `POST /queue/move`
+```json
+{ "id": "9bcd12c4-…", "to": 0 }
+```
+Moves the item to position `to` (past the end means last); `404` for an unknown id.
+
+#### `POST /queue/play`, `POST /queue/next`, `POST /queue/previous`
+Load and play an item: `play` takes an optional `{"id": "…"}` (default: the current item,
+else the first), `next` the one after the current item, `previous` the one before (the
+first plays again). They answer `{"playing": item, "queue": …}`, `409` when there is no
+such item (an empty queue, or `next` at the end), `404` for an unknown `id`, and `502`
+when the item can't be loaded (a missing file, an unreachable stream).
 
 ### Streams & stereo zones
 

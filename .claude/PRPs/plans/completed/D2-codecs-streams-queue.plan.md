@@ -71,12 +71,12 @@ report.
 
 ## Tasks
 1. Formats + fixtures + tests. ✓
-2. `netstream.rs` core with in-memory connector tests (ICY parsing, reconnect, end of a
+2. ✓ `netstream.rs` core with in-memory connector tests (ICY parsing, reconnect, end of a
    finite stream, rebuffer).
-3. Engine source + `load-url` + HTTP connector; daemon test against a local test HTTP
+3. ✓ Engine source + `load-url` + HTTP connector; daemon test against a local test HTTP
    server (Icecast-style headers and ICY metadata, a dropped connection).
-4. Queue model, API, persistence, runner; test that it advances at end of track.
-5. Events, docs, report.
+4. ✓ Queue model, API, persistence, runner; test that it advances at end of track.
+5. ✓ Events, docs, report.
 
 ## Done when (card)
 - tests stream from a local test HTTP server;
