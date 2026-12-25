@@ -17,6 +17,7 @@ use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
 pub use crate::layouts::SavedLayout;
+pub use crate::library::LibraryConfig;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
@@ -99,6 +100,10 @@ pub struct DaemonConfig {
     /// Named layouts to switch between; files without them load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved_layouts: Vec<SavedLayout>,
+    /// Music folders and upload limits; files without it load with no
+    /// folders and the default limits.
+    #[serde(skip_serializing_if = "LibraryConfig::is_default")]
+    pub library: LibraryConfig,
 }
 
 impl DaemonConfig {
@@ -198,6 +203,7 @@ impl Default for DaemonConfig {
             codecs: Vec::new(),
             active_layout: None,
             saved_layouts: Vec::new(),
+            library: LibraryConfig::default(),
         }
     }
 }
@@ -570,6 +576,50 @@ mod tests {
         };
         store.save(&cfg).unwrap();
         assert_eq!(store.load().unwrap().unwrap(), cfg);
+    }
+
+    #[test]
+    fn test_library_round_trips_and_older_files_have_none() {
+        use crate::library::{LibraryFolder, UploadSettings};
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        // Written by a version 3 daemon before the library existed.
+        std::fs::write(
+            store.path(),
+            "version = 3\n\n[[queue.items]]\nid = \"a\"\nfile = \"/music/a.flac\"\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert!(cfg.library.is_default());
+        assert_eq!(cfg.queue.items[0].library, None);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("library"), "{text}");
+
+        cfg.library = LibraryConfig {
+            folders: vec![LibraryFolder {
+                id: "music".into(),
+                name: "Music".into(),
+                path: "/srv/music".into(),
+            }],
+            uploads: UploadSettings {
+                keep_days: 0,
+                ..Default::default()
+            },
+        };
+        store.save(&cfg).unwrap();
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+
+        // By hand, only the path is needed.
+        std::fs::write(
+            store.path(),
+            "[[library.folders]]\npath = \"/srv/music\"\n\n[library.uploads]\nenabled = false\n",
+        )
+        .unwrap();
+        let library = store.load().unwrap().unwrap().library;
+        assert_eq!(library.folders[0].path, "/srv/music");
+        assert!(!library.uploads.enabled);
+        assert_eq!(library.uploads.keep_days, 30);
     }
 
     #[test]

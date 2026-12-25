@@ -41,6 +41,10 @@ pub struct QueueItem {
     /// An HTTP(S) or Icecast stream.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// A track in the music library, by its library path. Checked again
+    /// when it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
     /// A name to show, if the client gave one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -135,6 +139,22 @@ impl PlayQueue {
         Ok(())
     }
 
+    /// Add `items` in order, or none of them if they don't all fit.
+    fn add_all(&self, items: &[QueueItem], position: Option<usize>) -> Result<(), String> {
+        let mut q = self.lock();
+        if q.items.len() + items.len() > MAX_ITEMS {
+            return Err(format!("the queue holds at most {MAX_ITEMS} items"));
+        }
+        let at = position.unwrap_or(q.items.len()).min(q.items.len());
+        q.items.splice(at..at, items.iter().cloned());
+        if let Some(c) = q.current.as_mut() {
+            if at <= *c {
+                *c += items.len();
+            }
+        }
+        Ok(())
+    }
+
     /// Remove an item. Removing the current one leaves nothing current (what
     /// is playing plays on, and the queue does not move on from it).
     pub fn remove(&self, id: &str) -> bool {
@@ -197,12 +217,16 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
         .item(index)
         .ok_or_else(|| format!("the queue has no item {index}"))?;
     let audio = state.engine.read().await.audio();
-    if let Some(file) = &item.file {
-        let path = file.clone();
+    if item.file.is_some() || item.library.is_some() {
+        let source = item.clone();
+        let library = state.library.clone();
         let a = audio.clone();
-        tokio::task::spawn_blocking(move || crate::engine::load_audio_file(&a, &path))
-            .await
-            .map_err(|e| e.to_string())??;
+        tokio::task::spawn_blocking(move || match (source.library, source.file) {
+            (Some(path), _) => a.load(library.track(&path).map_err(|e| e.to_string())?),
+            (None, file) => crate::engine::load_audio_file(&a, &file.unwrap_or_default()),
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         state
             .engine
             .write()
@@ -227,6 +251,26 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
     ensure_watcher(state);
     remember(state).await;
     Ok(item)
+}
+
+/// Add several items at once, at the end or at `position`.
+pub async fn add_all(
+    state: &AppState,
+    items: &[QueueItem],
+    position: Option<usize>,
+) -> Result<(), String> {
+    state.queue.add_all(items, position)?;
+    remember(state).await;
+    Ok(())
+}
+
+/// Play the item called `id`.
+pub async fn play_item(state: &AppState, id: &str) -> Result<QueueItem, String> {
+    let index = state
+        .queue
+        .index_of(id)
+        .ok_or_else(|| format!("no queue item {id}"))?;
+    play_index(state, index).await
 }
 
 /// Save the queue and tell event clients.
@@ -332,6 +376,7 @@ pub async fn add(
         id: uuid::Uuid::new_v4().to_string(),
         file,
         url,
+        library: None,
         title: req.title.filter(|t| !t.trim().is_empty()),
     };
     state
@@ -439,6 +484,7 @@ mod tests {
             id: id.into(),
             file: Some(format!("{id}.flac")),
             url: None,
+            library: None,
             title: None,
         }
     }
@@ -469,6 +515,10 @@ mod tests {
         assert_eq!(q.view().current.as_deref(), Some("b"));
         assert!(q.remove("b"));
         assert_eq!(q.view().current, None);
+        q.lock().current = Some(1); // x
+        q.add_all(&[item("m"), item("n")], Some(1)).unwrap();
+        assert_eq!(ids(&q), ["c", "m", "n", "x"]);
+        assert_eq!(q.view().current.as_deref(), Some("x"));
         assert!(!q.remove("nope"));
         assert!(!q.move_item("nope", 0));
     }

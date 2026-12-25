@@ -151,7 +151,7 @@ fn usable_id(id: &str) -> bool {
 }
 
 /// `Living room (5.1)` → `living-room-5-1`.
-fn slug(name: &str) -> String {
+pub(crate) fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         if out.len() >= MAX_SLUG {

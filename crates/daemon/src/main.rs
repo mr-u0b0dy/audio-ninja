@@ -21,7 +21,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    dlna, events, layouts, netstream,
+    dlna, events, layouts, library, netstream,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
     queue, receivers, streams, AppState, OutputKind,
@@ -595,6 +595,24 @@ async fn main() -> Result<()> {
         .route("/api/v1/queue/next", post(queue::next))
         .route("/api/v1/queue/previous", post(queue::previous))
         .route("/api/v1/queue/{id}", delete(queue::remove))
+        // Music library and uploads (library/)
+        .route("/api/v1/library", get(library::list))
+        .route("/api/v1/library/queue", post(library::queue_path))
+        .route("/api/v1/library/upload", post(library::upload))
+        .route("/api/v1/library/uploads", post(library::set_uploads))
+        .route(
+            "/api/v1/library/uploads/{name}",
+            delete(library::delete_upload),
+        )
+        .route(
+            "/api/v1/library/folders",
+            get(library::get_settings).post(library::add_folder),
+        )
+        .route(
+            "/api/v1/library/folders/{id}",
+            delete(library::remove_folder),
+        )
+        .route("/api/v1/library/rescan", post(library::rescan))
         .route("/api/v1/dlna", get(dlna::list_renderers))
         .route("/api/v1/dlna/search", post(dlna::search))
         .route(
