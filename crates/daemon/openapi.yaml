@@ -1654,7 +1654,7 @@ components:
             Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
             `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
             `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-            `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+            `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
             `error` `ErrorEvent`. `heartbeat` is empty.
     HelloEvent:
       type: object
@@ -2240,6 +2240,9 @@ components:
             queue:
               type: object
               description: The saved play queue; absent when empty
+            receivers:
+              type: object
+              description: The takeover policy and each receiver's settings; absent until one is set up
             api:
               type: object
               description: How the API is reached (setup file version 2)

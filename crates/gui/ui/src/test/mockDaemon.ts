@@ -97,6 +97,7 @@ function initialTopics(): TopicData {
       stored: { path: '/setup.toml', persistent: true, config: { version: 3 }, warnings: [] },
     },
     queue: { items: [], current: null, current_index: null },
+    receivers: { policy: 'last_wins', active: null, receivers: [] },
   };
 }
 
