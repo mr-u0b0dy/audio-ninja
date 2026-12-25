@@ -15,13 +15,13 @@ client with clear errors, and one store that loads once and then follows the eve
 2. **Types**: `openapi-typescript` (MIT, build tool only) writes `src/api/schema.d.ts` from
    `crates/daemon/openapi.yaml`. `npm run api:types` writes it, `npm run api:check` fails when
    it is stale. The UI job runs the check, and also runs when only `openapi.yaml` changes,
-   because that is what makes the file stale. `make ui-types` for people without npm habits.
+   because that is what makes the file stale. `make ui-types` does the same from the repository root.
 3. **Spec additions**: schemas for what each event carries (today `Event.data` is just
    "object"), and `required` where the daemon always sends a field the store reads. Checked
    against a running daemon.
-4. **Client** (`client.ts`): typed `get`, `post`, `del` over `fetch`; bearer token; timeout;
-   one `ApiError` with a kind the UI can act on (unreachable, timeout, unauthorized, forbidden,
-   http) and the daemon's own message.
+4. **Client** (`client.ts`): typed `get`, `post`, `delete` over `fetch`; bearer token; timeout;
+   one `ApiError` with a kind the UI can act on (unreachable, timeout, unauthorized, http,
+   not-a-daemon) and the daemon's own message.
 5. **Connection** (`connection.ts`): turn what someone types into the API address, keep the
    address and token on this device.
 6. **Events** (`events.ts`): the WebSocket: token as a subprotocol, topics, 45 s silence means
