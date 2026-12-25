@@ -36,7 +36,7 @@ explains each one.
 | `routing load <file.json>` | Routes from a file (a list, or saved `routing show --json`) |
 | `routing auto` | Drop the routes: everything plays to the default sink |
 | `routing tone <speaker>`, `routing tone-off` | 1 kHz test tone on one speaker |
-| `processing show`, `processing set [--volume DB] [--loudness ...] [--drc ...] [--headroom DB] [--binaural BOOL]`, `processing off` | Volume (−80 silent … 0 full), loudness, DRC, headroom, binaural. `set` changes only what you pass |
+| `processing show`, `processing set [--volume DB] [--loudness ...] [--drc ...] [--headroom DB] [--binaural BOOL] [--spread front\|fill]`, `processing off` | Volume (−80 silent … 0 full), loudness, DRC, headroom, binaural, and whether stereo fills the room. `set` changes only what you pass |
 | `levels [--watch]` | Peak and RMS per speaker, with a bar |
 | `latency` | Each sink's latency budget and the timeline error |
 | `aes67` | The AES67 stream and its PTP clock; `--sdp` prints only the SDP for a receiver |

@@ -1838,6 +1838,7 @@ export interface paths {
                             sample_rate?: number;
                             /** @example 2 */
                             channels?: number;
+                            channel_labels?: components["schemas"]["ChannelLabels"];
                             /** @example mp3 */
                             codec?: string;
                             stream?: components["schemas"]["NetStreamStatus"];
@@ -3580,6 +3581,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description What each channel is, in channel order, as an ITU-R BS.2051 label (M+030 is front left). Empty when the file has a channel count without a usual meaning.
+         * @example [
+         *       "M+030",
+         *       "M-030"
+         *     ]
+         */
+        ChannelLabels: string[];
         LiveInputStatus: {
             device: string;
             /** @description Audio waiting to be played */
@@ -4406,6 +4415,7 @@ export interface components {
             sample_rate?: number;
             /** @example 2 */
             channels?: number;
+            channel_labels?: components["schemas"]["ChannelLabels"];
             /**
              * Format: int64
              * @example 480000
@@ -4664,6 +4674,12 @@ export interface components {
              * @default 0
              */
             volume_db: number;
+            /**
+             * @description Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy.
+             * @default front
+             * @enum {string}
+             */
+            spread: "front" | "fill";
         };
         SetTransportModeRequest: {
             /**

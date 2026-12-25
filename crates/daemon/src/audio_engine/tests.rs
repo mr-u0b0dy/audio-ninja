@@ -686,10 +686,7 @@ fn layout_of(names: &[&str]) -> SpeakerLayout {
     SpeakerLayout {
         name: names.join(" "),
         based_on: None,
-        speakers: names
-            .iter()
-            .map(|n| audio_ninja::SpeakerDescriptor::new(*n, 0.0, 0.0, 1.0))
-            .collect(),
+        speakers: super::handle::speakers_by_id(ids(names)),
     }
 }
 
@@ -715,7 +712,9 @@ const SMOOTH: f32 = 0.001;
 fn test_layout_switch_while_playing_does_not_click() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("dc.wav");
-    write_signal(&path, 3, 48_000 * 3, |_| LEVEL);
+    // Nine channels are no known layout: they go to the speakers in order,
+    // whatever these are.
+    write_signal(&path, 9, 48_000 * 3, |_| LEVEL);
 
     let engine = AudioEngine::spawn(OutputKind::Null);
     let h = engine.handle();
@@ -883,4 +882,210 @@ fn test_layout_switch_is_refused_during_a_measurement() {
         Err(ControlError::Conflict(_))
     ));
     assert_eq!(h.snapshot().layout_speakers, ids(&["FL"]));
+}
+
+// ===== Rendering by position =====
+
+/// A file whose channel `c` holds the constant `level(c)`.
+fn write_levels(path: &Path, channels: u16, level: impl Fn(usize) -> f32) {
+    let spec = hound::WavSpec {
+        channels,
+        sample_rate: 48000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(path, spec).unwrap();
+    for _ in 0..48_000 {
+        for c in 0..usize::from(channels) {
+            w.write_sample(level(c)).unwrap();
+        }
+    }
+    w.finalize().unwrap();
+}
+
+/// The first `n` samples written to each channel of the master sink.
+fn first_samples(h: &AudioEngineHandle, n: usize) -> Vec<Vec<f32>> {
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    let got = |tap: &OutputTap| {
+        let data = tap.lock().unwrap();
+        let (_, channels) = data.sinks.first()?;
+        (channels.first()?.len() >= n).then(|| channels.iter().map(|c| c[..n].to_vec()).collect())
+    };
+    assert!(wait_for(Duration::from_secs(2), || got(&tap).is_some()));
+    h.set_tap(None);
+    got(&tap).unwrap()
+}
+
+fn assert_levels(channels: &[Vec<f32>], want: &[f32]) {
+    assert_eq!(channels.len(), want.len());
+    for (i, (ch, w)) in channels.iter().zip(want).enumerate() {
+        assert!(
+            ch.iter().all(|x| (x - w).abs() < 1e-4),
+            "channel {i} is {}, not {w}",
+            ch[0]
+        );
+    }
+}
+
+/// A 7.1 WAV has its back channels before its side channels; the layout has
+/// the sides first. Each plays where it belongs, in auto and manual mode.
+#[test]
+fn test_channels_go_to_speakers_by_position() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("7.1.wav");
+    write_levels(&path, 8, |c| 0.01 * (c + 1) as f32);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let layout = audio_ninja::SpeakerLayout::surround_7_1();
+    h.apply_layout(&layout).unwrap();
+    h.set_default_sink("null:8".into()).unwrap();
+    let info = h.load(path.clone()).unwrap();
+    assert_eq!(info.channel_labels[4].to_string(), "M+135");
+    // A 7.1 device has the file's order; its meters go by speaker.
+    let wave: Vec<f32> = (1..=8).map(|c| 0.01 * c as f32).collect();
+    assert_levels(&first_samples(&h, 2048), &wave);
+    let level = |id: &str| {
+        let snap = h.snapshot();
+        let found = snap.speaker_levels.iter().find(|l| l.speaker_id == id);
+        10f32.powf(found.unwrap().levels.peak_db / 20.0)
+    };
+    assert!((level("SL") - 0.07).abs() < 1e-3 && (level("RL") - 0.05).abs() < 1e-3);
+    // So does its test tone.
+    h.stop();
+    h.test_tone(Some("SL".into())).unwrap();
+    assert!(wait_for(Duration::from_secs(2), || h
+        .snapshot()
+        .output_levels
+        .get(6)
+        .is_some_and(|l| l.peak_db > -21.0)));
+    assert_eq!(h.snapshot().output_levels[4].peak_db, -120.0);
+    h.test_tone(None).unwrap();
+
+    h.stop();
+    let routes = layout
+        .ids()
+        .iter()
+        .enumerate()
+        .map(|(i, id)| route(id, "null:8", i))
+        .collect();
+    h.set_routing(routes).unwrap();
+    // Wired in layout order: the sides (the file's last two) come first.
+    let want = [0.01, 0.02, 0.03, 0.04, 0.07, 0.08, 0.05, 0.06];
+    assert_levels(&first_samples(&h, 2048), &want);
+}
+
+/// The sink plays only two of the layout's six speakers: they get the rest.
+#[test]
+fn test_auto_routing_folds_onto_the_speakers_the_sink_has() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("5.1.wav");
+    // Only the centre and the left surround.
+    write_levels(&path, 6, |c| match c {
+        2 => 0.1,
+        4 => 0.2,
+        _ => 0.0,
+    });
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let half = 0.1 * std::f32::consts::FRAC_1_SQRT_2;
+    // The same with a layout as without one.
+    h.load(path).unwrap();
+    assert_levels(&first_samples(&h, 2048), &[half + 0.2, half]);
+    h.stop();
+    h.apply_layout(&audio_ninja::SpeakerLayout::surround_5_1())
+        .unwrap();
+    assert_levels(&first_samples(&h, 2048), &[half + 0.2, half]);
+}
+
+/// The limiter works on the folded channels, so folding cannot clip.
+#[test]
+fn test_a_loud_surround_file_does_not_clip_in_stereo() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loud.wav");
+    write_sine(&path, 8, 1.0, 0.9);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.load(path).unwrap();
+    for ch in first_samples(&h, 8192) {
+        let peak = ch.iter().fold(0f32, |m, x| m.max(x.abs()));
+        assert!((0.5..0.75).contains(&peak), "peak {peak}, 3 dB headroom");
+    }
+}
+
+#[test]
+fn test_spread_fills_the_room_with_stereo() {
+    use audio_ninja::spatial::Spread;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stereo.wav");
+    write_levels(&path, 2, |c| if c == 0 { 0.1 } else { 0.0 });
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&audio_ninja::SpeakerLayout::surround_5_1())
+        .unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.load(path).unwrap();
+    assert_levels(&first_samples(&h, 2048), &[0.1, 0.0, 0.0, 0.0, 0.0, 0.0]);
+
+    h.stop();
+    h.set_processing(crate::processing::ProcessingConfig {
+        spread: Spread::Fill,
+        ..h.snapshot().processing
+    });
+    // Past the block the change glides over.
+    let out = first_samples(&h, 4096);
+    let end: Vec<f32> = out.iter().map(|c| c[4095]).collect();
+    assert!(end[0] > end[4] && end[4] > 0.0 && end[2] > 0.0, "{end:?}");
+    assert_eq!((end[1], end[3], end[5]), (0.0, 0.0, 0.0), "{end:?}");
+    let energy: f32 = end.iter().map(|x| x * x).sum();
+    assert!((energy.sqrt() - 0.1).abs() < 1e-4, "same loudness: {end:?}");
+}
+
+/// Moving a speaker keeps its id and its wiring, and is heard, without a
+/// click.
+#[test]
+fn test_moving_a_speaker_while_playing_moves_the_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("7.1.wav");
+    // Only the left back channel (135 degrees).
+    write_levels(&path, 8, |c| if c == 4 { LEVEL } else { 0.0 });
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let mut layout = SpeakerLayout::surround_5_1();
+    layout.speakers[4].label = None;
+    layout.speakers[4].azimuth = -135.0;
+    let routes: Vec<Route> = layout
+        .ids()
+        .iter()
+        .enumerate()
+        .map(|(i, id)| route(id, "null:6", i))
+        .collect();
+    h.switch_layout(&layout, routes.clone()).unwrap();
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+
+    // The surround moves to the side: the back channel is now shared.
+    layout.speakers[4].azimuth = -90.0;
+    h.switch_layout(&layout, routes.clone()).unwrap();
+    std::thread::sleep(Duration::from_millis(250));
+    let out = tapped(&tap, "null:6");
+    let (left, right) = (&out[4], &out[5]);
+    assert!((left[0] - LEVEL).abs() < 1e-3 && right[0] == 0.0);
+    let (l, r) = (*left.last().unwrap(), *right.last().unwrap());
+    assert!(l > r && r > 0.1 * LEVEL, "{l} left, {r} right");
+    assert!((l.hypot(r) - LEVEL).abs() < 1e-3, "same energy");
+    assert!(largest_step(left) < SMOOTH && largest_step(right) < SMOOTH);
+
+    // A new name changes nothing in the sound: not even a mute.
+    let played = left.len();
+    layout.speakers[4].name = "Sofa".into();
+    h.switch_layout(&layout, routes).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    h.stop();
+    let left = &tapped(&tap, "null:6")[4];
+    assert!(left[played..].iter().all(|x| (x - l).abs() < 1e-3));
 }

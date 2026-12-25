@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Per-channel level metering and output channel fitting.
+//! Per-channel level metering.
 //!
 //! Levels are dBFS relative to a full-scale sample (|x| = 1.0). Peak is the
 //! largest absolute sample; RMS of a full-scale sine is therefore −3.01 dBFS.
@@ -69,109 +69,4 @@ pub fn measure_block(block: &AudioBlock) -> Vec<ChannelLevels> {
 pub fn measure_into(block: &AudioBlock, out: &mut Vec<ChannelLevels>) {
     out.clear();
     out.extend(block.channels.iter().map(|ch| measure_channel(ch)));
-}
-
-const MINUS_3DB: f32 = std::f32::consts::FRAC_1_SQRT_2;
-
-/// Which source channels, at what gain, make each output channel; `None`
-/// where nothing better than copying by position is known.
-///
-/// Channel orders are the WAVE/SMPTE ones: 5.1 is L R C LFE Ls Rs; 7.1 is
-/// L R C LFE Lb Rb Ls Rs; quad is L R Lb Rb. The LFE is dropped from
-/// fold-downs, as ITU-R BS.775 does.
-fn mix_matrix(src: usize, dst: usize) -> Option<Vec<Vec<(usize, f32)>>> {
-    let h = MINUS_3DB;
-    let stereo: Vec<Vec<(usize, f32)>> = match src {
-        2 => vec![vec![(0, 1.0)], vec![(1, 1.0)]],
-        4 => vec![vec![(0, 1.0), (2, h)], vec![(1, 1.0), (3, h)]],
-        6 => vec![
-            vec![(0, 1.0), (2, h), (4, h)],
-            vec![(1, 1.0), (2, h), (5, h)],
-        ],
-        8 => vec![
-            vec![(0, 1.0), (2, h), (4, h), (6, h)],
-            vec![(1, 1.0), (2, h), (5, h), (7, h)],
-        ],
-        _ => Vec::new(),
-    };
-    match (src, dst) {
-        // Mono on both front speakers.
-        (1, d) if d >= 2 => {
-            let mut m = vec![Vec::new(); d];
-            m[0] = vec![(0, 1.0)];
-            m[1] = vec![(0, 1.0)];
-            Some(m)
-        }
-        // Down to stereo, then the average of left and right.
-        (_, 1) if !stereo.is_empty() => {
-            let mono = stereo
-                .iter()
-                .flatten()
-                .map(|&(c, g)| (c, 0.5 * g))
-                .collect();
-            Some(vec![mono])
-        }
-        (4 | 6 | 8, 2) => Some(stereo),
-        // 7.1 to 5.1: each side's two surrounds share its surround speaker.
-        (8, 6) => Some(vec![
-            vec![(0, 1.0)],
-            vec![(1, 1.0)],
-            vec![(2, 1.0)],
-            vec![(3, 1.0)],
-            vec![(4, h), (6, h)],
-            vec![(5, h), (7, h)],
-        ]),
-        _ => None,
-    }
-}
-
-/// Map `block` onto `dst_channels` output channels.
-///
-/// - equal counts: copied unchanged
-/// - mono → 2 or more: on the first two (front left and right)
-/// - quad, 5.1 or 7.1 → stereo: ITU-R BS.775 fold-down (centre and
-///   surrounds at −3 dB, LFE dropped); → mono: that, averaged
-/// - 7.1 → 5.1: side and back surrounds combined at −3 dB each
-/// - otherwise: the first `min(src, dst)` channels are copied, the rest are
-///   silent
-pub fn fit_channels(block: &AudioBlock, dst_channels: usize) -> AudioBlock {
-    let src = block.channels.len();
-    let frames = block.frame_len();
-
-    if src == dst_channels {
-        return block.clone();
-    }
-
-    if let Some(matrix) = mix_matrix(src, dst_channels) {
-        let channels = matrix
-            .iter()
-            .map(|inputs| {
-                let mut out = vec![0.0f32; frames];
-                for &(c, g) in inputs {
-                    for (o, &x) in out.iter_mut().zip(&block.channels[c]) {
-                        *o += g * x;
-                    }
-                }
-                out
-            })
-            .collect();
-        return AudioBlock {
-            sample_rate: block.sample_rate,
-            channels,
-        };
-    }
-
-    let channels = (0..dst_channels)
-        .map(|i| {
-            block
-                .channels
-                .get(i)
-                .cloned()
-                .unwrap_or_else(|| vec![0.0; frames])
-        })
-        .collect();
-    AudioBlock {
-        sample_rate: block.sample_rate,
-        channels,
-    }
 }

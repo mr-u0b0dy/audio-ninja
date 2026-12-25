@@ -345,6 +345,7 @@ mod tests {
                 headroom_db: 2.0,
                 binaural: true,
                 volume_db: -12.5,
+                ..Default::default()
             },
             layout: SpeakerLayout::from_preset("5.1"),
             routes: vec![Route {

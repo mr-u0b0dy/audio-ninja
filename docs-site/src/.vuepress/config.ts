@@ -143,6 +143,7 @@ export default defineUserConfig({
           icon: "cube",
           children: [
             "overview.md",
+            "position.md",
             "vbap.md",
             "hoa.md",
             "hrtf.md",
