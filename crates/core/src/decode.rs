@@ -2,9 +2,13 @@
 
 //! File decoding into [`AudioBlock`]s.
 //!
-//! [`FileDecoder`] wraps symphonia (pure Rust) and delivers fixed-size,
-//! channel-major blocks for the real-time engine, with sample-accurate seek.
-//! Supported containers/codecs: WAV (PCM and float) and FLAC.
+//! [`FileDecoder`] delivers fixed-size, channel-major blocks for the
+//! real-time engine, with sample-accurate seek. It picks a backend from the
+//! file's contents:
+//!
+//! - symphonia (pure Rust) for WAV (PCM and float) and FLAC;
+//! - libiamf for IAMF: standalone `.iamf` streams and IAMF in MP4
+//!   (cargo feature `iamf`, on by default).
 
 use crate::AudioBlock;
 use serde::Serialize;
@@ -18,6 +22,9 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+
+#[cfg(feature = "iamf")]
+mod iamf;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
@@ -44,6 +51,77 @@ pub struct MediaInfo {
 
 /// Decodes one audio track of a file into fixed-size blocks.
 pub struct FileDecoder {
+    backend: Backend,
+}
+
+enum Backend {
+    Symphonia(Box<SymphoniaSource>),
+    #[cfg(feature = "iamf")]
+    Iamf(Box<iamf::IamfSource>),
+}
+
+impl FileDecoder {
+    /// Open `path`: IAMF (when built with the `iamf` feature) or anything
+    /// symphonia reads.
+    pub fn open(path: &Path) -> Result<Self, DecodeError> {
+        #[cfg(feature = "iamf")]
+        {
+            use std::io::Read;
+            let mut head = [0u8; 16];
+            let n = File::open(path)
+                .and_then(|mut f| f.read(&mut head))
+                .map_err(|e| DecodeError::Open(e.to_string()))?;
+            if iamf::is_iamf_file(path, &head[..n]) {
+                return Ok(Self {
+                    backend: Backend::Iamf(Box::new(iamf::IamfSource::open(path)?)),
+                });
+            }
+        }
+        Ok(Self {
+            backend: Backend::Symphonia(Box::new(SymphoniaSource::open(path)?)),
+        })
+    }
+
+    pub fn info(&self) -> &MediaInfo {
+        match &self.backend {
+            Backend::Symphonia(s) => s.info(),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.info(),
+        }
+    }
+
+    /// Frames delivered since open or the last seek target.
+    pub fn position(&self) -> u64 {
+        match &self.backend {
+            Backend::Symphonia(s) => s.position(),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.position(),
+        }
+    }
+
+    /// Return the next `frames` frames; fewer only at end of stream.
+    /// `Ok(None)` once the stream is exhausted.
+    pub fn read_block(&mut self, frames: usize) -> Result<Option<AudioBlock>, DecodeError> {
+        match &mut self.backend {
+            Backend::Symphonia(s) => s.read_block(frames),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.read_block(frames),
+        }
+    }
+
+    /// Seek to `frame` (clamped to the stream length). Returns the frame the
+    /// next block starts at.
+    pub fn seek(&mut self, frame: u64) -> Result<u64, DecodeError> {
+        match &mut self.backend {
+            Backend::Symphonia(s) => s.seek(frame),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.seek(frame),
+        }
+    }
+}
+
+/// The symphonia backend of [`FileDecoder`].
+struct SymphoniaSource {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn SymDecoder>,
     track_id: u32,
@@ -57,7 +135,7 @@ pub struct FileDecoder {
     eof: bool,
 }
 
-impl FileDecoder {
+impl SymphoniaSource {
     /// Open `path` and select its default audio track.
     pub fn open(path: &Path) -> Result<Self, DecodeError> {
         let file = File::open(path).map_err(|e| DecodeError::Open(e.to_string()))?;
