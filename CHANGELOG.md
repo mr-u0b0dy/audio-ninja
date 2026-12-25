@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
+  while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
+  preset, your own speakers, or the layout in use), changes, deletes, activates, exports
+  and imports them; `audio-ninja layout list|save|new|use|rename|delete|export|import` does
+  the same, and the browser GUI has a Saved layouts panel. A switch keeps the wiring of
+  speakers whose ids match, brings back what each layout had before, and lists the speakers
+  left to wire. While playing it is a 20 ms fade out and in instead of a click; when the
+  outputs change, the old ones play out first. Files are versioned JSON without the wiring.
+  Kept in the setup file (`active_layout`, `[[saved_layouts]]`; older files load with none).
+  The `speakers` event gains `active_layout`, and layout requests take a speaker `latency`.
+  Tested with simulated outputs only.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).

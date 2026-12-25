@@ -32,7 +32,7 @@ you get every topic except `meters`.
 | `position` | The position moves (at most 4 times a second while playing), playback stops or pauses, or the loaded media changes | `position`, `total_samples`, `sample_rate`, `transport_state`, `timeline_error_ms`, `underruns` |
 | `meters` | Continuously, at your `meter_hz` (1 to 20, default 10) | Same as [`GET /stats/audio-levels`](reference.md#statistics) |
 | `sinks` | A sink opens or closes, its channel count or master role changes, or the default sink changes | `default_sink`, `active` (each `id`, `channels`, `master`) |
-| `speakers` | The layout, the routes, the test tone or the discovered speakers change | `layout_speakers`, `routing_mode`, `routes`, `test_tone`, `discovered` |
+| `speakers` | The layout, the active saved layout, the routes, the test tone or the discovered speakers change | `layout_speakers`, `active_layout` (a [saved layout](reference.md#saved-layouts)'s id or `null`), `routing_mode`, `routes`, `test_tone`, `discovered` |
 | `calibration` | The phase, the speaker being measured, the results, or the progress (in 1 % steps) change | Same as [`GET /calibration/status`](reference.md#calibration) |
 | `config` | Processing settings or the stored setup change | `processing` (as `GET /processing`), `stored` (as `GET /config`, or `null` with `--no-config`) |
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
