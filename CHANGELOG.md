@@ -60,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
-- **CI**: the dev-profile build jobs (`Build (<os> / dev)`) are gone; the Test job already compiles the dev profile. Release builds stay on Linux, macOS and Windows
+- **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
+  nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)
 - Logo path uses `public/` directory for correct Tauri production builds
 - `audio-ninja speaker discover` and the TUI's Speakers screen say that network speakers join
