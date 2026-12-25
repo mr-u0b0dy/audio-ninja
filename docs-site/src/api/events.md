@@ -36,6 +36,7 @@ you get every topic except `meters`.
 | `calibration` | The phase, the speaker being measured, the results, or the progress (in 1 % steps) change | Same as [`GET /calibration/status`](reference.md#calibration) |
 | `config` | Processing settings or the stored setup change | `processing` (as `GET /processing`), `stored` (as `GET /config`, or `null` with `--no-config`) |
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
+| `receivers` | A receiver is turned on or off or fails, a sender starts or stops, or the policy changes | Same as [`GET /receivers`](reference.md#receivers) |
 
 `sinks` reports which sinks are open, not their counters; read
 `GET /sinks` or `GET /stats/latency` for underruns and timing.
