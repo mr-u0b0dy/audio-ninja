@@ -11,7 +11,7 @@ use audio_ninja::clock::{Clock, ManualClock, SkewedClock};
 use audio_ninja::sink::rtp::{RtpServer, LEAD_NS};
 use audio_ninja::sink::{SinkCapabilities, SinkInfo, SinkKind, SinkShared, SpeakerSink};
 use audio_ninja::speaker::{OriginClock, Playout, Speaker, SpeakerConfig};
-use audio_ninja::speaker_proto::{self as proto, MediaPacket};
+use audio_ninja::speaker_proto::{self as proto, MediaPacket, Payload};
 
 const MS: i64 = 1_000_000;
 const RATE: u32 = 48_000;
@@ -42,6 +42,7 @@ fn recorder(channels: usize) -> (Box<dyn SpeakerSink>, Arc<SinkShared>, Recorded
             },
             clock_domain: "test".into(),
             is_default: false,
+            codec: None,
         },
         shared: shared.clone(),
         data: data.clone(),
@@ -82,7 +83,7 @@ fn packet(ts: u32, frames: usize, value: f32, pts: i64, epoch: u16) -> MediaPack
         pts_ns: pts,
         sample_rate: RATE,
         epoch,
-        samples: vec![proto::to_l16(value); frames],
+        payload: Payload::Pcm(vec![proto::to_l16(value); frames]),
     }
 }
 

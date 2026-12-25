@@ -5,8 +5,8 @@
 //! Speakers (`audio-ninja-speaker`, see [`crate::speaker`]) say hello to the
 //! [`RtpServer`] on its UDP port; each becomes a sink `rtp:<speaker id>`.
 //! Audio leaves the same socket for the address the hellos come from, as
-//! L16 with the presentation time of every packet (see
-//! [`crate::speaker_proto`]). Speakers keep their clocks in step with the
+//! L16 or, when chosen and the speaker can decode it, Opus, with the
+//! presentation time of every packet (see [`crate::speaker_proto`]). Speakers keep their clocks in step with the
 //! daemon's time-sync service and play each packet when it is due.
 
 use std::collections::HashMap;
@@ -18,10 +18,11 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, info};
 
+use super::codec::{CodecStatus, OpusStream, SinkCodec, OPUS_FRAME, OPUS_RATE};
 use super::net::{frames_to_ns, PacedOutput};
 use super::{SinkCapabilities, SinkInfo, SinkKind, SinkShared, SpeakerSink};
 use crate::clock::Clock;
-use crate::speaker_proto::{self as proto, Control, MediaPacket};
+use crate::speaker_proto::{self as proto, Control, MediaPacket, Payload};
 
 /// Sink ids of network speakers start with this.
 pub const PREFIX: &str = "rtp:";
@@ -32,6 +33,8 @@ pub const DEFAULT_PORT: u16 = 4850;
 pub const LEAD_NS: i64 = 150_000_000;
 /// A speaker that has not said hello for this long is gone.
 pub const EXPIRY: Duration = Duration::from_secs(5);
+/// The codecs this side can send.
+pub const CODECS: [SinkCodec; 2] = [SinkCodec::Pcm, SinkCodec::Opus];
 /// Most speakers remembered at once; hellos from more are ignored.
 pub const MAX_SPEAKERS: usize = 64;
 const SAMPLE_RATES: [u32; 4] = [44_100, 48_000, 88_200, 96_000];
@@ -46,13 +49,19 @@ struct Peer {
     name: Mutex<String>,
     addr: Mutex<Option<SocketAddr>>,
     last_seen: Mutex<Instant>,
+    /// The codec chosen for this speaker.
+    selected: Mutex<SinkCodec>,
+    /// Whether its last hello listed Opus; unknown before the first.
+    takes_opus: Mutex<Option<bool>>,
     /// Open sinks for this speaker; it is remembered while any is open.
     opens: AtomicUsize,
 }
 
 impl Peer {
-    fn new(id: &str) -> Self {
+    fn new(id: &str, codec: SinkCodec) -> Self {
         Self {
+            selected: Mutex::new(codec),
+            takes_opus: Mutex::new(None),
             id: id.to_string(),
             name: Mutex::new(String::new()),
             addr: Mutex::new(None),
@@ -69,12 +78,40 @@ impl Peer {
         *lock(&self.addr)
     }
 
+    /// The codec to send: PCM to a speaker that cannot decode the chosen one.
+    fn active(&self) -> SinkCodec {
+        match *lock(&self.selected) {
+            SinkCodec::Opus if *lock(&self.takes_opus) != Some(false) => SinkCodec::Opus,
+            _ => SinkCodec::Pcm,
+        }
+    }
+
+    fn codec(&self) -> CodecStatus {
+        let available = match *lock(&self.takes_opus) {
+            Some(false) => vec![SinkCodec::Pcm],
+            _ => CODECS.to_vec(),
+        };
+        // Its own statement: the guard would otherwise live on into
+        // `active`, which takes the same lock.
+        let selected = *lock(&self.selected);
+        CodecStatus {
+            selected,
+            active: self.active(),
+            available,
+        }
+    }
+
     fn info(&self) -> SinkInfo {
-        sink_info(&self.id, &lock(&self.name), self.target().is_some())
+        sink_info(
+            &self.id,
+            &lock(&self.name),
+            self.target().is_some(),
+            self.codec(),
+        )
     }
 }
 
-fn sink_info(id: &str, name: &str, connected: bool) -> SinkInfo {
+fn sink_info(id: &str, name: &str, connected: bool, codec: CodecStatus) -> SinkInfo {
     let who = if name.is_empty() { id } else { name };
     SinkInfo {
         id: format!("{PREFIX}{id}"),
@@ -94,6 +131,7 @@ fn sink_info(id: &str, name: &str, connected: bool) -> SinkInfo {
         // Speakers follow the daemon clock through time sync.
         clock_domain: "audio-ninja".to_string(),
         is_default: false,
+        codec: Some(codec),
     }
 }
 
@@ -103,6 +141,8 @@ pub struct RtpServer {
     socket: Arc<UdpSocket>,
     timesync_port: u16,
     peers: Mutex<HashMap<String, Arc<Peer>>>,
+    /// Speakers set to a codec other than PCM, there or not.
+    codecs: Mutex<HashMap<String, SinkCodec>>,
     current_rate: Mutex<Option<u32>>,
 }
 
@@ -121,6 +161,7 @@ impl RtpServer {
             socket: Arc::new(socket),
             timesync_port,
             peers: Mutex::new(HashMap::new()),
+            codecs: Mutex::new(HashMap::new()),
             current_rate: Mutex::new(None),
         }))
     }
@@ -149,20 +190,26 @@ impl RtpServer {
 
     async fn handle(&self, msg: Control, from: SocketAddr, socket: &tokio::net::UdpSocket) {
         match msg {
-            Control::Hello { id, name, .. } => {
+            Control::Hello {
+                id, name, codecs, ..
+            } => {
                 let Some(peer) = self.peer(&id) else {
                     debug!("ignoring speaker {id}: {MAX_SPEAKERS} speakers known");
                     return;
                 };
                 let moved = lock(&peer.addr).replace(from) != Some(from);
                 *lock(&peer.name) = name;
+                *lock(&peer.takes_opus) = Some(codecs.iter().any(|c| c == "opus"));
                 *lock(&peer.last_seen) = Instant::now();
                 if moved {
                     info!("network speaker {id} at {from}");
                 }
                 let welcome = Control::Welcome {
                     timesync_port: self.timesync_port,
-                    sample_rate: *lock(&self.current_rate),
+                    sample_rate: lock(&self.current_rate).map(|r| match peer.active() {
+                        SinkCodec::Opus => OPUS_RATE,
+                        _ => r,
+                    }),
                 };
                 let _ = socket.send_to(&proto::encode_control(&welcome), from).await;
             }
@@ -195,9 +242,37 @@ impl RtpServer {
         Some(
             peers
                 .entry(id.to_string())
-                .or_insert_with(|| Arc::new(Peer::new(id)))
+                .or_insert_with(|| Arc::new(Peer::new(id, self.codec_of(id))))
                 .clone(),
         )
+    }
+
+    /// The codec chosen for speaker `id`.
+    fn codec_of(&self, id: &str) -> SinkCodec {
+        lock(&self.codecs).get(id).copied().unwrap_or_default()
+    }
+
+    /// Choose the codec for speaker `id`, there or not. An open sink
+    /// changes over with the next audio, after a short gap.
+    pub fn set_codec(&self, id: &str, codec: SinkCodec) -> CodecStatus {
+        {
+            let mut codecs = lock(&self.codecs);
+            if codec == SinkCodec::default() {
+                codecs.remove(id);
+            } else {
+                codecs.insert(id.to_string(), codec);
+            }
+        }
+        // After the map, so a speaker added meanwhile has the new codec.
+        if let Some(peer) = lock(&self.peers).get(id) {
+            *lock(&peer.selected) = codec;
+            return peer.codec();
+        }
+        CodecStatus {
+            selected: codec,
+            active: codec,
+            available: CODECS.to_vec(),
+        }
     }
 
     /// Speakers heard from recently.
@@ -215,7 +290,16 @@ impl RtpServer {
     pub fn probe(&self, id: &str) -> SinkInfo {
         match lock(&self.peers).get(id) {
             Some(p) => p.info(),
-            None => sink_info(id, "", false),
+            None => sink_info(
+                id,
+                "",
+                false,
+                CodecStatus {
+                    selected: self.codec_of(id),
+                    active: self.codec_of(id),
+                    available: CODECS.to_vec(),
+                },
+            ),
         }
     }
 
@@ -226,7 +310,7 @@ impl RtpServer {
             let mut peers = lock(&self.peers);
             peers
                 .entry(id.to_string())
-                .or_insert_with(|| Arc::new(Peer::new(id)))
+                .or_insert_with(|| Arc::new(Peer::new(id, self.codec_of(id))))
                 .clone()
         };
         peer.opens.fetch_add(1, Ordering::AcqRel);
@@ -250,25 +334,21 @@ impl RtpServer {
         RtpSink {
             info: peer.info(),
             rate: sample_rate,
+            codec: peer.active(),
+            opus: None,
+            opus_epoch: 0,
             peer,
-            socket: self.socket.clone(),
             paced,
-            ssrc: rand::random(),
-            sequence: rand::random(),
-            timestamp: rand::random(),
-            epoch,
-            restart,
-            packet: MediaPacket {
-                sequence: 0,
-                timestamp: 0,
-                ssrc: 0,
-                marker: false,
-                pts_ns: 0,
-                sample_rate,
-                epoch: 0,
-                samples: Vec::with_capacity(proto::FRAMES_PER_PACKET),
+            sender: Sender {
+                socket: self.socket.clone(),
+                ssrc: rand::random(),
+                sequence: rand::random(),
+                timestamp: rand::random(),
+                epoch,
+                restart,
+                errors: 0,
+                buf: Vec::with_capacity(64 + proto::FRAMES_PER_PACKET * 2),
             },
-            buf: Vec::with_capacity(64 + proto::FRAMES_PER_PACKET * 2),
         }
     }
 }
@@ -360,27 +440,116 @@ pub fn discover(timeout: Duration) -> Result<Option<(SocketAddr, String)>, mdns_
     Ok(found)
 }
 
-/// A one-channel sink streaming to one network speaker.
-pub struct RtpSink {
-    info: SinkInfo,
-    rate: u32,
-    peer: Arc<Peer>,
+/// Numbers media packets and sends them.
+struct Sender {
     socket: Arc<UdpSocket>,
-    paced: PacedOutput,
     ssrc: u32,
     sequence: u16,
     timestamp: u32,
     epoch: Arc<AtomicU16>,
     /// The next packet starts a new run (sets the marker bit).
     restart: Arc<AtomicBool>,
-    packet: MediaPacket,
+    /// Packets the socket refused since they were last counted.
+    errors: u64,
     buf: Vec<u8>,
+}
+
+impl Sender {
+    fn send(&mut self, to: SocketAddr, epoch: u16, pts_ns: i64, sample_rate: u32, audio: Payload) {
+        let packet = MediaPacket {
+            sequence: self.sequence,
+            timestamp: self.timestamp,
+            ssrc: self.ssrc,
+            marker: self.restart.swap(false, Ordering::AcqRel),
+            pts_ns,
+            sample_rate,
+            epoch,
+            payload: audio,
+        };
+        packet.encode(&mut self.buf);
+        if self.socket.send_to(&self.buf, to).is_err() {
+            self.errors += 1;
+        }
+        self.skip(packet.frames());
+    }
+
+    /// Move on without sending.
+    fn skip(&mut self, frames: usize) {
+        self.sequence = self.sequence.wrapping_add(1);
+        self.timestamp = self.timestamp.wrapping_add(frames as u32);
+    }
+}
+
+/// A one-channel sink streaming to one network speaker.
+pub struct RtpSink {
+    info: SinkInfo,
+    rate: u32,
+    peer: Arc<Peer>,
+    paced: PacedOutput,
+    sender: Sender,
+    /// What is being sent.
+    codec: SinkCodec,
+    opus: Option<OpusStream>,
+    /// The epoch the Opus stream belongs to.
+    opus_epoch: u16,
 }
 
 impl RtpSink {
     /// Whether the speaker is there now.
     pub fn connected(&self) -> bool {
         self.peer.target().is_some()
+    }
+
+    fn write_pcm(&mut self, epoch: u16, pts_ns: i64, samples: &[f32]) {
+        let target = self.peer.target();
+        let mut offset = 0u64;
+        for chunk in samples.chunks(proto::FRAMES_PER_PACKET) {
+            match target {
+                Some(to) => {
+                    let pts = pts_ns + frames_to_ns(offset, self.rate);
+                    let pcm = chunk.iter().map(|&s| proto::to_l16(s)).collect();
+                    self.sender
+                        .send(to, epoch, pts, self.rate, Payload::Pcm(pcm));
+                }
+                None => self.sender.skip(chunk.len()),
+            }
+            offset += chunk.len() as u64;
+        }
+    }
+
+    /// Code `samples`, or at the end of a stream (`None`) what is held back.
+    fn write_opus(&mut self, epoch: u16, pts_ns: i64, samples: Option<&[f32]>) {
+        let target = self.peer.target();
+        let opus = self.opus.get_or_insert_with(|| OpusStream::new(self.rate));
+        if epoch != self.opus_epoch || target.is_none() {
+            opus.reset();
+            self.opus_epoch = epoch;
+        }
+        let Some(to) = target else {
+            return; // nobody to code for
+        };
+        let sender = &mut self.sender;
+        let mut emit = |pts: i64, packet: &[u8]| {
+            debug_assert_eq!(
+                opus_pure::packet::samples_48k(packet).ok(),
+                Some(OPUS_FRAME)
+            );
+            sender.send(to, epoch, pts, OPUS_RATE, Payload::Opus(packet.to_vec()));
+        };
+        match samples {
+            Some(s) => opus.push(pts_ns, s, &mut emit),
+            None => opus.finish(&mut emit),
+        }
+    }
+
+    fn count_errors(&mut self) {
+        let n = std::mem::take(&mut self.sender.errors);
+        if n > 0 {
+            self.paced
+                .shared()
+                .device_errors
+                .fetch_add(n, Ordering::Relaxed);
+        }
     }
 }
 
@@ -410,34 +579,31 @@ impl SpeakerSink for RtpSink {
         if samples.is_empty() {
             return 0;
         }
-        let target = self.peer.target();
-        let epoch = self.epoch.load(Ordering::Acquire);
-        let mut offset = 0u64;
-        for chunk in samples.chunks(proto::FRAMES_PER_PACKET) {
-            if let Some(to) = target {
-                let p = &mut self.packet;
-                p.sequence = self.sequence;
-                p.timestamp = self.timestamp;
-                p.ssrc = self.ssrc;
-                p.marker = self.restart.swap(false, Ordering::AcqRel);
-                p.pts_ns = pts_ns + frames_to_ns(offset, self.rate);
-                p.epoch = epoch;
-                p.samples.clear();
-                p.samples.extend(chunk.iter().map(|&s| proto::to_l16(s)));
-                p.encode(&mut self.buf);
-                if self.socket.send_to(&self.buf, to).is_err() {
-                    self.paced
-                        .shared()
-                        .device_errors
-                        .fetch_add(1, Ordering::Relaxed);
-                }
-            }
-            self.sequence = self.sequence.wrapping_add(1);
-            self.timestamp = self.timestamp.wrapping_add(chunk.len() as u32);
-            offset += chunk.len() as u64;
+        let codec = self.peer.active();
+        if codec != self.codec {
+            // A new epoch: the speaker drops what it has queued and starts
+            // over with the new codec.
+            info!("network speaker {}: {codec} from here on", self.peer.id);
+            self.codec = codec;
+            self.sender.epoch.fetch_add(1, Ordering::AcqRel);
+            self.sender.restart.store(true, Ordering::Release);
         }
+        let epoch = self.sender.epoch.load(Ordering::Acquire);
+        match codec {
+            SinkCodec::Opus => self.write_opus(epoch, pts_ns, Some(samples)),
+            _ => self.write_pcm(epoch, pts_ns, samples),
+        }
+        self.count_errors();
         self.paced.wrote(pts_ns, samples.len() as u64);
         samples.len()
+    }
+
+    fn end_of_stream(&mut self) {
+        if self.codec == SinkCodec::Opus {
+            let epoch = self.sender.epoch.load(Ordering::Acquire);
+            self.write_opus(epoch, 0, None);
+            self.count_errors();
+        }
     }
 
     fn lead_ns(&self) -> i64 {

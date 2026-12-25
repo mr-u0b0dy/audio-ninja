@@ -20,6 +20,7 @@ use crate::{
 use audio_ninja::calibration::SpeakerCorrection;
 use audio_ninja::meter::DBFS_FLOOR;
 use audio_ninja::router::Route;
+use audio_ninja::sink::SinkCodec;
 use audio_ninja::{Position3, SpeakerDescriptor, SpeakerKind, SpeakerLayout, SpeakerRole};
 use tracing::warn;
 
@@ -1257,6 +1258,36 @@ pub async fn set_default_sink(
         .remember(move |cfg| cfg.default_sink = Some(stored))
         .await;
     Ok(Json(serde_json::json!({ "default_sink": req.sink_id })))
+}
+
+#[derive(Deserialize)]
+pub struct SinkCodecRequest {
+    pub sink_id: String,
+    /// `pcm`, `flac` or `opus`.
+    pub codec: String,
+}
+
+/// POST /api/v1/sinks/codec - Choose what a network speaker or Snapcast
+/// client is sent
+pub async fn set_sink_codec(
+    State(state): State<AppState>,
+    Json(req): Json<SinkCodecRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let codec = SinkCodec::from_name(&req.codec).ok_or_else(|| {
+        error_response(
+            StatusCode::BAD_REQUEST,
+            format!("codec is pcm, flac or opus; got {:?}", req.codec),
+        )
+    })?;
+    let id = req.sink_id.clone();
+    let status = blocking(move || Ok(audio_ninja::sink::set_codec(&id, codec)?)).await?;
+    let id = req.sink_id.clone();
+    state
+        .remember(move |cfg| cfg.set_sink_codec(&id, codec))
+        .await;
+    Ok(Json(
+        serde_json::json!({ "sink_id": req.sink_id, "codec": status }),
+    ))
 }
 
 /// GET /api/v1/routing - Speaker wiring

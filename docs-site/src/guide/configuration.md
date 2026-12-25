@@ -176,6 +176,12 @@ name = "Kitchen"
 location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
+
+# Network speakers and Snapcast clients that get FLAC or Opus; the others
+# get PCM.
+[[codecs]]
+sink_id = "rtp:living-left"
+codec = "opus"
 ```
 
 Every section is optional. Missing settings take their defaults. An `[api]` section

@@ -29,6 +29,7 @@ explains each one.
 | `layout set <preset>`, `layout get` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) |
 | `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
 | `sinks default <sink>` | The sink auto routing plays to |
+| `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |
 | `routing show` | Which speaker plays on which sink channel |
 | `routing set SPEAKER=SINK@CHANNEL[,trim=DB][,delay=MS] ...` | Wire speakers by hand, replacing the current routes |
 | `routing load <file.json>` | Routes from a file (a list, or saved `routing show --json`) |

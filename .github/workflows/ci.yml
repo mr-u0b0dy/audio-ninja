@@ -204,6 +204,12 @@ jobs:
         with:
           tool: nextest
 
+      # For the test that plays each codec on the stock client; it is skipped
+      # where there is none.
+      - name: Install snapclient
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends snapclient && sudo systemctl disable --now snapclient
+
       # Unit, integration and binary tests, except the CLI's e2e tests (they
       # need LAN discovery). The `ci` profile in .config/nextest.toml retries
       # a failed test twice: real-time tests fail when the runner pauses.

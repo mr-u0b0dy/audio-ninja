@@ -7,7 +7,8 @@
 //!   [`ClockEstimator`] in step with the daemon's time-sync service, and
 //!   feeds received packets to a [`Playout`].
 //! - The [`Playout`] writes audio to a local [`SpeakerSink`] in order,
-//!   fills lost packets with silence, drops late ones, starts the sink when
+//!   decodes Opus packets, fills in lost ones (PCM with silence, Opus with
+//!   the decoder's guess at what was in them), drops late ones, starts the sink when
 //!   the first frame is due, and from then on compares when frames are
 //!   heard with when they are due, skipping or holding back frames when the
 //!   two differ by more than [`ALIGN_TOLERANCE_NS`].
@@ -19,14 +20,15 @@ use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use opus_pure::OpusDecoder;
 use serde::Serialize;
 use tokio::net::UdpSocket;
 use tokio::task::JoinHandle as TaskHandle;
 use tracing::{debug, info, warn};
 
 use crate::clock::{Clock, ClockEstimator};
-use crate::sink::{self, time_origin, SpeakerSink};
-use crate::speaker_proto::{self as proto, Control, MediaPacket};
+use crate::sink::{self, time_origin, SinkCodec, SpeakerSink};
+use crate::speaker_proto::{self as proto, Control, MediaPacket, Payload};
 use crate::timesync::TimeSyncClient;
 
 /// Larger differences between when a frame is heard and when it is due are
@@ -52,6 +54,8 @@ const START_MARGIN_NS: i64 = 10_000_000;
 const IDLE_NS: i64 = 200_000_000;
 /// At most this much audio is held waiting to be played.
 const MAX_PENDING_NS: i64 = 2_000_000_000;
+/// Opus conceals lost audio in multiples of this many frames (2.5 ms).
+const OPUS_STEP: usize = 120;
 const HELLO_INTERVAL: Duration = Duration::from_secs(1);
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
 /// The daemon counts as there while it answered this recently.
@@ -80,7 +84,9 @@ pub struct PlayoutStats {
     pub packets: u64,
     /// Packets that arrived after their audio was due.
     pub late_packets: u64,
-    /// Frames filled with silence because their packet never came.
+    /// The codec of the latest packet played.
+    pub codec: Option<SinkCodec>,
+    /// Frames filled in because their packet never came.
     pub lost_frames: u64,
     /// Times the timing was corrected at once after the run started.
     pub corrections: u64,
@@ -123,6 +129,10 @@ pub struct Playout {
     idle_since: Option<i64>,
     last_heard: Option<(i64, i64)>,
     scratch: Vec<f32>,
+    /// Present once an Opus packet was played.
+    opus: Option<Box<OpusDecoder>>,
+    /// One channel, before it is copied to every output channel.
+    mono: Vec<f32>,
     stats: PlayoutStats,
 }
 
@@ -150,6 +160,8 @@ impl Playout {
             idle_since: None,
             last_heard: None,
             scratch: Vec::new(),
+            opus: None,
+            mono: Vec::new(),
             stats: PlayoutStats::default(),
         }
     }
@@ -186,7 +198,7 @@ impl Playout {
     /// Accept a packet. Packets at another rate are ignored (the caller
     /// opens a new playout for them).
     pub fn push(&mut self, p: MediaPacket) {
-        if p.sample_rate != self.rate || p.samples.is_empty() {
+        if p.sample_rate != self.rate || p.frames() == 0 {
             return;
         }
         if self.epoch != Some(p.epoch) {
@@ -208,10 +220,7 @@ impl Playout {
         };
         self.last_ts = Some(self.last_ts.map_or(ts, |l| l.max(ts)));
 
-        if self
-            .next
-            .is_some_and(|next| ts + p.samples.len() as u64 <= next)
-        {
+        if self.next.is_some_and(|next| ts + p.frames() as u64 <= next) {
             self.stats.late_packets += 1;
             return;
         }
@@ -300,8 +309,11 @@ impl Playout {
             };
             // pts is from the wire: saturate, so an absurd one is late or
             // waited on, never an overflow.
-            let end = due.saturating_add(self.frames_ns(p.samples.len() as i64));
+            let end = due.saturating_add(self.frames_ns(p.frames() as i64));
             if end.saturating_sub(START_MARGIN_NS) > now {
+                if let Some(d) = &mut self.opus {
+                    let _ = d.reset_state();
+                }
                 self.next = Some(ts);
                 self.offset = ts as i64 - self.written as i64;
                 self.run_start = self.written;
@@ -319,7 +331,7 @@ impl Playout {
         let Some(mut next) = self.next else {
             return;
         };
-        while let Some((&ts, _)) = self.pending.first_key_value() {
+        while let Some((&ts, p)) = self.pending.first_key_value() {
             let free = self.sink.free_frames() as u64;
             if ts > next {
                 // A gap: wait for the packet until its audio is nearly due.
@@ -331,14 +343,15 @@ impl Playout {
                 if n == 0 {
                     break;
                 }
-                self.write_frames(None, n as usize);
+                let opus = matches!(p.payload, Payload::Opus(_));
+                let n = self.fill_in(n as usize, opus) as u64;
                 self.stats.lost_frames += n;
                 next += n;
                 continue;
             }
             let p = self.pending.pop_first().expect("first entry").1;
             let skip = (next - ts) as usize; // overlap with what was written
-            let frames = p.samples.len().saturating_sub(skip);
+            let frames = p.frames().saturating_sub(skip);
             if frames == 0 {
                 continue;
             }
@@ -346,25 +359,58 @@ impl Playout {
                 self.pending.insert(ts, p); // no room yet
                 break;
             }
-            self.write_frames(Some(&p.samples[skip..]), frames);
+            self.decode(&p.payload);
+            self.write_mono(skip);
             self.anchor = Some((ts, p.pts_ns));
             next += frames as u64;
         }
         self.next = Some(next);
     }
 
-    fn write_frames(&mut self, samples: Option<&[i16]>, frames: usize) {
-        let c = self.channels;
-        self.scratch.clear();
-        self.scratch.reserve(frames * c);
-        match samples {
-            Some(s) => {
-                for &x in &s[..frames] {
-                    let v = proto::from_l16(x);
-                    self.scratch.extend(std::iter::repeat_n(v, c));
+    /// Decode a packet into `mono`. One that cannot be decoded is silence.
+    fn decode(&mut self, payload: &Payload) {
+        self.mono.clear();
+        match payload {
+            Payload::Pcm(samples) => {
+                self.mono
+                    .extend(samples.iter().map(|&x| proto::from_l16(x)));
+                self.stats.codec = Some(SinkCodec::Pcm);
+            }
+            Payload::Opus(packet) => {
+                let frames = payload.frames();
+                self.mono.resize(frames, 0.0);
+                self.stats.codec = Some(SinkCodec::Opus);
+                if !decode_opus(&mut self.opus, packet, &mut self.mono) {
+                    self.mono.fill(0.0);
+                    self.stats.lost_frames += frames as u64;
                 }
             }
-            None => self.scratch.resize(frames * c, 0.0),
+        }
+    }
+
+    /// Write up to `frames` frames in place of a lost packet; returns how
+    /// many.
+    fn fill_in(&mut self, frames: usize, opus: bool) -> usize {
+        // Opus conceals in steps of 2.5 ms; a whole packet at a time here.
+        let step = frames.min(sink::codec::OPUS_FRAME) / OPUS_STEP * OPUS_STEP;
+        let conceal = opus && step > 0 && self.opus.is_some();
+        let n = if conceal { step } else { frames };
+        self.mono.clear();
+        self.mono.resize(n, 0.0);
+        if conceal && !decode_opus(&mut self.opus, &[], &mut self.mono) {
+            self.mono.fill(0.0);
+        }
+        self.write_mono(0);
+        n
+    }
+
+    /// Write `mono` from frame `skip` on, on every channel.
+    fn write_mono(&mut self, skip: usize) {
+        let c = self.channels;
+        self.scratch.clear();
+        self.scratch.reserve((self.mono.len() - skip) * c);
+        for &v in &self.mono[skip..] {
+            self.scratch.extend(std::iter::repeat_n(v, c));
         }
         let n = self.sink.write_interleaved(&self.scratch);
         self.written += (n / c) as u64;
@@ -447,6 +493,24 @@ impl Playout {
             self.smoothed_err = Some(e - self.frames_ns(frames) as f64);
         }
     }
+}
+
+/// Decode a packet (or, for an empty one, guess at a lost packet) that plays
+/// for exactly `out.len()` frames. False if that failed.
+fn decode_opus(decoder: &mut Option<Box<OpusDecoder>>, packet: &[u8], out: &mut [f32]) -> bool {
+    if decoder.is_none() {
+        *decoder = OpusDecoder::new(proto::OPUS_RATE as i32, 1)
+            .ok()
+            .map(Box::new);
+    }
+    let Some(d) = decoder else { return false };
+    let frames = out.len();
+    let ok = matches!(d.decode(packet, frames, out), Ok(n) if n == frames);
+    // The codec rings slightly past full scale.
+    for x in out {
+        *x = x.clamp(-1.0, 1.0);
+    }
+    ok
 }
 
 /// How to reach the daemon and where to play.
@@ -532,6 +596,7 @@ impl Speaker {
                     id: config.id.clone(),
                     name: config.name.clone(),
                     version: env!("CARGO_PKG_VERSION").to_string(),
+                    codecs: proto::CODECS.map(String::from).to_vec(),
                 }),
             );
             tokio::spawn(async move {

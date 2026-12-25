@@ -21,6 +21,7 @@
 //! | `dlna:<udn>` | a DLNA/UPnP renderer (Sonos included), a stereo zone ([`dlna`]) |
 
 pub mod aes67;
+pub mod codec;
 #[cfg(feature = "audio-backends")]
 mod cpal_sink;
 pub mod dlna;
@@ -38,6 +39,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use thiserror::Error;
 
+pub use codec::{CodecStatus, SinkCodec};
+
 /// Largest channel count a `null:<n>` sink accepts.
 pub const MAX_NULL_CHANNELS: usize = 64;
 
@@ -47,6 +50,8 @@ pub enum SinkError {
     NotFound(String),
     #[error("cannot open sink {id}: {reason}")]
     Open { id: String, reason: String },
+    #[error("cannot use this codec on {id}: {reason}")]
+    Codec { id: String, reason: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -92,6 +97,9 @@ pub struct SinkInfo {
     /// Sinks in the same domain share a clock and cannot drift apart.
     pub clock_domain: String,
     pub is_default: bool,
+    /// The codec it is sent, for sinks where that can be chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec: Option<CodecStatus>,
 }
 
 /// State shared between the engine thread and a sink's consumer.
@@ -172,6 +180,10 @@ pub trait SpeakerSink: Send {
     fn lead_ns(&self) -> i64 {
         0
     }
+
+    /// Nothing follows what was written: send anything held back to fill a
+    /// packet.
+    fn end_of_stream(&mut self) {}
 
     fn id(&self) -> &str {
         &self.info().id
@@ -479,6 +491,41 @@ pub fn default_sink_id() -> Option<String> {
     {
         None
     }
+}
+
+/// Choose the codec of a network speaker or Snapcast client, connected or
+/// not. An open sink changes over with the next audio it sends.
+pub fn set_codec(id: &str, codec: SinkCodec) -> Result<CodecStatus, SinkError> {
+    let refused = |takes: &[SinkCodec]| SinkError::Codec {
+        id: id.to_string(),
+        reason: format!(
+            "it takes {}, not {codec}",
+            takes
+                .iter()
+                .map(|c| c.name())
+                .collect::<Vec<_>>()
+                .join(" or ")
+        ),
+    };
+    if let Some(speaker) = rtp_speaker(id) {
+        let (server, speaker) = speaker?;
+        if !rtp::CODECS.contains(&codec) {
+            return Err(refused(&rtp::CODECS));
+        }
+        return Ok(server.set_codec(speaker, codec));
+    }
+    if let Some(client) = snapcast_client(id) {
+        let (server, client) = client?;
+        if !snapcast::CODECS.contains(&codec) {
+            return Err(refused(&snapcast::CODECS));
+        }
+        return Ok(server.set_codec(client, codec));
+    }
+    probe_sink(id)?;
+    Err(SinkError::Codec {
+        id: id.to_string(),
+        reason: "only network speakers and Snapcast clients have one to choose".into(),
+    })
 }
 
 /// Describe a sink without opening it.

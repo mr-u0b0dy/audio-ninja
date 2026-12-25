@@ -83,6 +83,7 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
             stereo_zone: false,
         },
         is_default,
+        codec: None,
     })
 }
 
