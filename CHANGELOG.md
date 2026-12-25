@@ -22,9 +22,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   small rooms (mono to 3.1.2 and quad), home theatre extras (5.1.4 with wides, 7.2.4, 9.1.4,
   9.2.6, and 9.1 to 13.1 with heights in the style of Auro-3D), the IAMF layouts, and ITU-R
   BS.2051 sound systems A to J up to 22.2. They are data (`crates/core/presets/layouts.toml`),
-  and a test checks every angle against the BS.2051-3 and IAMF tables. `GET /api/v1/layouts/presets`
+  and a test checks every angle against the BS.2051-3 tables, as read from the EBU's and AOM's
+  reference renderers. `GET /api/v1/layouts/presets`
   and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
   by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
+- **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
+  window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
+  Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
+  daemon** connects to a daemon on another computer with its address and token, tried before the
+  app switches to it. For that, the desktop app's security policy now allows HTTP and WebSocket
+  connections to any host; everything else still loads only from the app itself. Now playing has
+  the basic controls; the other screens say they aren't ready until J4 to J8 build them. The
+  window can now be made as narrow as a phone. Tested on Linux, with a second daemon on the same
+  computer.
 - **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
   while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
   preset, your own speakers, or the layout in use), changes, deletes, activates, exports
@@ -43,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a refused token, and takes meters only while something shows them. The app's starting page
   now says whether it is connected to the daemon. `openapi.yaml` describes what each live
   event carries, and which fields are always there.
+- **Opus and FLAC for network speakers (roadmap C4)**: `audio-ninja sinks codec <sink>
+  opus` (or `POST /api/v1/sinks/codec`) sends one channel to an `audio-ninja-speaker` or a
+  Snapcast client as Opus, about 120 kbit/s instead of 820; Snapcast clients can also get
+  lossless FLAC. The default stays PCM. The choice is per speaker, saved in the setup file
+  (`[[codecs]]`; older files load as PCM), and changes over while playing. Opus and PCM
+  speakers play in step, lost Opus packets are concealed, and speakers from before this
+  release keep getting PCM. `GET /api/v1/sinks` shows each speaker's `codec`. Tested in
+  simulation and with the stock snapclient 0.27.0 on one machine only.
 - **Internet radio, more formats and a play queue (roadmap D2)**: MP3, AAC-LC (`.m4a`,
   ADTS `.aac`), Ogg Vorbis, Opus (mono to 7.1) and ALAC now play, from files and streams,
   with pure-Rust decoders only (symphonia's AAC-LC, not fdk-aac; Opus via `opus-pure`).

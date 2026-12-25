@@ -13,7 +13,8 @@
 //! `pts` is stamped `pts − bufferMs`, so every client plays it at `pts`: the
 //! moment the engine's timeline has it due, the same as the local sinks.
 //!
-//! Audio goes out as mono 16-bit PCM. Sinks are named `snapcast:<client id>`,
+//! Audio goes out as mono 16-bit PCM, or as FLAC or Opus when chosen for the
+//! client. Sinks are named `snapcast:<client id>`,
 //! where the client id is the one the client sends (its MAC address unless
 //! set with snapclient's `--hostID`), with `#<instance>` added for a second
 //! instance on one host.
@@ -21,7 +22,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -31,6 +32,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tracing::{debug, info};
 
+use super::codec::{flac_header, CodecStatus, FlacStream, OpusStream, SinkCodec, OPUS_RATE};
 use super::net::PacedOutput;
 use super::{SinkCapabilities, SinkInfo, SinkKind, SinkShared, SpeakerSink};
 use crate::clock::Clock;
@@ -38,6 +40,8 @@ use proto::Hello;
 
 /// Sink ids of Snapcast clients start with this.
 pub const PREFIX: &str = "snapcast:";
+/// The codecs a client can be sent. Every stock client decodes them all.
+pub const CODECS: [SinkCodec; 3] = SinkCodec::ALL;
 /// The port snapclient connects to unless told otherwise.
 pub const DEFAULT_PORT: u16 = 1704;
 /// The server buffer announced to clients: a chunk stamped `t` is played at
@@ -76,6 +80,9 @@ pub mod proto {
     pub const HELLO: u16 = 5;
     pub const CLIENT_INFO: u16 = 7;
     pub const ERROR: u16 = 8;
+
+    /// Starts the header of an Opus stream ("OPUS").
+    pub const OPUS_ID: u32 = 0x4F50_5553;
 
     /// The base header. Timestamps are kept in ns and sent as seconds plus
     /// microseconds, so they round to whole microseconds on the wire.
@@ -211,12 +218,25 @@ pub mod proto {
         riff.extend_from_slice(b"data");
         riff.extend_from_slice(&0u32.to_le_bytes());
 
-        let codec = b"pcm";
-        let mut p = Vec::with_capacity(8 + codec.len() + riff.len());
-        p.extend_from_slice(&(codec.len() as u32).to_le_bytes());
-        p.extend_from_slice(codec);
-        p.extend_from_slice(&(riff.len() as u32).to_le_bytes());
-        p.extend_from_slice(&riff);
+        codec_header("pcm", &riff)
+    }
+
+    /// The codec header for Opus, which has none of its own: a fixed id,
+    /// then the sample rate, bit depth and channel count to play at.
+    pub fn opus_codec_header(rate: u32, bits: u16, channels: u16) -> Vec<u8> {
+        let mut h = Vec::with_capacity(12);
+        h.extend_from_slice(&OPUS_ID.to_le_bytes());
+        h.extend_from_slice(&rate.to_le_bytes());
+        h.extend_from_slice(&bits.to_le_bytes());
+        h.extend_from_slice(&channels.to_le_bytes());
+        codec_header("opus", &h)
+    }
+
+    /// A Codec Header payload: the codec name, then its own header.
+    pub fn codec_header(codec: &str, header: &[u8]) -> Vec<u8> {
+        let mut p = string_payload(codec);
+        p.extend_from_slice(&(header.len() as u32).to_le_bytes());
+        p.extend_from_slice(header);
         p
     }
 
@@ -343,7 +363,7 @@ fn client_id(hello: &Hello, addr: SocketAddr) -> String {
     }
 }
 
-fn sink_info(client_id: &str, label: &str, connected: bool) -> SinkInfo {
+fn sink_info(client_id: &str, label: &str, connected: bool, codec: SinkCodec) -> SinkInfo {
     let who = if label.is_empty() { client_id } else { label };
     SinkInfo {
         id: format!("{PREFIX}{client_id}"),
@@ -363,6 +383,33 @@ fn sink_info(client_id: &str, label: &str, connected: bool) -> SinkInfo {
         // Clients follow the server clock through the protocol's time sync.
         clock_domain: "snapcast".to_string(),
         is_default: false,
+        codec: Some(codec_status(codec)),
+    }
+}
+
+fn codec_status(codec: SinkCodec) -> CodecStatus {
+    CodecStatus {
+        selected: codec,
+        active: codec,
+        available: CODECS.to_vec(),
+    }
+}
+
+/// What a client's stream carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Format {
+    /// The sample rate of the sink.
+    rate: u32,
+    codec: SinkCodec,
+}
+
+impl Format {
+    fn header(&self) -> Vec<u8> {
+        match self.codec {
+            SinkCodec::Pcm => proto::pcm_codec_header(self.rate, 16, 1),
+            SinkCodec::Flac => proto::codec_header("flac", &flac_header(self.rate)),
+            SinkCodec::Opus => proto::opus_codec_header(OPUS_RATE, 16, 1),
+        }
     }
 }
 
@@ -371,25 +418,33 @@ enum SendError {
     Full,
 }
 
-/// One client id: its connection when there is one, and the sample rate of
-/// the sink open for it.
+/// One client id: its connection when there is one, and the format of the
+/// stream sent to it.
 struct Slot {
     client_id: String,
     host: Mutex<String>,
     /// The connection's number and its outgoing queue.
     tx: Mutex<Option<(u64, mpsc::Sender<Vec<u8>>)>>,
-    /// Sample rate of the open sink; 0 when none has been opened.
-    rate: AtomicU32,
+    /// The codec chosen for this client. An open sink changes `format` to
+    /// it before the next audio.
+    selected: Mutex<SinkCodec>,
+    /// Held while a codec header goes out, so the last header a client got
+    /// always describes the audio that follows.
+    format: Mutex<Format>,
     opens: AtomicUsize,
 }
 
 impl Slot {
-    fn new(client_id: &str) -> Self {
+    fn new(client_id: &str, codec: SinkCodec) -> Self {
         Self {
             client_id: client_id.to_string(),
             host: Mutex::new(String::new()),
             tx: Mutex::new(None),
-            rate: AtomicU32::new(0),
+            selected: Mutex::new(codec),
+            format: Mutex::new(Format {
+                rate: DEFAULT_RATE,
+                codec,
+            }),
             opens: AtomicUsize::new(0),
         }
     }
@@ -399,7 +454,12 @@ impl Slot {
     }
 
     fn info(&self) -> SinkInfo {
-        sink_info(&self.client_id, &lock(&self.host), self.connected())
+        sink_info(
+            &self.client_id,
+            &lock(&self.host),
+            self.connected(),
+            *lock(&self.selected),
+        )
     }
 
     fn send(&self, msg: Vec<u8>) -> Result<(), SendError> {
@@ -415,16 +475,17 @@ impl Slot {
     /// (Re)start the client's stream: it drops buffered audio and expects
     /// the current format.
     fn send_codec_header(&self) {
-        let rate = match self.rate.load(Ordering::Acquire) {
-            0 => DEFAULT_RATE,
-            r => r,
-        };
-        let msg = proto::message(
-            proto::CODEC_HEADER,
-            0,
-            &proto::pcm_codec_header(rate, 16, 1),
-        );
-        let _ = self.send(msg);
+        let format = lock(&self.format);
+        let _ = self.send(proto::message(proto::CODEC_HEADER, 0, &format.header()));
+    }
+
+    /// Change the format of what follows; tells the client if it is new.
+    fn set_format(&self, new: Format) {
+        let mut format = lock(&self.format);
+        if *format != new {
+            *format = new;
+            let _ = self.send(proto::message(proto::CODEC_HEADER, 0, &new.header()));
+        }
     }
 }
 
@@ -441,6 +502,8 @@ impl Drop for ConnectionCount<'_> {
 pub struct SnapcastServer {
     clock: Arc<dyn Clock>,
     slots: Mutex<HashMap<String, Arc<Slot>>>,
+    /// Clients set to a codec other than PCM, connected or not.
+    codecs: Mutex<HashMap<String, SinkCodec>>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
     /// Close a client that sends nothing for this long, in ms.
@@ -464,6 +527,7 @@ impl SnapcastServer {
         Arc::new(Self {
             clock,
             slots: Mutex::new(HashMap::new()),
+            codecs: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
             idle_timeout_ms: AtomicU64::new(IDLE_TIMEOUT.as_millis() as u64),
             next_conn: AtomicU64::new(1),
@@ -576,8 +640,34 @@ impl SnapcastServer {
     fn slot(&self, client_id: &str) -> Arc<Slot> {
         lock(&self.slots)
             .entry(client_id.to_string())
-            .or_insert_with(|| Arc::new(Slot::new(client_id)))
+            .or_insert_with(|| Arc::new(Slot::new(client_id, self.codec_of(client_id))))
             .clone()
+    }
+
+    /// The codec chosen for `client_id`.
+    fn codec_of(&self, client_id: &str) -> SinkCodec {
+        lock(&self.codecs)
+            .get(client_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Choose the codec for `client_id`, connected or not. An open sink
+    /// changes over with the next audio, after a short gap.
+    pub fn set_codec(&self, client_id: &str, codec: SinkCodec) -> CodecStatus {
+        {
+            let mut codecs = lock(&self.codecs);
+            if codec == SinkCodec::default() {
+                codecs.remove(client_id);
+            } else {
+                codecs.insert(client_id.to_string(), codec);
+            }
+        }
+        // After the map, so a client added meanwhile has the new codec.
+        if let Some(slot) = lock(&self.slots).get(client_id) {
+            *lock(&slot.selected) = codec;
+        }
+        codec_status(codec)
     }
 
     /// Forget a connection unless a newer one for the same id replaced it.
@@ -607,7 +697,7 @@ impl SnapcastServer {
     pub fn probe(&self, client_id: &str) -> SinkInfo {
         match lock(&self.slots).get(client_id) {
             Some(slot) => slot.info(),
-            None => sink_info(client_id, "", false),
+            None => sink_info(client_id, "", false, self.codec_of(client_id)),
         }
     }
 
@@ -617,13 +707,19 @@ impl SnapcastServer {
     pub fn open(&self, client_id: &str, sample_rate: u32) -> SnapcastSink {
         let slot = self.slot(client_id);
         slot.opens.fetch_add(1, Ordering::AcqRel);
-        if slot.rate.swap(sample_rate, Ordering::AcqRel) != sample_rate {
-            slot.send_codec_header();
-        }
+        let codec = *lock(&slot.selected);
+        slot.set_format(Format {
+            rate: sample_rate,
+            codec,
+        });
         // A restarted stream makes the client drop what it has queued.
+        let restart = Arc::new(AtomicBool::new(false));
         let on_flush = {
-            let slot = slot.clone();
-            Box::new(move || slot.send_codec_header())
+            let (slot, restart) = (slot.clone(), restart.clone());
+            Box::new(move || {
+                restart.store(true, Ordering::Release);
+                slot.send_codec_header();
+            })
         };
         let paced = PacedOutput::start(
             "audio-ninja-snapcast-sink",
@@ -636,7 +732,9 @@ impl SnapcastServer {
             rate: sample_rate,
             slot,
             paced,
-            pcm: Vec::new(),
+            codec,
+            coder: Coder::new(codec, sample_rate),
+            restart,
         }
     }
 }
@@ -654,19 +752,87 @@ pub fn installed() -> Option<&'static Arc<SnapcastServer>> {
     SERVER.get()
 }
 
+/// Turns samples into the data of wire chunks.
+enum Coder {
+    Pcm(Vec<u8>),
+    Flac(FlacStream),
+    Opus(Box<OpusStream>),
+}
+
+impl Coder {
+    fn new(codec: SinkCodec, rate: u32) -> Self {
+        match codec {
+            SinkCodec::Pcm => Coder::Pcm(Vec::new()),
+            SinkCodec::Flac => Coder::Flac(FlacStream::new(rate)),
+            SinkCodec::Opus => Coder::Opus(Box::new(OpusStream::new(rate))),
+        }
+    }
+
+    fn reset(&mut self) {
+        match self {
+            Coder::Pcm(_) => {}
+            Coder::Flac(f) => f.reset(),
+            Coder::Opus(o) => o.reset(),
+        }
+    }
+
+    /// Pass each chunk's data to `emit` with the time it is due.
+    fn push(&mut self, pts_ns: i64, samples: &[f32], emit: &mut dyn FnMut(i64, &[u8])) {
+        match self {
+            Coder::Pcm(buf) => {
+                buf.clear();
+                for &s in samples {
+                    buf.extend_from_slice(&crate::speaker_proto::to_l16(s).to_le_bytes());
+                }
+                emit(pts_ns, buf);
+            }
+            Coder::Flac(f) => f.push(pts_ns, samples, emit),
+            Coder::Opus(o) => o.push(pts_ns, samples, emit),
+        }
+    }
+
+    fn finish(&mut self, emit: &mut dyn FnMut(i64, &[u8])) {
+        match self {
+            Coder::Pcm(_) => {}
+            Coder::Flac(f) => f.finish(emit),
+            Coder::Opus(o) => o.finish(emit),
+        }
+    }
+}
+
 /// A one-channel sink that streams to one Snapcast client.
 pub struct SnapcastSink {
     info: SinkInfo,
     rate: u32,
     slot: Arc<Slot>,
     paced: PacedOutput,
-    pcm: Vec<u8>,
+    codec: SinkCodec,
+    coder: Coder,
+    /// Queued audio was dropped: the next write starts a stream.
+    restart: Arc<AtomicBool>,
 }
 
 impl SnapcastSink {
     /// Whether the client is connected now.
     pub fn connected(&self) -> bool {
         self.slot.connected()
+    }
+
+    /// Send what `code` makes as wire chunks.
+    fn send_chunks(&mut self, code: impl FnOnce(&mut Coder, &mut dyn FnMut(i64, &[u8]))) {
+        let mut full = 0;
+        let slot = &self.slot;
+        code(&mut self.coder, &mut |pts, data| {
+            let msg = proto::wire_chunk_message(pts - BUFFER_MS * 1_000_000, data);
+            if let Err(SendError::Full) = slot.send(msg) {
+                full += 1;
+            }
+        });
+        if full > 0 {
+            self.shared()
+                .device_errors
+                .fetch_add(full, Ordering::Relaxed);
+        }
     }
 }
 
@@ -698,17 +864,31 @@ impl SpeakerSink for SnapcastSink {
         if samples.is_empty() {
             return 0;
         }
-        self.pcm.clear();
-        for &s in samples {
-            let v = (s.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-            self.pcm.extend_from_slice(&v.to_le_bytes());
+        let codec = *lock(&self.slot.selected);
+        if codec != self.codec {
+            info!(
+                "Snapcast client {}: {codec} from here on",
+                self.slot.client_id
+            );
+            self.codec = codec;
+            self.coder = Coder::new(codec, self.rate);
+            self.slot.set_format(Format {
+                rate: self.rate,
+                codec,
+            });
         }
-        let msg = proto::wire_chunk_message(pts_ns - BUFFER_MS * 1_000_000, &self.pcm);
-        if let Err(SendError::Full) = self.slot.send(msg) {
-            self.shared().device_errors.fetch_add(1, Ordering::Relaxed);
+        if self.restart.swap(false, Ordering::AcqRel) || !self.connected() {
+            self.coder.reset();
+        }
+        if self.connected() {
+            self.send_chunks(|coder, emit| coder.push(pts_ns, samples, emit));
         }
         self.paced.wrote(pts_ns, samples.len() as u64);
         samples.len()
+    }
+
+    fn end_of_stream(&mut self) {
+        self.send_chunks(|coder, emit| coder.finish(emit));
     }
 
     fn lead_ns(&self) -> i64 {

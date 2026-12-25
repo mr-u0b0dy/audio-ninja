@@ -41,7 +41,7 @@ audio-ninja-speaker --id living-left --name "Living room left"
 Every 10 seconds the speaker logs how it is doing:
 
 ```text
-connected; clock in step (round trip 0.6 ms); playing, timing +0.12 ms;
+connected; clock in step (round trip 0.6 ms); playing opus, timing +0.12 ms;
 4210 packets, 0 late, 0 frames lost, 0 underruns, 1 corrections, 12 frames slipped
 ```
 
@@ -66,13 +66,37 @@ audio-ninja routing set \
 The wiring is saved. A speaker that is switched off keeps its place and plays again
 when it comes back.
 
+## Save bandwidth: Opus
+
+A speaker gets uncompressed audio (PCM) unless you choose Opus for it:
+
+```bash
+audio-ninja sinks codec rtp:living-left opus
+```
+
+| Codec | Per speaker, 48 kHz | Sound |
+|---|---|---|
+| `pcm` (default) | about 820 kbit/s | lossless |
+| `opus` | about 120 kbit/s | lossy, 96 kbit/s for one channel |
+
+The numbers include network headers and were measured in a test with music-like sound. Use
+Opus for speakers on busy Wi-Fi, or when you have many of them; keep PCM on a cable. The
+choice is saved, works for a speaker that is switched off, and takes effect while playing
+after a short gap. `pcm` goes back.
+
+- Opus always runs at 48 kHz. Audio at another rate is converted for that speaker only.
+- Speakers on Opus and on PCM play together: Opus audio is stamped earlier by exactly the
+  time the codec needs (6.5 ms).
+- `audio-ninja-speaker` from before Opus support keeps getting PCM. `audio-ninja sinks list`
+  then says so; update the speaker to use Opus.
+
 ## Timing and sync
 
 The daemon is the clock. Each speaker:
 
 1. keeps an estimate of the daemon's clock from the time-sync service (one exchange a
    second, fastest round trips only);
-2. receives each 10 ms packet about 150 ms before it is due, stamped with the moment
+2. receives each packet (10 ms of PCM or 20 ms of Opus) about 150 ms before it is due, stamped with the moment
    it must be heard;
 3. starts its output so the first frame is heard on time, then checks every 50 ms when
    frames are actually heard. If that is more than 1 ms off, it skips or holds back
@@ -81,8 +105,8 @@ The daemon is the clock. Each speaker:
    4 every 50 ms, once the averaged difference passes 0.2 ms.
 
 Pausing, seeking and stopping restart the stream: speakers drop what they have queued
-and stop at once. A lost packet is replaced by silence just before it is due; a packet
-that comes too late is dropped.
+and stop at once. A lost packet is filled in just before it is due, with silence for PCM and
+with a guess at the missing sound for Opus. A packet that comes too late is dropped.
 
 In the test suite, two speakers on one machine follow a daemon clock that is 3.7 s off
 and 50 ppm fast. Both play every frame within 1 ms of when it is due (p95). The target on
@@ -92,8 +116,6 @@ been measured on real hardware**: check yours with `audio-ninja measure-sync` (s
 
 ## Limits
 
-- **Uncompressed audio.** Each speaker receives mono 16-bit PCM: about 0.8 Mbit/s at
-  48 kHz. Opus is planned for busy Wi-Fi.
 - **Large timing fixes are audible.** Drift is followed one sample at a time, which is
   hard to hear, but a jump of over 1 ms (after a stall or a clock step) skips or holds
   back that much audio at once.
@@ -108,15 +130,25 @@ Version 1, all UDP. A speaker sends a `hello` every second to the speaker port. 
 6-byte header (`ANSP`, version 1, 0) and JSON:
 
 ```json
-{"type": "hello", "id": "living-left", "name": "Living room left", "version": "0.1.0"}
+{"type": "hello", "id": "living-left", "name": "Living room left", "version": "0.1.0",
+ "codecs": ["pcm", "opus"]}
 ```
+
+`codecs` lists what the speaker decodes. It is optional: without it, or without `opus` in it,
+the speaker gets PCM.
 
 The daemon answers `{"type": "welcome", "timesync_port": 4851, "sample_rate": 48000}`. A
 speaker that sends nothing for 5 seconds is gone; `{"type": "bye", "id": "..."}` leaves at
 once.
 
-Audio is RTP (payload type 96): one channel of 16-bit big-endian PCM, the RTP timestamp
-counting frames. Each packet carries a one-byte header extension (RFC 8285, `0xBEDE`) with
+Audio is RTP, one channel, the RTP timestamp counting frames. The payload type says what is
+inside:
+
+- 96: 16-bit big-endian PCM.
+- 97: one Opus packet (RFC 6716). The sample rate is always 48000.
+
+When the codec changes, the epoch changes too: drop what is queued and start a new decoder.
+Each packet carries a one-byte header extension (RFC 8285, `0xBEDE`) with
 element 1, 16 bytes, big-endian:
 
 | bytes | field |

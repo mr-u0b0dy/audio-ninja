@@ -53,8 +53,8 @@ Each speaker stands at the nominal position of its ITU-R BS.2051 label, 1 m away
 
 `7.2.3` has a single rear height speaker, straight behind you and 45° up.
 
-A test checks every angle against the tables of BS.2051-3 and IAMF. Three things are not in
-them:
+A test checks every angle against the tables of BS.2051-3, taken from the EBU's reference
+renderer for ITU-R BS.2127; AOM's IAMF renderer has the same ones. Three things are not in them:
 
 - `quad` is in no standard: its speakers stand in the corners of a square.
 - The standard puts the screen-edge speakers wherever your screen ends. Change their

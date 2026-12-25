@@ -165,6 +165,10 @@ impl AppState {
             }
         }
 
+        for w in restore_codecs(&cfg.codecs) {
+            handle.warn(w);
+        }
+
         if !cfg.routes.is_empty() {
             let a = audio.clone();
             let routes = cfg.routes.clone();
@@ -235,6 +239,27 @@ impl AppState {
                 .unwrap_or_default(),
         })
     }
+}
+
+/// Apply the stored codecs. Those of sinks this daemon does not serve now
+/// stay in the file; one that cannot be used is returned as a warning.
+fn restore_codecs(codecs: &[persist::SinkCodecConfig]) -> Vec<String> {
+    use audio_ninja::sink::{set_codec, SinkCodec, SinkError};
+    codecs
+        .iter()
+        .filter_map(|c| {
+            let Some(codec) = SinkCodec::from_name(&c.codec) else {
+                return Some(format!(
+                    "stored codec {:?} for {} is unknown; it gets PCM",
+                    c.codec, c.sink_id
+                ));
+            };
+            match set_codec(&c.sink_id, codec) {
+                Ok(_) | Err(SinkError::NotFound(_)) => None,
+                Err(e) => Some(format!("stored codec ignored: {e}")),
+            }
+        })
+        .collect()
 }
 
 async fn run_blocking<T: Send + 'static>(

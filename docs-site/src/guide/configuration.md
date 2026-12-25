@@ -79,7 +79,10 @@ A request without the token, or with a wrong one, gets `401 Unauthorized`.
   network, every request looks local: start the daemon with
   `--require-token-for-loopback` (or `require_token_for_loopback = true` under `[api]`).
   Then the CLI on the daemon computer reads the token file by itself, and the desktop
-  app takes the token under **Sources → API token**.
+  app asks for the token as its **Code**.
+- **Desktop app**: to control another computer, add its address and token under
+  **Settings → Add a daemon** (see
+  [Controlling another computer](gui-quick-reference.md#controlling-another-computer)).
 - **Changing the token**: `audio-ninja token rotate` makes a new one straight away; the
   old one stops working, so give the new one to your other devices.
 - **Plain HTTP**: the token and everything else travel unencrypted. Turn remote access on
@@ -176,6 +179,12 @@ name = "Kitchen"
 location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
+
+# Network speakers and Snapcast clients that get FLAC or Opus; the others
+# get PCM.
+[[codecs]]
+sink_id = "rtp:living-left"
+codec = "opus"
 
 # Saved layouts; `active_layout` at the top of the file names the one in use.
 # `routes` is its wiring when it was last in use.

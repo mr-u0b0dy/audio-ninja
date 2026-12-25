@@ -150,7 +150,8 @@ fn describe(s: &SpeakerStatus) -> String {
         let err = p
             .sync_error_ms
             .map_or("?".into(), |e| format!("{e:+.2} ms"));
-        parts.push(format!("playing, timing {err}"));
+        let codec = p.codec.map_or(String::new(), |c| format!(" {c}"));
+        parts.push(format!("playing{codec}, timing {err}"));
     } else {
         parts.push("idle".into());
     }
@@ -259,5 +260,7 @@ mod tests {
         assert!(d.contains("clock in step (round trip 0.8 ms)"), "{d}");
         assert!(d.contains("playing, timing -0.31 ms"), "{d}");
         assert!(d.contains("100 packets"), "{d}");
+        s.playout.codec = Some(sink::SinkCodec::Opus);
+        assert!(describe(&s).contains("playing opus, timing"));
     }
 }

@@ -24,6 +24,17 @@ pub enum SinkCommands {
         /// Sink id, e.g. `cpal:default` or `null:8`
         sink_id: String,
     },
+    /// Choose what a network speaker or Snapcast client is sent
+    ///
+    /// Opus takes about an eighth of the bandwidth of PCM, FLAC (Snapcast
+    /// only) about two thirds without losing anything. Changing it restarts
+    /// that speaker's stream.
+    Codec {
+        /// Sink id: `rtp:<speaker>` or `snapcast:<client>`
+        sink_id: String,
+        /// pcm, flac or opus
+        codec: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -80,13 +91,19 @@ pub enum ProcessingCommands {
 }
 
 /// A sink's kind, with "Stereo zone" for sinks that play a downmix of the
-/// whole layout.
+/// whole layout, and the codec of sinks where it was chosen.
 pub(crate) fn kind_label(sink: &Value) -> String {
     let kind = sink["kind"].as_str().unwrap_or("").to_string();
     if sink["capabilities"]["stereo_zone"] == true {
-        format!("{kind} (Stereo zone)")
-    } else {
-        kind
+        return format!("{kind} (Stereo zone)");
+    }
+    let codec = &sink["codec"];
+    match (codec["selected"].as_str(), codec["active"].as_str()) {
+        (Some(chosen), Some(sent)) if chosen != sent => {
+            format!("{kind} ({sent}: it cannot play {chosen})")
+        }
+        (Some(chosen), _) if chosen != "pcm" => format!("{kind} ({chosen})"),
+        _ => kind,
     }
 }
 
@@ -127,6 +144,20 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                 .post("/sinks/default", Some(json!({ "sink_id": sink_id })))
                 .await?;
             println!("Default sink: {sink_id}");
+        }
+        SinkCommands::Codec { sink_id, codec } => {
+            let v = client
+                .post(
+                    "/sinks/codec",
+                    Some(json!({ "sink_id": sink_id, "codec": codec })),
+                )
+                .await?;
+            let status = &v["codec"];
+            let chosen = status["selected"].as_str().unwrap_or(&codec);
+            println!("{sink_id}: {chosen}");
+            if let Some(sent) = status["active"].as_str().filter(|s| *s != chosen) {
+                println!("It cannot play {chosen} yet (update audio-ninja-speaker on it), so it gets {sent}.");
+            }
         }
     }
     Ok(())
