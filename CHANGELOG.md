@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Preset layout library (roadmap L2)**: 27 ready-made layouts, up from 9, in four groups:
+  small rooms (mono to 3.1.2 and quad), home theatre extras (5.1.4 with wides, 7.2.4, 9.1.4,
+  9.2.6, and 9.1 to 13.1 with heights in the style of Auro-3D), the IAMF layouts, and ITU-R
+  BS.2051 sound systems A to J up to 22.2. They are data (`crates/core/presets/layouts.toml`),
+  and a test checks every angle against the BS.2051-3 and IAMF tables. `GET /api/v1/layouts/presets`
+  and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
+  by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
 - **Saved speaker layouts (roadmap L5)**: keep up to 100 named layouts, switch between them
   while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
   preset, your own speakers, or the layout in use), changes, deletes, activates, exports
@@ -135,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **Preset height speakers sit where BS.2051 has them (roadmap L2)**: 30° up instead of 45° in
+  `5.1.2`, `7.1.4` and `9.1.6`, and above the fronts (±30° instead of ±45°) in `5.1.2`. Names,
+  speaker ids and wiring are the same, and a layout already in your setup keeps its angles until
+  you set the preset again. The library's `mapping::PRESET_NAMES` is now `presets::preset_names()`.
 - **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
   nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
 - Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)

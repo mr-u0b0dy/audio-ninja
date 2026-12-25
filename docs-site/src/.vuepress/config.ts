@@ -108,6 +108,7 @@ export default defineUserConfig({
             "quick-start.md",
             "installation.md",
             "configuration.md",
+            "preset-layouts.md",
             "saved-layouts.md",
             "snapcast.md",
             "network-speakers.md",

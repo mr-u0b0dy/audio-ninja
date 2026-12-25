@@ -261,7 +261,8 @@ can rename, move or relabel speakers later without losing their routes. Set it w
 has the details. Stereo zones fold a custom layout into stereo by each speaker's label
 or position, so ids don't need to follow any naming.
 
-To keep several layouts and switch between them, see [Saved speaker
+To start from a ready-made one, see [Preset speaker layouts](preset-layouts.md). To keep
+several layouts and switch between them, see [Saved speaker
 layouts](saved-layouts.md).
 
 ## Logging
