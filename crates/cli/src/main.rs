@@ -4,6 +4,7 @@
 
 mod calibrate;
 mod dlna;
+mod layouts;
 mod setup;
 mod token;
 mod tui;
@@ -229,6 +230,9 @@ enum LayoutCommands {
         /// Layout preset (stereo, 5.1, 7.1, etc.)
         preset: String,
     },
+
+    #[command(flatten)]
+    Saved(layouts::SavedLayoutCommands),
 }
 
 #[derive(Subcommand, Debug)]
@@ -308,13 +312,22 @@ enum OutputCommands {
 
 /// The JSON body of a response, or an error carrying the daemon's message.
 async fn read_response(response: reqwest::Response) -> Result<Value> {
-    let status = response.status();
-    let text = response.text().await.context("Failed to read response")?;
-    let body: Value = if text.trim().is_empty() {
+    let text = read_text(response).await?;
+    Ok(parse_body(text))
+}
+
+fn parse_body(text: String) -> Value {
+    if text.trim().is_empty() {
         Value::Null
     } else {
         serde_json::from_str(&text).unwrap_or(Value::String(text))
-    };
+    }
+}
+
+/// The body as sent, or the daemon's error message.
+async fn read_text(response: reqwest::Response) -> Result<String> {
+    let status = response.status();
+    let text = response.text().await.context("Failed to read response")?;
     if status == reqwest::StatusCode::UNAUTHORIZED {
         anyhow::bail!(
             "the daemon needs its API token: pass --token or set AUDIO_NINJA_TOKEN \
@@ -322,12 +335,12 @@ async fn read_response(response: reqwest::Response) -> Result<Value> {
         );
     }
     if !status.is_success() {
-        match body.get("error").and_then(Value::as_str) {
+        match parse_body(text).get("error").and_then(Value::as_str) {
             Some(msg) => anyhow::bail!("{msg} ({status})"),
             None => anyhow::bail!("Request failed with status: {status}"),
         }
     }
-    Ok(body)
+    Ok(text)
 }
 
 pub(crate) struct ApiClient {
@@ -357,6 +370,30 @@ impl ApiClient {
         let url = format!("{}/api/v1{}", self.base_url, path);
         let response = self
             .authorized(self.client.get(&url))
+            .send()
+            .await
+            .context("Failed to send request")?;
+
+        read_response(response).await
+    }
+
+    /// GET a body that is passed on as it is, like a file.
+    async fn get_text(&self, path: &str) -> Result<String> {
+        let url = format!("{}/api/v1{}", self.base_url, path);
+        let response = self
+            .authorized(self.client.get(&url))
+            .send()
+            .await
+            .context("Failed to send request")?;
+
+        read_text(response).await
+    }
+
+    async fn put(&self, path: &str, body: Value) -> Result<Value> {
+        let url = format!("{}/api/v1{}", self.base_url, path);
+        let response = self
+            .authorized(self.client.put(&url))
+            .json(&body)
             .send()
             .await
             .context("Failed to send request")?;
@@ -448,6 +485,8 @@ async fn main() -> Result<()> {
                 client.post("/layout", Some(body)).await?;
                 println!("Layout set to {}", preset);
             }
+
+            LayoutCommands::Saved(cmd) => layouts::run(&client, cmd).await?,
         },
 
         Commands::Transport(cmd) => match cmd {
