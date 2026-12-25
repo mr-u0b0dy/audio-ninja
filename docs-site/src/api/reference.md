@@ -285,8 +285,9 @@ Positions and lengths are in **frames** (one sample per channel).
 
 #### `POST /transport/load-file`
 Open an audio file for playback. WAV (PCM or float), FLAC, MP3, AAC-LC (`.m4a`, `.aac`),
-Ogg Vorbis, Opus and ALAC are supported (see [Audio Codecs](../processing/codecs.md)).
-Loading stops playback of any previous file.
+Ogg Vorbis, Opus, ALAC and IAMF (standalone `.iamf` or IAMF in MP4; Opus, FLAC or LPCM
+inside) are supported (see [Audio Codecs](../processing/codecs.md)). The format is
+recognised from the file's contents. Loading stops playback of any previous file.
 
 **Request:**
 ```json
@@ -306,7 +307,12 @@ Loading stops playback of any previous file.
 }
 ```
 
-`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format.
+For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`, and `channels` is the
+speaker layout the stream is decoded to (see
+[Playing IAMF files](/processing/iamf_decoder.md#playing-iamf-files)).
+
+`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format
+(including IAMF streams with AAC-LC audio).
 
 #### `POST /transport/load-url`
 Play an HTTP(S) or Icecast stream (internet radio), or an audio file served over HTTP, in
