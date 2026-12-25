@@ -73,6 +73,7 @@ function initialTopics(): TopicData {
     sinks: { default_sink: 'null:8', active: [] },
     speakers: {
       layout_speakers: ['FL', 'FR'],
+      active_layout: null,
       routing_mode: 'auto',
       routes: [],
       test_tone: null,

@@ -319,6 +319,10 @@ function setupEventListeners() {
     // Speakers
     document.getElementById('layoutPreset').addEventListener('change', () => { renderLayout(); saveState(); });
     document.getElementById('applyLayoutBtn').addEventListener('click', applyLayout);
+    document.getElementById('savePresetCopyBtn').addEventListener('click', savePresetCopy);
+    document.getElementById('saveCurrentLayoutBtn').addEventListener('click', () => saveLayout({}));
+    document.getElementById('importLayoutBtn').addEventListener('click', () => document.getElementById('importLayoutFile').click());
+    document.getElementById('importLayoutFile').addEventListener('change', importLayoutFile);
     document.getElementById('routingSaveBtn').addEventListener('click', saveRouting);
     document.getElementById('routingAutoBtn').addEventListener('click', useAutoRouting);
     document.getElementById('toneOffBtn').addEventListener('click', () => setTestTone(null));
@@ -912,9 +916,156 @@ async function loadLayoutAndRouting() {
     }
     const key = engineLayoutKey();
     document.getElementById('engineLayoutName').textContent = key ? (LAYOUT_PRESETS[key]?.name || key) : 'no layout';
-    if (key && LAYOUT_PRESETS[key]) document.getElementById('layoutPreset').value = key;
+    showEngineLayoutInPicker(key);
     renderLayout();
-    await loadRouting();
+    await Promise.all([loadRouting(), loadSavedLayouts()]);
+}
+
+// A layout that is not a preset gets its own entry in the preset list, so it
+// can be drawn like the others.
+function showEngineLayoutInPicker(key) {
+    const select = document.getElementById('layoutPreset');
+    select.querySelector('option[data-engine]')?.remove();
+    if (!key) return;
+    if (!LAYOUT_PRESETS[key]) {
+        const option = new Option(key + ' (in use)', key);
+        option.dataset.engine = 'true';
+        select.prepend(option);
+    }
+    select.value = key;
+}
+
+// ===== Saved layouts =====
+async function loadSavedLayouts() {
+    try {
+        renderSavedLayouts(await daemonGet('/layouts'));
+    } catch (error) {
+        console.warn('loadSavedLayouts', error);
+    }
+}
+
+function renderSavedLayouts({ layouts }) {
+    const tbody = document.getElementById('savedLayoutsBody');
+    if (layouts.length === 0) {
+        emptyRow(tbody, 4, 'No saved layouts yet.');
+        return;
+    }
+    clearChildren(tbody);
+    layouts.forEach(l => {
+        const tr = document.createElement('tr');
+        tr.appendChild(cell(l.name, 'speaker-name'));
+        tr.appendChild(cell(l.based_on || '—'));
+        tr.appendChild(cell(l.speaker_count, 'num'));
+        const td = document.createElement('td');
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const button = (text, label, onClick) => {
+            const b = document.createElement('button');
+            b.className = 'btn';
+            b.textContent = text;
+            b.setAttribute('aria-label', label);
+            b.addEventListener('click', onClick);
+            actions.appendChild(b);
+            return b;
+        };
+        const use = button(l.active ? 'In use' : 'Use', `Use ${l.name}`, () => useSavedLayout(l));
+        use.disabled = l.active;
+        button('Export', `Export ${l.name}`, () => exportSavedLayout(l));
+        button('Delete', `Delete ${l.name}`, () => deleteSavedLayout(l));
+        td.appendChild(actions);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+    });
+}
+
+async function useSavedLayout(l) {
+    try {
+        const now = await daemonPost(`/layouts/${l.id}/activate`);
+        const missing = now?.needs_wiring || [];
+        showResult(missing.length
+            ? `Playing on ${l.name}. Not wired yet: ${missing.join(', ')}`
+            : `Playing on ${l.name}`, 'success');
+        await loadLayoutAndRouting();
+    } catch (error) {
+        showResult('Could not switch the layout: ' + error.message, 'error');
+    }
+}
+
+// `body`: { preset } copies a preset, {} saves the layout in use.
+async function saveLayout(body) {
+    const field = document.getElementById('savedLayoutName');
+    const name = field.value.trim();
+    if (!name) {
+        showResult('Give the layout a name first', 'error');
+        field.focus();
+        return;
+    }
+    try {
+        await daemonPost('/layouts', { ...body, name });
+        field.value = '';
+        showResult('Saved ' + name, 'success');
+        await loadLayoutAndRouting();
+    } catch (error) {
+        showResult('Could not save the layout: ' + error.message, 'error');
+    }
+}
+
+function savePresetCopy() {
+    const preset = document.getElementById('layoutPreset').value;
+    if (!LAYOUT_PRESETS[preset]) {
+        showResult('Pick a preset above first', 'error');
+        return;
+    }
+    saveLayout({ preset });
+}
+
+async function exportSavedLayout(l) {
+    try {
+        const path = `/layouts/${l.id}/export`;
+        const res = await fetch(`${DAEMON_API}${path}`, { headers: authHeaders() });
+        noteAuth(res);
+        if (!res.ok) throw new Error(await readError(res, path));
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${l.id}.layout.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+        showResult('Could not export the layout: ' + error.message, 'error');
+    }
+}
+
+async function importLayoutFile(event) {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    try {
+        let body;
+        try {
+            body = JSON.parse(await file.text());
+        } catch {
+            throw new Error(file.name + ' is not a layout file');
+        }
+        const l = await daemonPost('/layouts/import', body);
+        showResult('Imported ' + l.name, 'success');
+        await loadSavedLayouts();
+    } catch (error) {
+        showResult('Could not import the layout: ' + error.message, 'error');
+    }
+}
+
+async function deleteSavedLayout(l) {
+    if (!window.confirm(`Delete the saved layout "${l.name}"?`)) return;
+    try {
+        const path = `/layouts/${l.id}`;
+        const res = await fetch(`${DAEMON_API}${path}`, { method: 'DELETE', headers: authHeaders() });
+        noteAuth(res);
+        if (!res.ok) throw new Error(await readError(res, path));
+        await loadSavedLayouts();
+    } catch (error) {
+        showResult('Could not delete the layout: ' + error.message, 'error');
+    }
 }
 
 // Engine speakers come as Cartesian positions (x right, y front, z up).
@@ -1968,6 +2119,7 @@ function handleEvent(ev) {
             break;
         case 'config': {
             refetch(loadConfigView);
+            refetch(loadSavedLayouts);
             const editing = document.getElementById('view-processing').contains(document.activeElement);
             if (!processingTimer && !editing) refetch(loadProcessing);
             break;

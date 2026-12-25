@@ -235,7 +235,8 @@ without a standard label report `{"Custom": "<id>"}` as their role.
 
 #### `POST /layout`
 Set the speaker layout from a preset or from your own speakers. The answer is the new
-layout, as `GET /layout` returns it.
+layout, as `GET /layout` returns it. It is not a [saved layout](#saved-layouts), so none
+is active afterwards.
 
 **From a preset:**
 ```json
@@ -263,7 +264,7 @@ model v2, so existing routes keep working. An optional `name` renames the layout
 
 A speaker needs an `azimuth` or a `label`; with only a label it is placed at the label's
 nominal position (ear height 0°, upper layer 30°, overhead 90°, below −30°). `elevation`
-defaults to 0 and `distance` to 1 m. Azimuths outside −180..180 are wrapped (330 becomes
+defaults to 0, `distance` to 1 m, `max_spl_db` to 110 and `latency` to 0. Azimuths outside −180..180 are wrapped (330 becomes
 −30).
 
 Routes are keyed by speaker id: renaming, moving or relabelling a speaker keeps its
@@ -278,6 +279,78 @@ becomes the name.
 speakers, a repeated id or label, an invalid id or label, an `LFE` label on a full-range
 speaker, a speaker with neither azimuth nor label, or a position out of range. The
 current layout is left as it was.
+
+### Saved Layouts
+
+Named layouts to switch between. The *active* one is the saved layout in use, the one
+`GET /layout` shows. How wiring follows a switch, and the file format:
+[Saved speaker layouts](../guide/saved-layouts.md).
+
+#### `GET /layouts`
+
+```json
+{
+  "active": "living-room",
+  "layouts": [
+    { "id": "living-room", "name": "Living room", "based_on": "5.1", "speaker_count": 6, "active": true },
+    { "id": "desk", "name": "Desk", "speaker_count": 2, "active": false }
+  ]
+}
+```
+
+`active` is `null` when the layout in use is not a saved one.
+
+#### `POST /layouts`
+Save a layout without playing on it. The body is that of [`POST /layout`](#post-layout):
+`{ "preset": "5.1", "name": "Living room" }` saves a copy of a preset to change later. With
+only a `name` (or an empty object) it saves the layout in use, which becomes the active
+one.
+
+**Response:** `201 Created` with the saved layout: the fields of `GET /layout` plus `id`
+(made from the name, unique, never changed) and `active`
+
+**Error:** `400` for an invalid layout, `409` if there is no layout in use to save or 100
+are saved already
+
+#### `GET /layouts/:id`
+One saved layout. `404` if there is none with this id; the same holds for the calls below.
+
+#### `PUT /layouts/:id`
+Change a saved layout: `speakers` (or a `preset`) replaces its speakers, a `name` alone
+renames it. The body may be what `GET /layouts/:id` returned, edited. A change to the active
+layout applies at once and answers like `activate`.
+
+#### `DELETE /layouts/:id`
+`204 No Content`. Deleting the active layout changes nothing that plays.
+
+#### `POST /layouts/:id/activate`
+Play on a saved layout. While audio plays, the sound fades out and in again instead of
+clicking.
+
+**Response:** the saved layout, with
+```json
+{ "active": true, "routing_mode": "manual", "needs_wiring": ["SR"] }
+```
+
+`needs_wiring` lists the speakers that play nothing until you [route](#post-routing) them,
+including those whose output is missing right now. It is empty when auto routing plays the
+layout, unless the speakers were wired by hand before the switch.
+
+**Error:** `409` while a calibration runs or if an output cannot open; the old layout plays
+on
+
+#### `GET /layouts/:id/export`
+The layout as a [versioned JSON file](../guide/saved-layouts.md#the-file), named
+`<id>.layout.json`.
+
+#### `POST /layouts/import`
+Save the layout in an exported file, sent as the body. It is always a new saved layout, with
+a new id if the name's is taken.
+
+**Response:** `201 Created` with the saved layout
+
+**Error:** `400` with a message for another kind of file, a file from a newer version, or an
+invalid layout; `409` if 100 are saved already
 
 ### Transport Control
 

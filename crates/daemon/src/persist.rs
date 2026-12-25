@@ -15,6 +15,7 @@ use audio_ninja::sink::http_stream::StreamFormat;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
+pub use crate::layouts::SavedLayout;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
@@ -87,6 +88,12 @@ pub struct DaemonConfig {
     /// every receiver off.
     #[serde(skip_serializing_if = "ReceiversConfig::is_default")]
     pub receivers: ReceiversConfig,
+    /// The saved layout that `layout` is a copy of, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_layout: Option<String>,
+    /// Named layouts to switch between; files without them load as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved_layouts: Vec<SavedLayout>,
 }
 
 /// One remembered DLNA renderer (`dlna:<udn>` sink).
@@ -161,6 +168,8 @@ impl Default for DaemonConfig {
             queue: QueueConfig::default(),
             dlna: Vec::new(),
             receivers: ReceiversConfig::default(),
+            active_layout: None,
+            saved_layouts: Vec::new(),
         }
     }
 }
@@ -462,6 +471,51 @@ mod tests {
         assert_eq!(loaded.dlna[0].format, None);
         let r = RememberedRenderer::from(&loaded.dlna[0]);
         assert_eq!(DlnaRendererConfig::from(r), loaded.dlna[0]);
+    }
+
+    #[test]
+    fn test_loads_a_config_from_before_saved_layouts() {
+        // Written by a version 3 daemon before saved layouts existed.
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        std::fs::write(
+            store.path(),
+            "version = 3\n\n[layout]\nname = \"Den\"\n\n[[layout.speakers]]\nid = \"left\"\nname = \"Left\"\nkind = \"full_range\"\nazimuth = -30.0\nelevation = 0.0\ndistance = 2.0\nmax_spl_db = 110.0\nlatency = 0.0\n\n[[routes]]\nspeaker_id = \"left\"\nsink_id = \"null\"\nchannel = 0\n",
+        )
+        .unwrap();
+        let cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.layout.as_ref().unwrap().name, "Den");
+        assert_eq!(cfg.routes.len(), 1);
+        assert_eq!(cfg.active_layout, None);
+        assert!(cfg.saved_layouts.is_empty());
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("saved_layouts"), "{text}");
+    }
+
+    #[test]
+    fn test_saved_layouts_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        let cfg = DaemonConfig {
+            active_layout: Some("sofa".into()),
+            saved_layouts: vec![
+                SavedLayout {
+                    id: "sofa".into(),
+                    layout: SpeakerLayout::from_preset("5.1").unwrap(),
+                    routes: sample().routes,
+                },
+                SavedLayout {
+                    id: "desk".into(),
+                    layout: SpeakerLayout::stereo(),
+                    routes: Vec::new(),
+                },
+            ],
+            zones: vec!["http:kitchen".into()],
+            ..sample()
+        };
+        store.save(&cfg).unwrap();
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
     }
 
     #[test]

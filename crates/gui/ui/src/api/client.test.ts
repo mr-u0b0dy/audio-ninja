@@ -56,6 +56,13 @@ describe('ApiClient', () => {
     expect(sent().url).toBe(`${ADDRESS}/api/v1/streams/living%20room%2F2`);
   });
 
+  it('sends PUT with its body', async () => {
+    const { api, sent } = clientAnswering(() => Response.json({ id: 'sofa' }));
+    await api.put('/layouts/{id}', { path: { id: 'sofa' }, body: { name: 'Sofa' } });
+    expect(sent().url).toBe(`${ADDRESS}/api/v1/layouts/sofa`);
+    expect(sent()).toMatchObject({ method: 'PUT', body: '{"name":"Sofa"}' });
+  });
+
   it('refuses unknown paths and missing bodies at compile time', () => {
     const { api } = clientAnswering(() => new Response(null));
     // Never called: `tsc` checks the @ts-expect-error lines.

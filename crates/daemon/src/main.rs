@@ -21,7 +21,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    dlna, events, netstream,
+    dlna, events, layouts, netstream,
     origin_guard::AllowedOrigins,
     persist::ConfigStore,
     queue, receivers, streams, AppState, OutputKind,
@@ -504,6 +504,19 @@ async fn main() -> Result<()> {
         // Layout configuration
         .route("/api/v1/layout", get(api::get_layout))
         .route("/api/v1/layout", post(api::set_layout))
+        .route(
+            "/api/v1/layouts",
+            get(layouts::list_layouts).post(layouts::create),
+        )
+        .route("/api/v1/layouts/import", post(layouts::import))
+        .route(
+            "/api/v1/layouts/{id}",
+            get(layouts::get_saved)
+                .put(layouts::update)
+                .delete(layouts::remove),
+        )
+        .route("/api/v1/layouts/{id}/activate", post(layouts::activate))
+        .route("/api/v1/layouts/{id}/export", get(layouts::export))
         // Transport control
         .route("/api/v1/transport/play", post(api::transport_play))
         .route("/api/v1/transport/pause", post(api::transport_pause))

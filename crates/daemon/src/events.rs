@@ -66,7 +66,7 @@ pub enum Topic {
     Meters,
     /// Open sinks and the default sink.
     Sinks,
-    /// Layout speakers, routes, test tone, discovered speakers.
+    /// Layout speakers, active saved layout, routes, test tone, discovered speakers.
     Speakers,
     /// Calibration progress and results.
     Calibration,
@@ -389,6 +389,7 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     let speakers = json!({
         "layout_speakers": snap.layout_speakers,
+        "active_layout": state.layouts.library().active(),
         "routing_mode": snap.routing_mode(),
         "routes": snap.routes,
         "test_tone": snap.test_tone,
