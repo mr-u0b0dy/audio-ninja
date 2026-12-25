@@ -6,11 +6,13 @@
 //! 0) followed by a JSON [`Control`] message. A speaker sends `hello` every
 //! second; the daemon answers `welcome` and streams to the address the
 //! hellos come from. A speaker that stays silent for a few seconds is
-//! forgotten; `bye` forgets it at once.
+//! forgotten; `bye` forgets it at once. A `hello` lists the `codecs` the
+//! speaker decodes; one that lists none takes PCM.
 //!
-//! **Media** (UDP, daemon → speaker): RTP version 2, payload type 96, one
-//! channel of 16-bit big-endian PCM (L16). The RTP timestamp counts frames.
-//! A one-byte header extension (RFC 8285, profile `0xBEDE`) carries element
+//! **Media** (UDP, daemon → speaker): RTP version 2, one channel. Payload
+//! type 96 is 16-bit big-endian PCM (L16); payload type 97 is one Opus
+//! packet (RFC 6716), sent only to speakers that list `opus`, always at a
+//! sample rate of 48000. The RTP timestamp counts frames. A one-byte header extension (RFC 8285, profile `0xBEDE`) carries element
 //! 1, 16 bytes, big-endian:
 //!
 //! | bytes | field |
@@ -31,7 +33,14 @@ pub const VERSION: u8 = 1;
 pub const CONTROL_HEADER_LEN: usize = 6;
 /// Larger control datagrams are refused.
 pub const MAX_CONTROL_LEN: usize = 1024;
+/// Payload type of L16 packets.
 pub const PAYLOAD_TYPE: u8 = 96;
+/// Payload type of Opus packets.
+pub const PAYLOAD_TYPE_OPUS: u8 = 97;
+/// The rate Opus packets are timed and played at.
+pub const OPUS_RATE: u32 = 48_000;
+/// What a speaker built from this crate decodes, as `hello` lists it.
+pub const CODECS: [&str; 2] = ["pcm", "opus"];
 /// 10 ms at 48 kHz; 960 payload bytes keep packets well inside an MTU.
 pub const FRAMES_PER_PACKET: usize = 480;
 /// Larger media payloads are refused.
@@ -68,6 +77,10 @@ pub enum Control {
         name: String,
         #[serde(default)]
         version: String,
+        /// Codecs the speaker decodes. Speakers from before Opus send none
+        /// and take PCM.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        codecs: Vec<String>,
     },
     Welcome {
         /// Port of the daemon's time-sync service (same host).
@@ -120,6 +133,25 @@ pub fn decode_control(b: &[u8]) -> Result<Control, ProtoError> {
     }
 }
 
+/// The audio in a media packet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Payload {
+    /// 16-bit samples.
+    Pcm(Vec<i16>),
+    /// One Opus packet.
+    Opus(Vec<u8>),
+}
+
+impl Payload {
+    /// Frames the payload plays for: 0 for an Opus packet that is not one.
+    pub fn frames(&self) -> usize {
+        match self {
+            Payload::Pcm(s) => s.len(),
+            Payload::Opus(p) => opus_pure::packet::samples_48k(p).unwrap_or(0),
+        }
+    }
+}
+
 /// One media packet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MediaPacket {
@@ -133,14 +165,23 @@ pub struct MediaPacket {
     pub pts_ns: i64,
     pub sample_rate: u32,
     pub epoch: u16,
-    pub samples: Vec<i16>,
+    pub payload: Payload,
 }
 
 impl MediaPacket {
+    /// Frames the packet plays for.
+    pub fn frames(&self) -> usize {
+        self.payload.frames()
+    }
+
     pub fn encode(&self, out: &mut Vec<u8>) {
         out.clear();
         out.push(0x80 | 0x10); // version 2, extension
-        out.push(u8::from(self.marker) << 7 | PAYLOAD_TYPE);
+        let payload_type = match self.payload {
+            Payload::Pcm(_) => PAYLOAD_TYPE,
+            Payload::Opus(_) => PAYLOAD_TYPE_OPUS,
+        };
+        out.push(u8::from(self.marker) << 7 | payload_type);
         out.extend_from_slice(&self.sequence.to_be_bytes());
         out.extend_from_slice(&self.timestamp.to_be_bytes());
         out.extend_from_slice(&self.ssrc.to_be_bytes());
@@ -152,8 +193,13 @@ impl MediaPacket {
         out.extend_from_slice(&self.epoch.to_be_bytes());
         out.extend_from_slice(&[0, 0]);
         out.resize(RTP_HEADER_LEN + 4 + EXT_WORDS * 4, 0);
-        for s in &self.samples {
-            out.extend_from_slice(&s.to_be_bytes());
+        match &self.payload {
+            Payload::Pcm(samples) => {
+                for s in samples {
+                    out.extend_from_slice(&s.to_be_bytes());
+                }
+            }
+            Payload::Opus(packet) => out.extend_from_slice(packet),
         }
     }
 
@@ -168,9 +214,11 @@ impl MediaPacket {
             return Err(ProtoError::Media("no header extension"));
         }
         let csrc = (b[0] & 0x0F) as usize * 4;
-        if b[1] & 0x7F != PAYLOAD_TYPE {
-            return Err(ProtoError::Media("unexpected payload type"));
-        }
+        let opus = match b[1] & 0x7F {
+            PAYLOAD_TYPE => false,
+            PAYLOAD_TYPE_OPUS => true,
+            _ => return Err(ProtoError::Media("unexpected payload type")),
+        };
         let be16 = |i: usize| u16::from_be_bytes([b[i], b[i + 1]]);
         let be32 = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
         let ext = RTP_HEADER_LEN + csrc;
@@ -201,8 +249,30 @@ impl MediaPacket {
         }
         let d = data.ok_or(ProtoError::Media("no presentation time"))?;
 
+        let sample_rate = be32(d + 8);
         let payload = &b[ext_end..];
-        if !payload.len().is_multiple_of(2) || payload.len() / 2 > MAX_FRAMES_PER_PACKET {
+        let payload = if opus {
+            if sample_rate != OPUS_RATE {
+                return Err(ProtoError::Media("Opus at a rate other than 48000"));
+            }
+            Payload::Opus(payload.to_vec())
+        } else {
+            if !payload.len().is_multiple_of(2) {
+                return Err(ProtoError::Length);
+            }
+            Payload::Pcm(
+                payload
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&c| i16::from_be_bytes(c))
+                    .collect(),
+            )
+        };
+        if opus && payload.frames() == 0 {
+            return Err(ProtoError::Media("not an Opus packet"));
+        }
+        if payload.frames() > MAX_FRAMES_PER_PACKET {
             return Err(ProtoError::Length);
         }
         let mut pts = [0u8; 8];
@@ -213,14 +283,9 @@ impl MediaPacket {
             ssrc: be32(8),
             marker: b[1] & 0x80 != 0,
             pts_ns: i64::from_be_bytes(pts),
-            sample_rate: be32(d + 8),
+            sample_rate,
             epoch: be16(d + 12),
-            samples: payload
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|&c| i16::from_be_bytes(c))
-                .collect(),
+            payload,
         })
     }
 }
@@ -247,7 +312,7 @@ mod tests {
             pts_ns: -1_234_567_890_123,
             sample_rate: 48_000,
             epoch: 7,
-            samples: vec![0, 1, -1, i16::MAX, i16::MIN],
+            payload: Payload::Pcm(vec![0, 1, -1, i16::MAX, i16::MIN]),
         }
     }
 
@@ -271,7 +336,7 @@ mod tests {
         for (i, v, why) in [
             (0, 0x40, "version"),
             (0, 0x80, "no extension"),
-            (1, 97, "payload type"),
+            (1, 98, "payload type"),
             (12, 0x00, "profile"),
         ] {
             let mut b = buf.clone();
@@ -292,15 +357,54 @@ mod tests {
     }
 
     #[test]
+    fn test_opus_media_round_trip() {
+        let mut enc =
+            opus_pure::OpusEncoder::new(48_000, 1, opus_pure::Application::Audio).unwrap();
+        let mut opus = vec![0u8; 1200];
+        let n = enc.encode(&[0.1; 960], 960, &mut opus).unwrap();
+        opus.truncate(n);
+        let p = MediaPacket {
+            payload: Payload::Opus(opus),
+            ..packet()
+        };
+        assert_eq!(p.frames(), 960);
+        let mut buf = Vec::new();
+        p.encode(&mut buf);
+        assert_eq!(buf[1], 0x80 | 97);
+        assert_eq!(buf.len(), 36 + n);
+        assert_eq!(MediaPacket::decode(&buf).unwrap(), p);
+
+        // An empty payload, no frames, 60 ms (over the limit), wrong rate.
+        assert!(MediaPacket::decode(&buf[..36]).is_err());
+        let with = |payload: &[u8]| [&buf[..36], payload].concat();
+        assert!(MediaPacket::decode(&with(&[0xFB, 0x00])).is_err());
+        assert!(MediaPacket::decode(&with(&[0xFB, 0x03, 0, 0, 0])).is_err());
+        let mut b = buf.clone();
+        b[25..29].copy_from_slice(&44_100u32.to_be_bytes());
+        assert_eq!(
+            MediaPacket::decode(&b),
+            Err(ProtoError::Media("Opus at a rate other than 48000"))
+        );
+    }
+
+    #[test]
     fn test_control_round_trip() {
         let hello = Control::Hello {
             id: "kitchen-left".into(),
             name: "Kitchen left".into(),
             version: "0.1.0".into(),
+            codecs: CODECS.map(String::from).to_vec(),
         };
         let b = encode_control(&hello);
         assert_eq!(&b[..6], b"ANSP\x01\x00");
         assert_eq!(decode_control(&b).unwrap(), hello);
+        // A speaker from before Opus lists no codecs.
+        let old =
+            b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"name\":\"A\",\"version\":\"0.1.0\"}";
+        match decode_control(old).unwrap() {
+            Control::Hello { codecs, .. } => assert!(codecs.is_empty()),
+            m => panic!("{m:?}"),
+        }
         let welcome = Control::Welcome {
             timesync_port: 9123,
             sample_rate: Some(48_000),

@@ -824,6 +824,37 @@ reconnects. The AES67 stream (`aes67`) has one channel per stream channel. See
 [Snapcast speakers](../guide/snapcast.md), [Network speakers](../guide/network-speakers.md),
 [Sendspin players](../guide/sendspin.md) and [AES67 stream](../guide/aes67.md).
 
+Network speakers and Snapcast clients also carry `codec`: what was chosen, what is really
+sent, and what the speaker takes. `active` is `pcm` when a speaker cannot decode the chosen
+codec.
+
+```json
+{ "id": "rtp:living-left", "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] } }
+```
+
+#### `POST /sinks/codec`
+Choose what a network speaker or Snapcast client is sent: `pcm` (the default), `flac`
+(Snapcast only) or `opus`. The speaker need not be connected. While playing, its stream
+restarts with the new codec after a short gap. The choice is saved.
+
+**Request Body:**
+```json
+{ "sink_id": "rtp:living-left", "codec": "opus" }
+```
+
+**Response:**
+```json
+{
+  "sink_id": "rtp:living-left",
+  "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] }
+}
+```
+
+Returns `400` for a codec the sink does not take or a sink without a choice of codec, and
+`404` for an unknown sink or when that kind of speaker is off in this daemon. See
+[Network speakers](../guide/network-speakers.md#save-bandwidth-opus) and
+[Snapcast speakers](../guide/snapcast.md#save-bandwidth-flac-and-opus).
+
 #### `POST /sinks/default`
 Choose the sink auto routing plays to. `POST /output/select` also sets it, to the selected
 device.

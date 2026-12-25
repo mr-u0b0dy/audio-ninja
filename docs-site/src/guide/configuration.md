@@ -177,6 +177,12 @@ location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
 
+# Network speakers and Snapcast clients that get FLAC or Opus; the others
+# get PCM.
+[[codecs]]
+sink_id = "rtp:living-left"
+codec = "opus"
+
 # Saved layouts; `active_layout` at the top of the file names the one in use.
 # `routes` is its wiring when it was last in use.
 [[saved_layouts]]

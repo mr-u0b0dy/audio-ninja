@@ -1109,6 +1109,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /sinks/codec:
+    post:
+      summary: Choose what a network speaker or Snapcast client is sent
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sink_id, codec]
+              properties:
+                sink_id:
+                  type: string
+                  example: rtp:living-left
+                codec:
+                  $ref: '#/components/schemas/SinkCodec'
+      responses:
+        '200':
+          description: Codec chosen; an open sink changes over with the next audio
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sink_id, codec]
+                properties:
+                  sink_id:
+                    type: string
+                  codec:
+                    $ref: '#/components/schemas/SinkCodecStatus'
+        '400':
+          description: The sink does not take this codec, or has none to choose
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown sink, or that kind of speaker is off in this daemon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /routing:
     get:
       summary: Get speaker routing
@@ -2455,6 +2498,19 @@ components:
             queue:
               type: object
               description: The saved play queue; absent when empty
+            codecs:
+              type: array
+              description: Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none
+              items:
+                type: object
+                required: [sink_id, codec]
+                properties:
+                  sink_id:
+                    type: string
+                    example: rtp:living-left
+                  codec:
+                    type: string
+                    example: opus
             active_layout:
               type: string
               description: Id of the saved layout in use; absent when there is none
@@ -2815,6 +2871,28 @@ components:
           type: string
         is_default:
           type: boolean
+        codec:
+          $ref: '#/components/schemas/SinkCodecStatus'
+
+    SinkCodec:
+      type: string
+      enum: [pcm, flac, opus]
+
+    SinkCodecStatus:
+      type: object
+      description: Only on network speakers and Snapcast clients
+      required: [selected, active, available]
+      properties:
+        selected:
+          $ref: '#/components/schemas/SinkCodec'
+        active:
+          description: What is sent; pcm when the speaker cannot decode the selected codec
+          allOf:
+            - $ref: '#/components/schemas/SinkCodec'
+        available:
+          type: array
+          items:
+            $ref: '#/components/schemas/SinkCodec'
 
     SinkStatus:
       type: object
