@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::{Position3, SpeakerDescriptor, SpeakerLayout};
+use crate::{Position3, SpeakerDescriptor, SpeakerKind, SpeakerLayout};
 
 /// Vector Base Amplitude Panning (VBAP) for object positioning.
 /// Maps a 3D audio object position to speaker gains using the nearest speaker triangle/pair.
@@ -20,8 +20,8 @@ pub fn vbap_stereo(object_pos: &Position3, speakers: &[SpeakerDescriptor]) -> Ve
 
     for i in 0..speakers.len() {
         for j in (i + 1)..speakers.len() {
-            let az_i = speakers[i].position.x.atan2(speakers[i].position.y);
-            let az_j = speakers[j].position.x.atan2(speakers[j].position.y);
+            let az_i = speakers[i].position().x.atan2(speakers[i].position().y);
+            let az_j = speakers[j].position().x.atan2(speakers[j].position().y);
 
             // Check if object is between these two speakers
             let min_az = az_i.min(az_j);
@@ -38,8 +38,8 @@ pub fn vbap_stereo(object_pos: &Position3, speakers: &[SpeakerDescriptor]) -> Ve
     }
 
     let (i, j) = best_pair;
-    let az_i = speakers[i].position.x.atan2(speakers[i].position.y);
-    let az_j = speakers[j].position.x.atan2(speakers[j].position.y);
+    let az_i = speakers[i].position().x.atan2(speakers[i].position().y);
+    let az_j = speakers[j].position().x.atan2(speakers[j].position().y);
 
     // Linear panning between the two speakers
     let span = (az_j - az_i).abs();
@@ -100,386 +100,125 @@ pub fn upmix_channels(input: &[Vec<f32>], target_count: usize) -> Vec<Vec<f32>> 
     downmix_channels(input, target_count)
 }
 
-/// Map ITU layout names to speaker descriptors.
-pub fn layout_from_name(name: &str) -> Option<SpeakerLayout> {
-    use crate::SpeakerRole::*;
-    use std::time::Duration;
+/// Preset speakers: `(id, name, label, azimuth, elevation)`, azimuth in the
+/// app's convention (positive to the right). Ids are the ones v0.1 used, so
+/// routes saved against them keep working.
+type PresetSpeaker = (&'static str, &'static str, &'static str, f32, f32);
 
-    let speakers = match name {
-        "2.0" | "stereo" => vec![
-            SpeakerDescriptor {
-                id: "FL".into(),
-                role: FrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "FR".into(),
-                role: FrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-        ],
-        "5.1" => vec![
-            SpeakerDescriptor {
-                id: "FL".into(),
-                role: FrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "FR".into(),
-                role: FrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "C".into(),
-                role: Center,
-                position: Position3 {
-                    x: 0.0,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "LFE".into(),
-                role: Subwoofer,
-                position: Position3 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: -0.5,
-                },
-                max_spl_db: 120.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "SL".into(),
-                role: SideLeft,
-                position: Position3 {
-                    x: -1.0,
-                    y: -0.5,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "SR".into(),
-                role: SideRight,
-                position: Position3 {
-                    x: 1.0,
-                    y: -0.5,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-        ],
-        "2.1" => vec![
-            SpeakerDescriptor {
-                id: "FL".into(),
-                role: FrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "FR".into(),
-                role: FrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "LFE".into(),
-                role: Subwoofer,
-                position: Position3 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: -0.5,
-                },
-                max_spl_db: 120.0,
-                latency: Duration::ZERO,
-            },
-        ],
-        "3.1" => vec![
-            SpeakerDescriptor {
-                id: "FL".into(),
-                role: FrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "FR".into(),
-                role: FrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "C".into(),
-                role: Center,
-                position: Position3 {
-                    x: 0.0,
-                    y: 1.0,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "LFE".into(),
-                role: Subwoofer,
-                position: Position3 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: -0.5,
-                },
-                max_spl_db: 120.0,
-                latency: Duration::ZERO,
-            },
-        ],
-        "4.0" | "quad" => vec![
-            SpeakerDescriptor {
-                id: "FL".into(),
-                role: FrontLeft,
-                position: Position3 {
-                    x: -0.707,
-                    y: 0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "FR".into(),
-                role: FrontRight,
-                position: Position3 {
-                    x: 0.707,
-                    y: 0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "RL".into(),
-                role: RearLeft,
-                position: Position3 {
-                    x: -0.707,
-                    y: -0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-            SpeakerDescriptor {
-                id: "RR".into(),
-                role: RearRight,
-                position: Position3 {
-                    x: 0.707,
-                    y: -0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            },
-        ],
-        "5.1.2" => {
-            let mut spk = layout_from_name("5.1").unwrap().speakers;
-            spk.push(SpeakerDescriptor {
-                id: "TFL".into(),
-                role: TopFrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "TFR".into(),
-                role: TopFrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk
+const FRONT: [PresetSpeaker; 2] = [
+    ("FL", "Front left", "M+030", -30.0, 0.0),
+    ("FR", "Front right", "M-030", 30.0, 0.0),
+];
+const CENTRE: PresetSpeaker = ("C", "Centre", "M+000", 0.0, 0.0);
+const LFE: PresetSpeaker = ("LFE", "Subwoofer", "LFE1", -45.0, -30.0);
+const SIDES_5_1: [PresetSpeaker; 2] = [
+    ("SL", "Side left", "M+110", -110.0, 0.0),
+    ("SR", "Side right", "M-110", 110.0, 0.0),
+];
+const SIDES_7_1: [PresetSpeaker; 2] = [
+    ("SL", "Side left", "M+090", -90.0, 0.0),
+    ("SR", "Side right", "M-090", 90.0, 0.0),
+];
+const REARS: [PresetSpeaker; 2] = [
+    ("RL", "Rear left", "M+135", -135.0, 0.0),
+    ("RR", "Rear right", "M-135", 135.0, 0.0),
+];
+const TOP_FRONT: [PresetSpeaker; 2] = [
+    ("TFL", "Top front left", "U+045", -45.0, 45.0),
+    ("TFR", "Top front right", "U-045", 45.0, 45.0),
+];
+const TOP_REAR: [PresetSpeaker; 2] = [
+    ("TRL", "Top rear left", "U+135", -135.0, 45.0),
+    ("TRR", "Top rear right", "U-135", 135.0, 45.0),
+];
+const WIDES: [PresetSpeaker; 2] = [
+    ("WL", "Wide left", "M+060", -60.0, 0.0),
+    ("WR", "Wide right", "M-060", 60.0, 0.0),
+];
+const TOP_SIDES: [PresetSpeaker; 2] = [
+    ("TSL", "Top side left", "U+090", -90.0, 45.0),
+    ("TSR", "Top side right", "U-090", 90.0, 45.0),
+];
+
+/// The preset names [`layout_from_name`] knows (aliases included).
+pub const PRESET_NAMES: &[&str] = &[
+    "stereo", "2.0", "2.1", "3.1", "quad", "4.0", "5.1", "5.1.2", "7.1", "7.1.4", "9.1.6",
+];
+
+fn preset_speakers(name: &str) -> Option<Vec<PresetSpeaker>> {
+    let mut v: Vec<PresetSpeaker> = Vec::new();
+    match name {
+        "2.0" | "stereo" => v.extend(FRONT),
+        "2.1" => {
+            v.extend(FRONT);
+            v.push(LFE);
         }
-        "7.1" => {
-            let mut spk = layout_from_name("5.1").unwrap().speakers;
-            spk.push(SpeakerDescriptor {
-                id: "RL".into(),
-                role: RearLeft,
-                position: Position3 {
-                    x: -0.707,
-                    y: -0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "RR".into(),
-                role: RearRight,
-                position: Position3 {
-                    x: 0.707,
-                    y: -0.707,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk
+        "3.1" => {
+            v.extend(FRONT);
+            v.extend([CENTRE, LFE]);
         }
-        "7.1.4" => {
-            let mut spk = layout_from_name("7.1").unwrap().speakers;
-            spk.push(SpeakerDescriptor {
-                id: "TFL".into(),
-                role: TopFrontLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: 0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "TFR".into(),
-                role: TopFrontRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: 0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "TRL".into(),
-                role: TopRearLeft,
-                position: Position3 {
-                    x: -0.5,
-                    y: -0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "TRR".into(),
-                role: TopRearRight,
-                position: Position3 {
-                    x: 0.5,
-                    y: -0.5,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk
+        "4.0" | "quad" => v.extend([
+            ("FL", "Front left", "M+045", -45.0, 0.0),
+            ("FR", "Front right", "M-045", 45.0, 0.0),
+            REARS[0],
+            REARS[1],
+        ]),
+        "5.1" | "5.1.2" => {
+            v.extend(FRONT);
+            v.extend([CENTRE, LFE]);
+            v.extend(SIDES_5_1);
+            if name == "5.1.2" {
+                v.extend(TOP_FRONT);
+            }
         }
-        "9.1.6" => {
-            let mut spk = layout_from_name("7.1.4").unwrap().speakers;
-            // Add wide left/right at ±60 degrees
-            spk.push(SpeakerDescriptor {
-                id: "WL".into(),
-                role: Custom("WideLeft".to_string()),
-                position: Position3 {
-                    x: -0.866,
-                    y: 0.5,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "WR".into(),
-                role: Custom("WideRight".to_string()),
-                position: Position3 {
-                    x: 0.866,
-                    y: 0.5,
-                    z: 0.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            // Add top side left/right
-            spk.push(SpeakerDescriptor {
-                id: "TSL".into(),
-                role: Custom("TopSideLeft".to_string()),
-                position: Position3 {
-                    x: -1.0,
-                    y: 0.0,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk.push(SpeakerDescriptor {
-                id: "TSR".into(),
-                role: Custom("TopSideRight".to_string()),
-                position: Position3 {
-                    x: 1.0,
-                    y: 0.0,
-                    z: 1.0,
-                },
-                max_spl_db: 110.0,
-                latency: Duration::ZERO,
-            });
-            spk
+        "7.1" | "7.1.4" | "9.1.6" => {
+            v.extend(FRONT);
+            v.extend([CENTRE, LFE]);
+            v.extend(SIDES_7_1);
+            v.extend(REARS);
+            if name != "7.1" {
+                v.extend(TOP_FRONT);
+                v.extend(TOP_REAR);
+            }
+            if name == "9.1.6" {
+                v.extend(WIDES);
+                v.extend(TOP_SIDES);
+            }
         }
         _ => return None,
-    };
+    }
+    Some(v)
+}
+
+/// Map ITU layout names to speaker layouts. Every speaker gets its v0.1 id,
+/// a name, its ITU-R BS.2051 label and its nominal position at 1 m; the
+/// layout records the preset in `based_on`.
+pub fn layout_from_name(name: &str) -> Option<SpeakerLayout> {
+    let speakers = preset_speakers(name)?
+        .into_iter()
+        .map(|(id, display, label, azimuth, elevation)| {
+            let sub = label.starts_with("LFE");
+            SpeakerDescriptor {
+                id: id.into(),
+                name: display.into(),
+                label: Some(label.into()),
+                kind: if sub {
+                    SpeakerKind::Subwoofer
+                } else {
+                    SpeakerKind::FullRange
+                },
+                azimuth,
+                elevation,
+                distance: crate::layout::DEFAULT_DISTANCE_M,
+                max_spl_db: if sub { 120.0 } else { 110.0 },
+                latency: std::time::Duration::ZERO,
+            }
+        })
+        .collect();
 
     Some(SpeakerLayout {
         name: name.into(),
+        based_on: Some(name.into()),
         speakers,
     })
 }

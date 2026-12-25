@@ -19,7 +19,12 @@ use crate::processing::ProcessingConfig;
 /// - 1: layout, default sink, routes, processing.
 /// - 2: adds the `[api]` section (bind address, port, loopback token rule).
 ///   A version 1 file reads as version 2 with the `[api]` defaults.
-pub const CONFIG_VERSION: u32 = 2;
+/// - 3: layout model v2. Each layout speaker has an id, name, optional
+///   ITU-R BS.2051 label, kind and an azimuth/elevation/distance position;
+///   the layout records `based_on`. Older speakers (`role` and a Cartesian
+///   `position`) are converted on reading, keeping their ids, so routes are
+///   unchanged.
+pub const CONFIG_VERSION: u32 = 3;
 
 /// How the HTTP API is reached. Command-line flags win over these.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -102,6 +107,15 @@ impl Default for DaemonConfig {
 fn migrate(mut cfg: DaemonConfig) -> DaemonConfig {
     // 1 -> 2: `[api]` is new; its defaults (loopback only) are what version 1
     // daemons did, so nothing else changes.
+    // 2 -> 3: the speakers themselves were converted while reading (see
+    // `SpeakerDescriptor`). A layout named after a preset came from it.
+    if cfg.version < 3 {
+        if let Some(layout) = cfg.layout.as_mut() {
+            if layout.based_on.is_none() && SpeakerLayout::from_preset(&layout.name).is_some() {
+                layout.based_on = Some(layout.name.clone());
+            }
+        }
+    }
     if cfg.version < CONFIG_VERSION {
         cfg.version = CONFIG_VERSION;
     }

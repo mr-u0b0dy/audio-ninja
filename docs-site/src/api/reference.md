@@ -186,58 +186,98 @@ Get statistics for a specific speaker.
 
 ### Layout Configuration
 
+A layout is a list of speakers. Each speaker has:
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable key, chosen by you: 1–64 letters, digits, `-`, `_` or `.`, starting with a letter or digit. Routes, calibration and meters refer to it, so it stays the same when you rename or move the speaker. |
+| `name` | Display name (defaults to the id). |
+| `label` | Optional ITU-R BS.2051 position label: `M+030` (ear height, 30° left), `U-045` (upper layer, 45° right), `T+000` (overhead), `B+000` (below), `LFE1`–`LFE4`. Each label once per layout. |
+| `kind` | `full_range` or `subwoofer`. A speaker labelled `LFE…` is a subwoofer. |
+| `azimuth` | Degrees from straight ahead, **positive to the right**, −180 to 180. Note that BS.2051 labels count the other way: `M+030` is at azimuth −30. |
+| `elevation` | Degrees, positive up, −90 to 90. |
+| `distance` | Metres from the listening position, above 0 and at most 100. |
+| `max_spl_db`, `latency` | Maximum level and fixed latency (seconds). |
+
+A layout holds 1 to 64 speakers. `based_on` names the preset it started from, if any.
+
 #### `GET /layout`
-Get current speaker layout.
+Get the current speaker layout.
 
 **Response:**
 ```json
 {
+  "name": "5.1",
+  "based_on": "5.1",
   "speakers": [
     {
+      "id": "FL",
+      "name": "Front left",
+      "label": "M+030",
+      "kind": "full_range",
       "azimuth": -30.0,
       "elevation": 0.0,
-      "distance": 2.0
-    },
-    {
-      "azimuth": 30.0,
-      "elevation": 0.0,
-      "distance": 2.0
+      "distance": 1.0,
+      "max_spl_db": 110.0,
+      "latency": 0.0,
+      "role": "FrontLeft",
+      "position": { "x": -0.5, "y": 0.866, "z": 0.0 }
     }
   ]
 }
 ```
+
+`role` and the Cartesian `position` (x right, y front, z up, in metres) are derived from
+the fields above and kept for clients written before layout model v2. Custom speakers
+without a standard label report `{"Custom": "<id>"}` as their role.
 
 **Error:** `404 Not Found` if no layout is configured
 
 #### `POST /layout`
-Set speaker layout from preset or custom positions.
+Set the speaker layout from a preset or from your own speakers. The answer is the new
+layout, as `GET /layout` returns it.
 
-**Request Body:**
+**From a preset:**
 ```json
-{
-  "preset": "stereo"
-}
+{ "preset": "5.1" }
 ```
 
-Supported presets: `stereo`, `5.1`, `7.1`, `7.1.4`, `9.1.6`
+Presets: `stereo` (or `2.0`), `2.1`, `3.1`, `quad` (or `4.0`), `5.1`, `5.1.2`, `7.1`,
+`7.1.4`, `9.1.6`. Their speaker ids (`FL`, `FR`, `C`, `LFE`, `SL`, `SR`, `RL`, `RR`,
+`TFL`, `TFR`, `TRL`, `TRR`, `WL`, `WR`, `TSL`, `TSR`) are the same as before layout
+model v2, so existing routes keep working. An optional `name` renames the layout.
 
-Or custom layout:
+**Your own speakers** (optionally `based_on` a preset, to record where you started):
 ```json
 {
+  "name": "Living room",
+  "based_on": "5.1",
   "speakers": [
-    {
-      "speaker_id": "550e8400-e29b-41d4-a716-446655440000",
-      "azimuth": -30.0,
-      "elevation": 0.0,
-      "distance": 2.0
-    }
+    { "id": "left", "name": "Bookshelf left", "label": "M+030", "azimuth": -28.0, "elevation": 0.0, "distance": 2.6 },
+    { "id": "right", "name": "Bookshelf right", "label": "M-030", "azimuth": 31.0, "distance": 2.5 },
+    { "id": "sub", "label": "LFE1", "distance": 2.8 },
+    { "id": "kitchen", "name": "Kitchen", "azimuth": 135.0, "distance": 5.5 }
   ]
 }
 ```
 
-**Response:** `200 OK`
+A speaker needs an `azimuth` or a `label`; with only a label it is placed at the label's
+nominal position (ear height 0°, upper layer 30°, overhead 90°, below −30°). `elevation`
+defaults to 0 and `distance` to 1 m. Azimuths outside −180..180 are wrapped (330 becomes
+−30).
 
-**Error:** `400 Bad Request` for invalid preset
+Routes are keyed by speaker id: renaming, moving or relabelling a speaker keeps its
+routes. Routes for ids that are no longer in the layout are dropped.
+
+The v0.1 request shape is still accepted: `speaker_id` instead of `id`, which then also
+becomes the name.
+
+**Response:** `200 OK` with the layout
+
+**Error:** `400 Bad Request` with an `error` message for an unknown preset, more than 64
+speakers, a repeated id or label, an invalid id or label, an `LFE` label on a full-range
+speaker, a speaker with neither azimuth nor label, or a position out of range. The
+current layout is left as it was.
 
 ### Transport Control
 
@@ -749,7 +789,8 @@ An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients 
 A **stereo zone** is a sink that can only play stereo (an HTTP stream today; DLNA and Cast
 speakers later). It never gets speakers routed to it one by one: it always plays the whole
 layout folded into two channels (fronts at full level, centre and same-side surrounds and
-heights at −3 dB, LFE left out). Zones play next to the routed speakers, or next to the
+heights at −3 dB, subwoofers left out). Each speaker's side and level come from its
+BS.2051 label, or from its position when it has none, so custom speaker ids work too. Zones play next to the routed speakers, or next to the
 default sink in auto routing. See [HTTP audio streams](../guide/http-stream.md).
 
 #### `GET /zones`
