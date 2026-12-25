@@ -836,6 +836,11 @@ impl DlnaServer {
         let now = Instant::now();
         let mut found = 0;
         for hit in &hits {
+            // The renderer this process is itself (a receiver) is not a
+            // speaker to send to.
+            if crate::receiver::dlna::is_own_udn(&hit.udn) {
+                continue;
+            }
             let Ok(url) = Url::parse(&hit.location) else {
                 continue;
             };
