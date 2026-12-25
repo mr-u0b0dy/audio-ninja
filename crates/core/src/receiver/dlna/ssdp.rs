@@ -96,7 +96,7 @@ impl Advertiser {
 }
 
 impl Drop for Advertiser {
-    /// Says goodbye, which takes at most [`POLL`].
+    /// Says goodbye, which takes a fraction of a second.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(t) = self.thread.take() {
