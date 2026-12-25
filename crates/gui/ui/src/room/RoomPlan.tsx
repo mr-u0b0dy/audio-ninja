@@ -63,7 +63,7 @@ export function RoomPlan({
       Home: 0,
       End: marks.length - 1,
     }[event.key];
-    if (to === undefined) return;
+    if (to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     const next = marks[Math.min(marks.length - 1, Math.max(0, to))];
     if (!next) return;

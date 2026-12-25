@@ -38,16 +38,20 @@ export function Seek({ player: { seek } }: { player: Player }) {
     [],
   );
 
+  const followAgain = useCallback(() => {
+    clearTimeout(later.current);
+    later.current = setTimeout(() => {
+      setWanted(null);
+    }, SETTLE_MS);
+  }, []);
+
   const go = useCallback(
     async (seconds: number) => {
       clearTimeout(later.current);
       await seek(seconds * rate);
-      clearTimeout(later.current);
-      later.current = setTimeout(() => {
-        setWanted(null);
-      }, SETTLE_MS);
+      followAgain();
     },
-    [seek, rate],
+    [seek, rate, followAgain],
   );
 
   // React's onChange is the DOM's `input`, sent all along a drag. The DOM's `change` comes once,
@@ -81,7 +85,7 @@ export function Seek({ player: { seek } }: { player: Player }) {
           const by = { ArrowRight: STEP, ArrowUp: STEP, ArrowLeft: -STEP, ArrowDown: -STEP }[
             event.key
           ];
-          if (by === undefined) return;
+          if (by === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
           event.preventDefault();
           const to = Math.min(length, Math.max(0, shown + by));
           setWanted(to);
@@ -92,6 +96,8 @@ export function Seek({ player: { seek } }: { player: Player }) {
           clearTimeout(later.current);
           setWanted(Number(event.target.value));
         }}
+        // Let go where the drag began, the DOM has no `change` to tell.
+        onPointerUp={followAgain}
       />
       <span className="seek__times tabular" aria-hidden="true">
         <span>{formatTime(shown)}</span>

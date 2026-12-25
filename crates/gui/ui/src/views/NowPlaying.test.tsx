@@ -154,6 +154,18 @@ describe('the position', () => {
     expect(slider()).toHaveAttribute('aria-valuetext', '3:00 of 4:05');
   });
 
+  it('follows the daemon after a drag that ends where it began', async () => {
+    load();
+    await open();
+    fireEvent.input(slider(), { target: { value: '180' } });
+    fireEvent.input(slider(), { target: { value: '93' } });
+    fireEvent.pointerUp(slider());
+    await waitFor(() => {
+      expect(slider()).toHaveAttribute('aria-valuetext', '1:32 of 4:05');
+    });
+    expect(seeks).toEqual([]);
+  });
+
   it('moves 5 seconds a key, and goes there once the key rests', async () => {
     load();
     await open();
