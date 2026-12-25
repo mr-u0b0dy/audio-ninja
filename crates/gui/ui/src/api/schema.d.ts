@@ -2856,6 +2856,184 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What phones and apps can play to, who is sending, and the policy
+         * @description Receivers are off until turned on. Each listens on a port of its own for devices on the local network, without the API token; the API is not on that port.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The receivers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReceiversView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Set what happens when a sender starts while something plays (saved) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        policy: components["schemas"]["TakeoverPolicy"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The receivers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReceiversView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receivers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `dlna` */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One receiver */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `dlna` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The receiver */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Receiver"];
+                    };
+                };
+                /** @description No such receiver */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Turn a receiver on or off, or change its name or port (saved)
+         * @description A new name or port restarts it, which stops what it plays.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `dlna` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        /** @description What senders call it */
+                        name?: string;
+                        port?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The receiver */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Receiver"];
+                    };
+                };
+                /** @description Bad name or port */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such receiver */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It cannot listen on the port; everything stays as it was */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dlna": {
         parameters: {
             query?: never;
@@ -3402,7 +3580,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -3418,7 +3596,7 @@ export interface components {
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
              *     `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-             *     `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+             *     `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
             data: Record<string, never>;
@@ -3931,6 +4109,8 @@ export interface components {
                 http_streams?: Record<string, never>[];
                 /** @description The saved play queue; absent when empty */
                 queue?: Record<string, never>;
+                /** @description The takeover policy and each receiver's settings; absent until one is set up */
+                receivers?: Record<string, never>;
                 /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */
                 codecs?: {
                     /** @example rtp:living-left */
@@ -4222,6 +4402,58 @@ export interface components {
             zones: string[];
             /** @description Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or has not been seen lately). Absent when empty. */
             warnings?: string[];
+        };
+        /**
+         * @description last_wins: a new sender takes over whatever plays. keep_playing: it is refused until that is paused, stopped or over.
+         * @enum {string}
+         */
+        TakeoverPolicy: "last_wins" | "keep_playing";
+        Receiver: {
+            /** @example dlna */
+            id: string;
+            /** @example DLNA / UPnP */
+            label: string;
+            enabled: boolean;
+            /**
+             * @description waiting: on, nobody is sending. active: what it received is playing or paused. error: on, but it could not start.
+             * @enum {string}
+             */
+            state: "off" | "waiting" | "active" | "error";
+            /** @example Living room */
+            name: string;
+            /** @example 49210 */
+            port: number;
+            /**
+             * @description Where it listens, while it runs
+             * @example 0.0.0.0:49210
+             */
+            address?: string;
+            /** @description Why apps may not find it, though it runs */
+            warning?: string;
+            /** @description Why it could not start */
+            last_error?: string;
+        };
+        ReceiversView: {
+            policy: components["schemas"]["TakeoverPolicy"];
+            /** @description Who sends what is playing or paused */
+            active: {
+                /** @example dlna */
+                receiver: string;
+                sender: {
+                    /** @example 192.168.1.9 */
+                    address: string;
+                    /** @description What the sender calls itself */
+                    name?: string;
+                };
+                track: {
+                    title?: string;
+                    artist?: string;
+                    album?: string;
+                    /** Format: int64 */
+                    duration_ms?: number;
+                };
+            } | null;
+            receivers: components["schemas"]["Receiver"][];
         };
         DlnaRenderer: {
             /**

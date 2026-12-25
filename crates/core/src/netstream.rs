@@ -16,6 +16,11 @@
 //!   up to 8 s, and gives up after [`NetStreamOptions::max_retries`]
 //!   attempts in a row (after one retry, if no audio has come yet). A stream with a declared length ends at its end, so
 //!   a URL can be a track in the play queue.
+//! - **Tracks without a length** ([`NetStreamOptions::finite`]): a sender's
+//!   track (`receiver`) ends when its body ends even if no length was
+//!   declared, and after a dropped connection it carries on where it was.
+//!   [`NetStreamOptions::start_ms`] starts inside the track. Both decode
+//!   and drop the audio before that point.
 //! - **ICY metadata** ([`IcyReader`]): the de-facto SHOUTcast/Icecast
 //!   protocol: with `Icy-MetaData: 1` sent, the server answers
 //!   `icy-metaint: N` and puts a metadata block after every N audio bytes:
@@ -82,6 +87,11 @@ pub struct NetStreamOptions {
     pub max_retry_delay: Duration,
     /// Longest [`NetStream::open`] waits for the first audio.
     pub open_timeout: Duration,
+    /// This is a track, not a live stream: it ends when its body ends, and
+    /// a reconnect goes on from where the audio stopped.
+    pub finite: bool,
+    /// Skip this much audio at the start.
+    pub start_ms: u64,
 }
 
 impl Default for NetStreamOptions {
@@ -92,6 +102,8 @@ impl Default for NetStreamOptions {
             first_retry: Duration::from_millis(500),
             max_retry_delay: Duration::from_secs(8),
             open_timeout: Duration::from_secs(15),
+            finite: false,
+            start_ms: 0,
         }
     }
 }
@@ -207,6 +219,7 @@ impl NetStream {
             opts: opts.clone(),
             shared: shared.clone(),
             stop: stop.clone(),
+            pushed: 0,
         };
         thread::Builder::new()
             .name("netstream".into())
@@ -363,6 +376,8 @@ struct Worker {
     opts: NetStreamOptions,
     shared: Arc<Shared>,
     stop: Arc<AtomicBool>,
+    /// Frames put in the ring so far.
+    pushed: u64,
 }
 
 /// How one connection ended.
@@ -524,6 +539,14 @@ impl Worker {
         o.resampler = (info.sample_rate != o.info.sample_rate)
             .then(|| Resampler::new(info.sample_rate, o.info.sample_rate, o.info.channels));
 
+        // Where this connection's audio starts to count: the asked-for start,
+        // and after a drop of a finite stream, where it stopped.
+        let mut skip = match (self.opts.finite, self.pushed) {
+            (true, pushed) => self.start_frames(&o.info) + pushed,
+            (false, 0) => self.start_frames(&o.info),
+            (false, _) => 0,
+        };
+
         let mut played = false;
         loop {
             if self.stopped() {
@@ -540,12 +563,24 @@ impl Worker {
                         Some(r) => r.process(&block),
                         None => block,
                     };
+                    let block = match skip {
+                        0 => block,
+                        n if n >= block.frame_len() as u64 => {
+                            skip -= block.frame_len() as u64;
+                            continue;
+                        }
+                        n => {
+                            skip = 0;
+                            drop_frames(block, n as usize)
+                        }
+                    };
                     if !self.push(&mut o.producer, &block) {
                         return ConnectionEnd::Stopped;
                     }
+                    self.pushed += block.frame_len() as u64;
                     played = true;
                 }
-                Ok(None) if length.is_some() => return ConnectionEnd::Complete,
+                Ok(None) if length.is_some() || self.opts.finite => return ConnectionEnd::Complete,
                 Ok(None) => {
                     return ConnectionEnd::Dropped {
                         error: "the stream ended".into(),
@@ -560,6 +595,10 @@ impl Worker {
                 }
             }
         }
+    }
+
+    fn start_frames(&self, info: &MediaInfo) -> u64 {
+        self.opts.start_ms.saturating_mul(info.sample_rate as u64) / 1000
     }
 
     /// Push a block, waiting while the ring is full. `false` if stopped.
@@ -590,6 +629,14 @@ impl Worker {
     }
 }
 
+/// `block` without its first `n` frames.
+fn drop_frames(mut block: AudioBlock, n: usize) -> AudioBlock {
+    for ch in &mut block.channels {
+        ch.drain(..n.min(ch.len()));
+    }
+    block
+}
+
 /// Makes a `Send` reader `Sync` (symphonia's sources must be), by owning
 /// it: reads go through `&mut self`, so the lock is never contended.
 struct Exclusive<R>(Mutex<R>);
@@ -607,7 +654,9 @@ impl<R: Read> Read for Exclusive<R> {
 pub fn extension_for(mime: &str) -> Option<&'static str> {
     Some(match mime {
         "audio/mpeg" | "audio/mp3" | "audio/mpeg3" | "audio/x-mpeg" => "mp3",
-        "audio/aac" | "audio/aacp" | "audio/x-aac" | "audio/x-aacp" => "aac",
+        "audio/aac" | "audio/aacp" | "audio/x-aac" | "audio/x-aacp" | "audio/vnd.dlna.adts" => {
+            "aac"
+        }
         "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "m4a",
         "audio/ogg" | "application/ogg" | "audio/vorbis" | "audio/x-ogg" => "ogg",
         "audio/opus" => "opus",

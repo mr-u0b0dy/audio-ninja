@@ -180,6 +180,16 @@ location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
 
+# What phones and apps can play to (see Play from your phone). All are off
+# unless turned on; `identity` is made by the daemon.
+[receivers]
+policy = "last_wins"
+
+[receivers.dlna]
+enabled = true
+name = "Living room"
+identity = "119da4f2-d32d-46d7-b87a-1654e88e3f2d"
+
 # Network speakers and Snapcast clients that get FLAC or Opus; the others
 # get PCM.
 [[codecs]]

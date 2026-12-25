@@ -4,6 +4,8 @@ Audio Ninja can play your room on DLNA/UPnP speakers and receivers ("renderers")
 included. Each one is a **stereo zone**: it plays the whole layout folded into two channels,
 next to your other speakers. It does not get speakers routed to it one by one.
 
+To play from your phone *to* Audio Ninja, see [Play from your phone](receivers.md).
+
 ::: tip Tested in simulation / loopback only
 DLNA support is tested against a simulated renderer that answers like a Sonos player and
 fetches its stream over HTTP on the same machine. It has not been tried on real speakers yet,

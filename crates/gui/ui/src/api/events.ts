@@ -16,6 +16,7 @@ export interface TopicData {
   calibration: Schemas['CalibrationStatus'];
   config: Schemas['ConfigEvent'];
   queue: Schemas['QueueView'];
+  receivers: Schemas['ReceiversView'];
 }
 export type Topic = keyof TopicData;
 export type TopicEvent = { [T in Topic]: { type: T; seq: number; data: TopicData[T] } }[Topic];
@@ -29,6 +30,7 @@ export const STATE_TOPICS = [
   'calibration',
   'config',
   'queue',
+  'receivers',
 ] as const satisfies readonly Exclude<Topic, 'meters'>[];
 
 const TOPICS: ReadonlySet<string> = new Set<Topic>([...STATE_TOPICS, 'meters']);
