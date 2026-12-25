@@ -47,7 +47,7 @@ struct Args {
     #[arg(short, long, value_name = "ID")]
     output: Option<String>,
 
-    /// What to play: channel:<speaker id> (like channel:FL), stereo_zone (a
+    /// What to play: channel:SPEAKER (like channel:FL), stereo_zone (a
     /// stereo mix of the whole layout) or binaural (the whole layout on
     /// headphones) [default: the channel the daemon wires to this speaker]
     #[arg(short, long, value_name = "MODE")]
