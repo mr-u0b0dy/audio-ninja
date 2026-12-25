@@ -54,7 +54,8 @@ Speakers appear as outputs once they have said hello:
 audio-ninja sinks list
 ```
 
-In the GUI, open **Speakers → Wiring** and pick the speaker as the output. From the
+In the app, open **Room**, press what a speaker of your layout plays on and pick the network
+speaker (in the previous GUI: **Speakers → Wiring**). From the
 command line, a network speaker always uses channel 0:
 
 ```bash

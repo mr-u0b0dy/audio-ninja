@@ -75,7 +75,9 @@ export function SpeakerPanel({
           ))}
         </select>
         <p id={`${id}-position-hint`} className="room-hint">
-          Choosing one moves the speaker there.
+          {label === undefined
+            ? 'Choosing one moves the speaker there.'
+            : 'Content made for this spot plays here directly. Choosing another moves the speaker.'}
         </p>
       </div>
       <div className="editor-place">

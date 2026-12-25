@@ -1,8 +1,8 @@
 /**
  * Which output each speaker plays on, in the words the Room view uses, and the changes to it.
  *
- * Wired automatically, the speakers take the channels of one output in the layout's order. Wired
- * by hand, each has a route or is silent. The daemon takes all routes at once, so changing one
+ * Wired automatically, the speakers share the channels of one output, and what a speaker without a
+ * channel would play goes to the others. Wired by hand, each has a route or is silent. The daemon takes all routes at once, so changing one
  * speaker of an automatic wiring writes down the others too.
  */
 import type { Schemas } from '../api';
@@ -48,6 +48,7 @@ export type WiringState =
   | 'missing'
   /** Known, but it isn't connected or reports a problem. */
   | 'trouble'
+  /** It plays nothing: no route, or no channel left in an automatic wiring. */
   | 'unwired';
 
 export interface WiredSpeaker {
@@ -91,13 +92,32 @@ function channelText(sink: Sink | undefined, channel: number): string {
   return sink && sink.capabilities.max_channels <= 1 ? '' : `, channel ${channel + 1}`;
 }
 
-/** How many channels an automatic wiring has to give out. */
-function autoChannels({ sinks, defaultSink, active }: WiringSource): number {
-  return (
+const BED = ['M+030', 'M-030', 'M+000', 'LFE1'];
+/** What the channels of an ordinary output with 1 to 8 of them are for, in order. */
+const USUAL: Record<number, readonly string[]> = {
+  1: ['M+000'],
+  2: ['M+030', 'M-030'],
+  3: ['M+030', 'M-030', 'M+000'],
+  4: ['M+030', 'M-030', 'M+135', 'M-135'],
+  5: ['M+030', 'M-030', 'M+000', 'M+110', 'M-110'],
+  6: [...BED, 'M+110', 'M-110'],
+  7: [...BED, 'M+180', 'M+110', 'M-110'],
+  8: [...BED, 'M+135', 'M-135', 'M+090', 'M-090'],
+};
+
+/**
+ * The channel of the default output each speaker gets when wired automatically, or null when there
+ * is none left: `auto_channels` in `crates/core/src/spatial.rs`. The API doesn't tell.
+ */
+export function autoChannels({ layout, sinks, defaultSink, active }: WiringSource) {
+  const channels =
     active.find((s) => s.id === defaultSink)?.channels ??
     sinks.find((s) => s.id === defaultSink)?.channels ??
-    0
-  );
+    0;
+  const usual = USUAL[channels] ?? [];
+  const own = layout.speakers.map(({ label }) => usual.indexOf(label ?? ''));
+  if (own.every((channel) => channel >= 0)) return own;
+  return layout.speakers.map((_, index) => (index < channels ? index : null));
 }
 
 export function wiringOf(source: WiringSource): Wiring {
@@ -108,7 +128,6 @@ export function wiringOf(source: WiringSource): Wiring {
   const autoName = auto ? outputName(auto) : null;
   const channels = autoChannels(source);
   const routes = chosenRoutes(source);
-  const folded = layout.speakers.length > channels;
 
   const speakers = layout.speakers.map(({ id, name }, index): WiredSpeaker => {
     const none = { id, name, trimDb: 0, delayMs: 0, route: null };
@@ -116,10 +135,14 @@ export function wiringOf(source: WiringSource): Wiring {
       if (!auto || !autoName) {
         return { ...none, state: 'missing', output: defaultSink ?? '', problem: 'No output' };
       }
+      const channel = channels[index] ?? null;
+      if (channel === null) {
+        return { ...none, state: 'unwired', output: autoName.text, problem: 'No channel left' };
+      }
       return {
         ...none,
         state: autoName.trouble ? 'trouble' : 'ok',
-        output: autoName.text + (folded ? ', mixed' : channelText(auto, index)),
+        output: autoName.text + channelText(auto, channel),
         problem: autoName.trouble && sentence(autoName.trouble),
       };
     }
@@ -156,7 +179,7 @@ export interface WiringChange {
 
 export interface NewRoutes {
   routes: Route[];
-  /** Other speakers that play now and won't afterwards: an automatic mix has no routes. */
+  /** Other speakers without a channel, whose sound the rest plays until now. */
   silenced: string[];
   /** Other speakers whose missing output the daemon would refuse: their wiring is dropped. */
   dropped: string[];
@@ -174,9 +197,11 @@ export function changeRoutes(
 
   if (source.speakers.routing_mode === 'auto') {
     const auto = sinks.find((s) => s.id === defaultSink);
-    layout.speakers.forEach(({ id }, channel) => {
+    const channels = autoChannels(source);
+    layout.speakers.forEach(({ id }, index) => {
       if (id === speakerId) return;
-      if (auto && canCarrySpeakers(auto) && channel < auto.capabilities.max_channels) {
+      const channel = channels[index] ?? null;
+      if (auto && canCarrySpeakers(auto) && channel !== null) {
         result.routes.push({
           speaker_id: id,
           sink_id: auto.id,

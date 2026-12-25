@@ -3,7 +3,7 @@ import type { SubmitEvent } from 'react';
 
 import { useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
-import { canCarrySpeakers, changeRoutes, outputName } from '../../room/wiring';
+import { autoChannels, canCarrySpeakers, changeRoutes, outputName } from '../../room/wiring';
 import type { WiredSpeaker, WiringSource } from '../../room/wiring';
 import { NumberField } from './NumberField';
 import type { Action } from './useAction';
@@ -170,8 +170,8 @@ export function WiringForm({
       <div className="wiring-form__end">
         {next.silenced.length ? (
           <p className="room-hint">
-            This ends the automatic wiring. {listNames(next.silenced.map(nameOf))} will be silent
-            until you wire them.
+            This ends the automatic wiring. What {listNames(next.silenced.map(nameOf))} should play
+            is no longer shared out to the others, so wire them too.
           </p>
         ) : null}
         {next.dropped.length ? (
@@ -199,14 +199,12 @@ export function WiringForm({
 }
 
 /** What it plays on now; an automatic channel counts, if a route can name it. */
-function startOf(
-  { id, route }: WiredSpeaker,
-  { layout, sinks, defaultSink, speakers }: WiringSource,
-) {
+function startOf({ id, route }: WiredSpeaker, source: WiringSource) {
   if (route) return { sinkId: route.sink_id, channel: route.channel };
+  const { layout, sinks, defaultSink, speakers } = source;
   const auto = speakers.routing_mode === 'auto' && sinks.find((s) => s.id === defaultSink);
-  const index = layout.speakers.findIndex((s) => s.id === id);
-  return auto && canCarrySpeakers(auto) && index < auto.capabilities.max_channels
-    ? { sinkId: auto.id, channel: index }
+  const channel = autoChannels(source)[layout.speakers.findIndex((s) => s.id === id)] ?? null;
+  return auto && canCarrySpeakers(auto) && channel !== null
+    ? { sinkId: auto.id, channel }
     : { sinkId: '', channel: 0 };
 }

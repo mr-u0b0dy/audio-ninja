@@ -73,7 +73,7 @@ describe('the speakers', () => {
 
   it('are said to be wired automatically', async () => {
     await open();
-    expect(screen.getByText(/every speaker plays on This computer · HDMI/)).toBeInTheDocument();
+    expect(screen.getByText(/the speakers share This computer · HDMI/)).toBeInTheDocument();
     expect(row(/Front right/)).toHaveTextContent('This computer · HDMI, channel 2');
   });
 
@@ -127,7 +127,7 @@ describe('wiring', () => {
     expect(last('POST /routing')).toEqual({
       routes: [
         { speaker_id: 'FL', sink_id: hdmi.id, channel: 0, ...flat },
-        { speaker_id: 'LFE', sink_id: hdmi.id, channel: 2, ...flat },
+        { speaker_id: 'LFE', sink_id: hdmi.id, channel: 3, ...flat },
         { speaker_id: 'FR', sink_id: den.id, channel: 0, trim_db: -1.5, delay_ms: 0 },
       ],
     });

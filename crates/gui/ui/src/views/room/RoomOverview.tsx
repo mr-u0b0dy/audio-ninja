@@ -152,13 +152,16 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
             {wiring.mode === 'auto' ? (
               <p className="room-hint">
                 {wiring.autoOutput
-                  ? `Wired automatically: every speaker plays on ${wiring.autoOutput}. `
+                  ? `Wired automatically: the speakers share ${wiring.autoOutput}. `
                   : 'Wired automatically, but there is no output to play on. '}
+                {wiring.autoOutput && wiring.speakers.some((s) => s.state === 'unwired')
+                  ? 'What those without a channel should play goes to the others. '
+                  : null}
                 Press an output above to wire speakers yourself.
               </p>
             ) : (
               <ConfirmButton
-                question={`Every speaker will play on ${wiring.autoOutput ?? 'the default output'}. The outputs, trims, delays and room correction set here will be gone.`}
+                question={`The speakers will share ${wiring.autoOutput ?? 'the default output'}. The outputs, trims, delays and room correction set here will be gone.`}
                 confirm="Wire automatically"
                 disabled={!live || action.busy}
                 onConfirm={() =>

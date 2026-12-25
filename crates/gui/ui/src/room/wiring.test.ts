@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Schemas } from '../api';
 import { hdmi, sink, speakers } from '../test/room';
-import { changeRoutes, describeDelay, outputName, wiringOf } from './wiring';
+import { autoChannels, changeRoutes, describeDelay, outputName, wiringOf } from './wiring';
 import type { WiringSource } from './wiring';
 
 const denPi = sink('snapcast:den', 'snapcast', 'den-pi (Snapcast)', 1);
@@ -52,7 +52,7 @@ describe('outputName', () => {
 });
 
 describe('wiringOf', () => {
-  it('gives out the channels of one output in order when automatic', () => {
+  it('gives out the channels of one output when automatic', () => {
     expect(wired(source())).toEqual([
       ['FL', 'ok', null, 'This computer · HDMI, channel 1'],
       ['FR', 'ok', null, 'This computer · HDMI, channel 2'],
@@ -60,9 +60,26 @@ describe('wiringOf', () => {
     ]);
   });
 
-  it('says when an automatic wiring mixes everything into fewer channels', () => {
+  it('puts speakers on the channel of their place, as a 7.1 output has them', () => {
+    const labels: Record<string, string> = { SL: 'M+090', SR: 'M-090', RL: 'M+135', RR: 'M-135' };
+    const layout = {
+      speakers: speakers('FL', 'FR', 'C', 'LFE', 'SL', 'SR', 'RL', 'RR').map((s) => ({
+        ...s,
+        label: labels[s.id] ?? s.label ?? '',
+      })),
+    };
+    expect(autoChannels(source({ layout }))).toEqual([0, 1, 2, 3, 6, 7, 4, 5]);
+    // One that has no usual channel, and all go in the layout's order.
+    layout.speakers.push({ ...speakers('TFL')[0], label: 'U+045' } as never);
+    expect(autoChannels(source({ layout }))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, null]);
+  });
+
+  it('says who has no channel left', () => {
     const active = [{ id: hdmi.id, channels: 2, master: true }];
-    expect(wired(source({ active }))[0]).toEqual(['FL', 'ok', null, 'This computer · HDMI, mixed']);
+    expect(wired(source({ active })).slice(1)).toEqual([
+      ['FR', 'ok', null, 'This computer · HDMI, channel 2'],
+      ['C', 'unwired', 'No channel left', 'This computer · HDMI'],
+    ]);
   });
 
   it('has nowhere to play without an output', () => {
@@ -104,7 +121,7 @@ describe('changeRoutes', () => {
     });
   });
 
-  it('says who falls silent when a mix ends', () => {
+  it('says whose sound is no longer shared out', () => {
     const laptop = sink('cpal:Laptop', 'local_device', 'Laptop', 2);
     const from = source({ sinks: [laptop, denPi], defaultSink: laptop.id });
     expect(changeRoutes(from, 'FL', { ...KEEP, sinkId: denPi.id }).silenced).toEqual(['C']);
