@@ -63,7 +63,11 @@ const READ: { [R in ResourceName]: (api: ApiClient) => Promise<ResourceData[R]> 
 
 /** The parts of the events each resource follows from: when one changes, it is read again. */
 const FOLLOWS: Record<ResourceName, (state: DaemonState) => unknown> = {
-  layout: ({ speakers, config }) => [speakers?.layout_speakers, config?.stored?.config?.layout],
+  layout: ({ speakers, config }) => [
+    speakers?.layout_speakers,
+    speakers?.active_layout,
+    config?.stored?.config?.layout,
+  ],
   sinkList: ({ sinks, speakers, config }) => [
     sinks,
     speakers?.discovered,

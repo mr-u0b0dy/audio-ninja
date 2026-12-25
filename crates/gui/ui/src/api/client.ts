@@ -39,7 +39,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = 'get' | 'post' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'delete';
 /** Not JSON calls: the events WebSocket (events.ts) and the raw audio stream. */
 type NotCalls = '/events' | '/stream/{file}';
 
@@ -121,6 +121,13 @@ export class ApiClient {
     ...[options]: Args<Operation<P, 'post'>>
   ): Promise<Answer<P, 'post'>> {
     return this.call('POST', path, options);
+  }
+
+  put<P extends PathsWith<'put'>>(
+    path: P,
+    ...[options]: Args<Operation<P, 'put'>>
+  ): Promise<Answer<P, 'put'>> {
+    return this.call('PUT', path, options);
   }
 
   delete<P extends PathsWith<'delete'>>(

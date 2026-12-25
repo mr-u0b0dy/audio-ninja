@@ -61,6 +61,8 @@ mode, folding onto a stereo sink, the limiter after the fold, spread (`audio_eng
 - **Auto routing** puts each layout speaker on the device channel of its position when the device
   has the usual 1–8 channels, so a 7.1 device keeps backs and sides apart; the test tone and
   meters follow. Layouts with other speakers go in order, as before.
+- **Layout switches (L5)** now notice a moved speaker: the switch used to be skipped when ids,
+  zone gains and routes were the same. A rename alone still changes nothing in the sound.
 - **Older core API**: `MediaInfo` has a new public field and three functions are gone. Nothing
   in the workspace used them outside this change.
 - **Setup file**: `spread` is an additive field with a default. No version bump;

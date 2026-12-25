@@ -407,6 +407,8 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .table.compact td, .table.compact th { padding: var(--s-1) var(--s-2); }
 .table.wiring select, .table.wiring input { height: 28px; }
 .table.wiring input[type="number"] { width: 84px; text-align: right; margin-left: auto; display: block; }
+.table .actions { margin: 0; justify-content: flex-end; }
+.table-scroll + .field { margin-top: 16px; }
 .table-scroll { overflow-x: auto; }
 .table.wiring { min-width: 760px; }
 .table.wiring td:nth-child(2) { min-width: 180px; }

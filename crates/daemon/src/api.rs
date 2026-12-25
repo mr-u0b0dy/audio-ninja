@@ -42,9 +42,20 @@ pub struct InfoResponse {
 #[derive(Deserialize)]
 pub struct LayoutRequest {
     preset: Option<String>,
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     based_on: Option<String>,
     speakers: Option<Vec<SpeakerRequest>>,
+}
+
+impl LayoutRequest {
+    pub(crate) fn names_no_preset(&self) -> bool {
+        self.preset.is_none() && self.based_on.is_none()
+    }
+
+    /// Neither a preset nor speakers: at most a name.
+    pub(crate) fn names_no_layout(&self) -> bool {
+        self.names_no_preset() && self.speakers.is_none()
+    }
 }
 
 /// One speaker in a `POST /layout` body. `speaker_id` is the v0.1 spelling
@@ -60,6 +71,8 @@ pub struct SpeakerRequest {
     elevation: Option<f32>,
     distance: Option<f32>,
     max_spl_db: Option<f32>,
+    /// Seconds, as `GET /layout` gives it.
+    latency: Option<f64>,
 }
 
 /// A layout as the API returns it: the v2 speaker fields, plus the v0.1
@@ -103,9 +116,9 @@ pub struct ErrorResponse {
     error: String,
 }
 
-type ApiError = (StatusCode, Json<ErrorResponse>);
+pub(crate) type ApiError = (StatusCode, Json<ErrorResponse>);
 
-fn error_response(code: StatusCode, msg: impl Into<String>) -> ApiError {
+pub(crate) fn error_response(code: StatusCode, msg: impl Into<String>) -> ApiError {
     (code, Json(ErrorResponse { error: msg.into() }))
 }
 
@@ -120,7 +133,7 @@ fn control_error(e: ControlError) -> ApiError {
 }
 
 /// Run a blocking engine request off the async runtime.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ControlError> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(f)
@@ -208,7 +221,7 @@ pub async fn get_layout(State(state): State<AppState>) -> Result<Json<LayoutView
 }
 
 /// Build the layout a `POST /layout` body asks for, checked.
-fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayout, ApiError> {
+pub(crate) fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayout, ApiError> {
     let bad = |msg: String| error_response(StatusCode::BAD_REQUEST, msg);
     let preset_layout = |name: &str| {
         SpeakerLayout::from_preset(name).ok_or_else(|| {
@@ -243,11 +256,19 @@ fn layout_from_request(request: LayoutRequest) -> Result<SpeakerLayout, ApiError
     if let Some(name) = request.name {
         layout.name = name;
     }
-    if layout.name.trim().is_empty() || layout.name.chars().count() > 64 {
-        return Err(bad("the layout name must be 1 to 64 characters".into()));
-    }
+    check_layout_name(&layout.name)?;
     layout.validate().map_err(|e| bad(e.to_string()))?;
     Ok(layout)
+}
+
+pub(crate) fn check_layout_name(name: &str) -> Result<(), ApiError> {
+    if name.trim().is_empty() || name.chars().count() > 64 {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "the layout name must be 1 to 64 characters",
+        ));
+    }
+    Ok(())
 }
 
 fn speaker_from_request(sp: SpeakerRequest) -> Result<SpeakerDescriptor, String> {
@@ -272,6 +293,8 @@ fn speaker_from_request(sp: SpeakerRequest) -> Result<SpeakerDescriptor, String>
     } else {
         SpeakerKind::FullRange
     });
+    let latency = std::time::Duration::try_from_secs_f64(sp.latency.unwrap_or(0.0))
+        .map_err(|_| format!("speaker {id}: latency must be a positive number of seconds"))?;
     Ok(SpeakerDescriptor {
         name: sp.name.unwrap_or_else(|| id.clone()),
         id,
@@ -281,19 +304,24 @@ fn speaker_from_request(sp: SpeakerRequest) -> Result<SpeakerDescriptor, String>
         elevation,
         distance: sp.distance.unwrap_or(DEFAULT_DISTANCE_M),
         max_spl_db: sp.max_spl_db.unwrap_or(DEFAULT_MAX_SPL_DB),
-        latency: std::time::Duration::ZERO,
+        latency,
     })
 }
 
 /// POST /api/v1/layout
 ///
 /// Routes are keyed by speaker id, so they survive renames, moves and label
-/// changes; routes for speakers no longer in the layout are dropped.
+/// changes; routes for speakers no longer in the layout are dropped. The
+/// layout is not a saved one (see [`crate::layouts`]), so none is active.
 pub async fn set_layout(
     State(state): State<AppState>,
     Json(request): Json<LayoutRequest>,
 ) -> Result<Json<LayoutView>, ApiError> {
     let layout = layout_from_request(request)?;
+    let _gate = state.layouts.gate.lock().await;
+    let mut library = state.layouts.library();
+    library.leave_active(crate::layouts::chosen_routes(&state).await);
+    state.layouts.set(library.clone());
     let mut engine = state.engine.write().await;
     let audio = engine.audio();
     engine.set_layout(layout.clone());
@@ -310,6 +338,7 @@ pub async fn set_layout(
             cfg.layout = Some(layout);
             // Same rule as the engine: routes to removed speakers go.
             cfg.routes.retain(|r| ids.contains(&r.speaker_id));
+            library.store(cfg);
         })
         .await;
     state.events.nudge();

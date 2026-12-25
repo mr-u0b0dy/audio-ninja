@@ -73,6 +73,7 @@ function initialTopics(): TopicData {
     sinks: { default_sink: 'null:8', active: [] },
     speakers: {
       layout_speakers: ['FL', 'FR'],
+      active_layout: null,
       routing_mode: 'auto',
       routes: [],
       test_tone: null,
@@ -93,7 +94,14 @@ function initialTopics(): TopicData {
       results: [],
     },
     config: {
-      processing: { loudness: null, drc: null, headroom_db: 3, binaural: false, volume_db: 0 },
+      processing: {
+        loudness: null,
+        drc: null,
+        headroom_db: 3,
+        binaural: false,
+        volume_db: 0,
+        spread: 'front',
+      },
       stored: { path: '/setup.toml', persistent: true, config: { version: 3 }, warnings: [] },
     },
     queue: { items: [], current: null, current_index: null },

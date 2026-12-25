@@ -15,7 +15,7 @@ use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
-use audio_ninja::SpeakerDescriptor;
+use audio_ninja::{SpeakerDescriptor, SpeakerLayout};
 use serde::Serialize;
 
 use super::{EngineThread, REPLY_TIMEOUT};
@@ -73,6 +73,8 @@ pub enum Command {
     SetProcessing(ProcessingConfig),
     /// The layout's speakers, and each one's stereo-zone fold.
     SetLayout(Vec<SpeakerDescriptor>, Vec<(f32, f32)>, Reply<()>),
+    /// Layout and routes together, without a click while playing.
+    SwitchLayout(Box<SpeakerLayout>, Vec<Route>, Reply<()>),
     SetRouting(Vec<Route>, Reply<()>),
     SetZones(Vec<String>, Reply<()>),
     SetDefaultSink(String, Reply<()>),
@@ -290,19 +292,7 @@ impl AudioEngineHandle {
             .iter()
             .map(|s| audio_ninja::router::stereo_zone_gains(s))
             .collect();
-        let presets = ["5.1", "9.1.6"].map(audio_ninja::SpeakerLayout::from_preset);
-        let wide = speakers.iter().any(|s| s == "RL" || s == "RR");
-        let speakers = speakers
-            .into_iter()
-            .map(|id| {
-                presets
-                    .iter()
-                    .skip(usize::from(wide))
-                    .flatten()
-                    .find_map(|p| p.by_id(&id).cloned())
-                    .unwrap_or_else(|| SpeakerDescriptor::new(id, 0.0, 0.0, 1.0))
-            })
-            .collect();
+        let speakers = speakers_by_id(speakers);
         self.request(|r| Command::SetLayout(speakers, gains, r))
     }
 
@@ -316,6 +306,19 @@ impl AudioEngineHandle {
             .gains()
             .to_vec();
         self.request(|r| Command::SetLayout(speakers, gains, r))
+    }
+
+    /// Change the layout and the routes in one step. While playing it is a
+    /// short mute (fade out, swap, fade in) instead of a click. Every route
+    /// must name a speaker of `layout` and a sink that can open; if not, the
+    /// old layout and routes stay.
+    pub fn switch_layout(
+        &self,
+        layout: &SpeakerLayout,
+        routes: Vec<Route>,
+    ) -> Result<(), ControlError> {
+        let layout = Box::new(layout.clone());
+        self.request(|r| Command::SwitchLayout(layout, routes, r))
     }
 
     /// Replace the routes. An empty list returns to auto routing.
@@ -410,4 +413,28 @@ impl Drop for AudioEngine {
             let _ = t.join();
         }
     }
+}
+
+/// Speakers known only by id: the presets' ids (and `L`, `R`) stand where the
+/// presets have them, others straight ahead.
+pub(super) fn speakers_by_id(ids: Vec<String>) -> Vec<SpeakerDescriptor> {
+    let presets = ["5.1", "9.1.6"].map(SpeakerLayout::from_preset);
+    let wide = ids.iter().any(|s| s == "RL" || s == "RR");
+    ids.into_iter()
+        .map(|id| {
+            let known = match id.as_str() {
+                "L" => "FL",
+                "R" => "FR",
+                other => other,
+            };
+            let mut speaker = presets
+                .iter()
+                .skip(usize::from(wide))
+                .flatten()
+                .find_map(|p| p.by_id(known).cloned())
+                .unwrap_or_else(|| SpeakerDescriptor::new(id.clone(), 0.0, 0.0, 1.0));
+            speaker.id = id;
+            speaker
+        })
+        .collect()
 }
