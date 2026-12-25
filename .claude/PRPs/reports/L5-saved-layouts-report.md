@@ -18,6 +18,8 @@
   allows `PUT`. `persist.rs`: `active_layout` and `[[saved_layouts]]`.
 - CLI: `layout list|save|new|use|rename|delete|export|import`.
 - `crates/gui/public/`: a Saved layouts panel in the Speakers view.
+- `crates/gui/ui/src/api/` (J2, merged meanwhile): types regenerated, `put` on the client, and the
+  layout is read again when `active_layout` changes. No screen uses saved layouts there yet.
 - Docs: new guide "Saved speaker layouts" with the file's schema, API reference, API usage,
   events, configuration, CLI and GUI guides, OpenAPI, CHANGELOG, PRD row.
 

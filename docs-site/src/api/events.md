@@ -128,5 +128,8 @@ ws.onmessage = (msg) => {
   something plays. The engine stats on Monitor still refresh every 3 seconds
   while Monitor is shown. If the stream closes, the GUI polls again and keeps
   trying to reconnect.
+- **New app UI** (`crates/gui/ui/`, being built): follows the stream only and never polls. It
+  reads the layout, the sinks and the zones again when an event says they may have changed,
+  takes meters only while a screen shows them, and reconnects after 1 to 30 seconds.
 - **TUI**: shows `live` in the footer while the stream is open and `polling`
   while it isn't; then it reads transport and calibration every 2 seconds.

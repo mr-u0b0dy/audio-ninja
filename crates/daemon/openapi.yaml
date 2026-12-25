@@ -1056,6 +1056,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [sinks, default_sink, active]
                 properties:
                   sinks:
                     type: array
@@ -1701,8 +1702,19 @@ components:
         format: uuid
 
   schemas:
+    LiveInputStatus:
+      type: object
+      required: [device, backlog_ms, overruns, underflows, slipped_frames, error]
+      properties:
+        device: { type: string }
+        backlog_ms: { type: number, description: Audio waiting to be played }
+        overruns: { type: integer, description: Frames lost because the engine fell behind }
+        underflows: { type: integer }
+        slipped_frames: { type: integer }
+        error: { type: string, nullable: true }
     NetStreamStatus:
       type: object
+      required: [url, state, station, title, codec, buffered_ms, buffer_ms, reconnects, underruns, last_error]
       properties:
         url: { type: string }
         state:
@@ -1726,6 +1738,7 @@ components:
         title: { type: string }
     QueueView:
       type: object
+      required: [items, current, current_index]
       properties:
         items:
           type: array
@@ -1751,7 +1764,110 @@ components:
           description: When the daemon sent it, in milliseconds since 1970 (UTC)
         data:
           type: object
-          description: Depends on `type`
+          description: |
+            Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
+            `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
+            `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
+            `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+            `error` `ErrorEvent`. `heartbeat` is empty.
+    HelloEvent:
+      type: object
+      description: First message on `/events`
+      required: [version, topics, subscribed, meter_hz]
+      properties:
+        version: { type: string, example: 0.1.0 }
+        topics:
+          type: array
+          description: Every topic this daemon has
+          items: { type: string }
+        subscribed:
+          type: array
+          items: { type: string }
+        meter_hz: { type: integer }
+    SubscribedEvent:
+      type: object
+      required: [topics, meter_hz]
+      properties:
+        topics:
+          type: array
+          items: { type: string }
+        meter_hz: { type: integer }
+    LaggedEvent:
+      type: object
+      required: [missed]
+      properties:
+        missed: { type: integer, format: int64, description: Events dropped }
+    ErrorEvent:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    PositionEvent:
+      type: object
+      required: [position, total_samples, sample_rate, transport_state, timeline_error_ms, underruns]
+      properties:
+        position: { type: integer, format: int64, description: Audible position in frames }
+        total_samples: { type: integer, format: int64, description: Length in frames; 0 if unknown }
+        sample_rate: { type: integer, example: 48000 }
+        transport_state:
+          type: string
+          enum: [Stopped, Playing, Paused]
+        timeline_error_ms: { type: number, nullable: true }
+        underruns: { type: integer }
+    SinksEvent:
+      type: object
+      required: [default_sink, active]
+      properties:
+        default_sink: { type: string, nullable: true, example: cpal:default }
+        active:
+          type: array
+          description: Open sinks, without their counters
+          items:
+            type: object
+            required: [id, channels, master]
+            properties:
+              id: { type: string }
+              channels: { type: integer }
+              master: { type: boolean }
+    SpeakersEvent:
+      type: object
+      required: [layout_speakers, active_layout, routing_mode, routes, test_tone, discovered]
+      properties:
+        layout_speakers:
+          type: array
+          description: Ids of the layout's speakers, in order
+          items: { type: string, example: FL }
+        active_layout:
+          type: string
+          nullable: true
+          description: The saved layout in use; null when the layout in use is not saved
+        routing_mode:
+          type: string
+          enum: [auto, manual]
+        routes:
+          type: array
+          items: { $ref: '#/components/schemas/Route' }
+        test_tone: { type: string, nullable: true, description: The speaker playing the test tone }
+        discovered:
+          type: array
+          items:
+            type: object
+            required: [id, name, online]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              online: { type: boolean }
+              kind: { type: string, description: '`dlna` for a DLNA renderer' }
+    ConfigEvent:
+      type: object
+      required: [processing, stored]
+      properties:
+        processing: { $ref: '#/components/schemas/ProcessingConfig' }
+        stored:
+          description: The stored setup, or null with `--no-config`
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ConfigView'
     StatusResponse:
       type: object
       required: [status, version, uptime_secs]
@@ -2111,7 +2227,7 @@ components:
 
     CalibrationStatus:
       type: object
-      required: [state, running, progress, measurements, results, warnings, applied]
+      required: [state, running, progress, current_speaker, speakers, sample_rate, error, warnings, drift_ppm, measurements, applied, results]
       properties:
         state:
           type: string
@@ -2153,6 +2269,7 @@ components:
 
     CalibrationResult:
       type: object
+      required: [speaker_id, arrival_ms, level_db, delay_ms, trim_db, peq, snr_db, response]
       properties:
         speaker_id: { type: string }
         arrival_ms:
@@ -2299,6 +2416,7 @@ components:
 
     ConfigView:
       type: object
+      required: [path, persistent, config, warnings]
       properties:
         path:
           type: string
@@ -2324,6 +2442,27 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Route'
+            zones:
+              type: array
+              description: Stereo-zone sinks; absent when there are none
+              items:
+                type: string
+            http_streams:
+              type: array
+              description: HTTP audio streams; absent when there are none
+              items:
+                type: object
+            queue:
+              type: object
+              description: The saved play queue; absent when empty
+            active_layout:
+              type: string
+              description: Id of the saved layout in use; absent when there is none
+            saved_layouts:
+              type: array
+              description: Saved layouts with the wiring they had when last in use; absent when there are none
+              items:
+                type: object
             api:
               type: object
               description: How the API is reached (setup file version 2)
@@ -2345,6 +2484,7 @@ components:
 
     LatencyStage:
       type: object
+      required: [name, ms]
       properties:
         name:
           type: string
@@ -2408,7 +2548,7 @@ components:
 
     AudioLevels:
       type: object
-      required: [input_db_left, input_db_right, output_db_left, output_db_right, per_speaker_db, clipping]
+      required: [input_db_left, input_db_right, output_db_left, output_db_right, per_speaker_db, channels, input_channels, speakers, source, clipping]
       properties:
         input_db_left:
           type: number
@@ -2453,6 +2593,7 @@ components:
           items:
             allOf:
               - type: object
+                required: [speaker_id]
                 properties:
                   speaker_id:
                     type: string
@@ -2640,6 +2781,7 @@ components:
 
     SinkInfo:
       type: object
+      required: [id, name, kind, channels, capabilities, clock_domain, is_default]
       properties:
         id:
           type: string
@@ -2655,6 +2797,7 @@ components:
           example: 2
         capabilities:
           type: object
+          required: [discrete_channels, max_channels, sample_rates, stereo_zone]
           properties:
             discrete_channels:
               type: boolean
@@ -2675,6 +2818,7 @@ components:
 
     SinkStatus:
       type: object
+      required: [id, channels, sample_rate, queued_frames, underruns, overruns, device_errors, master, timeline_error_ms, slipped_frames, device_latency_ms, total_latency_ms, latency]
       properties:
         id:
           type: string
@@ -2904,6 +3048,7 @@ components:
 
     Routing:
       type: object
+      required: [mode, routes, speakers, default_sink]
       properties:
         mode:
           type: string
@@ -2983,7 +3128,7 @@ components:
 
     PlaybackStatus:
       type: object
-      required: [mode, transport_state, sample_rate]
+      required: [mode, file, live, stream, position, total_samples, sample_rate, channels, transport_state, underruns, output, timeline_error_ms, last_error]
       properties:
         mode:
           type: string
@@ -3026,6 +3171,11 @@ components:
           nullable: true
           description: How far the master sink is behind (+) or ahead (-) of schedule; null unless playing
           example: 0.6
+        live:
+          description: The live input being played instead of a file, if any
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/LiveInputStatus'
         stream:
           description: The network stream being played, if any
           nullable: true

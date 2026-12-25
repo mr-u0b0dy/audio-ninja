@@ -34,12 +34,15 @@ It needs Node.js 22.12 or newer. From the repository root:
 | Command | What it does |
 |---|---|
 | `make ui` | Install the UI's packages (only when `package-lock.json` changed) and build `ui/dist/` |
-| `make ui-check` | ESLint, Prettier check, Vitest tests and the npm licence check |
+| `make ui-check` | ESLint, Prettier check, API types check, Vitest tests and the npm licence check |
+| `make ui-types` | Regenerate `ui/src/api/schema.d.ts` after changing `crates/daemon/openapi.yaml` |
 | `make run-gui-dev` | Start Vite and open the desktop app on it, with live reload |
 | `make run-gui` | Build the UI and run the desktop app on the built files |
 | `make dev` | The UI build and checks, then the Rust checks |
 
-In `ui/`, `npm run dev` serves the UI alone at `http://localhost:5173`.
+In `ui/`, `npm run dev` serves the UI alone at `http://localhost:5173`. The daemon refuses web
+pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
+`--allow-origin http://localhost:5173`. The built desktop app needs nothing.
 
 - **Tokens**: `ui/src/styles/tokens.css` is the only place colours are written. Its values
   match the spec's table, which a test checks. `ui/src/theme/usage.ts` says how each colour
@@ -49,6 +52,19 @@ In `ui/`, `npm run dev` serves the UI alone at `http://localhost:5173`.
   `ThemeProvider` keeps the choice.
 - **Font**: Schibsted Grotesk, bundled from `ui/src/assets/fonts/` with its OFL licence.
   Never load fonts from a CDN.
+- **The daemon** (`ui/src/api/`): screens read it through one store and never poll.
+  - `useDaemonState((s) => s.transport)` gives a live part of the state. A part is
+    `undefined` until the daemon has sent it. `s.connection` says whether the state is
+    current, and `s.problems` why the layout, sinks or zones couldn't be read.
+  - `useDaemonStore().api.post('/transport/play')` calls the API. Paths, bodies and answers
+    are typed from `openapi.yaml`; failures are an `ApiError` with a `kind` and a message
+    that can be shown. The result of a change arrives in the state by itself.
+  - `useMeters()` turns the levels on while a component shows them.
+  - `store.connect({ address, token })` switches daemon or token; `parseAddress` reads what
+    someone typed and `saveConnection` keeps it on the device.
+  - Tests use `MockDaemon` (`ui/src/test/mockDaemon.ts`), a daemon in memory.
+  - The desktop app's security policy (`tauri.conf.json`) allows only the daemon on this
+    computer at port 8080 for now; the daemon picker (J3) has to widen it.
 - **Plain `cargo build`** without the UI built gets a placeholder page, so the crate still
   compiles; `build.rs` writes it and prints a warning.
 
