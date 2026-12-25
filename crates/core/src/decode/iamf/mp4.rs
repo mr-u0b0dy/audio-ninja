@@ -203,13 +203,11 @@ fn stbl_samples(stbl: &[u8]) -> Option<Vec<SampleRange>> {
         (0..n)
             .map(|_| f.u32().map(u64::from))
             .collect::<Option<_>>()?
-    } else if let Some(co64) = child(stbl, b"co64") {
-        let mut f = Fields::new(co64);
+    } else {
+        let mut f = Fields::new(child(stbl, b"co64")?);
         f.version_flags()?;
         let n = f.u32()?;
         (0..n).map(|_| f.u64()).collect::<Option<_>>()?
-    } else {
-        return None;
     };
 
     // Samples per chunk: runs of (first_chunk, samples_per_chunk).

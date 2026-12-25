@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `audio-ninja-iamf` (safe streaming decoder: Opus, FLAC and LPCM to any libiamf layout).
   AAC-LC is not built (fdk-aac licence) and libiamf's binaural renderer is left out.
   Not yet wired into playback (B2). Third-party notices in the new `NOTICE` file.
+- **IAMF file playback (roadmap B2)**: `POST /transport/load-file` (and `audio-ninja
+  transport load-file`) plays IAMF files: standalone `.iamf` streams and MP4 files with an
+  IAMF track (plain or fragmented), with Opus, FLAC or LPCM audio. The format is
+  recognised from the contents. Length and position are exact (trimmed samples
+  counted) and seek is sample-accurate. The stream is decoded to its own largest
+  speaker layout (7.1.4 for ambisonics and objects); fitting it to your layout is B3.
+  AAC-LC streams are refused. Core cargo feature `iamf`, on by default. Tested on the
+  null output with AOM conformance vectors only
 - **Daemon**: `POST /api/v1/auth/token/rotate` makes a new API token and retires the old one
 - **Daemon**: `[api]` section in the setup file (`bind`, `port`, `require_token_for_loopback`);
   setup file version 2, version 1 files load unchanged

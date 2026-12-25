@@ -4,10 +4,10 @@ Audio Ninja decodes IAMF with [AOM libiamf](https://github.com/AOMediaCodec/libi
 the reference decoder published by the Alliance for Open Media. It is vendored in
 the repository and built from source by `cargo build` on Linux, macOS and Windows.
 
-::: warning Not wired into playback yet
-This page covers the decoder library (roadmap phase B1). IAMF files are not yet a
-playable source in the daemon; that is phase B2, and rendering to your speaker
-layout is phase B3.
+::: warning Not fitted to your speakers yet
+IAMF files play (roadmap phase B2), but the stream is decoded to its own speaker
+layout, not yours. Rendering to your speaker layout is phase B3. See
+[Playing IAMF files](#playing-iamf-files).
 :::
 
 ## What it decodes
@@ -15,7 +15,7 @@ layout is phase B3.
 | Feature | Status |
 |---------|--------|
 | Standalone IAMF bitstreams (`.iamf`) | Yes |
-| IAMF in MP4 | Needs a demuxer first (phase B2) |
+| IAMF in MP4 (plain and fragmented) | Yes |
 | Opus audio elements | Yes |
 | FLAC audio elements | Yes |
 | LPCM audio elements | Yes |
@@ -31,6 +31,36 @@ whose licence is not compatible with the project's licence policy.
 Checked against AOM conformance vectors in CI (`crates/iamf/tests`): the LPCM and
 FLAC vectors decode bit-exact; the Opus vector is within the AOM test harness's
 PSNR threshold. The full conformance suite is phase B4.
+
+## Playing IAMF files
+
+Load an IAMF file like any other:
+
+```bash
+audio-ninja transport load-file /path/to/music.iamf
+audio-ninja transport play
+```
+
+- **Files**: standalone IAMF streams, and MP4 files with an IAMF track, plain or
+  fragmented. The daemon looks at the contents, so the extension doesn't matter.
+  `codec` in the load response reads `iamf/opus`, `iamf/flac` or `iamf/lpcm`.
+- **Layout**: libiamf renders the stream to the largest speaker layout it carries
+  (a stereo stream plays as stereo, a 7.1.4 bed as 7.1.4); streams with ambisonics
+  or objects are rendered to 7.1.4. The channels then go to your outputs as for a
+  WAV file with that many channels. Fitting the stream to your own layout is
+  phase B3.
+- **Length and position**: exact. The length counts the samples the stream says
+  to trim at its start and end.
+- **Seek**: supported and sample-accurate. libiamf can't seek, so a seek starts a
+  fresh decoder a little before the target and drops the audio up to it; for Opus
+  that is about 240 ms of extra decoding.
+- **Loudness**: libiamf's own peak limiter and loudness normalisation are off; the
+  engine's loudness and headroom settings apply as for other files.
+- **Not played**: streams with AAC-LC audio are refused with an error that names
+  AAC. A file cut off part way plays up to the cut.
+
+Tested with the AOM conformance vectors through the engine's null output
+(simulation only).
 
 ## Build requirements
 

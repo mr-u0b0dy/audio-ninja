@@ -488,7 +488,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoadFileResponse'
         '400':
-          description: File missing or not a supported format (WAV, FLAC)
+          description: File missing or not a supported format (WAV, FLAC, IAMF; IAMF with AAC-LC audio is refused)
           content:
             application/json:
               schema:

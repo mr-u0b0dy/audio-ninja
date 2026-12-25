@@ -244,8 +244,9 @@ Or custom layout:
 Positions and lengths are in **frames** (one sample per channel).
 
 #### `POST /transport/load-file`
-Open an audio file for playback. WAV (PCM or float) and FLAC are supported.
-Loading stops playback of any previous file.
+Open an audio file for playback. WAV (PCM or float), FLAC and IAMF (standalone
+`.iamf` or IAMF in MP4; Opus, FLAC or LPCM inside) are supported. The format is
+recognised from the file's contents. Loading stops playback of any previous file.
 
 **Request:**
 ```json
@@ -265,7 +266,12 @@ Loading stops playback of any previous file.
 }
 ```
 
-`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format.
+For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`, and `channels` is the
+speaker layout the stream is decoded to (see
+[Playing IAMF files](/processing/iamf_decoder.md#playing-iamf-files)).
+
+`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format
+(including IAMF streams with AAC-LC audio).
 
 #### `POST /transport/load-input`
 Play a live input instead of a file: a line in, a turntable preamp, or the computer's own
