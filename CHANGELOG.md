@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
 - Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
+- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
 - Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
