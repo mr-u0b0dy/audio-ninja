@@ -7,6 +7,7 @@ import { AddButton, Row } from './Row';
 import { describeTrack } from './files';
 import { addToQueue, playNow } from './play';
 import type { Action } from '../room/useAction';
+import { href } from '../../shell/router';
 import { useRead } from '../room/useRead';
 
 /** Rows drawn at first and with each "Show more": a folder can hold thousands. */
@@ -171,12 +172,10 @@ function Folder({
   );
 }
 
-/** J8 adds this to Settings; until then it takes the command. */
 function NoFolders() {
   return (
     <p className="sources__hint">
-      No music folders yet. To add one, run <code>audio-ninja library add ~/Music</code> on the
-      computer running Audio Ninja.
+      No music folders yet. <a href={href('settings', 'library')}>Add one in Settings</a>.
     </p>
   );
 }

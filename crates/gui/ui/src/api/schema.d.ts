@@ -2916,6 +2916,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sinks/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open sinks with their counters
+         * @description Unlike `GET /sinks` it doesn't look for devices, so it can be read every second or two.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is open now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            active: components["schemas"]["SinkStatus"][];
+                            /** @description Connected network speakers that ask for what they hear; not outputs of the room */
+                            listeners: (components["schemas"]["Listener"] & {
+                                underruns: number;
+                                device_errors: number;
+                            })[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sinks/default": {
         parameters: {
             query?: never;

@@ -1,5 +1,6 @@
 import type { ThemePreference } from '../../theme/theme';
 import { useTheme } from '../../theme/useTheme';
+import { Section } from './parts';
 
 const CHOICES: readonly { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -10,10 +11,7 @@ const CHOICES: readonly { value: ThemePreference; label: string }[] = [
 export function ThemeSection() {
   const { preference, setPreference } = useTheme();
   return (
-    <section className="settings__section" aria-labelledby="settings-theme">
-      <h2 id="settings-theme" tabIndex={-1}>
-        Theme
-      </h2>
+    <Section name="theme" title="Theme">
       <div className="choices" role="radiogroup" aria-labelledby="settings-theme">
         {CHOICES.map(({ value, label }) => (
           <label key={value} className="choices__item">
@@ -30,6 +28,6 @@ export function ThemeSection() {
           </label>
         ))}
       </div>
-    </section>
+    </Section>
   );
 }

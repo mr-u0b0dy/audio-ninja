@@ -17,6 +17,8 @@ export const VIEW_IDS = [
   'more',
   /** The pairing screen, without the shell around it. */
   'connect',
+  /** The first setup, without the shell too: `src/first-run/`. */
+  'first-run',
 ] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 

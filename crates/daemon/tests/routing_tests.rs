@@ -19,6 +19,7 @@ fn app() -> Router {
     Router::new()
         .route("/api/v1/layout", get(api::get_layout).post(api::set_layout))
         .route("/api/v1/sinks", get(api::list_sinks))
+        .route("/api/v1/sinks/active", get(api::active_sinks))
         .route("/api/v1/sinks/default", post(api::set_default_sink))
         .route(
             "/api/v1/routing",
@@ -112,6 +113,25 @@ async fn test_sinks_lists_null_sinks_and_default() {
         .unwrap();
     assert_eq!(null8["channels"], 8);
     assert_eq!(null8["capabilities"]["discrete_channels"], true);
+}
+
+#[tokio::test]
+async fn test_active_sinks_are_those_of_the_full_list() {
+    let app = app();
+    let (code, body) = send(&app, "GET", "/api/v1/sinks/active", None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(body, json!({ "active": [], "listeners": [] }));
+
+    set_51(&app).await;
+    let tone = Some(json!({ "speaker_id": "FL" }));
+    let (code, _) = send(&app, "POST", "/api/v1/routing/test-tone", tone).await;
+    assert_eq!(code, StatusCode::OK);
+    let (_, all) = send(&app, "GET", "/api/v1/sinks", None).await;
+    let (_, active) = send(&app, "GET", "/api/v1/sinks/active", None).await;
+    let open = &active["active"][0];
+    assert_eq!(open["id"], all["default_sink"]);
+    let fields = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(fields(open), fields(&all["active"][0]));
 }
 
 #[tokio::test]
