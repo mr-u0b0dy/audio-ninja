@@ -26,7 +26,7 @@ use audio_ninja_daemon::{
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
-    queue, receivers, streams, ui, AppState, OutputKind,
+    queue, receivers, simulated_mic, streams, ui, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -168,6 +168,11 @@ struct Args {
     /// Devices saved in the setup are still known
     #[arg(long)]
     no_cast_search: bool,
+
+    /// Calibrate with a simulated microphone that hears the outputs, for the
+    /// app's end-to-end tests
+    #[arg(long, hide = true)]
+    simulated_mic: bool,
 }
 
 /// Start the Snapcast server and, unless turned off, announce it.
@@ -372,6 +377,11 @@ async fn main() -> Result<()> {
             (AppState::new(args.output), false)
         }
     };
+    if args.simulated_mic {
+        tracing::warn!("Calibration uses a simulated microphone: its corrections are made up");
+        let audio = app_state.engine.read().await.audio();
+        app_state = app_state.with_recorder(simulated_mic::recorder(audio));
+    }
     if args.no_mdns {
         app_state.receivers = Arc::new(receivers::ReceiverHub::announced(false));
     }

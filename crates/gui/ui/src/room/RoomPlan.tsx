@@ -292,6 +292,8 @@ function SpeakerMark({
   const low = battery !== undefined && battery <= LOW_BATTERY;
   const spoken = [
     name,
+    // As it is written beside the mark: who presses it by voice says what they see.
+    ...(onSelect && label.text !== name ? [label.text] : []),
     ...(level ? [state] : []),
     ...(battery === undefined ? [] : [`battery ${Math.round(battery)} percent`]),
   ].join(', ');
@@ -327,7 +329,8 @@ function SpeakerMark({
           : undefined
       }
     >
-      <title>{name}</title>
+      {/* The space keeps the title apart from the label below for tools that read both as one text. */}
+      <title>{name}</title>{' '}
       {glow > 0 ? (
         <>
           <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />

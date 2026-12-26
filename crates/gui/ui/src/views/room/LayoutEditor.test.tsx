@@ -54,7 +54,7 @@ describe('the layout in use', () => {
     expect(state()).toContain('In use');
     expect(button('Save layout')).toBeDisabled();
 
-    await user.click(button('Front left'));
+    await user.click(button('Front left, FL'));
     await type('Angle', '-40');
     await type('Distance', '2,4 m');
     expect(field('Angle')).toHaveValue('−40°');
@@ -165,11 +165,11 @@ describe('speakers', () => {
 
   it('keep a number that can’t be, and nothing is saved until it is right', async () => {
     await open();
-    await user.click(button('Subwoofer'));
+    await user.click(button('Subwoofer, LFE'));
     await user.clear(field('Distance'));
     await user.type(field('Distance'), 'far');
     await user.click(button('Add speaker'));
-    await user.click(button('Subwoofer'));
+    await user.click(button('Subwoofer, LFE'));
     await user.clear(field('Distance'));
     await user.type(field('Distance'), 'far');
     await user.click(button('Save layout'));
@@ -297,7 +297,7 @@ it('starts with nothing: a preset or a first speaker', async () => {
   await open();
   expect(screen.getByText('Start from a preset, or add a speaker.')).toBeInTheDocument();
   await user.click(button('Add speaker'));
-  expect(button('New speaker')).toBeInTheDocument();
+  expect(button('New speaker, S1')).toBeInTheDocument();
 });
 
 it('has the plan first where there is no room for three columns', async () => {
@@ -314,7 +314,7 @@ describe('bass', () => {
 
   it('of a small speaker goes to the subwoofers, at once and in every layout', async () => {
     await open();
-    await user.click(button('Front left'));
+    await user.click(button('Front left, FL'));
     expect(size()).toHaveValue('large');
     expect(screen.queryByRole('textbox', { name: 'Crossover' })).not.toBeInTheDocument();
     await user.selectOptions(size(), 'Small, below 80 Hz goes to the subs');
@@ -328,7 +328,7 @@ describe('bass', () => {
     // Nothing of it is part of the layout.
     expect(state()).toContain('In use');
 
-    await user.click(button('Front right'));
+    await user.click(button('Front right, FR'));
     expect(size()).toHaveValue('large');
   });
 
@@ -339,7 +339,7 @@ describe('bass', () => {
       routes: [{ speaker_id: 'LFE', ...route }],
     };
     await open();
-    await user.click(button('Subwoofer'));
+    await user.click(button('Subwoofer, LFE'));
     expect(screen.queryByRole('combobox', { name: 'This speaker' })).not.toBeInTheDocument();
     expect(subs().getByRole('listitem')).toHaveTextContent('Subwoofer+1.5 dB · 3.2 ms');
     expect(field('LFE channel')).toHaveValue('10.0 dB');
@@ -358,7 +358,7 @@ describe('bass', () => {
   it('says what the daemon refused', async () => {
     await open();
     daemon.on('POST /bass', () => ({ status: 400, body: { error: 'FL is a subwoofer' } }));
-    await user.click(button('Front left'));
+    await user.click(button('Front left, FL'));
     await user.selectOptions(size(), 'small');
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Couldn’t change the bass: FL is a subwoofer'.replace('’', "'"),
@@ -369,7 +369,7 @@ describe('bass', () => {
   it('is left out with a daemon that has no bass management', async () => {
     delete daemon.topics.config.bass;
     await open();
-    await user.click(button('Front left'));
+    await user.click(button('Front left, FL'));
     expect(screen.queryByRole('heading', { name: 'Bass' })).not.toBeInTheDocument();
   });
 });

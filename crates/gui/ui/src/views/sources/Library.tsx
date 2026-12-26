@@ -106,7 +106,7 @@ function Folder({
           <button
             type="button"
             className="button"
-            aria-label={`Play everything in ${name}`}
+            aria-label={`Play all in ${name}`}
             disabled={!live}
             onClick={() => {
               play(path, name);

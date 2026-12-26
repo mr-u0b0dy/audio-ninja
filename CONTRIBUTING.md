@@ -109,6 +109,7 @@ Feature requests are welcome! Please:
 | Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
 | UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, the npm licence check, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
+| App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
 | Docs Site | PRs that change `docs-site/` | Linux | The site builds |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
@@ -130,6 +131,23 @@ Feature requests are welcome! Please:
 A required check is matched by its job name, so don't rename `CI passed`: that would block every merge until the ruleset is updated. Add a new PR job to its `needs` list and to its check. Don't require the other jobs in the ruleset: a skipped matrix job never reports its name, and the merge would wait forever.
 
 The `ci` nextest profile (`.config/nextest.toml`) retries a failed test twice, because shared runners sometimes pause for tens of milliseconds. A test that only passes on a retry shows as FLAKY: fix it, don't accept it.
+
+#### End-to-end tests of the app
+
+`crates/gui/ui/e2e/` runs the built app in Chromium (Playwright) against a real daemon with a null output and a simulated microphone (the daemon's hidden `--simulated-mic`). It walks through the first setup, playing, editing a layout, calibrating and pairing a second device. It checks every screen with axe on a phone and a desktop, in both themes: no problem may be "serious" or worse. It compares every screen at three widths with a picture. A test also fails on anything the browser reports as an error.
+
+`make ui-e2e` builds the app and the daemon, downloads the browser and runs them all. For one file, run `npm run e2e -- player` in `crates/gui/ui/`; build the daemon again after changing the app, because it has the app in it.
+
+#### Screenshots of the app
+
+The pictures in `crates/gui/ui/e2e/screenshots/` are what CI's Linux draws. When a change is meant to show, the App End to End job fails, takes new pictures and writes them into its log. Save them from there, look at each one, and commit them:
+
+```bash
+cd crates/gui/ui
+gh api repos/mr-u0b0dy/audio-ninja/actions/jobs/JOB_ID/logs | node scripts/screenshots.mjs save
+```
+
+`JOB_ID` is the number after `/job/` in the address of the failed job. On Linux, `npm run e2e -- screenshots --update-snapshots=changed` usually draws the same.
 
 To check Windows-specific code from Linux before pushing, cross-run clippy:
 

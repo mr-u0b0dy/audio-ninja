@@ -4,7 +4,8 @@ name: CI
 #
 # - Pull request: Lint and Test on the code that changed, UI only when the
 #   app's UI (crates/gui/ui/) or the API description its types come from
-#   (crates/daemon/openapi.yaml) changed, Docs Site only when docs-site/ changed.
+#   (crates/daemon/openapi.yaml) changed, App End to End when the app, the daemon
+#   or the core changed, Docs Site only when docs-site/ changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
@@ -51,6 +52,7 @@ jobs:
       site: ${{ steps.pick.outputs.site }}
       nightly: ${{ steps.pick.outputs.nightly }}
       ui: ${{ steps.pick.outputs.ui }}
+      e2e: ${{ steps.pick.outputs.e2e }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -65,20 +67,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true true ;;
+            workflow_dispatch) pick true true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false false
+                pick false false false false false false
               fi
-              pick true true false true true
+              pick true true false true true true
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -91,7 +93,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false true
+            pick true true true false true true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -110,20 +112,21 @@ jobs:
 
           site=$(any '^docs-site/')
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
+          e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false ui=false
+              lint=false test=false ui=false e2e=false
             fi
           fi
-          pick "$lint" "$test" "$site" false "$ui"
+          pick "$lint" "$test" "$site" false "$ui" "$e2e"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -277,6 +280,67 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run build
 
+  # The built app in a browser, on a real daemon that plays to nowhere
+  # (crates/gui/ui/e2e/, roadmap J10).
+  e2e:
+    name: App End to End
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: crates/gui/ui
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install ALSA headers (cpal backend)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      # First, because the daemon has the app built into it.
+      - name: Build the app
+        run: npm ci --no-audit --no-fund && npx vite build
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the daemon
+        run: cargo build -p audio-ninja-daemon
+
+      - name: Install the browser
+        run: npx playwright install --only-shell chromium
+
+      - name: Test
+        run: npm run e2e
+
+      # The log can be read where the artifact below can't (CONTRIBUTING.md,
+      # "Screenshots of the app").
+      - name: New screenshots
+        if: failure()
+        run: |
+          npx playwright test screenshots --update-snapshots=changed > /dev/null || true
+          node scripts/screenshots.mjs print
+
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-end-to-end
+          path: crates/gui/ui/e2e-results
+          retention-days: 7
+
   docs-site:
     name: Docs Site
     needs: changes
@@ -332,7 +396,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, ui, docs-site]
+    needs: [changes, lint, test, ui, e2e, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -348,6 +412,7 @@ jobs:
               and (.lint.result == "success" or ($c.outputs.lint == "false" and .lint.result == "skipped"))
               and (.test.result == "success" or ($c.outputs.test == "false" and .test.result == "skipped"))
               and (.ui.result == "success" or ($c.outputs.ui == "false" and .ui.result == "skipped"))
+              and (.e2e.result == "success" or ($c.outputs.e2e == "false" and .e2e.result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 

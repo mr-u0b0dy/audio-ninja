@@ -94,6 +94,11 @@ p.health__hint {
   overflow-wrap: normal;
 }
 
+/* Names of outputs can be long; numbers and words never break. */
+.health-table td:nth-child(n + 3) {
+  overflow-wrap: normal;
+}
+
 .health-table tbody th {
   font-weight: var(--weight-semibold);
 }
