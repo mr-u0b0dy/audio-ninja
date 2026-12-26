@@ -2946,6 +2946,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             active: components["schemas"]["SinkStatus"][];
+                            /** @description As in `GET /sinks` */
+                            added_delay_ms?: number;
                             /** @description Connected network speakers that ask for what they hear; not outputs of the room */
                             listeners: (components["schemas"]["Listener"] & {
                                 underruns: number;
