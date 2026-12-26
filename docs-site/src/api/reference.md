@@ -912,6 +912,16 @@ wired to a layout speaker, and a route it already had waits. The `sinks` event c
 `listeners` too, without the counters. See
 [Headphones and stereo mixes](../guide/network-speakers.md#headphones-and-stereo-mixes).
 
+#### `GET /sinks/active`
+Only `active` and `listeners` of [`GET /sinks`](#get-sinks). It doesn't look for devices, so it is
+cheap enough to read every second or two, as the app's Health view does.
+
+```json
+{ "active": [{ "id": "cpal:default", "timeline_error_ms": 0.1, "underruns": 0 }], "listeners": [] }
+```
+
+`active` is empty while no sink is open.
+
 #### `POST /sinks/codec`
 Choose what a network speaker or Snapcast client is sent: `pcm` (the default), `flac`
 (Snapcast only) or `opus`. The speaker need not be connected. While playing, its stream

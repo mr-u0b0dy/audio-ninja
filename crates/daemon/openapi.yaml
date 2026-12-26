@@ -1399,6 +1399,36 @@ paths:
                             underruns: { type: integer }
                             device_errors: { type: integer }
 
+  /sinks/active:
+    get:
+      summary: The open sinks with their counters
+      description: Unlike `GET /sinks` it doesn't look for devices, so it can be read every second or two.
+      tags: [Routing]
+      responses:
+        '200':
+          description: What is open now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, listeners]
+                properties:
+                  active:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SinkStatus'
+                  listeners:
+                    type: array
+                    description: Connected network speakers that ask for what they hear; not outputs of the room
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Listener'
+                        - type: object
+                          required: [underruns, device_errors]
+                          properties:
+                            underruns: { type: integer }
+                            device_errors: { type: integer }
+
   /sinks/default:
     post:
       summary: Choose the sink auto routing plays to

@@ -1280,6 +1280,16 @@ pub async fn list_sinks(
     })))
 }
 
+/// GET /api/v1/sinks/active - The open sinks with their counters, without
+/// looking for devices as `GET /sinks` does: cheap enough to read often
+pub async fn active_sinks(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let snap = snapshot(&state).await;
+    Json(serde_json::json!({
+        "active": snap.sinks,
+        "listeners": snap.listeners,
+    }))
+}
+
 /// POST /api/v1/sinks/default - Choose the sink auto routing plays to
 pub async fn set_default_sink(
     State(state): State<AppState>,
