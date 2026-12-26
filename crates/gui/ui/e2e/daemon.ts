@@ -1,0 +1,248 @@
+/** A daemon of its own for each test, and the page the app opens in. */
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { test as base, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+import type { Answer, PathsWith, Schemas } from '../src/api/client';
+
+const BINARY =
+  process.env.AUDIO_NINJA_DAEMON ??
+  fileURLToPath(
+    new URL(
+      `../../../../target/debug/audio-ninja-daemon${process.platform === 'win32' ? '.exe' : ''}`,
+      import.meta.url,
+    ),
+  );
+
+/** The one track there is, in the folder "Demo" of the music folder "Music". */
+export const TRACK = 'Harbour lights';
+
+export class Daemon {
+  readonly port: number;
+  /** Its setup file, API token and music. The same each time: some views show paths. */
+  private readonly folder: string;
+  private readonly log: string[] = [];
+  private stopping = false;
+  private process: ReturnType<typeof spawn> | undefined;
+
+  constructor(port: number) {
+    this.port = port;
+    this.folder = join(tmpdir(), `audio-ninja-e2e-${port}`);
+  }
+
+  /** As this computer reaches it: no code needed. */
+  get address(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  /** As other devices reach it, or null without a network. */
+  get networkAddress(): string | null {
+    const own = Object.values(networkInterfaces())
+      .flat()
+      .find((a) => a?.family === 'IPv4' && !a.internal);
+    return own ? `http://${own.address}:${this.port}` : null;
+  }
+
+  /** What `audio-ninja token show` prints. */
+  get code(): string {
+    return readFileSync(join(this.folder, 'api-token'), 'utf8').trim();
+  }
+
+  async start({ remote }: { remote: boolean }): Promise<void> {
+    rmSync(this.folder, { recursive: true, force: true });
+    mkdirSync(join(this.folder, 'music', 'Demo'), { recursive: true });
+    const daemon = spawn(
+      BINARY,
+      [
+        ['--port', String(this.port)],
+        ['--bind', remote ? '0.0.0.0' : '127.0.0.1'],
+        ['--config', join(this.folder, 'daemon.toml')],
+        ['--output', 'null'],
+        ['--simulated-mic', '--no-mdns', '--no-dlna-search', '--no-cast-search'],
+      ].flat(),
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    this.process = daemon;
+    for (const output of [daemon.stdout, daemon.stderr]) {
+      output.on('data', (text: Buffer) => this.log.push(text.toString()));
+    }
+    await new Promise<void>((resolve, reject) => {
+      const fail = (why: string) => {
+        reject(new Error(`The daemon ${why}\n${this.log.join('')}`));
+      };
+      const late = setTimeout(() => {
+        fail('took too long to start');
+      }, 15_000);
+      daemon.once('error', (error) => {
+        fail(`can't run (build it first, see make ui-e2e): ${error.message}`);
+      });
+      daemon.once('exit', (code) => {
+        if (!this.stopping) fail(`stopped with ${code}`);
+      });
+      const ask = () => {
+        fetch(`${this.address}/api/v1/status`).then(
+          () => {
+            clearTimeout(late);
+            resolve();
+          },
+          () => setTimeout(ask, 50),
+        );
+      };
+      ask();
+    });
+  }
+
+  async stop(): Promise<string> {
+    this.stopping = true;
+    const daemon = this.process;
+    if (daemon?.exitCode === null) {
+      const gone = new Promise((done) => daemon.once('exit', done));
+      daemon.kill();
+      await gone;
+    }
+    rmSync(this.folder, { recursive: true, force: true });
+    return this.log.join('');
+  }
+
+  get<P extends PathsWith<'get'>>(path: P): Promise<Answer<P, 'get'>> {
+    return this.call('GET', path) as Promise<Answer<P, 'get'>>;
+  }
+
+  post(path: PathsWith<'post'>, body?: unknown): Promise<unknown> {
+    return this.call('POST', path, body);
+  }
+
+  /** Speakers from a preset on the output with eight channels. */
+  async setUp(preset = '5.1'): Promise<void> {
+    await this.post('/sinks/default', { sink_id: 'null:8' });
+    await this.post('/layout', { preset });
+  }
+
+  /** Two minutes of a quiet tone in the library. */
+  async addMusic(): Promise<void> {
+    writeFileSync(join(this.folder, 'music', 'Demo', `${TRACK}.wav`), tone(120));
+    await this.post('/library/folders', { path: join(this.folder, 'music'), name: 'Music' });
+    // Read, tags and all: what isn't yet shows another line.
+    await expect
+      .poll(async () => {
+        const answer = await fetch(`${this.address}/api/v1/library?path=music/Demo`);
+        const { tracks = [] } = (await answer.json()) as Partial<Schemas['LibraryListing']>;
+        return tracks.map((t) => t.status);
+      })
+      .toEqual(['ready']);
+  }
+
+  /** The track loaded, and paused at its start. */
+  async loadTrack(): Promise<void> {
+    await this.post('/library/queue', { path: `music/Demo/${TRACK}.wav`, play: true });
+    await this.post('/transport/pause');
+    await this.post('/transport/seek', { position: 0 });
+    await expect
+      .poll(() => this.get('/transport/playback-status'))
+      .toMatchObject({ transport_state: 'Paused', position: 0 });
+  }
+
+  private async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    const answer = await fetch(`${this.address}/api/v1${path}`, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    const text = await answer.text();
+    if (!answer.ok) throw new Error(`${method} ${path}: HTTP ${answer.status} ${text}`);
+    return text ? JSON.parse(text) : undefined;
+  }
+}
+
+/** A WAV file: 440 Hz, stereo, 16 bits. */
+function tone(seconds: number): Buffer {
+  const rate = 48_000;
+  const samples = Buffer.alloc(seconds * rate * 4);
+  for (let frame = 0; frame < seconds * rate; frame++) {
+    const value = Math.round(3000 * Math.sin((2 * Math.PI * 440 * frame) / rate));
+    samples.writeInt16LE(value, frame * 4);
+    samples.writeInt16LE(value, frame * 4 + 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + samples.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(2, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 4, 28);
+  header.writeUInt16LE(4, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([header, samples]);
+}
+
+/** The daemon's answer while no layout is chosen. The browser writes down every 404. */
+const NO_LAYOUT = /\b404\b.*\/api\/v1\/layout$/;
+
+/**
+ * What the browser complains about: exceptions, and all it writes to the console as an error,
+ * such as something the content security policy blocks.
+ */
+export function complaintsOf(page: Page): string[] {
+  const complaints: string[] = [];
+  page.on('pageerror', (error) => complaints.push(String(error)));
+  page.on('console', (message) => {
+    const text = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !NO_LAYOUT.test(text)) complaints.push(text);
+  });
+  return complaints;
+}
+
+/** One microphone in the list: machines that run tests have none. The daemon simulates it. */
+export async function plugInMicrophone(page: Page): Promise<void> {
+  const id = 'Simulated microphone (test)';
+  await page.route('**/api/v1/input/devices', (route) =>
+    route.fulfill({
+      json: [{ id, name: id, device_type: 'test', max_channels: 1, available: true }],
+    }),
+  );
+}
+
+interface Options {
+  /** Other devices may reach the daemon, with its code. */
+  remote: boolean;
+  /** A set port, where it shows on the screen; else each worker has its own. */
+  port: number | null;
+}
+
+export const test = base.extend<Options & { daemon: Daemon; complaints: string[] }>({
+  remote: [false, { option: true }],
+  port: [null, { option: true }],
+  daemon: async ({ remote, port }, use, testInfo) => {
+    const daemon = new Daemon(port ?? 18_100 + testInfo.parallelIndex);
+    await daemon.start({ remote });
+    await use(daemon);
+    const log = await daemon.stop();
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach('daemon.log', { body: log, contentType: 'text/plain' });
+    }
+  },
+  baseURL: async ({ daemon }, use) => {
+    await use(daemon.address);
+  },
+  /** Every test fails on a complaint of its page. */
+  complaints: [
+    async ({ page }, use) => {
+      const complaints = complaintsOf(page);
+      await use(complaints);
+      expect(complaints, 'errors in the browser').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };

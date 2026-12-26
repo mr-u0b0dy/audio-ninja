@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **The app is tested in a browser (roadmap J10)**: every pull request that changes the app, the daemon
+  or the core runs the built app in Chromium against a real daemon with a null output: first setup,
+  playing, volume, editing a layout, calibrating with a simulated microphone and pairing a second
+  device, plus accessibility checks of every screen in both themes and pictures at three widths
+  (`make ui-e2e`). What it found is fixed: speakers on the room plan, rows of the phone's speaker list
+  and "Play all" now have the text you see in their accessible names, so voice control finds them, and
+  words in the Health table no longer break in the middle on tablets.
 - **Track names and covers (roadmap I2)**: Now playing and the player bar show the title, artist and
   cover, and the TUI the title, artist and album. They come from a file's tags, a station's titles,
   a DLNA app, an AirPlay sender or a Sendspin server such as Music Assistant. New

@@ -1,4 +1,4 @@
-.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev ui-types
+.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev ui-e2e ui-types
 
 # Default target
 help:
@@ -12,6 +12,7 @@ help:
 	@echo "  make check        - Full CI-like check (fmt + clippy + test + doc)"
 	@echo "  make ui           - Build the app (crates/gui/ui, needs Node 22.12)"
 	@echo "  make ui-check     - Lint, format check, API types check, tests and licence check for the UI"
+	@echo "  make ui-e2e       - Test the app in a browser, on a daemon that plays to nowhere"
 	@echo "  make ui-types     - Regenerate the UI's API types after changing openapi.yaml"
 	@echo ""
 	@echo "Code quality:"
@@ -97,6 +98,11 @@ ui: ui-deps
 
 ui-check: ui-deps
 	cd $(UI_DIR) && npm run lint && npm run format:check && npm run api:check && npm test && npm run licenses
+
+# The daemon is built after the app, because it has the app in it.
+ui-e2e: ui
+	cargo build -p audio-ninja-daemon
+	cd $(UI_DIR) && npx playwright install --only-shell chromium && npm run e2e
 
 # After any change to crates/daemon/openapi.yaml; CI fails on stale types.
 ui-types: ui-deps

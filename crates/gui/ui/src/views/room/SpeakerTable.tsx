@@ -80,23 +80,26 @@ export function SpeakerTable({
         {wiring.speakers.map((speaker) => {
           const { id, name, state, problem } = speaker;
           const silent = state === 'missing' || state === 'unwired';
+          const trim = silent ? '—' : formatDb(speaker.trimDb);
           return (
             <li key={id} data-selected={selected === id ? '' : undefined}>
               <button
                 type="button"
                 className="room-list__row"
                 aria-expanded={open === id}
-                aria-label={`${name}, ${problem ?? speaker.output}`}
+                aria-label={[name, id, shortWhere(speaker), ...(silent ? [] : [trim])].join(', ')}
                 onClick={() => {
                   toggle(id);
                 }}
               >
-                <span className="room-list__id">{id}</span>
+                <span className="room-list__id">{id}</span>{' '}
                 <span className="room-list__where">
-                  <Where speaker={speaker} short />
-                  {silent ? null : level(id)}
-                </span>
-                <span className="room-list__trim">{silent ? '—' : formatDb(speaker.trimDb)}</span>
+                  <span className={problem ? 'room-problem' : undefined}>
+                    {shortWhere(speaker)}
+                  </span>
+                  {silent ? null : <span aria-hidden="true">{level(id)}</span>}
+                </span>{' '}
+                <span className="room-list__trim">{trim}</span>
               </button>
               {open === id ? (
                 <div className="room-list__more">
@@ -190,29 +193,20 @@ export function SpeakerTable({
 }
 
 /** "This computer · HDMI, channel 3", or first what is wrong with it. */
-function Where({
-  speaker: { state, output, problem },
-  short = false,
-}: {
-  speaker: WiredSpeaker;
-  short?: boolean;
-}) {
+function Where({ speaker: { output, problem } }: { speaker: WiredSpeaker }) {
   if (!problem) return <span>{output}</span>;
-  if (short) {
-    const fix = state === 'missing' || state === 'unwired' ? ' · tap to fix' : '';
-    return (
-      <span className="room-problem">
-        {problem}
-        {fix}
-      </span>
-    );
-  }
   return (
     <span>
       <span className="room-problem">{problem}</span>
       {output ? ` · ${output}` : null}
     </span>
   );
+}
+
+/** The same for a narrow row: only what is wrong, and that something can be done about it. */
+function shortWhere({ state, output, problem }: WiredSpeaker): string {
+  if (!problem) return output;
+  return state === 'missing' || state === 'unwired' ? `${problem} · tap to fix` : problem;
 }
 
 const FLOOR_DB = -60;

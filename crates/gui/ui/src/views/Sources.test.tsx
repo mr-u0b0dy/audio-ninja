@@ -248,7 +248,7 @@ describe('the music library', () => {
     await user.click(await screen.findByRole('button', { name: 'Add Low Water to the queue' }));
     expect(await screen.findByText('Low Water added to the queue')).toBeInTheDocument();
     await user.click(button(/^Play Low Water/));
-    await user.click(button('Play everything in Tidal Lines'));
+    await user.click(button('Play all in Tidal Lines'));
     const path = `${album}/01.flac`;
     expect(daemon.bodies['POST /library/queue']).toEqual([
       { path, play: false },
