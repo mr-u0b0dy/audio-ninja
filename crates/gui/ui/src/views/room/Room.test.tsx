@@ -79,14 +79,14 @@ describe('the speakers', () => {
 
   it('are picked on the plan or in the table', async () => {
     await open();
-    await user.click(button('Front left'));
+    await user.click(button('Front left, FL'));
     expect(row(/Front left/)).toHaveAttribute('data-selected');
     expect(screen.getByText('FL · 30° left · 1.0 m')).toBeInTheDocument();
     act(() => {
-      button('Front right').focus();
+      button('Front right, FR').focus();
     });
     await user.keyboard('{Enter}');
-    expect(button('Front right')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Front right, FR')).toHaveAttribute('aria-pressed', 'true');
     expect(row(/Front left/)).not.toHaveAttribute('data-selected');
   });
 
@@ -95,8 +95,8 @@ describe('the speakers', () => {
     wire({ trim_db: -0.5 }, { speaker_id: 'FR', sink_id: 'cpal:gone' });
     await open();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(button(/Front right, Not found/)).toHaveTextContent('Not found · tap to fix');
-    await user.click(button(/Front left, This computer/));
+    expect(button(/Front right, FR, Not found/)).toHaveTextContent('Not found · tap to fix');
+    await user.click(button(/Front left, FL, This computer/));
     expect(screen.getByRole('form', { name: 'Wiring of Front left' })).toBeInTheDocument();
     expect(button('Test Front left')).toBeEnabled();
   });

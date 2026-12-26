@@ -17,6 +17,7 @@ It needs Node.js 22.12 or newer. From the repository root:
 |---|---|
 | `make ui` | Install the UI's packages (only when `package-lock.json` changed) and build `ui/dist/` |
 | `make ui-check` | ESLint, Prettier check, API types check, Vitest tests and the npm licence check |
+| `make ui-e2e` | Test the app in a browser, on a daemon that plays to nowhere ([how](../../CONTRIBUTING.md#end-to-end-tests-of-the-app)) |
 | `make ui-types` | Regenerate `ui/src/api/schema.d.ts` after changing `crates/daemon/openapi.yaml` |
 | `make run-gui-dev` | Start Vite and open the desktop app on it, with live reload |
 | `make run-gui` | Build the UI and run the desktop app on the built files |

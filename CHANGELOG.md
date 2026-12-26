@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **The app is tested in a browser (roadmap J10)**: every pull request that changes the app, the daemon
+  or the core runs the built app in Chromium against a real daemon with a null output: first setup,
+  playing, volume, editing a layout, calibrating with a simulated microphone and pairing a second
+  device, plus accessibility checks of every screen in both themes and pictures at three widths
+  (`make ui-e2e`). What it found is fixed: speakers on the room plan, rows of the phone's speaker list
+  and "Play all" now have the text you see in their accessible names, so voice control finds them, and
+  words in the Health table no longer break in the middle on tablets.
 - **Play from Music Assistant and Snapcast servers (roadmap D6)**: Audio Ninja can be a player
   of a music server and render its music to your whole layout. `audio-ninja receivers enable
   sendspin` makes it a Sendspin player that servers such as Music Assistant find over mDNS (TCP

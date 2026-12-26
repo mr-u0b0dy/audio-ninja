@@ -185,6 +185,9 @@ function tone(seconds: number): Buffer {
   return Buffer.concat([header, samples]);
 }
 
+/** The daemon's answer while no layout is chosen. The browser writes down every 404. */
+const NO_LAYOUT = /\b404\b.*\/api\/v1\/layout$/;
+
 /**
  * What the browser complains about: exceptions, and all it writes to the console as an error,
  * such as something the content security policy blocks.
@@ -193,7 +196,8 @@ export function complaintsOf(page: Page): string[] {
   const complaints: string[] = [];
   page.on('pageerror', (error) => complaints.push(String(error)));
   page.on('console', (message) => {
-    if (message.type() === 'error') complaints.push(`${message.text()} ${message.location().url}`);
+    const text = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !NO_LAYOUT.test(text)) complaints.push(text);
   });
   return complaints;
 }

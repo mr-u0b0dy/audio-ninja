@@ -79,7 +79,7 @@ export function Radio({ act }: { act: Action }) {
                   <button
                     type="button"
                     className="button"
-                    aria-label={`Play ${title}`}
+                    aria-label={`${connecting === station.url ? 'Connecting…' : 'Play'} ${title}`}
                     disabled={!live || connecting !== null}
                     onClick={() => void play(station)}
                   >

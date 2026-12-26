@@ -292,6 +292,8 @@ function SpeakerMark({
   const low = battery !== undefined && battery <= LOW_BATTERY;
   const spoken = [
     name,
+    // As it is written beside the mark: who presses it by voice says what they see.
+    ...(onSelect && label.text !== name ? [label.text] : []),
     ...(level ? [state] : []),
     ...(battery === undefined ? [] : [`battery ${Math.round(battery)} percent`]),
   ].join(', ');

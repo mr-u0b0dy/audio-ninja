@@ -24,7 +24,8 @@ export function Row({
     <>
       {icon ? <Icon name={icon} size={18} /> : null}
       <span className="source-row__text">
-        <span className="source-row__title">{title}</span>
+        {/* With a space, so that what is seen can be found in what is said ("Play Title, detail"). */}
+        <span className="source-row__title">{title}</span>{' '}
         <span className={`source-row__detail source-row__detail--${tone}`}>{detail}</span>
       </span>
     </>
