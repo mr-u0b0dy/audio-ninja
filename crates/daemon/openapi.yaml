@@ -530,6 +530,33 @@ paths:
         '409':
           description: No finished calibration, or a measured speaker has no route
 
+  /calibration/export:
+    get:
+      summary: The corrections as a CamillaDSP configuration
+      description: >
+        One filter per EQ band, trim and delay for the speakers that play on one output. The
+        capture and playback devices in it are placeholders.
+      tags: [Calibration]
+      parameters:
+        - name: sink
+          in: query
+          required: false
+          description: The output to export; the one most measured speakers play on by default
+          schema:
+            type: string
+            example: cpal:default
+      responses:
+        '200':
+          description: The configuration
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '404':
+          description: No speaker is routed to this output
+        '409':
+          description: No finished calibration, or a measured speaker has no route
+
   /calibration/cancel:
     post:
       summary: Stop a running calibration

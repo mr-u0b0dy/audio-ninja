@@ -1,0 +1,21 @@
+.slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* A finger needs a taller target than the slider's own line. */
+@media (max-width: 599px) {
+  .slider input {
+    height: var(--touch-target);
+  }
+}

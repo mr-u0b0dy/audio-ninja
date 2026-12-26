@@ -1,0 +1,210 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { DaemonProvider } from '../../api';
+import type { Schemas } from '../../api';
+import { MockDaemon } from '../../test/mockDaemon';
+import { Sound } from '../Sound';
+
+let daemon: MockDaemon;
+const user = userEvent.setup();
+
+beforeEach(() => {
+  daemon = new MockDaemon();
+  daemon.topics.config.processing.volume_db = -20;
+});
+
+async function open() {
+  const store = daemon.store();
+  render(
+    <DaemonProvider store={store}>
+      <Sound />
+    </DaemonProvider>,
+  );
+  await waitFor(() => {
+    expect(store.getState().queue).toBeDefined();
+  });
+}
+const settings = () => daemon.topics.config.processing;
+const radio = (name: string) => screen.getByRole('radio', { name });
+const box = (name: string) => screen.getByRole('checkbox', { name });
+const choice = (name: string) => screen.getByRole('combobox', { name });
+const slider = (name: string) => screen.getByRole('slider', { name });
+const slide = (name: string, value: number) =>
+  fireEvent.change(slider(name), { target: { value: String(value) } });
+
+describe('the listening mode', () => {
+  it('sets loudness and compression and leaves the rest', async () => {
+    await open();
+    expect(radio('Music')).toBeChecked();
+    expect(screen.getByText(/nothing is levelled or compressed/)).toBeInTheDocument();
+    await user.click(radio('Movie'));
+    await waitFor(() => {
+      expect(settings()).toMatchObject({ loudness: 'television', drc: 'cinema', volume_db: -20 });
+    });
+    expect(radio('Movie')).toBeChecked();
+    expect(slider('Target')).toHaveAttribute('aria-valuetext', '−23 LUFS');
+    expect(choice('Compression')).toHaveValue('cinema');
+  });
+
+  it('becomes Custom when a step is changed', async () => {
+    daemon.topics.config.processing.loudness = 'television';
+    daemon.topics.config.processing.drc = 'cinema';
+    await open();
+    expect(radio('Custom')).toBeDisabled();
+    slide('Target', -18);
+    expect(radio('Custom')).toBeChecked();
+    await waitFor(() => {
+      expect(settings().loudness).toEqual({ custom: { lufs: -18 } });
+    });
+  });
+});
+
+describe('the steps', () => {
+  it('are in the engine’s order', async () => {
+    await open();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Mix',
+      'Loudness',
+      'Spread',
+      'Output',
+      'Room correction',
+    ]);
+  });
+
+  it('change one setting each', async () => {
+    await open();
+    await user.selectOptions(choice('Stereo sources'), 'Fill the room');
+    slide('Headroom', -6);
+    await user.click(box('Same loudness for every title'));
+    await user.click(box('Headphones mode'));
+    await waitFor(() => {
+      expect(settings()).toEqual({
+        loudness: 'television',
+        drc: null,
+        headroom_db: 6,
+        binaural: true,
+        volume_db: -20,
+        spread: 'fill',
+      });
+    });
+    expect(choice('Stereo sources')).toBeDisabled();
+    expect(screen.getByText(/speakers too. Turn it off/)).toBeInTheDocument();
+  });
+
+  it('show a value the slider can’t reach as it is', async () => {
+    daemon.topics.config.processing.headroom_db = 0.5;
+    await open();
+    expect(slider('Headroom')).toHaveAttribute('aria-valuetext', '−0.5 dB');
+  });
+
+  it('go back to the defaults, but not the volume', async () => {
+    daemon.topics.config.processing.spread = 'fill';
+    daemon.topics.config.processing.drc = 'speech';
+    await open();
+    await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+    await waitFor(() => {
+      expect(settings()).toMatchObject({ drc: null, spread: 'front', volume_db: -20 });
+    });
+    expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeDisabled();
+  });
+
+  it('say what the room correction does, and lead to Calibrate', async () => {
+    await open();
+    expect(screen.getByText('Not set')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Calibrate' })).toHaveAttribute('href', '#/calibrate');
+    const route = { sink_id: 'null:2', channel: 0, trim_db: 0 };
+    act(() => {
+      daemon.change('speakers', { routes: [{ ...route, speaker_id: 'FR', delay_ms: 2 }] });
+    });
+    expect(screen.getByText('Delays for 1 of 2 speakers.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Recalibrate' })).toBeInTheDocument();
+  });
+});
+
+describe('the mixes of an IAMF file', () => {
+  const iamf: Schemas['IamfInfo'] = {
+    layout: '5.1',
+    mix_presentation_id: 11,
+    loudness_lkfs: -17,
+    mix_presentations: [
+      { id: 11, names: [{ language: 'en-us', name: 'Main' }] },
+      { id: 12, names: [{ language: 'en-us', name: 'Commentary' }] },
+    ],
+  };
+
+  it('are chosen without losing the place', async () => {
+    const sent: unknown[] = [];
+    daemon.on('POST /transport/load-file', (body) => {
+      sent.push(body);
+      daemon.change('transport', {
+        transport_state: 'Stopped',
+        iamf: { ...iamf, mix_presentation_id: 12 },
+      });
+      return { body: {} };
+    });
+    daemon.on('POST /transport/seek', (body) => {
+      sent.push(body);
+      return { body: {} };
+    });
+    Object.assign(daemon.topics.transport, { file: '/a.iamf', transport_state: 'Playing', iamf });
+    daemon.topics.position.position = 96_000;
+    await open();
+    expect(choice('IAMF mix')).toHaveValue('11');
+    expect(screen.getByText(/gives its loudness as −17.0 LUFS/)).toBeInTheDocument();
+    await user.selectOptions(choice('IAMF mix'), 'Commentary');
+    await waitFor(() => {
+      expect(daemon.topics.transport.transport_state).toBe('Playing');
+    });
+    expect(sent).toEqual([{ file_path: '/a.iamf', mix_presentation_id: 12 }, { position: 96_000 }]);
+    expect(choice('IAMF mix')).toHaveValue('12');
+  });
+
+  it('aren’t offered for anything else', async () => {
+    daemon.topics.transport.file = '/a.flac';
+    await open();
+    expect(screen.queryByRole('combobox', { name: 'IAMF mix' })).not.toBeInTheDocument();
+    expect(screen.getByText(/This file has one mix/)).toBeInTheDocument();
+  });
+});
+
+describe('the peak', () => {
+  it('is a dash until something plays', async () => {
+    await open();
+    const level = screen.getByRole('region', { name: 'Live level' });
+    expect(level).toHaveTextContent('Peak—Nothing is playing.');
+    act(() => {
+      daemon.change('transport', { transport_state: 'Playing' });
+    });
+    act(() => {
+      daemon.change('meters', {});
+    });
+    await waitFor(() => {
+      expect(level).toHaveTextContent('−20.0 dBFS');
+    });
+  });
+});
+
+describe('when it can’t be changed', () => {
+  it('says why and shows what the daemon has', async () => {
+    await open();
+    daemon.on('POST /processing', () => ({ status: 400, body: { error: 'out of range' } }));
+    await user.click(radio('Night'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't change the sound: out of range",
+    );
+    expect(radio('Music')).toBeChecked();
+  });
+
+  it('is off while the daemon is away', async () => {
+    await open();
+    act(() => {
+      daemon.up = false;
+      daemon.drop();
+    });
+    expect(radio('Movie')).toBeDisabled();
+    expect(slider('Headroom')).toBeDisabled();
+    expect(box('Headphones mode')).toBeDisabled();
+  });
+});

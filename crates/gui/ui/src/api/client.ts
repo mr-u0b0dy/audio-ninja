@@ -116,6 +116,14 @@ export class ApiClient {
     return this.call('GET', path, options);
   }
 
+  /** For an answer that is a file and not JSON, such as `/calibration/export`. */
+  getText<P extends PathsWith<'get'>>(
+    path: P,
+    ...[options]: Args<Operation<P, 'get'>>
+  ): Promise<string> {
+    return this.call('GET', path, options, (_, text) => text);
+  }
+
   post<P extends PathsWith<'post'>>(
     path: P,
     ...[options]: Args<Operation<P, 'post'>>
@@ -141,7 +149,12 @@ export class ApiClient {
    * Every failure is an `ApiError`, except that cancelling through `signal` rejects
    * with the signal's own reason, as `fetch` does.
    */
-  private async call<T>(method: string, path: string, options: RawOptions = {}): Promise<T> {
+  private async call<T>(
+    method: string,
+    path: string,
+    options: RawOptions = {},
+    parse: (response: Response, text: string) => unknown = parseAnswer,
+  ): Promise<T> {
     const { body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
     const abort = new AbortController();
     let timedOut = false;
@@ -165,7 +178,7 @@ export class ApiClient {
       });
       const text = await response.text();
       if (!response.ok) throw refusal(response.status, text);
-      return parseAnswer(response, text) as T;
+      return parse(response, text) as T;
     } catch (cause) {
       if (signal?.aborted) throw signal.reason;
       const error = this.explain(cause, timedOut);

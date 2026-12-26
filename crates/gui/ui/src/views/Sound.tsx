@@ -1,8 +1,58 @@
-import { ComingScreen } from './ComingScreen';
+import { useState } from 'react';
 
-/** Placeholder: J7 builds this view here. */
+import { useDaemonState } from '../api';
+import { ErrorBanner } from '../components/ErrorBanner';
+import { View } from '../components/View';
+import { DEFAULTS, isDefault } from '../sound/settings';
+import { useProcessing } from '../sound/useProcessing';
+import { ListeningMode } from './sound/ListeningMode';
+import { LivePeak } from './sound/LivePeak';
+import { SignalChain } from './sound/SignalChain';
+import './sound/sound.css';
+
+/** How everything sounds: a mode, or each step of the way by itself. */
 export function Sound() {
+  const [problem, setProblem] = useState<string | null>(null);
+  const live = useDaemonState((s) => s.connection.phase === 'live');
+  const { settings, change } = useProcessing(setProblem);
+  const controls = { change, disabled: !live, onProblem: setProblem };
   return (
-    <ComingScreen title="Sound">Loudness, dynamic range and headphones will be here.</ComingScreen>
+    <>
+      {problem ? (
+        <ErrorBanner
+          onDismiss={() => {
+            setProblem(null);
+          }}
+        >
+          {problem}
+        </ErrorBanner>
+      ) : null}
+      <View
+        title="Sound"
+        actions={
+          settings ? (
+            <button
+              type="button"
+              className="button"
+              disabled={!live || isDefault(settings)}
+              onClick={() => {
+                // The volume stays: a jump to full would be a shock.
+                change(DEFAULTS);
+              }}
+            >
+              Reset to defaults
+            </button>
+          ) : null
+        }
+      >
+        {settings ? (
+          <>
+            <ListeningMode settings={settings} {...controls} />
+            <SignalChain settings={settings} {...controls} />
+            <LivePeak />
+          </>
+        ) : null}
+      </View>
+    </>
   );
 }
