@@ -329,7 +329,8 @@ function SpeakerMark({
           : undefined
       }
     >
-      <title>{name}</title>
+      {/* The space keeps the title apart from the label below for tools that read both as one text. */}
+      <title>{name}</title>{' '}
       {glow > 0 ? (
         <>
           <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />
