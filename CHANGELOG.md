@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Google Cast speakers and groups (roadmap C2)**: Cast speakers, displays, TVs and speaker groups
+  found by mDNS are stereo-zone sinks `cast:<id>`. In a zone, the daemon starts Google's Default Media
+  Receiver on the device and has it play its own HTTP stream (WAV, or FLAC if chosen), reconnects
+  when the connection drops, follows a group to another speaker, and stops it when the zone closes.
+  When someone casts something else there, or stops it from their phone, Audio Ninja leaves the device
+  alone until it is asked back. Expect seconds of delay behind the room: the default of 3000 ms is a
+  guess, tuned per device. New `GET /api/v1/cast`, `POST /api/v1/cast/search`,
+  `GET|POST /api/v1/cast/{id}`, `POST /api/v1/cast/{id}/start`, `GET|POST /api/v1/cast/{id}/volume`,
+  `--no-cast-search`, `audio-ninja cast` commands, a `[[cast]]` setup section (older files load
+  unchanged), and the devices in the Room and Health views. Needs the daemon to be reachable from the
+  network (`--bind 0.0.0.0`). Tested against a simulated device only.
 - **Sound and Calibrate views (roadmap J7)**: the new app sets how everything sounds and measures the
   room. **Sound** has a listening mode (Music, Movie, Night, Clear dialogue) and the steps behind it:
   the mix of an IAMF file, compression and loudness, how stereo spreads, headroom, headphones, and

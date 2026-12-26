@@ -39,6 +39,7 @@ describe('outputName', () => {
     ['network_speaker', 'Phone (headphones)', 'Audio Ninja speaker · Phone', null],
     ['sendspin', 'attic (Sendspin, not connected)', 'Sendspin · attic', 'not connected'],
     ['dlna', 'Sonos (DLNA, stereo zone, not seen)', 'DLNA · Sonos', 'not seen'],
+    ['cast', 'Den (Google Cast, stereo zone)', 'Google Cast · Den', null],
     ['aes67', 'AES67 stream "amp" (8 ch)', 'AES67 · amp', null],
     [
       'http_stream',

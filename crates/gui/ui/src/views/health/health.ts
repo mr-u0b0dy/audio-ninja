@@ -3,8 +3,8 @@
  * was measured gets a number; for the rest `null`, which the view shows as "—".
  */
 import type { Answer, ApiClient, DaemonState, Schemas } from '../../api';
-import { describeDelay, isMix, outputName, wiringOf } from '../../room/wiring';
-import type { WiredSpeaker, WiringSource } from '../../room/wiring';
+import { describeDelay, isMix, outputName, whyNotPlaying, wiringOf } from '../../room/wiring';
+import type { WiredSpeaker, WiringSource, ZoneDevice } from '../../room/wiring';
 import { formatNumber } from '../room/words';
 
 /** Outputs this close to the shared clock play as one. */
@@ -46,7 +46,8 @@ export interface HealthSource {
   defaultSink: string | null;
   counters: Counters;
   zones: readonly string[];
-  renderers: readonly Schemas['DlnaRenderer'][];
+  /** DLNA renderers and Google Cast devices. */
+  renderers: readonly ZoneDevice[];
   streams: readonly Pick<Schemas['HttpStream'], 'sink_id' | 'name' | 'latency_ms'>[];
   playing: boolean;
 }
@@ -152,9 +153,7 @@ export function healthRows(source: HealthSource): HealthRow[] {
     const stream = source.streams.find((s) => s.sink_id === id);
     const problem = !sink
       ? 'Not found'
-      : renderer?.state === 'error'
-        ? (renderer.last_error ?? 'Not playing')
-        : sentence(outputName(sink).trouble);
+      : (whyNotPlaying(renderer) ?? sentence(outputName(sink).trouble));
     rows.push({
       key: id,
       output: nameOf(id),

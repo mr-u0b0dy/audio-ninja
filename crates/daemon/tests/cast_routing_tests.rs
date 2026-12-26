@@ -110,7 +110,9 @@ fn left_tone(dir: &tempfile::TempDir) -> std::path::PathBuf {
 fn wav_peaks(wav: &[u8]) -> (f32, f32) {
     let peak = |ch: usize| {
         wav[44..]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|f| i16::from_le_bytes([f[ch * 2], f[ch * 2 + 1]]).unsigned_abs())
             .max()
             .map_or(0.0, |p| f32::from(p) / 32_768.0)

@@ -1,10 +1,12 @@
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient } from '../../api';
-import { describeDelay, outputName } from '../../room/wiring';
+import { describeDelay, outputName, whyNotPlaying } from '../../room/wiring';
+import type { ZoneDevice } from '../../room/wiring';
 import type { Action } from './useAction';
 import { useRead } from './useRead';
 
 const readRenderers = (api: ApiClient) => api.get('/dlna');
+const readCast = (api: ApiClient) => api.get('/cast');
 const readStreams = (api: ApiClient) => api.get('/streams');
 
 /** Outputs that play a stereo mix of everything, on or off, with how far behind each one is. */
@@ -17,6 +19,7 @@ export function Zones({ action }: { action: Action }) {
   const discovered = useDaemonState((s) => s.speakers?.discovered);
   const streamSettings = useDaemonState((s) => s.config?.stored?.config?.http_streams);
   const dlna = useRead(readRenderers, [zones, discovered]).data;
+  const cast = useRead(readCast, [zones, discovered]).data;
   const streams = useRead(readStreams, [zones, streamSettings]).data;
 
   if (!sinks || !zones) return null;
@@ -26,21 +29,21 @@ export function Zones({ action }: { action: Action }) {
   );
   const gone = zones.filter((id) => !able.some((s) => s.id === id));
 
+  const devices: ZoneDevice[] = [...(dlna?.renderers ?? []), ...(cast?.devices ?? [])];
   const rows = [
     ...able.map((sink) => {
-      const renderer = dlna?.renderers?.find((r) => r.id === sink.id);
+      const device = devices.find((d) => d.id === sink.id);
       const stream = streams?.streams?.find((s) => s.sink_id === sink.id);
       const { text, trouble } = outputName(sink);
       const [kind = '', ...name] = text.split(' · ');
       return {
         id: sink.id,
-        name: stream?.name ?? renderer?.name ?? name.join(' · '),
+        name: stream?.name ?? device?.name ?? name.join(' · '),
         kind,
         delay: describeDelay(
-          renderer?.latency_ms ?? stream?.latency_ms ?? sink.local?.expected_latency_ms,
+          device?.latency_ms ?? stream?.latency_ms ?? sink.local?.expected_latency_ms,
         ),
-        problem:
-          renderer?.state === 'error' ? (renderer.last_error ?? 'Not playing') : (trouble ?? null),
+        problem: whyNotPlaying(device) ?? trouble,
       };
     }),
     ...gone.map((id) => ({
@@ -66,7 +69,7 @@ export function Zones({ action }: { action: Action }) {
       <p className="room-hint">
         {rows.length
           ? 'These can only play stereo. They get a stereo mix of everything, a little behind the room.'
-          : 'None found. Bluetooth speakers and DLNA speakers on your network, Sonos included, show up here.'}
+          : 'None found. Bluetooth speakers, and Google Cast and DLNA speakers on your network, Sonos included, show up here.'}
       </p>
       {rows.map(({ id, name, kind, delay, problem }) => (
         <label key={id} className="room-zone">

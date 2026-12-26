@@ -952,9 +952,9 @@ audio; `overruns` counts frames dropped because a non-master sink was full.
 `slipped_frames` is the number of single frames skipped (+) or repeated (−) in this run to
 keep the sink on schedule as its clock drifts; `timeline_error_ms` is `null` unless playing.
 
-`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67` or
-`http_stream` or `dlna`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
-the whole layout (HTTP streams, DLNA renderers, Bluetooth outputs); add those to [`POST /zones`](#post-zones), not to routes.
+`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67`,
+`http_stream`, `dlna` or `cast`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
+the whole layout (HTTP streams, DLNA renderers, Google Cast devices, Bluetooth outputs); add those to [`POST /zones`](#post-zones), not to routes.
 A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>`) or a
 Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
 connected; routes to it are accepted while it is away, and it plays again when it
@@ -1309,8 +1309,8 @@ start and when a folder is added.
 
 ### Streams & stereo zones
 
-A **stereo zone** is a sink that can only play stereo (an HTTP stream or a DLNA renderer;
-Cast speakers later). It never gets speakers routed to it one by one: it always plays the whole
+A **stereo zone** is a sink that can only play stereo (an HTTP stream, a DLNA renderer
+or a Google Cast device). It never gets speakers routed to it one by one: it always plays the whole
 layout folded into two channels (fronts at full level, centre and same-side surrounds and
 heights at −3 dB, subwoofers left out). Each speaker's side and level come from its
 BS.2051 label, or from its position when it has none, so custom speaker ids work too. Zones play next to the routed speakers, or next to the
@@ -1330,7 +1330,8 @@ Replace the zones (an empty list removes them all). Applies while playing.
 ```
 
 Returns `400` for an unknown sink, a sink that is not a stereo zone, or one listed twice,
-and `409` if a sink cannot open. Saved in the setup, with any DLNA renderers in the zones.
+and `409` if a sink cannot open. Saved in the setup, with any DLNA renderers and
+Google Cast devices in the zones.
 
 Both answers add `warnings` when a zone may not play:
 
@@ -1465,6 +1466,74 @@ latency, or restarts with the new format.
 The renderer's own volume, 0–100 (UPnP RenderingControl): `{ "volume": 40 }`. `400` above
 100, `502` if the renderer does not answer or has no volume control.
 
+### Google Cast devices
+
+Google Cast speakers, displays and speaker groups found by mDNS, or saved in the setup, are
+stereo-zone sinks `cast:<device_id>` (kind `cast`). Put one in the zones to play the layout on it: the
+daemon starts Google's Default Media Receiver there and has it load its own HTTP stream, and
+stops it a few seconds after the zone closes. Devices can only fetch their stream when the
+daemon listens beyond loopback (`--bind 0.0.0.0`). See
+[Google Cast speakers](../guide/google-cast.md). Tested in simulation only.
+
+#### `GET /cast`
+```json
+{
+  "enabled": true,
+  "discovering": true,
+  "network_reachable": true,
+  "devices": [
+    {
+      "id": "cast:5f9ec1b3ed5979bb4530745bdbe1f4a0",
+      "device_id": "5f9ec1b3ed5979bb4530745bdbe1f4a0",
+      "name": "Den",
+      "model": "Nest Mini",
+      "group": false,
+      "address": "192.168.1.30:8009",
+      "online": true,
+      "buffer_ms": 3000,
+      "latency_ms": 2800,
+      "format": null,
+      "playing_format": "wav",
+      "state": "playing",
+      "last_error": null,
+      "in_use": true,
+      "clients": 1
+    }
+  ]
+}
+```
+
+`state` is `idle`, `starting`, `playing`, `paused` (from another app), `taken_over` (something else
+plays on it, or it was stopped from another app) or `error`; the last two come with `last_error`.
+`buffer_ms` is how much the device buffers (default 3000, a guess); `latency_ms` is the part not
+made up by sending early, as for streams. `warning` appears when the daemon listens on loopback
+only.
+
+#### `POST /cast/search`
+Listen for devices now (about 3 s) and return the same as `GET /cast`. `409` if Google Cast is off.
+
+#### `GET /cast/{device_id}`
+One device; `404` if unknown.
+
+#### `POST /cast/{device_id}`
+Set its buffering or format; saved in the setup. A device in use reopens with the new latency,
+or loads the stream again in the new format.
+
+```json
+{ "buffer_ms": 4500, "format": "flac" }
+```
+
+`buffer_ms` is 0–30000; `format` is `wav`, `flac` or `auto` (WAV). `400` otherwise.
+
+#### `POST /cast/{device_id}/start`
+Play on a device in the zones again, in place of whatever runs on it now. This is the way back
+from `taken_over`; taking the device out of the zones and putting it back does the same. `409` if
+it is not in the zones.
+
+#### `GET /cast/{device_id}/volume`, `POST /cast/{device_id}/volume`
+The device's own volume, 0–100: `{ "volume": 40 }`. `400` above 100, `502` if the device does not
+answer or its volume is fixed.
+
 ### Receivers
 
 What phones and apps can play to. All are off until turned on. A receiver listens on a port of
@@ -1597,6 +1666,11 @@ audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
 The daemon searches for DLNA/UPnP renderers with SSDP when it starts and every minute;
 `--no-dlna-search` turns that off (saved renderers still work). See
 [DLNA and Sonos speakers](../guide/dlna.md).
+
+### Google Cast devices
+
+The daemon looks for Google Cast devices with mDNS while it runs; `--no-cast-search` turns that
+off (saved devices still work). See [Google Cast speakers](../guide/google-cast.md).
 
 ### AES67 stream
 
