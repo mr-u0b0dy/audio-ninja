@@ -13,7 +13,7 @@
 
 use crate::layout::{Label, Layer};
 use crate::tags::Tags;
-use crate::AudioBlock;
+use crate::{AudioBlock, SpeakerDescriptor};
 use serde::Serialize;
 use std::fs::File;
 use std::path::Path;
@@ -53,6 +53,40 @@ pub struct MediaInfo {
     /// What each channel is, in channel order: its ITU-R BS.2051 label.
     /// Empty when nothing says (an unusual channel count).
     pub channel_labels: Vec<Label>,
+    /// How an IAMF stream is being rendered; `None` for anything else.
+    pub iamf: Option<IamfInfo>,
+}
+
+/// How an IAMF stream is being rendered.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct IamfInfo {
+    /// The standard layout the decoder renders to, e.g. `7.1.4`, or
+    /// `binaural` for a mix made for headphones.
+    pub layout: String,
+    /// The channels are ready for the ears: no virtual speakers.
+    #[serde(skip)]
+    pub binaural: bool,
+    /// The mix presentation playing.
+    pub mix_presentation_id: Option<u32>,
+    /// Its integrated loudness (LKFS), if the stream says.
+    pub loudness_lkfs: Option<f32>,
+    /// Every mix presentation in the stream.
+    pub mix_presentations: Vec<MixInfo>,
+}
+
+/// One of an IAMF stream's mix presentations.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MixInfo {
+    pub id: u32,
+    pub names: Vec<MixName>,
+}
+
+/// What a mix is called in one language.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MixName {
+    /// BCP 47 tag, e.g. `en-us`.
+    pub language: String,
+    pub name: String,
 }
 
 /// The labels of a WAVE-style channel mask, in channel order (lowest bit
@@ -168,6 +202,36 @@ impl FileDecoder {
             Backend::Symphonia(s) => s.info(),
             #[cfg(feature = "iamf")]
             Backend::Iamf(s) => s.info(),
+        }
+    }
+
+    /// Render for the speakers in `room` from here on, or for headphones.
+    /// Only IAMF is rendered; other files are what they are. Returns whether
+    /// the channels changed, and with them [`Self::info`]. An empty `room`
+    /// means that nothing is known about it.
+    pub fn set_room(
+        &mut self,
+        room: &[SpeakerDescriptor],
+        headphones: bool,
+    ) -> Result<bool, DecodeError> {
+        match &mut self.backend {
+            Backend::Symphonia(_) => {
+                let _ = (room, headphones);
+                Ok(false)
+            }
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.set_room(room, headphones),
+        }
+    }
+
+    /// Play the IAMF mix presentation `id` rather than the best fit.
+    pub fn set_mix(&mut self, id: u32) -> Result<(), DecodeError> {
+        match &mut self.backend {
+            Backend::Symphonia(_) => Err(DecodeError::Unsupported(format!(
+                "no mix presentation {id}: not an IAMF file"
+            ))),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(s) => s.set_mix(id),
         }
     }
 
@@ -292,6 +356,7 @@ impl SymphoniaSource {
             total_frames: params.n_frames,
             codec,
             channel_labels: params.channels.map(labels_from_mask).unwrap_or_default(),
+            iamf: None,
         };
         let track_id = track.id;
 

@@ -168,6 +168,7 @@ mod tests {
                 total_frames: None,
                 codec: "x".into(),
                 channel_labels: labels.iter().filter_map(|l| Label::parse(l)).collect(),
+                iamf: None,
             })
         };
         let front = ["M+030", "M-030", "M+000", "LFE1"];

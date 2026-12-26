@@ -65,7 +65,8 @@ impl From<SinkError> for ControlError {
 pub(super) type Reply<T> = SyncSender<Result<T, ControlError>>;
 
 pub enum Command {
-    Load(PathBuf, Reply<MediaInfo>),
+    /// A file, and the IAMF mix presentation to play from it.
+    Load(PathBuf, Option<u32>, Reply<MediaInfo>),
     LoadLive(Box<LiveInput>, Reply<MediaInfo>),
     LoadStream(Box<NetStream>, Reply<MediaInfo>),
     Play(Reply<()>),
@@ -261,7 +262,13 @@ impl AudioEngineHandle {
 
     /// Open a file. Blocks until the engine has probed it.
     pub fn load(&self, path: PathBuf) -> Result<MediaInfo, String> {
-        self.request(|r| Command::Load(path, r))
+        self.load_mix(path, None)
+    }
+
+    /// Like [`Self::load`], playing IAMF mix presentation `mix` instead of
+    /// the one that fits the speakers best.
+    pub fn load_mix(&self, path: PathBuf, mix: Option<u32>) -> Result<MediaInfo, String> {
+        self.request(|r| Command::Load(path, mix, r))
             .map_err(|e| e.to_string())
     }
 
