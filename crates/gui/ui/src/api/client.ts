@@ -228,7 +228,7 @@ export class ApiClient {
 }
 
 /** The daemon answers errors as `{"error": "..."}`, a line of text, or nothing. */
-function refusal(status: number, text: string): ApiError {
+export function refusal(status: number, text: string): ApiError {
   let message = text.trim();
   try {
     const parsed: unknown = JSON.parse(text);

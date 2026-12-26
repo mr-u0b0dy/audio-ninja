@@ -8,6 +8,7 @@ import { DaemonProvider } from './api';
 import type { DaemonConnection } from './api';
 import { KNOWN_STORAGE_KEY } from './daemons/known';
 import { MockDaemon } from './test/mockDaemon';
+import { addSources } from './test/sources';
 import { setWidth } from './test/viewport';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -18,7 +19,7 @@ let daemon: MockDaemon;
 const user = userEvent.setup();
 
 beforeEach(() => {
-  daemon = new MockDaemon();
+  daemon = addSources(new MockDaemon());
   window.localStorage.clear();
   window.location.hash = '';
 });

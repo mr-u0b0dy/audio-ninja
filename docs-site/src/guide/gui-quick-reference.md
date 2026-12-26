@@ -19,6 +19,7 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 - **Now playing**: the title, where the sound comes from and what it plays on, previous and next in
   the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
   and the next three items of the queue.
+- **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
 - **Room**: your speakers, what each one plays on, the stereo zones, and the
   [layout editor](#the-layout-editor).
 - **Theme**: Light, Dark or System, in Settings.
@@ -43,6 +44,26 @@ middle and the front at the top.
 
 Hover over a speaker for its full name. With the keyboard, Tab goes to the plan and the arrow keys
 move between speakers. In a phone-sized window the plan has no labels.
+
+### Sources
+
+| Section | What it does |
+|---|---|
+| **Open file** (top right) | Plays files of the device you hold. The first plays now, the others follow it |
+| **Phones and apps** | A switch for each [receiver](receivers.md), and who is playing through it. All are off until you turn them on. Ones your build doesn't have say so |
+| **This computer** | Plays a [line in, microphone or "Monitor of …" input](live-input.md) of the computer running Audio Ninja |
+| **Internet radio** | Your stations: paste a stream's address and click **Add**. A station's name shows once it has played. The list is kept on this device |
+| **Music library** | The [music folders](music-library.md) on the computer running Audio Ninja, and the files you sent it. Click a track to play it now, or **+** to add it to the end of the queue; a folder has **Play all** and **+** for everything in it |
+| **Queue** | What plays, and what comes next. Click an item to play it, drag its handle to move it, or press the up and down arrow keys on the handle |
+
+Playing something now puts it after what is playing, so the rest of the queue still follows.
+
+**Files from your device** are sent to the computer running Audio Ninja, kept there for
+[a while](music-library.md#where-uploads-go-and-for-how-long), and added to the queue. You can
+open another view while they are on their way, but closing the app or the page stops them. In a
+browser you can also drop files on the page. In the desktop app on the computer that runs Audio
+Ninja, files play from where they are, without a copy, whether you open or drop them. In the
+desktop app connected to another computer, use **Open file**: dropping doesn't work there.
 
 ### The Room view
 
@@ -71,6 +92,39 @@ while they are connected. Network speakers started with another `--mode` are in 
 below. Neither needs wiring, and a speaker that plays a mix can't be wired until it stops asking.
 
 **Layout** switches between your [saved layouts](saved-layouts.md), also while music plays.
+
+### The Sound view
+
+**Listening mode** sets loudness and compression together. It changes nothing else.
+
+| Mode | Loudness target | Compression |
+|---|---|---|
+| Music | Off | Off |
+| Movie | −23 LUFS | Cinema, 2:1 |
+| Night | −23 LUFS | Music, 4:1 |
+| Clear dialogue | −23 LUFS | Speech, 3:1 |
+| Custom | Whatever you set below | Whatever you set below |
+
+Below it are the steps in the order the engine takes them:
+
+1. **Mix**: for an IAMF file with several mixes, which one plays. The file goes on from the same
+   place. If it came from the queue, press Next when you want the queue to go on.
+2. **Loudness**: [compression](../processing/drc.md), and one [loudness](../processing/loudness.md)
+   for every title.
+3. **Spread**: whether stereo and mono play on the front speakers or
+   [fill the room](../spatial/position.md#stereo-in-a-surround-room).
+4. **Output**: the headroom the limiter keeps, and **Headphones mode**, which turns everything the
+   daemon plays into a headphone mix.
+5. **Room correction**: what the [calibration](../processing/calibration.md), or your own trims and
+   delays, do now.
+
+**Peak** is the loudest sample of the last second, over all channels, after the volume. **Reset to
+defaults** puts every step back but leaves the volume.
+
+### The Calibrate view
+
+Four steps: choose the microphone, measure, review, apply or export. See
+[Room Calibration](../processing/calibration.md#in-the-app).
 
 ### The layout editor
 
