@@ -1145,7 +1145,10 @@ fn assert_peaks(h: &AudioEngineHandle, want: &[f32]) {
 }
 
 fn wires(speakers: &[(&str, usize)]) -> Vec<Route> {
-    speakers.iter().map(|(s, c)| route(s, "null:8", *c)).collect()
+    speakers
+        .iter()
+        .map(|(s, c)| route(s, "null:8", *c))
+        .collect()
 }
 
 const TEN_DB: f32 = 3.162;
@@ -1175,7 +1178,8 @@ fn test_lfe_plays_10_db_up_with_a_layout() {
     h.set_bass(BassSettings {
         lfe_gain_db: 0.0,
         ..Default::default()
-    });
+    })
+    .unwrap();
     assert_peaks(&h, &[0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
 }
 
@@ -1201,7 +1205,7 @@ fn test_lfe_is_heard_without_a_subwoofer() {
     assert_peaks(&h, &[0.0, 0.0, 0.0, 0.0, half, half, 0.0, 0.0]);
     h.stop();
     // Small speakers are spared it.
-    h.set_bass(small(&["FL", "FR"]));
+    h.set_bass(small(&["FL", "FR"])).unwrap();
     assert_peaks(&h, &[0.0; 8]);
     assert!(h.snapshot().bass.plays_on.is_empty());
 }
@@ -1214,7 +1218,7 @@ fn test_bass_of_small_speakers_plays_on_the_wired_subwoofer() {
     let engine = AudioEngine::spawn(OutputKind::Null);
     let h = engine.handle();
     h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
-    h.set_bass(small(&["FL"]));
+    h.set_bass(small(&["FL"])).unwrap();
     let mut routes = wires(&[("FL", 0), ("FR", 1), ("LFE", 2)]);
     // The subwoofer's own level and delay are its route's.
     routes[2].trim_db = -6.0206;
@@ -1253,7 +1257,7 @@ fn test_a_stereo_zone_keeps_the_whole_sound() {
     h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
     h.set_default_sink("null:6".into()).unwrap();
     h.set_zones(vec![zone.clone()]).unwrap();
-    h.set_bass(small(&["FL", "FR", "C", "SL", "SR"]));
+    h.set_bass(small(&["FL", "FR", "C", "SL", "SR"])).unwrap();
     h.load(path).unwrap();
     let tap: OutputTap = Default::default();
     h.set_tap(Some(tap.clone()));
@@ -1290,7 +1294,7 @@ fn test_binaural_rendering_is_left_alone() {
     h.load(path).unwrap();
     let before = peaks(&h);
     h.stop();
-    h.set_bass(small(&["FL", "FR"]));
+    h.set_bass(small(&["FL", "FR"])).unwrap();
     assert_eq!(peaks(&h), before);
     assert!(before[0] > 0.1 && before[2] == 0.0, "{before:?}");
 }
@@ -1301,7 +1305,7 @@ fn test_the_test_tone_is_for_the_bare_speaker() {
     let h = engine.handle();
     h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
     h.set_default_sink("null:6".into()).unwrap();
-    h.set_bass(small(&["FL"]));
+    h.set_bass(small(&["FL"])).unwrap();
     h.test_tone(Some("LFE".into())).unwrap();
     assert!(wait_for(Duration::from_secs(2), || h
         .snapshot()
@@ -1325,9 +1329,9 @@ fn test_changing_the_crossover_while_playing_does_not_click() {
     h.set_tap(Some(tap.clone()));
     h.play().unwrap();
     std::thread::sleep(Duration::from_millis(150));
-    h.set_bass(small(&["FL"]));
+    h.set_bass(small(&["FL"])).unwrap();
     std::thread::sleep(Duration::from_millis(150));
-    h.set_bass(BassSettings::default());
+    h.set_bass(BassSettings::default()).unwrap();
     std::thread::sleep(Duration::from_millis(150));
     h.stop();
     let out = tapped(&tap, "null:6");

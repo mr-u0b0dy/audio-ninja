@@ -391,7 +391,11 @@ fn test_speakers_may_change_channels() {
         let mut out = AudioBlock::silence(0, 0, RATE);
         let mut heard = [Vec::new(), Vec::new()];
         for (i, chunk) in tone.chunks(BLOCK).enumerate() {
-            let order = if change && i >= 4 { [2, 0, 1] } else { [0, 1, 2] };
+            let order = if change && i >= 4 {
+                [2, 0, 1]
+            } else {
+                [0, 1, 2]
+            };
             stage.set(plan(order), false);
             let mut b = AudioBlock::silence(3, BLOCK, RATE);
             b.channels[order[index(&room, "FL")]].copy_from_slice(chunk);

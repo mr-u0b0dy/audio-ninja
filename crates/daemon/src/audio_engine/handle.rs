@@ -74,7 +74,7 @@ pub enum Command {
     Stop,
     Seek(u64),
     SetProcessing(ProcessingConfig),
-    SetBass(BassSettings),
+    SetBass(BassSettings, Reply<()>),
     /// The layout's speakers, and each one's stereo-zone fold.
     SetLayout(Vec<SpeakerDescriptor>, Vec<(f32, f32)>, Reply<()>),
     /// Layout and routes together, without a click while playing.
@@ -318,11 +318,8 @@ impl AudioEngineHandle {
     }
 
     /// Change bass management, with a glide while playing.
-    pub fn set_bass(&self, settings: BassSettings) {
-        if let Ok(mut snap) = self.snapshot.lock() {
-            snap.bass.settings = settings.clone();
-        }
-        let _ = self.tx.send(Command::SetBass(settings));
+    pub fn set_bass(&self, settings: BassSettings) -> Result<(), ControlError> {
+        self.request(|r| Command::SetBass(settings, r))
     }
 
     /// Tell the engine the layout's speaker ids, in order. Routes for

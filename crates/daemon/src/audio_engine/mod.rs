@@ -436,9 +436,10 @@ impl EngineThread {
                     self.mix_for_listeners(false);
                 }
             }
-            Command::SetBass(settings) => {
+            Command::SetBass(settings, reply) => {
                 self.snap.bass.settings = settings;
                 self.place_session();
+                self.answer(reply, Ok(()));
             }
             Command::SetLayout(speakers, zone_gains, reply) => {
                 let r = self.set_layout(speakers, zone_gains);
