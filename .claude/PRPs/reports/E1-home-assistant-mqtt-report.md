@@ -45,7 +45,8 @@ broker could not: Home Assistant refuses the whole discovery message when the or
 
 ## Dependencies and licences
 
-- `rumqttc` 0.25 without its TLS features: Apache-2.0. New with it: `flume` (Apache-2.0 or MIT).
+- `rumqttc` 0.25 without its TLS features: Apache-2.0. New with it: `flume` (Apache-2.0 or MIT), `spin` and
+  `tokio-stream` (MIT).
 
 ## Needs a human
 
