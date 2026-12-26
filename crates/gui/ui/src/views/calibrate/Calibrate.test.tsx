@@ -100,6 +100,21 @@ describe('getting ready', () => {
     expect(runs.started[0]?.speakers).toEqual(['FL', 'FR']);
   });
 
+  it('can’t measure speakers that share a stereo mix', async () => {
+    room.sinks = [
+      {
+        ...hdmi,
+        capabilities: { ...hdmi.capabilities, stereo_zone: true, discrete_channels: false },
+      },
+    ];
+    await open();
+    expect(
+      screen.getByText(/share This computer · HDMI, which plays one stereo mix/),
+    ).toBeVisible();
+    expect(box('Front left')).toBeDisabled();
+    expect(button('Start measuring')).toBeDisabled();
+  });
+
   it('needs a microphone', async () => {
     runs.devices = [
       {

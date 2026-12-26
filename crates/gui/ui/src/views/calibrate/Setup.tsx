@@ -5,7 +5,7 @@ import type { ApiClient, Schemas } from '../../api';
 import { TONE, microphones, runSeconds, sentence } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 import { Slider } from '../../components/Slider';
-import { wiringOf } from '../../room/wiring';
+import { canCarrySpeakers, outputName, wiringOf } from '../../room/wiring';
 import type { Action } from '../room/useAction';
 import { useRead } from '../room/useRead';
 import { formatNumber } from '../room/words';
@@ -39,7 +39,13 @@ export function Setup({
   // One that was unplugged meanwhile can't be used.
   const microphone = names?.includes(chosen) ? chosen : '';
   const wired = source ? wiringOf(source).speakers : [];
-  const canPlay = wired.filter((s) => s.state === 'ok');
+  // Wired automatically to a stereo mix (Bluetooth), no speaker has a channel to correct.
+  const shared =
+    source?.speakers.routing_mode === 'auto'
+      ? source.sinks.find((s) => s.id === source.defaultSink)
+      : undefined;
+  const mix = shared && !canCarrySpeakers(shared) ? outputName(shared).text : null;
+  const canPlay = mix === null ? wired.filter((s) => s.state === 'ok') : [];
   const measured = canPlay.filter((s) => !skipped.includes(s.id)).map((s) => s.id);
   const some = measured.length > 0 && measured.length < wired.length;
 
@@ -150,7 +156,7 @@ export function Setup({
                   <input
                     type="checkbox"
                     checked={measured.includes(speaker.id)}
-                    disabled={disabled || speaker.state !== 'ok'}
+                    disabled={disabled || !canPlay.includes(speaker)}
                     onChange={(event) => {
                       setSkipped(
                         event.target.checked
@@ -190,7 +196,13 @@ export function Setup({
             </button>
           </>
         ) : source && measured.length === 0 ? (
-          <p>{canPlay.length === 0 ? 'None of the speakers can play now.' : 'Pick a speaker.'}</p>
+          <p>
+            {mix !== null
+              ? `All speakers share ${mix}, which plays one stereo mix. Choose another output in Room to measure them one by one.`
+              : canPlay.length === 0
+                ? 'None of the speakers can play now.'
+                : 'Pick a speaker.'}
+          </p>
         ) : (
           <p>
             A rising tone plays from each speaker, and once more from the first. It is loud, and
