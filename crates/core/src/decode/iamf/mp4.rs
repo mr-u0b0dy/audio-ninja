@@ -16,6 +16,8 @@ use std::io::{Read, Seek, SeekFrom};
 pub(crate) struct SampleRange {
     pub offset: u64,
     pub len: u64,
+    /// A sync sample: decoding can start here.
+    pub key: bool,
 }
 
 /// The IAMF track of an MP4 file.
@@ -227,6 +229,14 @@ fn stbl_samples(stbl: &[u8]) -> Option<Vec<SampleRange>> {
         runs.push((1, 1));
     }
 
+    // Sync samples, numbered from 1; without the box every sample is one.
+    let sync: Option<Vec<u32>> = child(stbl, b"stss").and_then(|stss| {
+        let mut f = Fields::new(stss);
+        f.version_flags()?;
+        let n = f.u32()?;
+        (0..n).map(|_| f.u32()).collect()
+    });
+
     let mut out = Vec::with_capacity(sizes.len());
     let mut sizes_iter = sizes.into_iter();
     'chunks: for (i, &chunk_offset) in offsets.iter().enumerate() {
@@ -242,16 +252,47 @@ fn stbl_samples(stbl: &[u8]) -> Option<Vec<SampleRange>> {
             let Some(len) = sizes_iter.next() else {
                 break 'chunks;
             };
-            out.push(SampleRange { offset, len });
+            let number = out.len() as u32 + 1;
+            let key = sync
+                .as_ref()
+                .is_none_or(|s| s.binary_search(&number).is_ok());
+            out.push(SampleRange { offset, len, key });
             offset += len;
         }
     }
     Some(out)
 }
 
+/// Set in a sample's flags unless it is a sync sample.
+const NON_SYNC: u32 = 0x0001_0000;
+
+/// The flags of `track_id`'s samples where its fragments do not say.
+fn default_sample_flags(moov: &[u8], track_id: u32) -> u32 {
+    child(moov, b"mvex")
+        .into_iter()
+        .flat_map(children)
+        .filter(|(kind, _)| kind == b"trex")
+        .find_map(|(_, trex)| {
+            let mut f = Fields::new(trex);
+            f.version_flags()?;
+            if f.u32()? != track_id {
+                return None;
+            }
+            f.take(12)?; // sample description, duration, size
+            f.u32()
+        })
+        .unwrap_or(0)
+}
+
 /// Sample ranges for `track_id` from one `moof` box that starts at
 /// `moof_start` in the file.
-fn moof_samples(moof: &[u8], moof_start: u64, track_id: u32, out: &mut Vec<SampleRange>) {
+fn moof_samples(
+    moof: &[u8],
+    moof_start: u64,
+    track_id: u32,
+    default_flags: u32,
+    out: &mut Vec<SampleRange>,
+) {
     for (kind, traf) in children(moof) {
         if &kind != b"traf" {
             continue;
@@ -268,6 +309,7 @@ fn moof_samples(moof: &[u8], moof_start: u64, track_id: u32, out: &mut Vec<Sampl
         }
         let mut base = moof_start;
         let mut default_size = 0u64;
+        let mut default_flags = default_flags;
         if flags & 0x01 != 0 {
             match f.u64() {
                 Some(b) => base = b,
@@ -283,6 +325,12 @@ fn moof_samples(moof: &[u8], moof_start: u64, track_id: u32, out: &mut Vec<Sampl
         if flags & 0x10 != 0 {
             match f.u32() {
                 Some(s) => default_size = u64::from(s),
+                None => continue,
+            }
+        }
+        if flags & 0x20 != 0 {
+            match f.u32() {
+                Some(d) => default_flags = d,
                 None => continue,
             }
         }
@@ -303,8 +351,12 @@ fn moof_samples(moof: &[u8], moof_start: u64, track_id: u32, out: &mut Vec<Sampl
                 let Some(d) = f.u32() else { continue };
                 offset = base.wrapping_add(i64::from(d as i32) as u64);
             }
-            if tflags & 0x004 != 0 && f.u32().is_none() {
-                continue;
+            let mut first_flags = None;
+            if tflags & 0x004 != 0 {
+                first_flags = f.u32();
+                if first_flags.is_none() {
+                    continue;
+                }
             }
             for _ in 0..count {
                 if tflags & 0x100 != 0 && f.u32().is_none() {
@@ -318,13 +370,18 @@ fn moof_samples(moof: &[u8], moof_start: u64, track_id: u32, out: &mut Vec<Sampl
                 } else {
                     default_size
                 };
-                if tflags & 0x400 != 0 && f.u32().is_none() {
-                    return;
+                let mut sample_flags = first_flags.take().unwrap_or(default_flags);
+                if tflags & 0x400 != 0 {
+                    match f.u32() {
+                        Some(s) => sample_flags = s,
+                        None => return,
+                    }
                 }
                 if tflags & 0x800 != 0 && f.u32().is_none() {
                     return;
                 }
-                out.push(SampleRange { offset, len });
+                let key = sample_flags & NON_SYNC == 0;
+                out.push(SampleRange { offset, len, key });
                 offset += len;
             }
             next = offset;
@@ -350,6 +407,7 @@ pub(crate) fn find_iamf_track<R: Read + Seek>(r: &mut R) -> std::io::Result<Opti
 
     let mut track: Option<(u32, IamfTrack)> = None;
     let mut moofs: Vec<(u64, Vec<u8>)> = Vec::new();
+    let mut default_flags = 0;
 
     while let Some(h) = read_header(r, file_len)? {
         let end = h.start.saturating_add(h.size).min(file_len);
@@ -358,6 +416,9 @@ pub(crate) fn find_iamf_track<R: Read + Seek>(r: &mut R) -> std::io::Result<Opti
                 let moov = read_box(r, &h)?;
                 if track.is_none() {
                     track = moov_track(&moov);
+                    if let Some((id, _)) = &track {
+                        default_flags = default_sample_flags(&moov, *id);
+                    }
                 }
             }
             b"moof" => moofs.push((h.start, read_box(r, &h)?)),
@@ -373,7 +434,7 @@ pub(crate) fn find_iamf_track<R: Read + Seek>(r: &mut R) -> std::io::Result<Opti
         return Ok(None);
     };
     for (start, moof) in &moofs {
-        moof_samples(moof, *start, track_id, &mut track.samples);
+        moof_samples(moof, *start, track_id, default_flags, &mut track.samples);
     }
     // Drop samples that point past the end of the file (a cut-off download).
     track
@@ -483,6 +544,7 @@ mod tests {
         let mut stbl = full(b"stsz", 0, &u32s(&[0, 3, 4, 5, 6]));
         stbl.extend(full(b"stsc", 0, &u32s(&[2, 1, 2, 1, 2, 1, 1])));
         stbl.extend(full(b"stco", 0, &u32s(&[2, mdat_start, mdat_start + 9])));
+        stbl.extend(full(b"stss", 0, &u32s(&[2, 1, 3])));
         file.extend(bx(b"moov", &trak(1, &stbl, b"DESC")));
 
         let track = find_iamf_track(&mut Cursor::new(&file)).unwrap().unwrap();
@@ -493,6 +555,8 @@ mod tests {
             .map(|s| &file[s.offset as usize..(s.offset + s.len) as usize])
             .collect();
         assert_eq!(got, vec![&b"aaaa"[..], b"bbbbb", b"cccccc"]);
+        let keys: Vec<_> = track.samples.iter().map(|s| s.key).collect();
+        assert_eq!(keys, [true, false, true]);
     }
 
     #[test]
@@ -503,9 +567,10 @@ mod tests {
             &trak(7, &full(b"stsz", 0, &u32s(&[0, 0])), b"D"),
         ));
         // moof with one traf: tfhd (track 7, default-base-is-moof),
-        // trun with data offset and per-sample sizes 3 and 2.
-        let tfhd = full(b"tfhd", 0x020000, &u32s(&[7]));
-        let trun_body = |offset: u32| full(b"trun", 0x000201, &u32s(&[2, offset, 3, 2]));
+        // trun with data offset and per-sample sizes 3 and 2, the second
+        // sample not a sync sample.
+        let tfhd = full(b"tfhd", 0x020020, &u32s(&[7, NON_SYNC]));
+        let trun_body = |offset: u32| full(b"trun", 0x000205, &u32s(&[2, offset, 0, 3, 2]));
         let traf_len = 8 + tfhd.len() + trun_body(0).len();
         let moof_len = 8 + traf_len;
         let data_offset = (moof_len + 8) as u32; // past the moof and mdat header
@@ -522,11 +587,13 @@ mod tests {
             vec![
                 SampleRange {
                     offset: base,
-                    len: 3
+                    len: 3,
+                    key: true,
                 },
                 SampleRange {
                     offset: base + 3,
-                    len: 2
+                    len: 2,
+                    key: false,
                 },
             ]
         );

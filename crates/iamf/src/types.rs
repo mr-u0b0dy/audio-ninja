@@ -361,19 +361,12 @@ pub(crate) fn unsupported_codec_in(data: &[u8]) -> Option<&'static str> {
     for _ in 0..64 {
         let header = *data.get(pos)?;
         let obu_type = header >> 3;
-        let trimming = header & 0x02 != 0;
         let extension = header & 0x01 != 0;
         let (size, n) = leb128(data.get(pos + 1..)?)?;
         let payload_start = pos + 1 + n;
         let payload_end = payload_start.checked_add(usize::try_from(size).ok()?)?;
         if obu_type == OBU_CODEC_CONFIG {
             let mut p = payload_start;
-            if trimming {
-                for _ in 0..2 {
-                    let (_, m) = leb128(data.get(p..payload_end)?)?;
-                    p += m;
-                }
-            }
             if extension {
                 let (ext, m) = leb128(data.get(p..payload_end)?)?;
                 p += m + usize::try_from(ext).ok()?;

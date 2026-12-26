@@ -28,6 +28,7 @@ use audio_ninja_iamf::{
     SoundSystem, StreamInfo,
 };
 use mix::{MeasuredOn, Mix};
+use mp4::SampleRange;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -39,7 +40,6 @@ pub(crate) use mp4::looks_like_mp4;
 const OBU_CODEC_CONFIG: u8 = 0;
 const OBU_AUDIO_ELEMENT: u8 = 1;
 const OBU_MIX_PRESENTATION: u8 = 2;
-#[cfg(test)]
 const OBU_PARAMETER_BLOCK: u8 = 3;
 const OBU_TEMPORAL_DELIMITER: u8 = 4;
 const OBU_AUDIO_FRAME: u8 = 5;
@@ -109,6 +109,8 @@ struct ObuHeader {
     redundant: bool,
     trim_start: u64,
     trim_end: u64,
+    /// A temporal delimiter that says decoding cannot start here.
+    not_key: bool,
     /// Substream ID, for audio frame OBUs.
     substream: Option<u64>,
     /// Whole OBU length including the header.
@@ -120,11 +122,16 @@ impl ObuHeader {
         (OBU_AUDIO_FRAME..=OBU_AUDIO_FRAME_ID17).contains(&self.kind)
     }
 
-    fn is_descriptor(&self) -> bool {
-        matches!(
-            self.kind,
-            OBU_SEQUENCE_HEADER | OBU_CODEC_CONFIG | OBU_AUDIO_ELEMENT | OBU_MIX_PRESENTATION
-        )
+    /// Whether this can only be in a temporal unit. The descriptors end at
+    /// the first such OBU: metadata and types reserved for later versions
+    /// may stand between them.
+    fn is_data(&self) -> bool {
+        (OBU_PARAMETER_BLOCK..=OBU_AUDIO_FRAME_ID17).contains(&self.kind)
+    }
+
+    /// Metadata, or a type from a later version of IAMF.
+    fn is_other(&self) -> bool {
+        (OBU_AUDIO_FRAME_ID17 + 1..OBU_SEQUENCE_HEADER).contains(&self.kind)
     }
 }
 
@@ -140,7 +147,10 @@ fn next_obu<R: Read + Seek>(r: &mut R, limit: u64) -> std::io::Result<Option<Obu
     let h = b[0];
     let kind = h >> 3;
     let redundant = h & 0x04 != 0;
-    let trimming = h & 0x02 != 0;
+    // What this bit says depends on the type: only audio frames are trimmed.
+    let flag = h & 0x02 != 0;
+    let trimming = flag && (OBU_AUDIO_FRAME..=OBU_AUDIO_FRAME_ID17).contains(&kind);
+    let not_key = flag && kind == OBU_TEMPORAL_DELIMITER;
     let extension = h & 0x01 != 0;
     let (size, size_len) = read_leb128(r)?;
     let total_len = 1 + size_len + size;
@@ -180,6 +190,7 @@ fn next_obu<R: Read + Seek>(r: &mut R, limit: u64) -> std::io::Result<Option<Obu
         redundant,
         trim_start,
         trim_end,
+        not_key,
         substream,
         total_len,
     }))
@@ -194,6 +205,9 @@ struct Unit {
     trim: (u64, u64),
     /// Whether the unit has an audio frame (otherwise it yields nothing).
     has_audio: bool,
+    /// Whether decoding can start here. Other units need the parameters in
+    /// an earlier one; libiamf drops them until the next that can.
+    key: bool,
 }
 
 /// The stream laid out by the open scan.
@@ -205,8 +219,8 @@ struct Layout {
 
 /// Splits a standalone IA Sequence into descriptors and temporal units.
 ///
-/// A unit starts at a temporal delimiter, at a parameter block or other
-/// non-audio OBU that follows audio frames, or at an audio frame whose
+/// A unit starts at a temporal delimiter, at a parameter block or redundant
+/// descriptor that follows audio frames, or at an audio frame whose
 /// substream already has a frame in the current unit. The scan stops at a
 /// second IA Sequence (a concatenated stream) or a cut-off OBU.
 fn scan_standalone<R: Read + Seek>(r: &mut R, file_len: u64) -> std::io::Result<Layout> {
@@ -222,7 +236,7 @@ fn scan_standalone<R: Read + Seek>(r: &mut R, file_len: u64) -> std::io::Result<
         pos += obu.total_len;
 
         if descriptors_end.is_none() {
-            if obu.is_descriptor() {
+            if !obu.is_data() {
                 continue;
             }
             descriptors_end = Some(start);
@@ -235,7 +249,7 @@ fn scan_standalone<R: Read + Seek>(r: &mut R, file_len: u64) -> std::io::Result<
             None => true,
             Some(u) => {
                 obu.kind == OBU_TEMPORAL_DELIMITER
-                    || (!obu.is_audio_frame() && u.has_audio)
+                    || (!obu.is_audio_frame() && !obu.is_other() && u.has_audio)
                     || obu.substream.is_some_and(|id| substreams.contains(&id))
             }
         };
@@ -247,6 +261,7 @@ fn scan_standalone<R: Read + Seek>(r: &mut R, file_len: u64) -> std::io::Result<
                 len: 0,
                 trim: (0, 0),
                 has_audio: false,
+                key: !obu.not_key,
             });
         }
         let unit = current.as_mut().expect("unit started");
@@ -269,13 +284,15 @@ fn scan_standalone<R: Read + Seek>(r: &mut R, file_len: u64) -> std::io::Result<
 }
 
 /// Trimming of the first audio frame in one MP4 sample.
-fn scan_sample<R: Read + Seek>(r: &mut R, offset: u64, len: u64) -> std::io::Result<Unit> {
+fn scan_sample<R: Read + Seek>(r: &mut R, sample: SampleRange) -> std::io::Result<Unit> {
+    let SampleRange { offset, len, key } = sample;
     r.seek(SeekFrom::Start(offset))?;
     let mut unit = Unit {
         offset,
         len,
         trim: (0, 0),
         has_audio: false,
+        key,
     };
     let mut pos = 0;
     while let Some(obu) = next_obu(r, len - pos)? {
@@ -309,11 +326,6 @@ fn codec_config(descriptors: &[u8]) -> Option<CodecConfig> {
         let body = data.get(body_start..end)?;
         if kind == OBU_CODEC_CONFIG {
             let mut p = 0;
-            if h & 0x02 != 0 {
-                for _ in 0..2 {
-                    p += leb128(&body[p..])?.1;
-                }
-            }
             if h & 0x01 != 0 {
                 let (ext, m) = leb128(&body[p..])?;
                 p += m + usize::try_from(ext).ok()?;
@@ -431,7 +443,7 @@ impl IamfSource {
             let units = track
                 .samples
                 .iter()
-                .map(|s| scan_sample(&mut file, s.offset, s.len))
+                .map(|s| scan_sample(&mut file, *s))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(io_err)?;
             Layout {
@@ -821,12 +833,17 @@ impl IamfSource {
             self.input.clear();
             return Ok(target);
         }
-        // The unit holding `target`, then back by the roll distance.
+        // The unit holding `target`, then back by the roll distance, and on
+        // to one that decoding can start at.
         let unit = self
             .starts
             .partition_point(|&s| s <= target)
             .saturating_sub(1);
         let first = unit.saturating_sub(self.roll_frames * PREROLL_FACTOR);
+        let first = self.units[..=first]
+            .iter()
+            .rposition(|u| u.key)
+            .unwrap_or(0);
         self.start_at(first)?;
         self.skip_frames = target - self.starts[first];
         self.eof = false;
@@ -919,6 +936,39 @@ mod tests {
         }
         let last = layout.units[2];
         assert_eq!(last.offset + last.len, s.len() as u64 - 4);
+    }
+
+    #[test]
+    fn metadata_and_reserved_obus_do_not_end_the_descriptors() {
+        let mut desc = obu(OBU_SEQUENCE_HEADER, None, b"iamf\0\0");
+        desc.extend(obu(24, None, b"metadata"));
+        desc.extend(&descriptors()[8..]);
+        desc.extend(obu(27, None, b"later"));
+        let mut s = desc.clone();
+        s.extend(obu(OBU_TEMPORAL_DELIMITER, None, &[]));
+        s.extend(obu(28, None, b"later"));
+        s.extend(obu(OBU_AUDIO_FRAME_ID0, None, &[1]));
+        s.extend(obu(29, None, b"later"));
+        s.extend(obu(OBU_AUDIO_FRAME_ID0, None, &[2]));
+
+        let layout = scan_standalone(&mut Cursor::new(&s), s.len() as u64).unwrap();
+        assert_eq!(layout.descriptors, desc);
+        assert_eq!(codec_config(&desc).unwrap().codec, "opus");
+        assert_eq!(layout.units.len(), 2);
+        assert!(layout.units.iter().all(|u| u.has_audio && u.key));
+    }
+
+    #[test]
+    fn a_delimiter_can_say_that_decoding_cannot_start_there() {
+        let mut s = descriptors();
+        for not_key in [0, 0x02, 0x02, 0] {
+            // In a delimiter the flag is not about trimming: no fields follow.
+            s.extend([OBU_TEMPORAL_DELIMITER << 3 | not_key, 0]);
+            s.extend(obu(OBU_AUDIO_FRAME_ID0, None, &[1]));
+        }
+        let layout = scan_standalone(&mut Cursor::new(&s), s.len() as u64).unwrap();
+        let keys: Vec<_> = layout.units.iter().map(|u| u.key).collect();
+        assert_eq!(keys, [true, false, false, true]);
     }
 
     #[test]
