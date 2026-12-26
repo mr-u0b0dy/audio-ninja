@@ -192,6 +192,7 @@ fn speaker_plays(packets: &[MediaPacket]) -> (Vec<f32>, audio_ninja::speaker::Pl
         clock_domain: String::new(),
         is_default: false,
         codec: None,
+        local: None,
     };
     let clock = Arc::new(ManualClock::new(0));
     let sink = Recorder(info, Arc::default(), data.clone());

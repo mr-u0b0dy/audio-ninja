@@ -384,6 +384,7 @@ fn sink_info(client_id: &str, label: &str, connected: bool, codec: SinkCodec) ->
         clock_domain: "snapcast".to_string(),
         is_default: false,
         codec: Some(codec_status(codec)),
+        local: None,
     }
 }
 
