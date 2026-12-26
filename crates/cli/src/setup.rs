@@ -259,8 +259,13 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
             let v = client.post("/sinks/use", Some(body)).await?;
             println!("{sink_id}: {}", kind_label(&v["sink"]));
             if v["sink"]["local"]["bluetooth"] == true {
-                let ms = &v["sink"]["local"]["expected_latency_ms"];
-                println!("Bluetooth delay: {ms} ms, unless it reports a longer one itself");
+                let local = &v["sink"]["local"];
+                let ms = &local["expected_latency_ms"];
+                let guess = match local["latency_ms"].is_null() {
+                    true => ", unless it reports 100 ms or more itself",
+                    false => "",
+                };
+                println!("Bluetooth delay: {ms} ms{guess}");
             }
             if let Some(warning) = v["warning"].as_str() {
                 println!("{warning}");
