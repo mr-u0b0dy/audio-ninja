@@ -236,6 +236,7 @@ impl Receiver for DlnaReceiver {
         lock(&self.running).as_ref().map(|s| Running {
             address: Some(s.address),
             warning: s.warning.clone(),
+            ..Running::default()
         })
     }
 }

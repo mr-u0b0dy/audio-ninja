@@ -230,6 +230,7 @@ impl Receiver for RaopReceiver {
             Running {
                 address: Some(s.address),
                 warning: (!notes.is_empty()).then(|| notes.join("; ")),
+                ..Running::default()
             }
         })
     }
