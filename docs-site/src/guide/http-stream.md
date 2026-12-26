@@ -2,8 +2,8 @@
 
 Audio Ninja can serve what it plays as an HTTP stream: a URL that a player fetches. Use it
 for speakers and apps that can only pull a stream, such as VLC, `ffplay` or a smart speaker
-that plays internet radio. [DLNA and Sonos speakers](dlna.md) use the same stream; the Google
-Cast output will too.
+that plays internet radio. [DLNA and Sonos speakers](dlna.md) and
+[Google Cast speakers](google-cast.md) use the same stream.
 
 ::: tip Tested in simulation / loopback only
 The stream is tested with `curl`, `ffprobe` and decoders on the same machine. It has not been

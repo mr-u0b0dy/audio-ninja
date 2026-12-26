@@ -21,6 +21,8 @@ iamf = ["dep:audio-ninja-iamf"]
 criterion = { version = "0.8", features = ["html_reports"] }
 hound = "3.5"
 tempfile = "3.12"
+# The mock Cast device's certificate.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [[bench]]
 name = "main_benchmarks"
@@ -50,6 +52,8 @@ tokio-tungstenite = "0.30.0"
 base64 = "0.22"
 sha2 = "0.10"
 futures-util = "0.3"
+# C2: Google Cast devices speak TLS. On `ring`, see sink/cast/channel.rs.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]

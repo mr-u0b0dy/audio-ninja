@@ -43,5 +43,8 @@ tempfile = "3.12"
 symphonia.workspace = true
 hound.workspace = true
 snow = "0.10.3"
+# The mock Cast device (crates/core/tests/support/mock_cast.rs).
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-tungstenite = "0.30.0"
 futures-util = "0.3"

@@ -9,6 +9,7 @@ import type { RoomPlanProps, Zone } from './RoomPlan';
 /** What a zone plays through, in everyday words. */
 const KINDS: Partial<Record<Schemas['SinkInfo']['kind'], string>> = {
   dlna: 'DLNA',
+  cast: 'Google Cast',
   http_stream: 'network stream',
 };
 

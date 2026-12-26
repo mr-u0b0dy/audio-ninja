@@ -326,6 +326,17 @@ describe('stereo zones', () => {
     });
   });
 
+  it('say when a Google Cast device was taken by something else', async () => {
+    const den = sink('cast:den', 'cast', 'Den (Google Cast, stereo zone)', 2);
+    room.sinks = [hdmi, den];
+    daemon.on('GET /cast', () => ({
+      body: { devices: [{ id: den.id, name: 'Den', latency_ms: 2800, state: 'taken_over' }] },
+    }));
+    await open();
+    expect(await screen.findByText(/^Google Cast · 2\.8 s behind/)).toBeInTheDocument();
+    expect(screen.getByText(/Something else plays on it/)).toBeInTheDocument();
+  });
+
   it('keep one that is gone, so it can be turned off', async () => {
     daemon.zones = ['http:patio'];
     await open();

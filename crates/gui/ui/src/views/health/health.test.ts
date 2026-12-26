@@ -186,6 +186,10 @@ describe('the rows', () => {
       status: 'It refused FLAC',
       trouble: 'other',
     });
+    const taken = [{ id: kitchen.id, state: 'taken_over' as const }];
+    expect(healthRows(source({ zones: [kitchen.id], renderers: taken }))[1]?.status).toMatch(
+      /Something else plays on it/,
+    );
   });
 
   it('list the headphones that ask for a mix', () => {
