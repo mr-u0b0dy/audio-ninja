@@ -1907,6 +1907,53 @@ paths:
         '404':
           description: No such stream, or an unknown format
 
+  /mqtt:
+    get:
+      summary: The MQTT broker for Home Assistant, and whether the daemon is connected
+      tags: [Home Assistant]
+      responses:
+        '200':
+          description: The connection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mqtt' }
+    post:
+      summary: Set the broker and the login, or turn it off (saved)
+      description: >
+        What is left out stays as it is; an empty text sets a value back to
+        its default, and an empty `broker` turns it off. The stored password
+        is forgotten when the broker or the user name changes, unless a new
+        one is given.
+      tags: [Home Assistant]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                broker: { type: string, description: "`host` or `host:port` (default port 1883)", example: homeassistant.local }
+                username: { type: string }
+                password: { type: string, format: password, description: Never shown again }
+                base_topic: { type: string, description: What every topic starts with, example: audio-ninja }
+                discovery_prefix: { type: string, description: Home Assistant's discovery prefix, example: homeassistant }
+      responses:
+        '200':
+          description: The connection, usually still `connecting`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mqtt' }
+        '400':
+          description: An address, topic or login that cannot be used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The password could not be saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /receivers:
     get:
       summary: What phones and apps can play to, who is sending, and the policy
@@ -3644,6 +3691,9 @@ components:
             receivers:
               type: object
               description: The takeover policy and each receiver's settings; absent until one is set up
+            mqtt:
+              type: object
+              description: The MQTT broker for Home Assistant, without its password; absent until one is set
             codecs:
               type: array
               description: Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none
@@ -4200,6 +4250,20 @@ components:
         last_wins: a new sender takes over whatever plays. keep_playing: it is
         refused until that is paused, stopped or over.
 
+    Mqtt:
+      type: object
+      required: [state, broker, username, password_set, base_topic, discovery_prefix, last_error]
+      properties:
+        state:
+          type: string
+          enum: ["off", connecting, connected]
+          description: "connecting: not connected; it keeps trying"
+        broker: { type: string, nullable: true, example: homeassistant.local }
+        username: { type: string, nullable: true }
+        password_set: { type: boolean, description: Whether a password is kept. It is never shown }
+        base_topic: { type: string, example: audio-ninja }
+        discovery_prefix: { type: string, example: homeassistant }
+        last_error: { type: string, nullable: true, description: Why it is not connected }
     Receiver:
       type: object
       required: [id, label, enabled, state, name, port]
@@ -4792,6 +4856,8 @@ tags:
     description: Music folders of the daemon's computer, and files sent to it
   - name: Receivers
     description: What phones and apps can play to (DLNA/UPnP, AirPlay 1)
+  - name: Home Assistant
+    description: The MQTT broker through which Home Assistant shows and controls the daemon
   - name: Calibration
     description: Room calibration
   - name: Statistics

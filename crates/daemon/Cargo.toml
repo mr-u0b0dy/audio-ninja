@@ -37,6 +37,8 @@ futures-util = "0.3"
 # D2: HTTP(S) and Icecast streams (load-url, URLs in the play queue).
 reqwest = { workspace = true, features = ["stream"] }
 bytes = "1"
+# E1: the MQTT client for Home Assistant. Without TLS, which it leaves out.
+rumqttc = { version = "0.25", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.12"

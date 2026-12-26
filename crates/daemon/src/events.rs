@@ -226,6 +226,14 @@ impl EventHub {
         out
     }
 
+    /// Follow the events from inside the daemon, as a WebSocket client does
+    /// from outside. The sampler runs until the receiver is dropped.
+    pub fn subscribe(&self, state: &AppState) -> broadcast::Receiver<Arc<Event>> {
+        let rx = self.tx.subscribe();
+        self.ensure_sampler(state);
+        rx
+    }
+
     /// Start the sampler unless it is running.
     fn ensure_sampler(&self, state: &AppState) {
         if self

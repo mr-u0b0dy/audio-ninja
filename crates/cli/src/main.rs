@@ -8,6 +8,7 @@ mod cast;
 mod dlna;
 mod layouts;
 mod library;
+mod mqtt;
 mod receivers;
 mod setup;
 mod token;
@@ -98,6 +99,10 @@ enum Commands {
     /// AirPlay 1, Snapcast, Sendspin)
     #[command(subcommand)]
     Receivers(receivers::ReceiverCommands),
+
+    /// Show Audio Ninja in Home Assistant, through an MQTT broker
+    #[command(subcommand)]
+    Mqtt(mqtt::MqttCommands),
 
     /// Music on the daemon's computer, and files sent to it
     #[command(subcommand)]
@@ -623,6 +628,7 @@ async fn main() -> Result<()> {
         Commands::Dlna(cmd) => dlna::dlna(&client, cmd).await?,
         Commands::Cast(cmd) => cast::cast(&client, cmd).await?,
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
+        Commands::Mqtt(cmd) => mqtt::run(&client, cmd).await?,
         Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
