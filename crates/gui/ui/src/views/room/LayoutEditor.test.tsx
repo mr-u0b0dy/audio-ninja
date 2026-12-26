@@ -307,3 +307,69 @@ it('has the plan first where there is no room for three columns', async () => {
   setWidth(390);
   expect(order()).toEqual(['editor__main', 'editor__speaker', 'editor__layouts']);
 });
+
+describe('bass', () => {
+  const size = () => screen.getByRole('combobox', { name: 'This speaker' });
+  const subs = () => within(screen.getByRole('list', { name: 'Subwoofers' }));
+
+  it('of a small speaker goes to the subwoofers, at once and in every layout', async () => {
+    await open();
+    await user.click(button('Front left'));
+    expect(size()).toHaveValue('large');
+    expect(screen.queryByRole('textbox', { name: 'Crossover' })).not.toBeInTheDocument();
+    await user.selectOptions(size(), 'Small, below 80 Hz goes to the subs');
+    await waitFor(() => {
+      expect(size()).toHaveValue('small');
+    });
+    expect(last('POST /bass')).toEqual({ speakers: [{ id: 'FL', size: 'small' }] });
+    await type('Crossover', '100');
+    expect(last('POST /bass')).toEqual({ speakers: [{ id: 'FL', crossover_hz: 100 }] });
+    expect(await screen.findByText('Small, below 100 Hz goes to the subs')).toBeInTheDocument();
+    // Nothing of it is part of the layout.
+    expect(state()).toContain('In use');
+
+    await user.click(button('Front right'));
+    expect(size()).toHaveValue('large');
+  });
+
+  it('shows each subwoofer’s level and delay, and sets the LFE gain', async () => {
+    const route = { sink_id: 'cpal:HDMI', channel: 3, trim_db: 1.5, delay_ms: 3.24 };
+    daemon.topics.speakers = {
+      ...daemon.topics.speakers,
+      routes: [{ speaker_id: 'LFE', ...route }],
+    };
+    await open();
+    await user.click(button('Subwoofer'));
+    expect(screen.queryByRole('combobox', { name: 'This speaker' })).not.toBeInTheDocument();
+    expect(subs().getByRole('listitem')).toHaveTextContent('Subwoofer+1.5 dB · 3.2 ms');
+    expect(field('LFE channel')).toHaveValue('10.0 dB');
+    await type('LFE channel', '20');
+    expect(screen.getByRole('alert')).toHaveTextContent('−20.0 to 15.0 dB');
+    await type('LFE channel', '0');
+    expect(last('POST /bass')).toEqual({ lfe_gain_db: 0 });
+  });
+
+  it('waits until a new speaker is saved', async () => {
+    await open();
+    await user.click(button('Add speaker'));
+    expect(screen.getByText(/Save the layout to set where/)).toBeInTheDocument();
+  });
+
+  it('says what the daemon refused', async () => {
+    await open();
+    daemon.on('POST /bass', () => ({ status: 400, body: { error: 'FL is a subwoofer' } }));
+    await user.click(button('Front left'));
+    await user.selectOptions(size(), 'small');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t change the bass: FL is a subwoofer'.replace('’', "'"),
+    );
+    expect(size()).toHaveValue('large');
+  });
+
+  it('is left out with a daemon that has no bass management', async () => {
+    delete daemon.topics.config.bass;
+    await open();
+    await user.click(button('Front left'));
+    expect(screen.queryByRole('heading', { name: 'Bass' })).not.toBeInTheDocument();
+  });
+});

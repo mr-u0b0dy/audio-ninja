@@ -46,10 +46,9 @@ response lists the positions as `channel_labels`.
 
 ## The LFE channel
 
-Until bass management arrives (roadmap phase L4), the LFE channel is passed on as it is: to every
-subwoofer, sharing its energy, or for a mix with two LFE channels to the subwoofers labelled
-`LFE1` and `LFE2`. A room without a subwoofer drops it. There is no +10 dB in-band gain and no
-crossover yet.
+It goes to the subwoofers, or without one to the large front speakers, 10 dB louder than it is
+recorded. The bass of small speakers can join it there. See
+[Bass management](../processing/bass_management.md).
 
 ## Stereo in a surround room
 

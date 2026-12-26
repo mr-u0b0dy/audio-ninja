@@ -86,6 +86,9 @@ audio-ninja-speaker --id my-headphones --mode binaural
 - Headphones and stereo mixes join and leave while the room plays, and the room does not
   notice. Sound from a file starts within a second or so. A live input restarts once, with a
   short gap, when the first network speaker joins.
+- A single channel is a speaker of the room, so it follows
+  [bass management](../processing/bass_management.md): `channel:LFE` makes a network subwoofer that
+  also gets the bass of small speakers. Headphones and stereo mixes keep the whole sound.
 - `--facing 90` turns the mix for somebody who faces 90 degrees to the right of the layout's
   front; negative is to the left. The default is the front.
 - The daemon makes a mix only while somebody asks for it.

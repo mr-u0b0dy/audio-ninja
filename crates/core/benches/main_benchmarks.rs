@@ -3,6 +3,7 @@
 //! Core Performance Benchmarks for audio-ninja library
 
 use audio_ninja::{
+    bass::{BassPlan, BassSettings, BassStage, BedSpeaker, SpeakerBass, SpeakerSize},
     listener::{ListenerMix, ListenerRequest, RenderMode},
     loudness::LoudnessMeter,
     vbap::{Speaker3D, Vbap3D, Vec3},
@@ -217,8 +218,53 @@ fn bench_listener_mixes(c: &mut Criterion) {
     group.finish();
 }
 
+/// One engine block of 7.2.4, every speaker small.
+fn bench_bass_management(c: &mut Criterion) {
+    let room = SpeakerLayout::from_preset("7.2.4").unwrap().speakers;
+    let bed = AudioBlock {
+        sample_rate: 48_000,
+        channels: (0..room.len())
+            .map(|ch| {
+                (0..1024)
+                    .map(|i| 0.1 * (i as f32 * 0.01 * (ch + 1) as f32).sin())
+                    .collect()
+            })
+            .collect(),
+    };
+    let speakers: Vec<BedSpeaker> = room
+        .iter()
+        .enumerate()
+        .map(|(channel, s)| BedSpeaker {
+            speaker: s.clone(),
+            channel,
+            plays: true,
+        })
+        .collect();
+    let mut group = c.benchmark_group("bass_7.2.4_block");
+    for size in [SpeakerSize::Large, SpeakerSize::Small] {
+        let mut settings = BassSettings::default();
+        for s in room.iter().filter(|s| !s.is_subwoofer()) {
+            settings.set_speaker(SpeakerBass {
+                size,
+                ..settings.speaker(&s.id)
+            });
+        }
+        let mut stage = BassStage::default();
+        stage.set(
+            Some(BassPlan::new(&settings, &speakers, None, 48_000)),
+            false,
+        );
+        let mut out = AudioBlock::silence(0, 0, 48_000);
+        group.bench_function(format!("{size:?}").to_lowercase(), |b| {
+            b.iter(|| stage.process(black_box(&bed), &mut out))
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_bass_management,
     bench_listener_mixes,
     bench_vbap_stereo_render,
     bench_vbap_5_1_render,

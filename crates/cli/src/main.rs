@@ -2,6 +2,7 @@
 
 //! Audio Ninja CLI - Command-line interface for daemon control
 
+mod bass;
 mod calibrate;
 mod dlna;
 mod layouts;
@@ -99,6 +100,10 @@ enum Commands {
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
     Processing(setup::ProcessingCommands),
+
+    /// Bass management: small speakers, crossovers and the LFE gain
+    #[command(subcommand)]
+    Bass(bass::BassCommands),
 
     /// Live levels per speaker (or per output channel)
     Levels {
@@ -604,6 +609,7 @@ async fn main() -> Result<()> {
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
         Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
+        Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,
         Commands::Aes67 { json, sdp } => setup::aes67(&client, json, sdp).await?,

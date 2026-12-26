@@ -81,6 +81,9 @@ below. Neither needs wiring, and a speaker that plays a mix can't be wired until
 - **Standard position**: the place content is mixed for, by its ITU-R BS.2051 label. Choosing one
   moves the speaker there. If yours stands a little off, drag it afterwards: it keeps the label, and
   [plays that channel directly](../spatial/position.md).
+- **Bass**: whether the selected speaker is small, its crossover, each subwoofer's level and delay, and
+  the LFE channel's gain. This belongs to the speakers and not to the layout, so it applies at once.
+  See [Bass management](../processing/bass_management.md).
 - **Add speaker** puts one in the widest gap. Give it a standard position before the first save, and
   it also gets the usual short name (`TFL`), which its wiring goes by from then on.
 - **Start from a preset**: any of the [ready-made layouts](preset-layouts.md). Search by name, or by
