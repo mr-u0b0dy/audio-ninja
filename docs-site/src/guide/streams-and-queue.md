@@ -11,7 +11,10 @@ streams, in simulation only. Please report stations that don't play.
 
 ## Play a radio station
 
-Give the daemon the station's stream address (the one a player such as VLC would open,
+In the app, paste the station's stream address under **Sources → Internet radio**, click
+**Add**, then **Play**. The app keeps your stations on the device you added them on.
+
+Through the API, give the daemon the station's stream address (the one a player such as VLC would open,
 often ending in `.mp3`, `.aac` or `/stream`):
 
 ```bash
@@ -79,7 +82,8 @@ and AAC+, use the MP3 one.
 ## The play queue
 
 The queue holds files and stream addresses. When something the queue started ends, the
-next item loads and plays.
+next item loads and plays. The app shows and changes it under
+[Sources](gui-quick-reference.md#sources).
 
 ```bash
 # Add a file and a station

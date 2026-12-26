@@ -27,7 +27,7 @@ export function UpNext() {
           );
         })}
       </ol>
-      <a href={href('sources')}>
+      <a href={href('sources', 'queue')}>
         {next.length > SHOWN ? `Open queue, ${next.length} waiting` : 'Open queue'}
       </a>
     </section>
