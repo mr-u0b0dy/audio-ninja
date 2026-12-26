@@ -1,0 +1,235 @@
+/* The layout editor: the plan, the selected speaker, then the layouts. Wide (useWide.ts), the
+   layouts come first, in a column of their own. */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  min-height: 100%;
+}
+
+.editor--wide {
+  grid-template-columns: 240px minmax(0, 1fr) 264px;
+  height: 100%;
+}
+
+/* Each column scrolls by itself, so the plan stays while a long list doesn't. */
+.editor--wide > * {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.editor__layouts,
+.editor__side,
+.editor__speaker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.editor__layouts {
+  grid-column: 1 / -1;
+  padding: var(--space-5) var(--space-6);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.editor--wide .editor__layouts {
+  grid-column: auto;
+  padding: var(--space-5) var(--space-4);
+  border-top: 0;
+  border-right: var(--border-width) solid var(--line);
+}
+
+.editor__speaker {
+  padding: var(--space-5) 20px;
+  border-left: var(--border-width) solid var(--line);
+}
+
+.editor__side > .button {
+  align-self: flex-start;
+}
+
+.editor__last {
+  margin-top: auto;
+}
+
+.editor__back {
+  font-weight: var(--weight-semibold);
+  color: var(--live);
+  text-decoration: none;
+}
+
+.editor h2 {
+  margin-top: var(--space-2);
+  font-size: var(--text-15);
+}
+
+.editor h3,
+.editor summary {
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.editor summary {
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.editor__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.editor__main .room-plan {
+  flex: 1;
+}
+
+.editor__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.editor__top,
+.editor__bar {
+  display: flex;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.editor__top {
+  min-height: 32px;
+}
+
+.editor__top p {
+  flex: 1;
+  margin: 0;
+  text-align: right;
+}
+
+.editor__bar {
+  flex-wrap: wrap;
+}
+
+.editor__bar .button--main {
+  margin-left: auto;
+}
+
+.editor__name {
+  width: 100%;
+  padding: var(--space-1) 0;
+  font: inherit;
+  font-size: var(--text-28);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  border-bottom: var(--border-width) dashed var(--line);
+}
+
+.editor-layouts,
+.editor-presets {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.editor-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.editor-presets .button {
+  text-align: left;
+}
+
+.editor-presets .button[aria-pressed='true'] {
+  font-weight: var(--weight-semibold);
+  border: 2px solid var(--live);
+}
+
+.editor-layouts__item {
+  display: block;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 10px var(--space-3);
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.editor-layouts__item[aria-current='true'] {
+  color: var(--ground);
+  background: var(--ink);
+}
+
+.editor-layouts__name,
+.editor-layouts__detail {
+  display: block;
+}
+
+.editor-layouts__name {
+  font-weight: var(--weight-semibold);
+}
+
+.editor-layouts__detail {
+  font-size: var(--text-13);
+}
+
+.editor-search {
+  width: 100%;
+}
+
+.editor-place {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.editor-check {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+@media (max-width: 599px) {
+  .editor__top {
+    min-height: var(--touch-target);
+  }
+
+  .editor__bar .button {
+    padding: 0 var(--space-3);
+  }
+}
+
+@media (max-width: 799px) {
+  .editor {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .editor__main {
+    padding: var(--space-4) 20px;
+  }
+
+  .editor__speaker,
+  .editor__layouts {
+    padding: var(--space-4) 20px;
+    border-top: var(--border-width) solid var(--line);
+    border-left: 0;
+  }
+}

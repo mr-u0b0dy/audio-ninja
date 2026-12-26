@@ -9,8 +9,8 @@ audio-ninja layout set 5.1.4            # play on one
 audio-ninja layout new 5.1.4 "Attic"    # or save a copy to change
 ```
 
-In the [browser GUI](gui-quick-reference.md) they are under **Speakers → Layout**. Over the
-API, [`GET /layouts/presets`](../api/reference.md#get-layouts-presets) lists them with their
+In the new app they are in the [layout editor](gui-quick-reference.md#the-layout-editor), under
+**Room → Edit layout**, and in the previous GUI under **Speakers → Layout**. Over the API, [`GET /layouts/presets`](../api/reference.md#get-layouts-presets) lists them with their
 speakers.
 
 ## Which ones there are
