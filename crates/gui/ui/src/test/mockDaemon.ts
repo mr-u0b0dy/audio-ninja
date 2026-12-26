@@ -9,7 +9,8 @@ import type { DaemonConnection } from '../api/connection';
 import type { TopicData } from '../api/events';
 import { DaemonStore } from '../api/store';
 
-type Handler = (body: unknown) => { status?: number; body?: unknown } | undefined;
+type Reply = { status?: number; body?: unknown } | undefined;
+type Handler = (body: unknown, url?: URL) => Reply;
 
 export const ADDRESS = 'http://127.0.0.1:8080';
 
@@ -131,6 +132,8 @@ export class MockDaemon {
   readonly sockets: MockSocket[] = [];
   private seq = 0;
   private readonly handlers = new Map<string, Handler>();
+  private readonly patterns: { method: string; path: RegExp; handler: (part: string) => Reply }[] =
+    [];
 
   constructor() {
     this.on('GET /status', () => ({
@@ -167,6 +170,11 @@ export class MockDaemon {
     this.handlers.set(route, handler);
   }
 
+  /** For paths with a part that varies: `handler` gets what `path`'s first group matched. */
+  onAny(method: string, path: RegExp, handler: (part: string) => Reply): void {
+    this.patterns.push({ method, path, handler });
+  }
+
   /** A store that uses this daemon. Not started: `DaemonProvider` or `start()` does that. */
   store(connection: Partial<DaemonConnection> = {}): DaemonStore {
     return new DaemonStore(
@@ -199,7 +207,9 @@ export class MockDaemon {
 
   readonly fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
-    const route = `${init?.method ?? 'GET'} ${url.pathname.replace('/api/v1', '')}`;
+    const method = init?.method ?? 'GET';
+    const path = url.pathname.replace('/api/v1', '');
+    const route = `${method} ${path}`;
     this.requests.push(route);
     await Promise.resolve();
     init?.signal?.throwIfAborted();
@@ -210,11 +220,21 @@ export class MockDaemon {
       return Response.json({ error }, { status: 401 });
     }
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    const answer = this.handlers.get(route)?.(body) ?? { status: 404 };
+    const answer = this.answer(route, method, path, body, url) ?? { status: 404 };
     return answer.body === undefined
       ? new Response(null, { status: answer.status ?? 200 })
       : Response.json(answer.body, { status: answer.status ?? 200 });
   };
+
+  private answer(route: string, method: string, path: string, body: unknown, url: URL): Reply {
+    const handler = this.handlers.get(route);
+    if (handler) return handler(body, url);
+    for (const pattern of this.patterns) {
+      const part = pattern.method === method ? pattern.path.exec(path)?.[1] : undefined;
+      if (part !== undefined) return pattern.handler(decodeURIComponent(part));
+    }
+    return undefined;
+  }
 
   readonly webSocket = (_url: string, protocols: string[]): WebSocket => {
     const socket = new MockSocket(this, protocols);

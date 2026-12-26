@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while audio plays. Headphones, stereo mixes and stereo zones keep the whole sound; a network speaker
   with `--mode channel:LFE` is a subwoofer like any other. Every speaker starts as large. New
   guide: "Bass management". Tested with simulated outputs only.
+- **Sources view (roadmap J5)**: the new app can choose what plays. Browse the music library and
+  play or queue a track or a whole folder; send files from a phone, a browser or another computer,
+  with their progress; keep a list of internet radio stations (on the device) and play them; play
+  an input of the daemon's computer; turn the receivers for phones and apps on and off; and see,
+  reorder and clear the queue, by dragging or with the arrow keys. In the desktop app on the
+  daemon's computer, files play from where they are. What a build doesn't have (Spotify, AirPlay,
+  Snapcast and Sendspin input, capturing everything a computer plays) is listed as such. The file
+  dialog now shows IAMF files too. Tested with simulated outputs only.
 - **IAMF rendered for your speakers (roadmap B3)**: an IAMF file's beds, objects and ambisonics
   are rendered for the layout you have set, by the reference decoder: exactly for a standard
   layout, and through the nearest one, then by position, for any other room. Switching the

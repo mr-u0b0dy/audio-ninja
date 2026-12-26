@@ -101,7 +101,9 @@ async fn select_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
         .file()
         .add_filter(
             "Audio Files",
-            &["wav", "flac", "opus", "ogg", "mp3", "aac", "m4a"],
+            &[
+                "wav", "flac", "mp3", "m4a", "mp4", "aac", "ogg", "oga", "opus", "iamf",
+            ],
         )
         .add_filter("All Files", &["*"])
         .set_title("Select Audio File")

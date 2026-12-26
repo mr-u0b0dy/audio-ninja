@@ -40,6 +40,13 @@ const PATHS = {
     </>
   ),
   forward: <path d="M9 6l6 6-6 6" />,
+  back: <path d="M15 6l-6 6 6 6" />,
+  add: <path d="M12 5v14M5 12h14" />,
+  check: <path d="M5 13l4 4 10-10" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  folder: <path d="M3 6h6l2 2h10v11H3z" />,
+  /** Something that can be dragged. */
+  grip: <path d="M5 9h14M5 15h14" />,
 } as const;
 export type IconName = keyof typeof PATHS;
 
