@@ -1283,6 +1283,7 @@ pub async fn list_sinks(
         "sinks": sinks,
         "default_sink": snap.default_sink,
         "active": snap.sinks,
+        "added_delay_ms": snap.added_delay_ms,
         "listeners": snap.listeners,
     })))
 }

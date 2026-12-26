@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::layouts::SavedLayout;
 pub use crate::library::LibraryConfig;
+pub use crate::outputs::LocalOutputConfig;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
@@ -99,6 +100,10 @@ pub struct DaemonConfig {
     /// files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub codecs: Vec<SinkCodecConfig>,
+    /// How outputs of this computer are used (Bluetooth, stereo zone, one
+    /// speaker), where that was chosen; files without it load as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<LocalOutputConfig>,
     /// The saved layout that `layout` is a copy of, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_layout: Option<String>,
@@ -207,6 +212,7 @@ impl Default for DaemonConfig {
             dlna: Vec::new(),
             receivers: ReceiversConfig::default(),
             codecs: Vec::new(),
+            outputs: Vec::new(),
             active_layout: None,
             saved_layouts: Vec::new(),
             library: LibraryConfig::default(),
@@ -415,6 +421,35 @@ mod tests {
         assert_eq!(store.load().unwrap().unwrap().receivers, cfg.receivers);
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("[receivers.dlna]"), "{text}");
+    }
+
+    #[test]
+    fn test_local_outputs_round_trip_and_older_files_have_none() {
+        use audio_ninja::sink::{OutputSettings, OutputUse};
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        // Written by the daemon before outputs could be used in other ways.
+        let old = "version = 3\ndefault_sink = \"cpal:default\"\n\n[[codecs]]\nsink_id = \"rtp:a\"\ncodec = \"opus\"\n";
+        std::fs::write(store.path(), old).unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert!(cfg.outputs.is_empty());
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("outputs"), "{text}");
+
+        let chosen = OutputSettings {
+            bluetooth: Some(true),
+            use_as: Some(OutputUse::OneSpeaker),
+            latency_ms: Some(180),
+        };
+        cfg.set_local_output("cpal:JBL Flip", chosen);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[[outputs]]"), "{text}");
+        assert!(text.contains("use_as = \"one_speaker\""), "{text}");
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+        cfg.set_local_output("cpal:JBL Flip", OutputSettings::default());
+        assert!(cfg.outputs.is_empty(), "nothing chosen is not stored");
     }
 
     #[test]

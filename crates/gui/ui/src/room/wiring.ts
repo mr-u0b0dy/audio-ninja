@@ -31,7 +31,12 @@ const KINDS: Record<Sink['kind'], string> = {
 const NAMED =
   /^(.*) \((?:network speaker|headphones|stereo zone|Snapcast|Sendspin|DLNA, stereo zone)(?:, (.*))?\)$/;
 
-export function outputName({ kind, name }: Pick<Sink, 'kind' | 'name'>): OutputName {
+export function outputName({
+  kind,
+  name,
+  local,
+}: Pick<Sink, 'kind' | 'name' | 'local'>): OutputName {
+  if (local?.bluetooth) return { text: `Bluetooth · ${name}`, trouble: null };
   if (kind === 'null') return { text: `${KINDS.null}, no sound`, trouble: null };
   // These two put the name in quotes: AES67 stream "amp" (8 ch).
   const quoted = /^(?:AES67|HTTP) stream "(.*)" \(/.exec(name)?.[1];
@@ -43,6 +48,14 @@ export function outputName({ kind, name }: Pick<Sink, 'kind' | 'name'>): OutputN
 /** Outputs a single speaker can be wired to. Stereo zones play a mix of everything instead. */
 export const canCarrySpeakers = ({ capabilities }: Pick<Sink, 'capabilities'>): boolean =>
   capabilities.discrete_channels && !capabilities.stereo_zone;
+
+/** A Bluetooth output plays a mix of everything unless it is made one speaker, which the daemon
+ * has to be told first. */
+export const canBeOneSpeaker = ({ local }: Pick<Sink, 'local'>): boolean =>
+  local?.bluetooth ?? false;
+
+export const isOneSpeaker = ({ local }: Pick<Sink, 'local'>): boolean =>
+  local?.use_as === 'one_speaker';
 
 /** What a network speaker asked for is a mix of the whole layout, not one speaker's channel. */
 export const isMix = (mode: string): boolean => !mode.startsWith('channel:');
@@ -165,7 +178,9 @@ export function wiringOf(source: WiringSource): Wiring {
       return { ...wired, state: 'missing', output: plainId(route.sink_id), problem: 'Not found' };
     }
     const { text, trouble: away } = outputName(sink);
-    const trouble = away ?? (playsMix(source, sink.id) ? 'plays its own mix' : null);
+    const mix = playsMix(source, sink.id) ? 'plays its own mix' : null;
+    const zone = sink.capabilities.stereo_zone ? 'plays a stereo mix' : null;
+    const trouble = away ?? mix ?? zone;
     return {
       ...wired,
       state: trouble ? 'trouble' : 'ok',
@@ -193,7 +208,8 @@ export interface NewRoutes {
   routes: Route[];
   /** Other speakers without a channel, whose sound the rest plays until now. */
   silenced: string[];
-  /** Other speakers whose missing output the daemon would refuse: their wiring is dropped. */
+  /** Other speakers whose output is missing or plays a mix: the daemon would refuse their wiring,
+   * so it is dropped. */
   dropped: string[];
 }
 
@@ -226,7 +242,8 @@ export function changeRoutes(
   } else {
     for (const route of chosenRoutes(source)) {
       if (!others.includes(route.speaker_id)) continue;
-      if (sinks.some((s) => s.id === route.sink_id)) result.routes.push(route);
+      const takes = (s: Sink) => canCarrySpeakers(s) || playsMix(source, s.id);
+      if (sinks.some((s) => s.id === route.sink_id && takes(s))) result.routes.push(route);
       else result.dropped.push(route.speaker_id);
     }
   }

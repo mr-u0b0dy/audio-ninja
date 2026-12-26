@@ -23,6 +23,7 @@ use audio_ninja_daemon::{
     auth::{self, ApiAuth, TokenFile, TokenSource},
     bass, dlna, events, layouts, library, netstream,
     origin_guard::AllowedOrigins,
+    outputs,
     persist::ConfigStore,
     queue, receivers, streams, AppState, OutputKind,
 };
@@ -554,6 +555,7 @@ async fn main() -> Result<()> {
         .route("/api/v1/aes67", get(api::aes67_status))
         .route("/api/v1/sinks/default", post(api::set_default_sink))
         .route("/api/v1/sinks/codec", post(api::set_sink_codec))
+        .route("/api/v1/sinks/use", post(outputs::set_use))
         .route(
             "/api/v1/routing",
             get(api::get_routing).post(api::set_routing),

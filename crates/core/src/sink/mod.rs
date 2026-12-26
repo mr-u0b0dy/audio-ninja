@@ -405,9 +405,9 @@ pub fn check_output_settings(id: &str, chosen: OutputSettings) -> Result<SinkInf
         })
     };
     match info.local {
-        Some(l) if l.use_as == OutputUse::StereoZone && wide > 2 => refuse(format!(
-            "it has {wide} channels; a stereo zone is for outputs with two"
-        )),
+        Some(l) if l.use_as == OutputUse::StereoZone && !l.bluetooth && wide > 2 => refuse(
+            format!("it has {wide} channels; a stereo zone is for outputs with two"),
+        ),
         Some(l) if l.use_as == OutputUse::OneSpeaker && !l.bluetooth => refuse(
             "only a Bluetooth output can be one speaker; wire a speaker to a channel of it instead"
                 .into(),
