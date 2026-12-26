@@ -1,12 +1,43 @@
-import { useDaemonState } from './api';
-import { Connect } from './daemons/Connect';
-import { Shell } from './shell/Shell';
-import { useRoute } from './shell/router';
+import { useEffect } from 'react';
 
-/** The pairing screen while the daemon wants its code or someone adds one; else the shell. */
+import { useDaemonState, useDaemonStore } from './api';
+import { Connect } from './daemons/Connect';
+import { FirstRun } from './first-run/FirstRun';
+import { loadSeen, saveSeen } from './first-run/seen';
+import { Shell } from './shell/Shell';
+import { href, navigate, useRoute } from './shell/router';
+import { browserStorage } from './storage';
+
+/**
+ * The pairing screen while the daemon wants its code or someone adds one; the first setup while
+ * it helps; else the shell.
+ */
 export function App() {
   const locked = useDaemonState((s) => s.connection.phase === 'unauthorized');
   const { view, rest } = useRoute();
+  useFirstRun(view === 'now-playing');
+  if (view === 'first-run') return <FirstRun />;
   if (locked || view === 'connect') return <Connect />;
   return <Shell route={{ view, rest }} />;
+}
+
+/**
+ * Opens the first setup from the home view, and only from there: when the daemon has no speaker
+ * layout yet, or when this device has never reached a daemon and doesn't now.
+ */
+function useFirstRun(home: boolean) {
+  const store = useDaemonStore();
+  const phase = useDaemonState((s) => s.connection.phase);
+  const bare = useDaemonState((s) => s.layout === null);
+
+  useEffect(() => {
+    if (phase === 'live') saveSeen(browserStorage(), { connected: true });
+    if (!home) return;
+    const { connected, skipped } = loadSeen(browserStorage());
+    const helps =
+      phase === 'live'
+        ? bare && !skipped.includes(store.daemon.address)
+        : phase === 'retrying' && !connected;
+    if (helps) navigate(href('first-run'), { replace: true });
+  }, [home, phase, bare, store]);
 }

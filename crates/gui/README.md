@@ -27,8 +27,8 @@ The app is being rebuilt as one React + Vite + TypeScript frontend for the deskt
 daemon-served web UI and Android (roadmap track J, design in
 `docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
 desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing),
-Now playing, Sources, Room, Sound and Calibrate; the other screens follow in J8. The old page in `public/`
-still runs in a browser (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
+the first setup, and every screen. The old page in `public/` still runs in a browser
+(`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
 
 It needs Node.js 22.12 or newer. From the repository root:
 
@@ -88,14 +88,19 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
     `['edit']`. Link with `<a href={href('room', 'edit')}>`.
   - `useLayout()` says `phone`, `tablet` or `desktop`, for what differs in structure. Use CSS media
     queries (600 and 1024 px) for the rest.
-  - Settings sections are files in `ui/src/views/settings/`. `#/settings/daemons` opens at the
-    section whose heading has the id `settings-daemons`.
+  - Settings sections are files in `ui/src/views/settings/`, built from `Section` and `Switch` in
+    `parts.tsx`. `#/settings/daemons` opens at the section with the name `daemons`.
+- **Health** (`ui/src/views/health/`): `health.ts` makes the rows and the summary, in plain
+  TypeScript. A number that wasn't measured is `null` and shows as "—"; keep it that way. The counters
+  are in no live event, so `usePolled` reads `GET /sinks/active` every 2 s while the view is open.
+- **The first setup** (`ui/src/first-run/`): `App.tsx` decides when it opens, `seen.ts` keeps what this
+  device remembers of it, and `choices.ts` fits layouts to outputs and wires them.
 - **Shared parts**: `ui/src/player/` (`usePlayer`, `PlayButton`, `SkipButton`, `Progress`, `Seek`,
   `VolumeSlider`, `UpNext`),
   `ui/src/components/` (`View`, `EmptyState`, `ErrorBanner`, `Icon`, and the `.button` classes) and
   `ui/src/daemons/` (`StatusDot`, the picker, the pairing screen).
 - **Tests with speakers and outputs**: `MockRoom` (`ui/src/test/room.ts`) makes a `MockDaemon` keep
-  layouts, wiring and zones.
+  layouts, wiring and zones; `mockHealth` (`ui/src/test/health.ts`) adds the counters.
 - **Tests at a width**: `setWidth(375)` from `ui/src/test/viewport.ts`.
 - **Plain `cargo build`** without the UI built gets a placeholder page, so the crate still
   compiles; `build.rs` writes it and prints a warning.

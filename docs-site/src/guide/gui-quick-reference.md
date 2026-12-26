@@ -2,8 +2,7 @@
 
 ::: warning The app is being rebuilt
 On `main`, the desktop app opens the new app ([UI spec](../design/ui-spec.md)). It has
-[the parts below](#the-new-app); most of its screens arrive over the next roadmap phases. The
-rest of this page describes the previous GUI, which still runs in a browser: see
+[the parts below](#the-new-app). The rest of this page describes the previous GUI, which still runs in a browser: see
 [Previewing in a browser](#previewing-in-a-browser).
 :::
 
@@ -11,8 +10,7 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 
 - **Views**: Now playing, Sources, Room, Sound, Calibrate, Health and Settings, in the rail on
   the left. In a narrow window the rail shrinks to icons, and under 600 px it becomes tabs at the
-  bottom, with Sound, Calibrate, Health and Settings under **More**. Views that aren't ready yet
-  say so.
+  bottom, with Sound, Calibrate, Health and Settings under **More**.
 - **Player**: play or pause, what is playing, how far along it is, and the volume. It sits at the
   bottom of every view but Now playing. In a phone-sized window the bar has only play and the
   title.
@@ -25,6 +23,10 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 - **Sound**: a listening mode, and each step the sound goes through. See
   [The Sound view](#the-sound-view).
 - **Calibrate**: measure the room with a microphone and correct it.
+- **Health**: whether every output works and is in time. See [Health](#health).
+- **Settings**: other daemons, phones, the theme, outputs, receivers and music folders. See
+  [Settings](#settings).
+- **First setup**: opens by itself while the daemon has no speakers. See [The first setup](#the-first-setup).
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.
@@ -152,10 +154,67 @@ Four steps: choose the microphone, measure, review, apply or export. See
 
 Changes you haven't saved stay while you look at another view, until you close the app.
 
+### The first setup
+
+It opens by itself on the home view when the daemon has no speaker layout yet, or when this device has
+never reached a daemon. **Skip setup** closes it for good; **Settings → Set up the speakers again**
+opens it again.
+
+1. **Connect**: goes on by itself as soon as a daemon on this computer answers. For another computer, type
+   its address and [code](#controlling-another-computer).
+2. **Speakers**: pick an output. The app suggests a layout with no more speakers than the output has
+   channels; **Choose another layout** lists the others that fit. Network speakers count as one choice
+   together. This replaces the layout and wiring in use; [saved layouts](saved-layouts.md) stay.
+3. **Hear it**: play a tone on each speaker. If two are the wrong way round, choose where one of them
+   should play and they swap places. For speakers on one output that was wired automatically, swap the
+   cables or change the channel in Room. **Calibrate now** measures the speakers with a microphone;
+   you can skip it.
+4. **Play something**: on to Sources.
+
+An output that is stereo until asked for more, as most HDMI outputs are, is opened with the channels
+the layout needs.
+
+### Health
+
+One line says whether anything needs attention. Below it are the largest sync error, the dropouts
+and what the daemon uses (CPU and memory are measured on Linux only), then a row per output.
+
+| In a row | What it is |
+|---|---|
+| Latency | From the daemon to your ears, as the output reports it. For a stereo zone, how far behind the room it is |
+| Sync error | How far the output is from the shared clock while something plays. Under 5 ms is fine |
+| Dropouts | Times the output ran dry since it was opened |
+| Status | In sync, out of sync, not found, not connected, silent. **Fix** opens Room |
+| Details | Where the latency comes from, the format, clock drift, dropped samples, device errors |
+
+"—" means that nothing was measured. **Network speakers have no sync error**: they follow the daemon's
+clock by themselves and don't report how close they are.
+
+**Save a diagnostics report** puts a file with the outputs, their counters, the layout and the wiring in
+your downloads, for a bug report. It has no code, file names, music folders or setup file path. It
+does have the names of your outputs and speakers.
+
+### Settings
+
+| Section | What it holds |
+|---|---|
+| Daemons | The computers this device can control, and **Add a daemon** |
+| Phones and other computers | Whether others on the network can control this daemon and, if so, the code they need. **New code** signs all of them out |
+| Theme | Light, Dark or System |
+| Outputs and inputs | The output your speakers share unless they are wired one by one, and the inputs found |
+| Play from a phone | [Receivers](receivers.md), on or off, the name that apps show, the port, and who wins when two play. While one is on, any device on the network can play to it and change the volume |
+| Music library | [Folders](music-library.md) of the daemon's computer, and whether other devices may send files. Sent files are deleted after a while: choose when, and how much space they may take |
+| Saved setup | Where the daemon keeps its setup |
+| About | The daemon's version |
+
+The network switch itself isn't in the app: start the daemon with
+[`--bind`](configuration.md#remote-access-and-the-api-token) or set it in the setup file.
+
 ### Controlling another computer
 
 1. On that computer, start the daemon with [remote access](configuration.md#remote-access-and-the-api-token)
-   on, and run `audio-ninja token show` to see its code.
+   on, and run `audio-ninja token show` to see its code. The app there can also make a new one:
+   **Settings → Phones and other computers → New code**.
 2. In the app, open **Settings → Add a daemon**, and type the computer's address (such as
    `192.168.1.20`) and the code.
 

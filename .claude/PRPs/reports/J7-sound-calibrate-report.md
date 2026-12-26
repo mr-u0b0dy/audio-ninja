@@ -16,6 +16,8 @@
 - `components/Slider.tsx`: a slider whose label says its value.
 - `api/client.ts`: `getText`, for answers that are files. `openapi.yaml` had no
   `GET /calibration/export`; it has now. The daemon is unchanged.
+- `first-run/ListenStep.tsx`: a link to Calibrate, or skip it, as J8 asked for. `ComingScreen` is gone
+  with the last placeholder.
 - `test/calibration.ts`: `MockCalibration`, a run that goes on when the test says so.
 
 ## Done when (J5 to J8)
@@ -45,7 +47,6 @@ The previous GUI also sends a microphone as "Name (type)", which the daemon does
 
 ## For later phases
 
-- **J8**: the first run's "calibrate" step links to `href('calibrate')`.
 - **N1**: the readout belongs beside the peak in `LivePeak.tsx`, the switch under Loudness.
 - **N3**: the meter goes in `Setup.tsx` and `Measuring.tsx`, above the progress; the "Too noisy" stop
   shows in the note a failed run already has.

@@ -550,6 +550,7 @@ async fn main() -> Result<()> {
         .route("/api/v1/output/status", get(api::output_status))
         // Sinks & routing
         .route("/api/v1/sinks", get(api::list_sinks))
+        .route("/api/v1/sinks/active", get(api::active_sinks))
         .route("/api/v1/aes67", get(api::aes67_status))
         .route("/api/v1/sinks/default", post(api::set_default_sink))
         .route("/api/v1/sinks/codec", post(api::set_sink_codec))

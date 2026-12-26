@@ -5,7 +5,7 @@ import { receiverRows, whatTheySee } from './receiverRows';
 import type { ReceiverRow } from './receiverRows';
 import type { Action } from '../room/useAction';
 
-/** What phones and apps can play to, each with its switch. Names and ports are in Settings (J8). */
+/** What phones and apps can play to, each with its switch. Names and ports are in Settings. */
 export function PhonesAndApps({ act }: { act: Action }) {
   const receivers = useDaemonState((s) => s.receivers);
   if (!receivers) return null;
