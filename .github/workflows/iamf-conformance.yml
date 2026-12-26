@@ -1,0 +1,59 @@
+name: IAMF Conformance
+
+# Plays AOM's IAMF test streams and compares them with the reference renders
+# (docs-site/src/processing/iamf.md). The download is about 5 GB, so this is
+# apart from CI and runs only when what it tests changes, or by hand.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'crates/iamf/**'
+      - 'crates/iamf-sys/**'
+      - 'crates/core/src/decode.rs'
+      - 'crates/core/src/decode/**'
+      - 'crates/core/tests/iamf_conformance_tests.rs'
+      - '.github/workflows/iamf-conformance.yml'
+      - '!**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iamf-conformance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Four times faster than without optimisation, and quicker to build than
+  # the release profile.
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 2
+
+jobs:
+  conformance:
+    name: IAMF Conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build
+        run: cargo test -p audio-ninja --test iamf_conformance_tests --no-run
+
+      - name: Download the test streams
+        run: crates/iamf-sys/scripts/fetch-vectors.sh "$RUNNER_TEMP/iamf-vectors"
+
+      - name: Compare
+        run: cargo test -p audio-ninja --test iamf_conformance_tests -- --nocapture 2> decoder.log
+        env:
+          IAMF_VECTORS: ${{ runner.temp }}/iamf-vectors
+
+      # libiamf writes thousands of lines about the broken streams.
+      - name: What went wrong
+        if: failure()
+        run: grep -avF '[IAMF_DEC]' decoder.log | tail -n 200
