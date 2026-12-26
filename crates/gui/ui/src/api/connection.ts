@@ -14,6 +14,20 @@ export const LOCAL_DAEMON: DaemonConnection = {
   token: null,
 };
 
+/** Whether a daemon serves this page to a browser: not the desktop app or the development server. */
+export const inBrowser = (): boolean => !import.meta.env.DEV && !('__TAURI__' in window);
+
+/** The daemon the app starts with: in a browser the one that serves it, else this computer's. */
+export function homeDaemon(served = inBrowser(), origin = location.origin): DaemonConnection {
+  return served ? { address: origin, token: null } : LOCAL_DAEMON;
+}
+
+/** A stored address, as it was saved. `parseAddress` would add a port to one on port 80. */
+export function readAddress(stored: unknown): string | null {
+  if (typeof stored !== 'string' || !parseAddress(stored)) return null;
+  return URL.canParse(stored) ? new URL(stored).origin : null;
+}
+
 /**
  * The origin for what someone typed: `192.168.1.20`, `studio.local:9000`, `[fe80::1]` or a
  * whole URL. Plain names and `http://` get the daemon's port 8080 unless one is given;
@@ -35,18 +49,21 @@ export function parseAddress(typed: string): string | null {
   return url.origin;
 }
 
-export function loadConnection(storage: Pick<Storage, 'getItem'> | undefined): DaemonConnection {
+export function loadConnection(
+  storage: Pick<Storage, 'getItem'> | undefined,
+  home = homeDaemon(),
+): DaemonConnection {
   try {
     const stored: unknown = JSON.parse(storage?.getItem(CONNECTION_STORAGE_KEY) ?? 'null');
     if (stored && typeof stored === 'object' && 'address' in stored) {
-      const address = typeof stored.address === 'string' ? parseAddress(stored.address) : null;
+      const address = readAddress(stored.address);
       const token = 'token' in stored && typeof stored.token === 'string' ? stored.token : null;
       if (address) return { address, token };
     }
   } catch {
-    // Blocked storage or a damaged entry: start from this computer's daemon.
+    // Blocked storage or a damaged entry: start from the usual daemon.
   }
-  return LOCAL_DAEMON;
+  return home;
 }
 
 export function saveConnection(

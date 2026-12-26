@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONNECTION_STORAGE_KEY,
   LOCAL_DAEMON,
+  homeDaemon,
   loadConnection,
   parseAddress,
   saveConnection,
@@ -34,6 +35,29 @@ describe('parseAddress', () => {
     'me:pw@studio.local',
   ])('refuses "%s"', (typed) => {
     expect(parseAddress(typed)).toBeNull();
+  });
+});
+
+describe('the daemon to start with', () => {
+  const served = homeDaemon(true, 'http://192.168.1.20:8080');
+
+  it('is the one that served the page, and else the one on this computer', () => {
+    expect(served).toEqual({ address: 'http://192.168.1.20:8080', token: null });
+    expect(homeDaemon(false, 'tauri://localhost')).toEqual(LOCAL_DAEMON);
+    expect(homeDaemon()).toEqual(LOCAL_DAEMON);
+  });
+
+  it('gives way to the saved one', () => {
+    expect(loadConnection(undefined, served)).toEqual(served);
+    saveConnection(localStorage, { ...served, token: 'abc' });
+    expect(loadConnection(localStorage, served)).toEqual({ ...served, token: 'abc' });
+    localStorage.removeItem(CONNECTION_STORAGE_KEY);
+  });
+
+  it('keeps port 80', () => {
+    saveConnection(localStorage, homeDaemon(true, 'http://studio'));
+    expect(loadConnection(localStorage).address).toBe('http://studio');
+    localStorage.removeItem(CONNECTION_STORAGE_KEY);
   });
 });
 

@@ -10,7 +10,7 @@ help:
 	@echo "  make test         - Run all tests"
 	@echo "  make bench        - Build benchmarks (use 'make bench-run' to execute)"
 	@echo "  make check        - Full CI-like check (fmt + clippy + test + doc)"
-	@echo "  make ui           - Build the app's UI (crates/gui/ui, needs Node 22)"
+	@echo "  make ui           - Build the app (crates/gui/ui, needs Node 22.12)"
 	@echo "  make ui-check     - Lint, format check, API types check, tests and licence check for the UI"
 	@echo "  make ui-types     - Regenerate the UI's API types after changing openapi.yaml"
 	@echo ""
@@ -23,9 +23,9 @@ help:
 	@echo "  make coverage-open - Generate and open coverage report"
 	@echo ""
 	@echo "Running:"
-	@echo "  make run-daemon   - Run the daemon service"
-	@echo "  make run-gui      - Run the GUI client"
-	@echo "  make run-gui-dev  - Run the GUI with the Vite dev server (live reload)"
+	@echo "  make run-daemon   - Build the app and run the daemon, which serves it on port 8080"
+	@echo "  make run-gui      - Run the desktop app"
+	@echo "  make run-gui-dev  - Run the desktop app with the Vite dev server (live reload)"
 	@echo "  make run-cli CMD='status' - Run CLI command"
 	@echo ""
 	@echo "Release:"
@@ -128,8 +128,8 @@ coverage-open:
 	@command -v cargo-llvm-cov >/dev/null 2>&1 || { echo "Installing cargo-llvm-cov..."; cargo install cargo-llvm-cov; }
 	cargo llvm-cov --workspace --all-features --open
 
-# Running services
-run-daemon:
+# Running services. The daemon serves the app that `make ui` built.
+run-daemon: ui
 	cargo run -p audio-ninja-daemon --release
 
 run-daemon-dev:
@@ -146,7 +146,7 @@ run-cli:
 	cargo run -p audio-ninja-cli --release -- $(CMD)
 
 # Installation
-install:
+install: ui
 	cargo install --path crates/daemon --force
 	cargo install --path crates/cli --force
 	@echo "✅ Installed to ~/.cargo/bin/"

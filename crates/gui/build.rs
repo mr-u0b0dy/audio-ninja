@@ -7,7 +7,7 @@ fn main() {
     // so clippy and tests still compile the crate.
     let dist = Path::new("ui/dist");
     if !dist.join("index.html").exists() {
-        println!("cargo:warning=crates/gui/ui/dist is missing: run `make ui` for the real app");
+        println!("cargo:warning=crates/gui/ui/dist is missing: run `make ui` for the app");
         std::fs::create_dir_all(dist).expect("create ui/dist");
         std::fs::write(
             dist.join("index.html"),

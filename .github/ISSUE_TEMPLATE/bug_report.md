@@ -18,7 +18,7 @@ body:
         - Core Library (audio-ninja)
         - Daemon (audio-ninja-daemon)
         - CLI (audio-ninja-cli)
-        - GUI (audio-ninja-gui)
+        - App (desktop or browser)
         - Documentation
         - CI/CD
         - Other

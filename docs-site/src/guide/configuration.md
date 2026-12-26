@@ -80,6 +80,8 @@ A request without the token, or with a wrong one, gets `401 Unauthorized`.
   `--require-token-for-loopback` (or `require_token_for_loopback = true` under `[api]`).
   Then the CLI on the daemon computer reads the token file by itself, and the desktop
   app asks for the token as its **Code**.
+- **The app in a browser**: the daemon serves it at its own address, such as
+  `http://192.168.1.20:8080`. The page loads without the token and then asks for it, as its **Code**.
 - **Desktop app**: to control another computer, add its address and token under
   **Settings → Add a daemon** (see
   [Controlling another computer](gui-quick-reference.md#controlling-another-computer)).
@@ -87,8 +89,10 @@ A request without the token, or with a wrong one, gets `401 Unauthorized`.
   old one stops working, so give the new one to your other devices.
 - **Plain HTTP**: the token and everything else travel unencrypted. Turn remote access on
   only on a network you trust.
-- **Browsers**: web pages other than the desktop app still get `403` (see
-  `--allow-origin`), token or not.
+- **Other web pages** get `403`, token or not. The app's own page is accepted at an IP address,
+  `localhost`, a name without a dot (`studio`) or one ending in `.local`, `.lan`, `.internal` or
+  `.home.arpa`. If you reach the daemon by another name, or through a reverse proxy, start it with
+  that address: `--allow-origin https://music.example.com`.
 - **`--no-config`**: the token isn't saved; the daemon makes a new one each start and
   prints it in its log.
 

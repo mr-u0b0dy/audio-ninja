@@ -56,13 +56,12 @@ export default defineUserConfig({
         ],
       },
       {
-        text: "GUI Design",
+        text: "App Design",
         icon: "palette",
         prefix: "/design/",
         children: [
           "README.md",
           "ui-spec.md",
-          "design-system.md",
         ],
       },
       {
@@ -132,12 +131,11 @@ export default defineUserConfig({
       ],
       "/design/": [
         {
-          text: "GUI Design & Implementation",
+          text: "App Design",
           icon: "palette",
           children: [
             "README.md",
             "ui-spec.md",
-            "design-system.md",
           ],
         },
       ],
@@ -191,7 +189,6 @@ export default defineUserConfig({
           icon: "list",
           children: [
             "README.md",
-            "gui-phase2-tasks.md",
           ],
         },
       ],

@@ -20,7 +20,7 @@ use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TOKEN_FILE_NAME},
     origin_guard::{AllowedOrigins, GUI_ORIGINS},
-    AppState, OutputKind,
+    ui, AppState, OutputKind,
 };
 
 const LAN_PEER: &str = "192.168.1.20:51000";
@@ -36,7 +36,7 @@ fn app(auth: Arc<ApiAuth>) -> Router {
         .route("/stream/{file}", get(|| async { "audio" }))
         .merge(auth::routes(auth.clone()));
     let origins = AllowedOrigins::new(Vec::<String>::new()).unwrap();
-    auth::secure(routes, auth, &origins).with_state(AppState::new(OutputKind::Null))
+    ui::serve(auth::secure(routes, auth, &origins)).with_state(AppState::new(OutputKind::Null))
 }
 
 struct Call<'a> {
@@ -227,6 +227,43 @@ async fn the_gui_may_send_the_authorization_header() {
         .unwrap()
         .to_ascii_lowercase();
     assert!(allowed.contains("authorization"), "{allowed}");
+}
+
+#[tokio::test]
+async fn a_browser_on_the_network_gets_the_app_but_not_the_token() {
+    let app = app(remote_access("s3cret"));
+    let page = Call::get("/").send(app.clone()).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    assert!(page.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .starts_with("text/html"));
+    let body = axum::body::to_bytes(page.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&body).contains("s3cret"));
+
+    // The page may call the API it came from, with the token.
+    let own_page = |token: Option<&str>| {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/transport/play")
+            .header(header::HOST, "192.168.1.10:8080")
+            .header(header::ORIGIN, "http://192.168.1.10:8080");
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let mut request = request.body(Body::empty()).unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(LAN_PEER.parse::<SocketAddr>().unwrap()));
+        app.clone().oneshot(request)
+    };
+    let refused = own_page(None).await.unwrap().status();
+    assert_eq!(refused, StatusCode::UNAUTHORIZED);
+    let played = own_page(Some("s3cret")).await.unwrap().status();
+    assert_ne!(played, StatusCode::UNAUTHORIZED);
+    assert_ne!(played, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

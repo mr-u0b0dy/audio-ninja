@@ -41,8 +41,11 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
 - Requests from the daemon's own computer don't need the token unless the daemon runs
   with `--require-token-for-loopback`. Use that behind a reverse proxy on the same
   machine, which makes every request look local.
-- Web pages other than the desktop app are refused (`403`) whatever token they send;
-  `--allow-origin` adds trusted origins.
+- The daemon serves the app at `/`. Those files are public and hold no token; the API behind
+  them needs it as described above.
+- Web pages other than the app are refused (`403`) whatever token they send. The app's own page
+  is recognised by its address, which has to be an IP address or a local name, so a public site
+  can't pass for it by pointing its DNS name at the daemon. `--allow-origin` adds trusted origins.
 - The API is plain HTTP: the token is not encrypted on the wire. Enable remote access
   only on trusted networks. TLS is not supported yet.
 

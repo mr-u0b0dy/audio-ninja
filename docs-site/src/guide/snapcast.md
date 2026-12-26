@@ -37,8 +37,7 @@ audio-ninja sinks list
 
 ## Assign speakers
 
-In the app, open **Room**, press what a speaker plays on and pick the client (in the previous
-GUI: **Speakers → Wiring**).
+In the app, open **Room**, press what a speaker plays on and pick the client.
 From the command line, a Snapcast client always uses channel 0:
 
 ```bash

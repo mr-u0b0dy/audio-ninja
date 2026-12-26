@@ -22,7 +22,7 @@ Audio Ninja's firmware update system enables:
 ```mermaid
 flowchart TD
     A[Update Server / Repository<br/>GitHub Releases, S3, or Custom]
-    B[Audio Ninja Daemon / GUI<br/>Update Manager]
+    B[Audio Ninja Daemon / App<br/>Update Manager]
     C[Speaker Devices / Remote Nodes<br/>Update Agent + Bootloader]
     
     A -->|HTTP/HTTPS| B
@@ -536,7 +536,7 @@ pub struct UpdateMetrics {
 - [ ] HTTP firmware download
 - [ ] SHA256 verification
 - [ ] Daemon check-for-updates API
-- [ ] Manual update via CLI/GUI
+- [ ] Manual update via the CLI or the app
 
 **Phase 2** (Reliability):
 - [ ] Update staging/installation on device
@@ -552,7 +552,7 @@ pub struct UpdateMetrics {
 - [ ] Update analytics
 
 **Phase 4** (Polish):
-- [ ] GUI update dialog
+- [ ] Update dialog in the app
 - [ ] Update notifications
 - [ ] Performance optimization
 - [ ] Cloud-based manifest (GitHub Releases)

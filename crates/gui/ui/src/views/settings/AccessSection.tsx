@@ -46,8 +46,16 @@ export function AccessSection({ daemons }: { daemons: Daemons }) {
         <p>Connect to the daemon to see who can control it.</p>
       ) : open ? (
         <p>
-          Phones and computers on this network can control Audio Ninja, if they have the code. In
-          the app on the other device, open Settings, then Add a daemon.
+          Phones and computers on this network can control Audio Ninja, if they have the code. On
+          the other device, open{' '}
+          {isThisComputer(address) ? (
+            <>
+              this computer’s address with <code>:{new URL(address).port || '80'}</code> after it
+            </>
+          ) : (
+            <span className="settings__path">{address}</span>
+          )}{' '}
+          in a browser. In the desktop app, open Settings, then Add a daemon.
         </p>
       ) : (
         <>
