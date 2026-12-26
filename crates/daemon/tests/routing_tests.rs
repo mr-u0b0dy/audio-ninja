@@ -120,7 +120,7 @@ async fn test_active_sinks_are_those_of_the_full_list() {
     let app = app();
     let (code, body) = send(&app, "GET", "/api/v1/sinks/active", None).await;
     assert_eq!(code, StatusCode::OK);
-    assert_eq!(body, json!({ "active": [], "listeners": [] }));
+    assert_eq!(body, json!({ "active": [], "added_delay_ms": 0.0, "listeners": [] }));
 
     set_51(&app).await;
     let tone = Some(json!({ "speaker_id": "FL" }));
