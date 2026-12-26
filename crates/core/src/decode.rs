@@ -12,6 +12,7 @@
 //!   (cargo feature `iamf`, on by default).
 
 use crate::layout::{Label, Layer};
+use crate::tags::Tags;
 use crate::{AudioBlock, SpeakerDescriptor};
 use serde::Serialize;
 use std::fs::File;
@@ -234,6 +235,15 @@ impl FileDecoder {
         }
     }
 
+    /// The tags read when the file was opened; empty for IAMF.
+    pub fn tags(&self) -> Tags {
+        match &self.backend {
+            Backend::Symphonia(s) => s.tags.clone(),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(_) => Tags::default(),
+        }
+    }
+
     /// Frames delivered since open or the last seek target.
     pub fn position(&self) -> u64 {
         match &self.backend {
@@ -270,6 +280,7 @@ struct SymphoniaSource {
     decoder: Box<dyn SymDecoder>,
     track_id: u32,
     info: MediaInfo,
+    tags: Tags,
     /// Decoded frames not yet delivered, channel-major.
     pending: Vec<Vec<f32>>,
     sample_buf: Option<SampleBuffer<f32>>,
@@ -294,7 +305,7 @@ impl SymphoniaSource {
 
     /// Open the default audio track of a byte stream.
     pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
-        let probed = symphonia::default::get_probe()
+        let mut probed = symphonia::default::get_probe()
             .format(
                 hint,
                 mss,
@@ -302,7 +313,15 @@ impl SymphoniaSource {
                 &MetadataOptions::default(),
             )
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
-        let format = probed.format;
+        // Tags before the container (ID3v2), then its own.
+        let mut tags = Tags::default();
+        if let Some(revision) = probed.metadata.get().as_ref().and_then(|m| m.current()) {
+            tags.fill(revision);
+        }
+        let mut format = probed.format;
+        if let Some(revision) = format.metadata().current() {
+            tags.fill(revision);
+        }
 
         let track = format
             .default_track()
@@ -347,6 +366,7 @@ impl SymphoniaSource {
             track_id,
             pending: vec![Vec::new(); channels],
             info,
+            tags,
             sample_buf: None,
             skip_frames: 0,
             position: 0,

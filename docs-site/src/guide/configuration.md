@@ -172,6 +172,25 @@ id = "9bcd12c4-9498-419e-9a98-2318488decb9"
 url = "https://radio.example/stream.mp3"
 title = "Morning radio"
 
+[[queue.items]]
+id = "c0a1f2c4-6a0e-4b0e-9d3b-4c1f0a7b2d11"
+library = "music/An Album/01 Song.flac"
+title = "Song"
+
+# The music library (see Music library and uploads). The daemon reads these
+# folders and never writes to them. Uploads are deleted after `keep_days`
+# (0 keeps them), and the oldest when they pass `max_total_mb`.
+[[library.folders]]
+id = "music"
+name = "Music"
+path = "/home/me/Music"
+
+[library.uploads]
+enabled = true
+max_file_mb = 500
+max_total_mb = 5000
+keep_days = 30
+
 # DLNA renderers you have used (see DLNA and Sonos speakers), so their
 # zones work before they are found again. `format` is optional.
 [[dlna]]

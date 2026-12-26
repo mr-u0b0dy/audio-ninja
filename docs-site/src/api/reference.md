@@ -1056,7 +1056,8 @@ starting to play.
 {
   "items": [
     { "id": "5bf4571a-…", "file": "/home/me/music/one.flac", "title": "One" },
-    { "id": "9bcd12c4-…", "url": "https://radio.example/stream.mp3" }
+    { "id": "9bcd12c4-…", "url": "https://radio.example/stream.mp3" },
+    { "id": "c0a1f2c4-…", "library": "music/An Album/01 Song.flac", "title": "Song" }
   ],
   "current": "5bf4571a-…",
   "current_index": 0
@@ -1089,6 +1090,112 @@ else the first), `next` the one after the current item, `previous` the one befor
 first plays again). They answer `{"playing": item, "queue": …}`, `409` when there is no
 such item (an empty queue, or `next` at the end), `404` for an unknown `id`, and `502`
 when the item can't be loaded (a missing file, an unreachable stream).
+
+### Music library
+
+Folders of the daemon's computer to browse, and files sent to it. See
+[Music library and uploads](../guide/music-library.md).
+
+Files are named by **library path**: `<folder id>/<sub folder>/<file>`, as answers give it.
+`uploads` is the uploads folder. A path of the daemon's file system, `..`, or a hidden name is
+`400`; anything not in the library, or that a symbolic link leads out of its folder, is `404`.
+A queued library track is checked again when it plays.
+
+#### `GET /library?path=music/An Album`
+```json
+{
+  "path": "music/An Album",
+  "name": "An Album",
+  "parent": "music",
+  "folders": [{ "name": "CD 2", "path": "music/An Album/CD 2", "available": true }],
+  "tracks": [
+    {
+      "name": "01 Song.flac",
+      "path": "music/An Album/01 Song.flac",
+      "size_bytes": 31457280,
+      "status": "ready",
+      "title": "Song",
+      "artist": "The Lowlands",
+      "album": "An Album",
+      "track_number": 1,
+      "duration_secs": 245.2,
+      "channels": 2,
+      "layout": "stereo",
+      "sample_rate": 44100,
+      "codec": "flac"
+    }
+  ],
+  "truncated": false,
+  "index": { "scanning": false, "tracks": 1204 }
+}
+```
+Without `path`, the library's folders. `title` is the file's name when it has no title tag.
+`status` is `unread` when the tags are not read yet (a very large folder during the first
+scan: ask again) and `unreadable` when the file does not open as audio. `truncated` is true
+when a folder holds more than 10000 folders or tracks.
+
+#### `POST /library/queue`
+```json
+{ "path": "music/An Album", "position": 0, "play": true }
+```
+Queue a track, or every track in a folder and the folders inside it. `position` defaults to
+the end; `play` starts the first of them. `201 Created` with `{"items": […], "queue": …}`;
+`409` for more than 1000 tracks or a full queue, `415` for a file that does not open as audio,
+`502` when they are queued but the first can't be played.
+
+#### `POST /library/upload?name=song.flac`
+The body is the file itself (`application/octet-stream`), not a form. `201 Created` with
+`{"track": …}`, whose `path` can be queued. A name that is taken gets a number.
+
+| Answer | Why |
+|---|---|
+| `400` | `name` is not a plain file name, or the upload broke off |
+| `403` | Uploads are off, or the daemon has no folder for them (`--no-config`) |
+| `408` | Nothing arrived for 30 seconds |
+| `413` | Larger than `max_file_mb`. With a `Content-Length`, this is answered before the body is read, and the connection closes: check the size first |
+| `415` | Not an accepted extension, not audio inside, a compressed body (`Content-Encoding`), or a form |
+| `429` | Four uploads are running already |
+| `507` | No room: the other uploads are in the queue or playing, or the disk is full |
+
+`DELETE /library/uploads/{name}` deletes an upload: `204`, or `409` while it is playing or in
+the queue.
+
+#### `GET /library/folders`
+```json
+{
+  "folders": [
+    { "id": "music", "name": "Music", "path": "/home/me/Music", "available": true },
+    { "id": "usb", "name": "USB", "path": "/media/me/USB/music", "available": false, "error": "…" }
+  ],
+  "uploads": {
+    "enabled": true, "available": true, "path": "/home/me/.local/share/audio-ninja/uploads",
+    "max_file_mb": 500, "max_total_mb": 5000, "keep_days": 30,
+    "files": 3, "used_bytes": 94371840,
+    "extensions": ["aac", "flac", "iamf", "m4a", "mp3", "mp4", "oga", "ogg", "opus", "wav"]
+  },
+  "index": { "scanning": false, "tracks": 1204 }
+}
+```
+
+#### `POST /library/folders`
+```json
+{ "path": "/home/me/Music", "name": "Music" }
+```
+Add a folder of the daemon's computer; `name` is optional. `201 Created` with the folder and
+its `id`; `400` unless it is the full path of a readable folder that is not a whole drive;
+`409` when it overlaps one that is there. `DELETE /library/folders/{id}` takes it out (its
+files stay). The `config` event follows both.
+
+#### `POST /library/uploads`
+```json
+{ "enabled": true, "max_file_mb": 200, "max_total_mb": 2000, "keep_days": 0 }
+```
+Change what you send; the rest stays. Answers like `GET /library/folders`. The uploads folder
+itself can only be moved in the setup file.
+
+#### `POST /library/rescan`
+Read the tags of new and changed files now: `202 Accepted`. The daemon does this by itself at
+start and when a folder is added.
 
 ### Streams & stereo zones
 

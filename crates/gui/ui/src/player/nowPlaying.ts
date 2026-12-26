@@ -36,8 +36,13 @@ export function describeNowPlaying(
     };
   }
   if (file === null) return null;
-  const queued = queue?.items.find((item) => item.id === queue.current && item.file === file);
   const named = nameOfFile(file);
+  // A library path ends in the file's name; where the folder is, only the daemon knows.
+  const queued = queue?.items.find(
+    (item) =>
+      item.id === queue.current &&
+      (item.file === file || (item.library && nameOfFile(item.library).title === named.title)),
+  );
   return { ...named, title: queued?.title ?? named.title };
 }
 

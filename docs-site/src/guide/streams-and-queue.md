@@ -104,8 +104,12 @@ curl -X POST http://localhost:8080/api/v1/queue/previous
 
 See the [API reference](../api/reference.md#play-queue) for moving and removing items.
 
+To queue music by folder, with its tags, or a file from another device, see [Music library
+and uploads](music-library.md).
+
 ## See also
 
+- [Music library and uploads](music-library.md)
 - [Live input](live-input.md)
 - [Configuration](configuration.md)
 - [Live events](../api/events.md)

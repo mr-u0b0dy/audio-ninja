@@ -296,13 +296,10 @@ describe('up next', () => {
     load();
     queue(6, 1);
     const radio = { id: 'r', url: 'http://radio.example/main', title: 'Radio Paradise' };
-    daemon.topics.queue.items.splice(3, 1, radio);
+    const library = { id: 'l', library: 'music/An Album/Song.mp3', title: 'Song' };
+    daemon.topics.queue.items.splice(3, 2, radio, library);
     await open();
-    expect(items()).toEqual([
-      'Track 2FLAC file',
-      'Radio ParadiseInternet radio',
-      'Track 4FLAC file',
-    ]);
+    expect(items()).toEqual(['Track 2FLAC file', 'Radio ParadiseInternet radio', 'SongMP3 file']);
     expect(screen.getByRole('link', { name: 'Open queue, 4 waiting' })).toBeInTheDocument();
   });
 

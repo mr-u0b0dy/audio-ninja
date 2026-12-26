@@ -28,6 +28,8 @@ explains each one.
 | `transport load-input [--device D] [--rate R]` | Play a live input (line in, or system audio through a loopback or monitor device) instead of a file; then `transport play` |
 | `layout set <preset>`, `layout get`, `layout presets` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) and the list of [presets](preset-layouts.md) |
 | `layout list`, `save <name>`, `new <preset> <name>`, `use <layout>`, `rename`, `delete`, `export <layout> [file]`, `import <file>` | [Saved layouts](saved-layouts.md): keep several, switch between them, share them as files |
+| `library list [path]`, `queue <path> [--play]`, `upload <file> [--queue] [--play]`, `delete <name>` | [Music library](music-library.md): browse and play what is on the daemon's computer, send it a file |
+| `library folders`, `add <folder> [--name N]`, `remove <id>`, `rescan`, `uploads [--accept on\|off] [--max-file MB] [--max-total MB] [--keep-days N]` | The library's folders, and how uploads are kept |
 | `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
 | `sinks default <sink>` | The sink auto routing plays to |
 | `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |
