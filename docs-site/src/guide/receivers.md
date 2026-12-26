@@ -20,7 +20,7 @@ PipeWire 1.0.5 on a virtual network. Neither has been tried with a real phone ye
 
 ## Turn it on
 
-Receivers are off until you turn them on:
+Receivers are off until you turn them on, in the app under **Sources → Phones and apps** or with:
 
 ```bash
 audio-ninja receivers enable dlna --name "Living room"

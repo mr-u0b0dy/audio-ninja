@@ -300,7 +300,10 @@ describe('up next', () => {
     daemon.topics.queue.items.splice(3, 2, radio, library);
     await open();
     expect(items()).toEqual(['Track 2FLAC file', 'Radio ParadiseInternet radio', 'SongMP3 file']);
-    expect(screen.getByRole('link', { name: 'Open queue, 4 waiting' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open queue, 4 waiting' })).toHaveAttribute(
+      'href',
+      '#/sources/queue',
+    );
   });
 
   it('is not there at the end of the queue', async () => {

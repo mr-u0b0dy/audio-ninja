@@ -37,13 +37,15 @@ export function describeNowPlaying(
   }
   if (file === null) return null;
   const named = nameOfFile(file);
-  // A library path ends in the file's name; where the folder is, only the daemon knows.
-  const queued = queue?.items.find(
-    (item) =>
-      item.id === queue.current &&
-      (item.file === file || (item.library && nameOfFile(item.library).title === named.title)),
-  );
+  const queued = queue?.items.find((item) => item.id === queue.current && isTheFile(item, file));
   return { ...named, title: queued?.title ?? named.title };
+}
+
+/** Whether a queue item is the file the daemon has loaded. */
+export function isTheFile(item: Schemas['QueueItem'], file: string): boolean {
+  if (item.file === file) return true;
+  // A library path ends in the file's name; where the folder is, only the daemon knows.
+  return Boolean(item.library && nameOfFile(item.library).title === nameOfFile(file).title);
 }
 
 export function nameOfFile(path: string): NowPlaying {
