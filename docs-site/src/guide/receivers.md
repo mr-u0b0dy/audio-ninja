@@ -20,6 +20,8 @@ Receivers are off until you turn them on:
 audio-ninja receivers enable dlna --name "Living room"
 ```
 
+Or turn it on in the app, under [**Settings → Play from a phone**](gui-quick-reference.md#settings).
+
 Then open an app that can play to DLNA devices (BubbleUPnP on Android, for example), choose
 "Living room" and play something. `audio-ninja receivers list` shows who is sending:
 
