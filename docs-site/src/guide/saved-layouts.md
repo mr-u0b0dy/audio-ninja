@@ -12,9 +12,8 @@ audio-ninja layout list                    # * marks the active one
 audio-ninja layout use "Living room"
 ```
 
-In the new app, **Room → Edit layout** does the same and lets you
-[drag the speakers](gui-quick-reference.md#the-layout-editor) to where they stand. The
-previous GUI has it under **Speakers → Saved layouts**, without the dragging. Over the API,
+In the app, **Room → Edit layout** does the same and lets you
+[drag the speakers](gui-quick-reference.md#the-layout-editor) to where they stand. Over the API,
 [`PUT /layouts/{id}`](../api/reference.md#put-layouts-id) changes a saved layout.
 
 - Each saved layout has an **id** made from its first name (`living-room`). It stays when

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 
-import { parseAddress, useDaemonState, useDaemonStore } from '../api';
+import { inBrowser, parseAddress, useDaemonState, useDaemonStore } from '../api';
 import { href, navigate } from '../shell/router';
 import { DaemonList } from './DaemonList';
 import { hostOf, isThisComputer } from './known';
@@ -82,7 +82,7 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
       <p className="connect__intro">
         This device and the computer running Audio Ninja need to be on the same network.
       </p>
-      {firstRun && !refused && isThisComputer(store.daemon.address) ? (
+      {firstRun && !refused && !inBrowser() && isThisComputer(store.daemon.address) ? (
         <p>
           Nothing answers on this computer. To play from here, start <code>audio-ninja-daemon</code>
           : this goes on by itself. Or connect to another computer that runs it.

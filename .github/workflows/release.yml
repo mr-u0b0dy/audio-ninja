@@ -93,6 +93,18 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ matrix.target }}-cargo-
 
+      # The daemon serves the app, so the app is built into it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Build the app
+        working-directory: crates/gui/ui
+        run: npm ci --no-audit --no-fund && npm run build
+        shell: bash
+
       - name: Build daemon
         run: |
           cargo build -p audio-ninja-daemon --release --target ${{ matrix.target }}

@@ -102,6 +102,7 @@ jobs:
           docs='\.md$|^(docs-site|\.claude|assets)/|^(LICENSE|NOTICE)$'
           # The desktop app isn't built in CI, and no other crate depends on
           # it, so the tests have nothing to say about it. Lint formats it.
+          # The daemon serves ui/dist, which only the nightly jobs build.
           gui='^crates/gui/'
           # The app's UI is a Node project with its own job; Rust lint has
           # nothing to say about it.
@@ -373,6 +374,18 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
+      # The daemon serves the app, so the app is built into it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Build the app
+        working-directory: crates/gui/ui
+        run: npm ci --no-audit --no-fund && npm run build
+        shell: bash
+
       - name: Build workspace (release)
         run: cargo build --workspace --exclude audio-ninja-gui --all-features --release
 
@@ -414,6 +427,18 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov,nextest
+
+      # With the app built, the daemon's tests also cover serving its files.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Build the app
+        working-directory: crates/gui/ui
+        run: npm ci --no-audit --no-fund && npm run build
+        shell: bash
 
       - name: Generate coverage
         run: cargo llvm-cov nextest --workspace --exclude audio-ninja-gui --all-features --lcov --output-path lcov.info -E 'not test(e2e_)'

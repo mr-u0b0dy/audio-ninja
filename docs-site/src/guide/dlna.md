@@ -41,7 +41,7 @@ sink (Stereo zone)                           name                 delay ms forma
 dlna:RINCON_000E58A0B1C201400_MR             Kitchen                  1800   auto  idle
 ```
 
-They also appear in `audio-ninja sinks list` as `dlna (Stereo zone)`, and in the GUI's output
+They also appear in `audio-ninja sinks list` as `dlna (Stereo zone)`, and in the app's output
 lists marked "Stereo zone".
 
 ## Play your room on one

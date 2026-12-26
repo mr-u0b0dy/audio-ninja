@@ -23,6 +23,10 @@ describe('known daemons', () => {
     expect(loadKnown(undefined, STUDIO)).toEqual([LOCAL_DAEMON, STUDIO]);
   });
 
+  it('start with the daemon that served the page in a browser', () => {
+    expect(loadKnown(undefined, STUDIO, { ...STUDIO, token: null })).toEqual([STUDIO]);
+  });
+
   it('come back as they were saved', () => {
     const setItem = vi.fn();
     saveKnown({ setItem }, [LOCAL_DAEMON, STUDIO]);
@@ -61,6 +65,7 @@ describe('known daemons', () => {
     expect(daemonName('http://[::1]:9000')).toBe('This computer, port 9000');
     expect(daemonName('http://studio.local:8080')).toBe('studio.local');
     expect(daemonName('http://studio.local:9000')).toBe('studio.local:9000');
+    expect(hostOf('http://studio.local')).toBe('studio.local:80');
     expect(hostOf('https://audio.example')).toBe('https://audio.example');
   });
 });

@@ -83,7 +83,7 @@ audio-ninja routing set \
   FL=aes67@0 FR=aes67@1 C=aes67@2 LFE=aes67@3 SL=aes67@4 SR=aes67@5
 ```
 
-Or open **Speakers → Wiring** in the GUI and pick the AES67 stream as the output.
+Or open **Room** in the app, press what a speaker plays on and pick the AES67 stream.
 Speakers on other outputs (the local device, network speakers) stay in time with it.
 
 ## What is supported

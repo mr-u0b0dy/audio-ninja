@@ -1,8 +1,7 @@
 # UI spec v0.2: Daylight plan
 
-This is the approved design for the rebuilt app (direction A, approved December 24, 2026). It
-replaces the bronze console described in [Design System](design-system.md) once track J of the
-[v0.2 roadmap](../todo/README.md) lands. Until then the current GUI keeps its old look.
+This is the design of the Audio Ninja app (direction A, approved December 24, 2026), on the desktop, in
+the browser and on Android. The [roadmap](../todo/README.md) says what is built.
 
 **Mockups:** static HTML copies of every approved screen are in
 `docs-site/src/.vuepress/public/design/mockups/` (on the docs site:

@@ -55,7 +55,7 @@ audio-ninja sinks list
 ```
 
 In the app, open **Room**, press what a speaker of your layout plays on and pick the network
-speaker (in the previous GUI: **Speakers → Wiring**). From the
+speaker. From the
 command line, a network speaker always uses channel 0:
 
 ```bash

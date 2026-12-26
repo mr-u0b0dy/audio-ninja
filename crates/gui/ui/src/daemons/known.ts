@@ -1,13 +1,14 @@
 /** The daemons this device has connected to, with their codes, kept on the device. */
-import { DEFAULT_PORT, LOCAL_DAEMON, parseAddress } from '../api/connection';
+import { DEFAULT_PORT, homeDaemon, readAddress } from '../api/connection';
 import type { DaemonConnection } from '../api';
 
 export const KNOWN_STORAGE_KEY = 'audio-ninja.daemons';
 
-/** This computer first, then the others in the order they were added. */
+/** This computer first (in a browser, the daemon that served the page), then the others in the order they were added. */
 export function loadKnown(
   storage: Pick<Storage, 'getItem'> | undefined,
   current: DaemonConnection,
+  home = homeDaemon(),
 ): DaemonConnection[] {
   let stored: unknown;
   try {
@@ -15,7 +16,7 @@ export function loadKnown(
   } catch {
     // Blocked storage or a damaged entry: the current daemon is still known.
   }
-  const known = [LOCAL_DAEMON];
+  const known = [home];
   for (const entry of Array.isArray(stored) ? stored : []) {
     const daemon = readEntry(entry);
     if (daemon) put(known, daemon);
@@ -58,7 +59,7 @@ function put(known: DaemonConnection[], daemon: DaemonConnection): void {
 
 function readEntry(entry: unknown): DaemonConnection | null {
   if (!entry || typeof entry !== 'object' || !('address' in entry)) return null;
-  const address = typeof entry.address === 'string' ? parseAddress(entry.address) : null;
+  const address = readAddress(entry.address);
   if (!address) return null;
   return {
     address,
@@ -73,7 +74,9 @@ export const isThisComputer = (address: string): boolean =>
 export function hostOf(address: string): string {
   const url = new URL(address);
   if (url.protocol === 'https:') return address;
-  return url.port === String(DEFAULT_PORT) ? url.hostname : url.host;
+  if (url.port === String(DEFAULT_PORT)) return url.hostname;
+  // URL leaves out port 80, and without a port it would read as 8080.
+  return url.port ? url.host : `${url.hostname}:80`;
 }
 
 /** The daemon has no name of its own yet, so it goes by where it is. */
