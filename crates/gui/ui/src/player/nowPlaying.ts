@@ -6,10 +6,29 @@ export interface NowPlaying {
   /** Where it comes from, or what a stream is doing. */
   detail: string;
   artist?: string;
+  /** Which cover the daemon has for it. */
+  artwork?: string;
 }
 
-/** Null when nothing is loaded. */
+/** Null when nothing is loaded. The daemon knows names and covers best, when it says (`playing`). */
 export function describeNowPlaying(
+  transport: Schemas['PlaybackStatus'] | undefined,
+  queue: Schemas['QueueView'] | undefined,
+  receivers?: Schemas['ReceiversView'],
+  playing?: Schemas['NowPlaying'],
+): NowPlaying | null {
+  const now = describeSource(transport, queue, receivers);
+  if (!now || !playing?.title) return now;
+  const { title, artist, artwork } = playing;
+  return {
+    title,
+    detail: now.detail,
+    ...(artist ? { artist } : {}),
+    ...(artwork ? { artwork: artwork.id } : {}),
+  };
+}
+
+function describeSource(
   transport: Schemas['PlaybackStatus'] | undefined,
   queue: Schemas['QueueView'] | undefined,
   receivers?: Schemas['ReceiversView'],

@@ -991,6 +991,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/now-playing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title, artist, album and cover of what is loaded
+         * @description From a file's tags, a station's titles, or what a phone, an app or a server says it sends. The `now_playing` event carries the same.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is loaded; everything is `null` when nothing is */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NowPlaying"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/now-playing/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cover of what is loaded
+         * @description A JPEG, PNG or WebP picture of at most 8 MiB and 5000 pixels a side. `artwork.url` in `/now-playing` is this address with the picture's id.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The picture meant. Once another one plays, the answer is `404`. */
+                    id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The picture */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/*": string;
+                    };
+                };
+                /** @description No cover, or not this one any more */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/status": {
         parameters: {
             query?: never;
@@ -4713,7 +4803,8 @@ export interface paths {
          *     `transport` (same data as `/transport/playback-status`), `position`
          *     (at most 4 Hz while playing), `meters` (same data as
          *     `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
-         *     `calibration` (same data as `/calibration/status`) and `config`.
+         *     `calibration` (same data as `/calibration/status`), `config` and
+         *     `now_playing` (same data as `/now-playing`).
          *     Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
          *     `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
          *
@@ -4962,6 +5053,31 @@ export interface components {
         };
         ErrorEvent: {
             message: string;
+        };
+        NowPlaying: {
+            /** @enum {string|null} */
+            kind: "file" | "stream" | "input" | "receiver" | null;
+            /**
+             * @description The name of the file, station or input when nothing gives the track one
+             * @example Low Water
+             */
+            title: string | null;
+            /** @example The Lowlands */
+            artist: string | null;
+            /** @example Tidal Lines */
+            album: string | null;
+            /** @description The cover, when there is one */
+            artwork: {
+                /** @example 5f1d7a84db61f2c0 */
+                id: string;
+                /**
+                 * @description Where to get it, on this daemon and with the API token
+                 * @example /api/v1/now-playing/artwork?id=5f1d7a84db61f2c0
+                 */
+                url: string;
+                /** @enum {string} */
+                content_type: "image/jpeg" | "image/png" | "image/webp";
+            } | null;
         };
         PositionEvent: {
             /**

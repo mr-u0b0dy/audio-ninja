@@ -1,6 +1,7 @@
 import { useDaemonState } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Seek } from '../player/Seek';
 import { SkipButton } from '../player/SkipButton';
@@ -34,9 +35,14 @@ export function NowPlaying() {
           <div key="player" className="now-playing__player">
             {now ? (
               <>
-                <p className="now-playing__detail">{now.detail}</p>
-                <h1>{now.title}</h1>
-                {now.artist ? <p className="now-playing__artist">{now.artist}</p> : null}
+                <div className="now-playing__track">
+                  <Cover artwork={now.artwork} size="large" />
+                  <div className="now-playing__words">
+                    <p className="now-playing__detail">{now.detail}</p>
+                    <h1>{now.title}</h1>
+                    {now.artist ? <p className="now-playing__artist">{now.artist}</p> : null}
+                  </div>
+                </div>
                 {format ? <p className="now-playing__detail">{format}</p> : null}
                 <Seek player={player} />
               </>

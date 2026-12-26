@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Track names and covers (roadmap I2)**: Now playing and the player bar show the title, artist and
+  cover, and the TUI the title, artist and album. They come from a file's tags, a station's titles,
+  a DLNA app, an AirPlay sender or a Sendspin server such as Music Assistant. New
+  `GET /api/v1/now-playing`, `GET /api/v1/now-playing/artwork` (behind the API token) and the
+  `now_playing` live event. Covers are untrusted: only JPEG, PNG and WebP pictures up to 8 MiB and
+  5000 pixels a side are kept, by their contents, and a DLNA app can only have one fetched from its own
+  device, the server the music comes from or the internet. Snapcast and internet radio give no
+  covers. Tested in simulation and loopback only.
 - **Play from Music Assistant and Snapcast servers (roadmap D6)**: Audio Ninja can be a player
   of a music server and render its music to your whole layout. `audio-ninja receivers enable
   sendspin` makes it a Sendspin player that servers such as Music Assistant find over mDNS (TCP

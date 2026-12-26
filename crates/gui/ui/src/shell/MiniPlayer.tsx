@@ -1,4 +1,5 @@
 import { ErrorBanner } from '../components/ErrorBanner';
+import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Progress } from '../player/Progress';
 import { VolumeSlider } from '../player/VolumeSlider';
@@ -17,8 +18,11 @@ export function MiniPlayer({ phone }: { phone: boolean }) {
       <div className="mini-player__bar">
         <PlayButton player={player} />
         <a className="mini-player__now" href={href('now-playing')}>
-          <span className="mini-player__title">{now?.title ?? 'Nothing playing'}</span>
-          {now ? <span className="mini-player__detail">{now.detail}</span> : null}
+          <Cover artwork={now?.artwork} size="mini" />
+          <span className="mini-player__words">
+            <span className="mini-player__title">{now?.title ?? 'Nothing playing'}</span>
+            {now ? <span className="mini-player__detail">{now.artist ?? now.detail}</span> : null}
+          </span>
         </a>
         {phone ? null : (
           <>

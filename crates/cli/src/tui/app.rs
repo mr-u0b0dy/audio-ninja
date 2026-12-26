@@ -25,6 +25,8 @@ pub struct App {
     pub speakers: Option<Value>,
     pub layout: Option<Value>,
     pub transport_status: Option<Value>,
+    /// `GET /now-playing`.
+    pub now_playing: Option<Value>,
     #[allow(dead_code)]
     pub playback_status: Option<Value>,
     pub input_devices: Option<Value>,
@@ -49,6 +51,7 @@ impl App {
             speakers: None,
             layout: None,
             transport_status: None,
+            now_playing: None,
             playback_status: None,
             input_devices: None,
             input_status: None,

@@ -76,10 +76,12 @@ pub enum Topic {
     Queue,
     /// What phones and apps can send to, and who is sending.
     Receivers,
+    /// Title, artist, album and cover of what is loaded.
+    NowPlaying,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 9] = [
+    pub const ALL: [Topic; 10] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
@@ -89,6 +91,7 @@ impl Topic {
         Topic::Config,
         Topic::Queue,
         Topic::Receivers,
+        Topic::NowPlaying,
     ];
 
     pub fn name(self) -> &'static str {
@@ -102,6 +105,7 @@ impl Topic {
             Topic::Config => "config",
             Topic::Queue => "queue",
             Topic::Receivers => "receivers",
+            Topic::NowPlaying => "now_playing",
         }
     }
 
@@ -446,6 +450,11 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     // Receivers: which are on, and who is sending.
     let receivers = serde_json::to_value(state.receivers.view(&snap)).unwrap_or(Value::Null);
     publish_if_changed(hub, sent, Topic::Receivers, receivers.clone(), receivers);
+
+    // Now playing: what to call it, and where its cover is.
+    let (now, _) = crate::now_playing::now_playing(state, &snap);
+    let now = serde_json::to_value(now).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::NowPlaying, now.clone(), now);
 }
 
 // ===== WebSocket =====

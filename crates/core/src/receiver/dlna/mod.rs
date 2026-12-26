@@ -174,6 +174,23 @@ pub fn read_metadata(didl: &str) -> (TrackInfo, bool) {
     (info, live)
 }
 
+/// Where the sender says the cover is: `upnp:albumArtURI`, the first that is
+/// not a thumbnail (its DLNA profile then ends in `_TN`), or else the first.
+pub fn album_art_uri(didl: &str) -> Option<String> {
+    let root = xml::parse(didl).ok()?;
+    let addresses: Vec<_> = root
+        .find("item")?
+        .elements()
+        .filter(|e| e.name == "albumArtURI")
+        .collect();
+    addresses
+        .iter()
+        .find(|e| !e.attr("profileID").is_some_and(|p| p.ends_with("_TN")))
+        .or(addresses.first())
+        .map(|e| e.text().trim().to_string())
+        .filter(|a| !a.is_empty())
+}
+
 /// Names from the network are kept to a displayable length.
 fn shorten(s: &str) -> String {
     s.chars()
@@ -242,6 +259,25 @@ mod tests {
         for bad in ["", "NOT_IMPLEMENTED", "<a/>", "<DIDL-Lite>"] {
             assert_eq!(read_metadata(bad), (TrackInfo::default(), false));
         }
+    }
+
+    #[test]
+    fn test_album_art() {
+        let didl = |art: &str| {
+            format!(
+                r#"<DIDL-Lite xmlns:dc="d" xmlns:upnp="u" xmlns:dlna="n"><item id="1"><dc:title>Song</dc:title>{art}</item></DIDL-Lite>"#
+            )
+        };
+        let small =
+            r#"<upnp:albumArtURI dlna:profileID="JPEG_TN">http://x/s.jpg</upnp:albumArtURI>"#;
+        let large = "<upnp:albumArtURI> http://x/l.jpg?a=1&amp;b=2 </upnp:albumArtURI>";
+        let get = |art: &str| album_art_uri(&didl(art));
+        assert_eq!(get(small).as_deref(), Some("http://x/s.jpg"));
+        let both = get(&format!("{small}{large}"));
+        assert_eq!(both.as_deref(), Some("http://x/l.jpg?a=1&b=2"));
+        assert_eq!(get(""), None);
+        assert_eq!(get("<upnp:albumArtURI/>"), None);
+        assert_eq!(album_art_uri("NOT_IMPLEMENTED"), None);
     }
 
     #[test]

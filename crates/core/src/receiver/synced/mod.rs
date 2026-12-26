@@ -13,6 +13,7 @@ pub mod chunks;
 pub mod schedule;
 
 use super::TrackInfo;
+use crate::artwork::Artwork;
 
 /// How loud the player is, as servers count it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,8 @@ pub enum Event {
     /// The server set the volume.
     Volume(Volume),
     Track(TrackInfo),
+    /// The cover from now on, or that there is none.
+    Artwork(Option<Artwork>),
     /// What the server calls itself.
     Server(String),
 }

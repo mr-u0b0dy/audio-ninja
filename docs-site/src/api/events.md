@@ -37,6 +37,7 @@ you get every topic except `meters`.
 | `config` | Processing or bass settings, what plays the bass, or the stored setup change | `processing` (as `GET /processing`), `bass` (`settings`, `plays_on` and `crossed_over`, see [Bass management](reference.md#bass-management)), `stored` (as `GET /config`, or `null` with `--no-config`) |
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
 | `receivers` | A receiver is turned on or off or fails, a sender starts or stops, or the policy changes | Same as [`GET /receivers`](reference.md#receivers) |
+| `now_playing` | The title, artist, album or cover of what is loaded changes | Same as [`GET /now-playing`](reference.md#now-playing) |
 
 `sinks` reports which sinks are open, not their counters; read
 `GET /sinks` or `GET /stats/latency` for underruns and timing.

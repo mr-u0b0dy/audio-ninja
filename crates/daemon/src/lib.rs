@@ -16,6 +16,7 @@ pub mod events;
 pub mod layouts;
 pub mod library;
 pub mod netstream;
+pub mod now_playing;
 pub mod origin_guard;
 pub mod outputs;
 pub mod persist;

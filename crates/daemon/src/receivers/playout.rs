@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::live::{self, LiveWriter};
 use audio_ninja::receiver::synced::{db_to_percent, percent_to_db, Command, Event, Volume};
 use audio_ninja::receiver::{SenderInfo, TrackInfo};
@@ -58,6 +59,7 @@ pub(super) struct Playout {
     receiver: &'static str,
     sender: SenderInfo,
     track: TrackInfo,
+    artwork: Option<Artwork>,
     output: Output,
     writer: Option<LiveWriter>,
     /// Rate and channels of `writer`.
@@ -92,6 +94,7 @@ impl Playout {
                 name: None,
             },
             track: TrackInfo::default(),
+            artwork: None,
             output: Output::None,
             writer: None,
             format: (0, 0),
@@ -171,6 +174,13 @@ impl Playout {
                     self.state.receivers.update_track(&self.state, l, track);
                 }
             }
+            Event::Artwork(artwork) => {
+                self.artwork = artwork.clone();
+                if let Output::Loaded(l) = &self.output {
+                    let hub = &self.state.receivers;
+                    hub.update_artwork(&self.state, l, artwork);
+                }
+            }
             Event::Server(name) => self.sender.name = Some(name).filter(|n| !n.is_empty()),
         }
     }
@@ -248,7 +258,9 @@ impl Playout {
                         self.apply_volume(v);
                     }
                     let track = self.track.clone();
-                    self.state.receivers.update_track(&self.state, &l, track);
+                    let hub = &self.state.receivers;
+                    hub.update_track(&self.state, &l, track);
+                    hub.update_artwork(&self.state, &l, self.artwork.clone());
                 }
                 Err(e) => {
                     info!("What {} sends is not played: {e}", self.sender.address);
@@ -351,5 +363,61 @@ impl Playout {
             save_volume(self.state.clone(), db).await;
         }
         self.state.events.nudge();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::OutputKind;
+
+    /// A server's cover shows with its track, from before the audio starts
+    /// until it takes it away.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_a_servers_cover_shows() {
+        let state = AppState::new(OutputKind::Null);
+        let audio = state.engine.read().await.audio();
+        let cover = Artwork::new(include_bytes!("../../../core/tests/fixtures/cover.png"));
+        assert!(cover.is_some());
+        let playout = Playout::new(state.clone(), "sendspin", [127, 0, 0, 1].into()).await;
+        let (tx, events) = mpsc::channel(64);
+        let (commands, _orders) = mpsc::channel(8);
+        let (_closing, closed) = watch::channel(false);
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let session = async move {
+            let _ = ended.await;
+            Ok(())
+        };
+        let run = tokio::spawn(playout.run(session, events, commands, closed));
+        let shown = |cover: Option<Artwork>| {
+            let (state, audio) = (state.clone(), audio.clone());
+            async move {
+                let until = Instant::now() + Duration::from_secs(5);
+                while state.receivers.playing(&audio.snapshot()).map(|(_, c)| c)
+                    != Some(cover.clone())
+                {
+                    assert!(Instant::now() < until, "never shown: {cover:?}");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        };
+        let start = Event::Start {
+            rate: 48_000,
+            channels: 2,
+        };
+        for e in [
+            Event::Artwork(cover.clone()),
+            start,
+            Event::Frames(vec![0.0; 96_000]),
+        ] {
+            tx.send(e).await.unwrap();
+        }
+        shown(cover.clone()).await;
+        tx.send(Event::Artwork(None)).await.unwrap();
+        shown(None).await;
+        tx.send(Event::Artwork(cover.clone())).await.unwrap();
+        shown(cover).await;
+        end.send(()).unwrap();
+        assert_eq!(run.await.unwrap(), Ok(()));
     }
 }
