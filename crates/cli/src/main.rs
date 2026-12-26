@@ -5,6 +5,7 @@
 mod calibrate;
 mod dlna;
 mod layouts;
+mod library;
 mod receivers;
 mod setup;
 mod token;
@@ -90,6 +91,10 @@ enum Commands {
     /// Let phones and apps play to Audio Ninja (DLNA/UPnP)
     #[command(subcommand)]
     Receivers(receivers::ReceiverCommands),
+
+    /// Music on the daemon's computer, and files sent to it
+    #[command(subcommand)]
+    Library(library::LibraryCommands),
 
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
@@ -597,6 +602,7 @@ async fn main() -> Result<()> {
         Commands::Routing(cmd) => setup::routing(&client, cmd).await?,
         Commands::Dlna(cmd) => dlna::dlna(&client, cmd).await?,
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
+        Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,

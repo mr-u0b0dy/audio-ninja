@@ -442,6 +442,7 @@ fn test_outputs_follow_a_drifting_device() {
         routed: 1,
         zone_mix: audio_ninja::router::ZoneDownmix::new(&[]),
         zone_block: audio_ninja::AudioBlock::silence(0, 0, 48_000),
+        listeners: Listeners::default(),
         timeline: Some(MediaTimeline::new(0, 48_000)),
         emitted: 0,
         run_start: Vec::new(),

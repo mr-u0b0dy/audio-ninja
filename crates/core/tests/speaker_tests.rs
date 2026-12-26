@@ -68,7 +68,7 @@ impl SpeakerSink for Recorder {
     }
     fn write_interleaved(&mut self, samples: &[f32]) -> usize {
         self.data.lock().unwrap().extend_from_slice(samples);
-        samples.len()
+        samples.len() / self.info.channels // whole frames, as every sink
     }
 }
 
@@ -344,6 +344,7 @@ async fn test_two_speakers_play_in_step_with_the_daemon() {
             id: id.into(),
             name: format!("Test {id}"),
             output: Some("null:1".into()),
+            request: None,
         };
         speakers.push(Speaker::start(config).await.unwrap());
     }
@@ -455,6 +456,7 @@ async fn test_speaker_rejects_a_bad_id() {
         id: "living room".into(),
         name: String::new(),
         output: Some("null:1".into()),
+        request: None,
     };
     let err = Speaker::start(config).await.err().unwrap();
     assert!(err.to_string().contains("invalid speaker id"), "{err}");

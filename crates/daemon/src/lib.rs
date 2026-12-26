@@ -12,6 +12,7 @@ pub mod dlna;
 pub mod engine;
 pub mod events;
 pub mod layouts;
+pub mod library;
 pub mod netstream;
 pub mod origin_guard;
 pub mod persist;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub receivers: Arc<receivers::ReceiverHub>,
     /// The saved layouts (`/api/v1/layouts`).
     pub layouts: Arc<layouts::LayoutService>,
+    /// Music folders and uploads (`/api/v1/library`).
+    pub library: Arc<library::Library>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -95,6 +98,7 @@ impl AppState {
             queue: Arc::new(queue::PlayQueue::default()),
             receivers: Arc::new(receivers::ReceiverHub::new()),
             layouts: Arc::new(layouts::LayoutService::default()),
+            library: Arc::new(library::Library::new(None)),
         }
     }
 
@@ -124,7 +128,9 @@ impl AppState {
         for w in &warnings {
             warn!("{w}");
         }
+        let uploads = library::uploads_dir_for(store.path());
         Self {
+            library: Arc::new(library::Library::new(uploads)),
             config: Some(Arc::new(ConfigHandle {
                 store,
                 desired: Mutex::new(desired),
@@ -184,6 +190,15 @@ impl AppState {
             }
         }
 
+        {
+            let library = self.library.clone();
+            let stored = cfg.library.clone();
+            let restored = tokio::task::spawn_blocking(move || library.restore(&stored)).await;
+            for w in restored.unwrap_or_default() {
+                handle.warn(w);
+            }
+        }
+
         // The queue comes back as it was; nothing plays until asked.
         self.queue.restore(&cfg.queue);
 
@@ -202,6 +217,8 @@ impl AppState {
                 ));
             }
         }
+        // After the queue, whose uploads must stay.
+        library::start_clean_up(self);
         // Last, so a sender finds the rest of the setup in place.
         for w in self.receivers.restore(self, &cfg.receivers).await {
             handle.warn(w);

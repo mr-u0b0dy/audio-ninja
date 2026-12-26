@@ -26,6 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may see it and refuse to play, and AirPlay 2-only senders don't see it. `warning` on the
   receiver says when a sender gave up for that reason. Tested with a simulated sender, and with
   PulseAudio and PipeWire on a virtual network; not with any Apple device.
+- **Music library and uploads (roadmap D7)**: add folders of the daemon's computer, browse them
+  from any client with title, artist, album, length and channel layout, and queue a track or a
+  whole folder. Send the daemon a file from another device and play it. `/api/v1/library`,
+  `audio-ninja library list|queue|upload|delete|folders|add|remove|uploads|rescan`, and an
+  optional `[library]` section in the setup file (older files load without it). The library's
+  folders are only read, and paths cannot lead out of them. Uploads need the API token from
+  other devices, are at most 500 MB each, must open as audio, and go to a folder of their own,
+  where they are deleted after 30 days or, oldest first, past 5 GB, unless they are in the queue;
+  all of that can be changed. Queue items can name a library track (`library`). No screen in the
+  app yet (J5, J8). See the new guide "Music library and uploads". Tested in simulation only.
 - **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
   from above, each lit by its real level, with height speakers on a ring of their own, subs and
   stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
@@ -41,6 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reference renderers. `GET /api/v1/layouts/presets`
   and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
   by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
+- **Headphone and stereo mixes for network speakers (roadmap C11)**: `audio-ninja-speaker
+  --mode binaural` plays the whole layout on headphones, `--mode stereo_zone` a stereo mix of
+  it, and `--mode channel:SL` one speaker's channel, all in time with the room and without
+  wiring. `--facing` turns a mix for somebody who does not face the front. Listeners join and
+  leave while the room plays on, and a mix is made only while somebody asks for it. `GET
+  /api/v1/sinks`, the `sinks` event and `audio-ninja sinks list` show them apart from the
+  room's outputs. The protocol stays at version 1: speakers from before this keep playing the
+  channel they are wired to. Tested in simulation and loopback only.
 - **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
   window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
   Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
@@ -221,6 +239,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Network speakers on stereo outputs lost sync after a pause or a seek**:
+  `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
+  the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
+  the speakers to get the fix.
 - **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
 - Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
 - Logo not loading in production Tauri builds due to `../icons/` path escaping distDir

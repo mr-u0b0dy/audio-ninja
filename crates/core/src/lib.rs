@@ -12,6 +12,7 @@ pub mod hrtf;
 pub mod input;
 pub mod latency;
 pub mod layout;
+pub mod listener;
 pub mod live;
 pub mod loudness;
 pub mod mapping;
@@ -30,6 +31,7 @@ pub mod sink;
 pub mod spatial;
 pub mod speaker;
 pub mod speaker_proto;
+pub mod tags;
 pub mod timesync;
 pub mod vbap;
 

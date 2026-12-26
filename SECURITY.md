@@ -46,6 +46,18 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
 - The API is plain HTTP: the token is not encrypted on the wire. Enable remote access
   only on trusted networks. TLS is not supported yet.
 
+### Music library and uploads
+
+- Browsing the library and uploading need the API token from other devices, like the rest of
+  the API. Whoever has the token can also add any folder of the daemon's computer to the
+  library, and see the names and tags of the audio files in it.
+- Library paths cannot leave the chosen folders: `..`, full paths and hidden names are
+  refused, and symbolic links that lead out are not followed. The folders are only read.
+- Uploads are written only to a folder that the daemon made. They are limited in size and
+  number, need a known audio extension, and are deleted unless they open as audio. Nothing is
+  unpacked. They are deleted again after 30 days or when the folder is full.
+- The daemon decodes what it is sent. Send it only files you trust, as with any player.
+
 ### Receivers
 
 - Receivers let phones and apps play to Audio Ninja (DLNA/UPnP and AirPlay 1).

@@ -980,6 +980,306 @@ paths:
         '409': { $ref: '#/components/responses/QueueNoItem' }
         '502': { $ref: '#/components/responses/QueueLoadFailed' }
 
+  /library:
+    get:
+      summary: The folders and tracks at a library path
+      description: |
+        A library path is `<folder id>/<sub folder>/<file>`, as answers give
+        it; `uploads` is the uploads folder. Paths of the daemon's file
+        system are not accepted, and nothing outside the library's folders
+        is reachable, through symbolic links neither.
+      tags: [Library]
+      parameters:
+        - name: path
+          in: query
+          description: "Default: the library's folders"
+          schema: { type: string }
+          example: music/Tidal Lines
+      responses:
+        '200':
+          description: "What is there"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryListing'
+        '400':
+          description: "Not a library path (`..`, a hidden name, a full path)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Not in the library, or not available now"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/queue:
+    post:
+      summary: Queue a track, or every track in a folder and the folders inside it
+      tags: [Library]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: Library path, example: music/Tidal Lines }
+                position: { type: integer, minimum: 0, description: "0 = first; default: the end" }
+                play: { type: boolean, default: false, description: Play the first of them now }
+      responses:
+        '201':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, queue]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/QueueItem' }
+                  queue: { $ref: '#/components/schemas/QueueView' }
+        '400':
+          description: "Not a library path"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Not in the library, or a folder without tracks"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "More than 1000 tracks, or the queue is full"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: "The file does not open as audio"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: "Queued, but the first one could not be played"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/upload:
+    post:
+      summary: Send an audio file to the daemon
+      description: |
+        The body is the file itself, not a form. It is stored in the uploads
+        folder once it has arrived whole and opens as audio. Compressed
+        bodies are refused.
+      tags: [Library]
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: The file's name with its extension; one that is taken gets a number
+          schema: { type: string }
+          example: Low Water.flac
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [track]
+                properties:
+                  track: { $ref: '#/components/schemas/LibraryTrack' }
+        '400':
+          description: "Not a plain file name, or the upload broke off"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: "Uploads are off, or the daemon has no folder for them"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '408':
+          description: "Nothing arrived for 30 seconds"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: "Larger than `max_file_mb`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: "Another file type, not audio inside, a compressed body or a form"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: "Four uploads are running already"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '507':
+          description: "No room: the other uploads are all in the queue or playing, or the disk is full"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/uploads/{name}:
+    delete:
+      summary: Delete an uploaded file
+      tags: [Library]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: "Not a file name"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "No such upload"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "It is playing or in the queue"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/uploads:
+    post:
+      summary: Change how uploads are kept
+      description: What is left out stays as it is. Applies to the files there at once.
+      tags: [Library]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                max_file_mb: { type: integer, minimum: 1 }
+                max_total_mb: { type: integer, minimum: 1, description: At least max_file_mb }
+                keep_days: { type: integer, minimum: 0, description: 0 keeps them }
+      responses:
+        '200':
+          description: "The settings now"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySettings'
+        '400':
+          description: "Limits that make no sense"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/folders:
+    get:
+      summary: The library's folders and the upload settings
+      tags: [Library]
+      responses:
+        '200':
+          description: "The settings"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySettings'
+    post:
+      summary: Add a folder of the daemon's computer
+      description: The daemon only reads it.
+      tags: [Library]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: "A full path on the daemon's computer; `~/` is its user's home folder", example: /home/me/Music }
+                name: { type: string, maxLength: 64, description: "Default: the folder's own name" }
+      responses:
+        '201':
+          description: "Added"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryFolder'
+        '400':
+          description: "Not a full path, not a readable folder, or a whole drive"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "It overlaps a folder that is in the library"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/folders/{id}:
+    delete:
+      summary: Take a folder out of the library (its files stay)
+      tags: [Library]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Removed
+        '404':
+          description: "No such folder"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/rescan:
+    post:
+      summary: Read the tags of new and changed files now
+      tags: [Library]
+      responses:
+        '202':
+          description: Started
+
   /transport/mode:
     post:
       summary: Set transport mode
@@ -1087,6 +1387,17 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SinkStatus'
+                  listeners:
+                    type: array
+                    description: Connected network speakers that ask for what they hear; not outputs of the room
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Listener'
+                        - type: object
+                          required: [underruns, device_errors]
+                          properties:
+                            underruns: { type: integer }
+                            device_errors: { type: integer }
 
   /sinks/default:
     post:
@@ -1869,6 +2180,166 @@ components:
       items: { type: string }
       example: [M+030, M-030]
 
+    LibraryListing:
+      type: object
+      required: [path, name, parent, folders, tracks, truncated, index]
+      properties:
+        path:
+          type: string
+          description: The library path listed; empty for the library itself
+        name:
+          type: string
+        parent:
+          type: string
+          nullable: true
+          description: The path above; null at the top
+        folders:
+          type: array
+          items:
+            type: object
+            required: [name, path, available]
+            properties:
+              name:
+                type: string
+              path:
+                type: string
+                example: music/Tidal Lines
+              available:
+                type: boolean
+                description: False when it cannot be opened now, like a drive that is not plugged in
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryTrack'
+        truncated:
+          type: boolean
+          description: The folder holds more than 10000 folders or tracks; the rest is left out
+        index:
+          $ref: '#/components/schemas/LibraryIndex'
+    LibraryTrack:
+      type: object
+      required: [name, path, size_bytes, title, status, artist, album, track_number, duration_secs, channels, layout, sample_rate, codec]
+      properties:
+        name:
+          type: string
+          description: The file's name
+        path:
+          type: string
+          description: Its library path
+          example: music/Tidal Lines/02 Low Water.flac
+        size_bytes:
+          type: integer
+        title:
+          type: string
+          description: The title tag, or the file's name without its extension
+        status:
+          type: string
+          enum: [ready, unread, unreadable]
+          description: unread = the tags are not read yet, ask again; unreadable = it does not open as audio
+        artist:
+          type: string
+          nullable: true
+        album:
+          type: string
+          nullable: true
+        track_number:
+          type: integer
+          nullable: true
+        duration_secs:
+          type: number
+          nullable: true
+        channels:
+          type: integer
+          nullable: true
+        layout:
+          type: string
+          nullable: true
+          description: mono, stereo, 5.1, 7.1.4, …
+          example: stereo
+        sample_rate:
+          type: integer
+          nullable: true
+        codec:
+          type: string
+          nullable: true
+          example: flac
+    LibraryIndex:
+      type: object
+      description: The background scan that reads tags
+      required: [scanning, tracks]
+      properties:
+        scanning:
+          type: boolean
+        tracks:
+          type: integer
+          description: Tracks whose tags are read
+    LibraryFolder:
+      type: object
+      required: [id, name, path]
+      properties:
+        id:
+          type: string
+          description: The first part of its library paths
+          example: music
+        name:
+          type: string
+          example: Music
+        path:
+          type: string
+          description: Where it is on the daemon's computer
+          example: /home/me/Music
+    LibrarySettings:
+      type: object
+      required: [folders, uploads, index]
+      properties:
+        folders:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/LibraryFolder'
+              - type: object
+                required: [available]
+                properties:
+                  available:
+                    type: boolean
+                  error:
+                    type: string
+                    description: Why it is not available
+        uploads:
+          type: object
+          required: [enabled, available, path, max_file_mb, max_total_mb, keep_days, files, used_bytes, extensions]
+          properties:
+            enabled:
+              type: boolean
+            available:
+              type: boolean
+            error:
+              type: string
+              description: Why files cannot be uploaded
+            path:
+              type: string
+              nullable: true
+              description: Where they go on the daemon's computer
+            max_file_mb:
+              type: integer
+              example: 500
+            max_total_mb:
+              type: integer
+              example: 5000
+            keep_days:
+              type: integer
+              example: 30
+            files:
+              type: integer
+            used_bytes:
+              type: integer
+            extensions:
+              type: array
+              description: The file name extensions accepted
+              items:
+                type: string
+        index:
+          $ref: '#/components/schemas/LibraryIndex'
     LiveInputStatus:
       type: object
       required: [device, backlog_ms, overruns, underflows, slipped_frames, error]
@@ -1902,6 +2373,7 @@ components:
         id: { type: string }
         file: { type: string }
         url: { type: string }
+        library: { type: string, description: The library path of a track in the music library }
         title: { type: string }
     QueueView:
       type: object
@@ -1996,6 +2468,29 @@ components:
               id: { type: string }
               channels: { type: integer }
               master: { type: boolean }
+        listeners:
+          type: array
+          description: Connected network speakers that ask for what they hear; not outputs of the room
+          items: { $ref: '#/components/schemas/Listener' }
+    Listener:
+      type: object
+      description: A network speaker that asks for a channel, a stereo mix or a headphone mix of the layout
+      required: [id, name, mode, facing, problem]
+      properties:
+        id: { type: string, example: 'rtp:phone' }
+        name: { type: string, example: Phone }
+        mode:
+          type: string
+          description: '`binaural` (headphones), `stereo_zone` or `channel:<speaker id>`'
+          example: binaural
+        facing:
+          type: integer
+          description: Which way the listener faces, in degrees to the right of the layout's front
+          example: 0
+        problem:
+          type: string
+          nullable: true
+          description: Why it does not hear what it asked for
     SpeakersEvent:
       type: object
       required: [layout_speakers, active_layout, routing_mode, routes, test_tone, discovered]
@@ -2678,6 +3173,9 @@ components:
             queue:
               type: object
               description: The saved play queue; absent when empty
+            library:
+              type: object
+              description: The music library's folders and upload settings; absent until one is changed
             receivers:
               type: object
               description: The takeover policy and each receiver's settings; absent until one is set up
@@ -3536,6 +4034,8 @@ tags:
     description: HTTP audio streams and stereo zones
   - name: Queue
     description: The play queue of files and stream URLs
+  - name: Library
+    description: Music folders of the daemon's computer, and files sent to it
   - name: Receivers
     description: What phones and apps can play to (DLNA/UPnP, AirPlay 1)
   - name: Calibration

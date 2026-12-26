@@ -12,6 +12,7 @@ use audio_ninja::router::{ChannelRouter, ZoneDownmix};
 use audio_ninja::sink::{time_origin, SpeakerSink};
 use audio_ninja::AudioBlock;
 
+use super::listeners::Listeners;
 use super::{LatencyStageMs, SinkStatus, SpeakerLevel, BLOCK_FRAMES, FLUSH_TIMEOUT};
 
 /// The open sinks and, in manual mode, the router feeding them.
@@ -27,6 +28,8 @@ pub(super) struct Outputs {
     /// Folds the layout into the stereo zones' two channels.
     pub(super) zone_mix: ZoneDownmix,
     pub(super) zone_block: AudioBlock,
+    /// Network speakers that ask for what they hear.
+    pub(super) listeners: Listeners,
     /// When each frame of the current run is due; set when output starts.
     pub(super) timeline: Option<MediaTimeline>,
     /// Frames written since the timeline was anchored.
@@ -75,12 +78,14 @@ impl Outputs {
             }
             s.shared().running.store(on, Ordering::Release);
         }
+        self.listeners.set_running(on);
     }
 
     pub(super) fn set_draining(&self, on: bool) {
         for s in &self.sinks {
             s.shared().draining.store(on, Ordering::Release);
         }
+        self.listeners.set_draining(on);
     }
 
     /// The stream ends here: sinks send what they hold back to fill a packet.
@@ -88,6 +93,7 @@ impl Outputs {
         for s in &mut self.sinks {
             s.end_of_stream();
         }
+        self.listeners.end_of_stream();
     }
 
     /// Drop queued audio everywhere. False if a consumer did not respond.
@@ -98,6 +104,7 @@ impl Outputs {
         self.sinks
             .iter()
             .all(|s| s.shared().flush_and_wait(FLUSH_TIMEOUT))
+            && self.listeners.flush()
     }
 
     pub(super) fn frames_played(&self) -> u64 {
@@ -110,7 +117,14 @@ impl Outputs {
 
     /// The longest lead any open sink needs (network sinks send ahead).
     pub(super) fn lead_ns(&self) -> i64 {
-        self.sinks.iter().map(|s| s.lead_ns()).max().unwrap_or(0)
+        let sinks = self.sinks.iter().map(|s| s.lead_ns()).max();
+        sinks.unwrap_or(0).max(self.listeners.lead_ns())
+    }
+
+    /// Somebody hears a mix of the whole layout, so the bed has to be that
+    /// even when auto routing plays less of it.
+    pub(super) fn mixes_layout(&self) -> bool {
+        self.routed < self.sinks.len() || !self.listeners.is_empty()
     }
 
     /// Frames to keep queued: ~100 ms, so meters and seek track what is

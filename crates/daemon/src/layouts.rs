@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use audio_ninja::layout::is_valid_id;
 use audio_ninja::presets::PresetGroup;
 use audio_ninja::router::{validate_routes, Route, SinkSlot};
-use audio_ninja::sink::probe_sink;
+use audio_ninja::sink::probe_wired;
 use audio_ninja::SpeakerLayout;
 
 use crate::api::{
@@ -151,7 +151,7 @@ fn usable_id(id: &str) -> bool {
 }
 
 /// `Living room (5.1)` → `living-room-5-1`.
-fn slug(name: &str) -> String {
+pub(crate) fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         if out.len() >= MAX_SLUG {
@@ -247,7 +247,7 @@ fn playable(routes: &[Route], speakers: &[String], snap: &EngineSnapshot) -> Vec
                 return true;
             }
             let slot = slots.entry(r.sink_id.clone()).or_insert_with(|| {
-                probe_sink(&r.sink_id).ok().map(|info| SinkSlot {
+                probe_wired(&r.sink_id).ok().map(|info| SinkSlot {
                     id: r.sink_id.clone(),
                     channels: info.capabilities.max_channels,
                     discrete: info.capabilities.discrete_channels,

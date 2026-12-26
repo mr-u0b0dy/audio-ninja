@@ -14,7 +14,7 @@
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
-//! | `rtp:<speaker id>` | one channel on an Audio Ninja network speaker ([`rtp`]) |
+//! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
 //! | `aes67` | the AES67 stream, one channel per stream channel ([`aes67`]) |
 //! | `http:<name>` | an HTTP audio stream, a stereo zone ([`http_stream`]) |
@@ -526,6 +526,16 @@ pub fn set_codec(id: &str, codec: SinkCodec) -> Result<CodecStatus, SinkError> {
         id: id.to_string(),
         reason: "only network speakers and Snapcast clients have one to choose".into(),
     })
+}
+
+/// Describe what speakers can be wired to on a sink. A network speaker that
+/// asks for a mix at the moment still has the one channel its route uses once
+/// it stops asking.
+pub fn probe_wired(id: &str) -> Result<SinkInfo, SinkError> {
+    match rtp_speaker(id) {
+        Some(speaker) => speaker.map(|(server, speaker)| server.probe_wired(speaker)),
+        None => probe_sink(id),
+    }
 }
 
 /// Describe a sink without opening it.
