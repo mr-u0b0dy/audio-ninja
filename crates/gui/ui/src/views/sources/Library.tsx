@@ -6,8 +6,8 @@ import { Icon } from '../../components/Icon';
 import { AddButton, Row } from './Row';
 import { describeTrack } from './files';
 import { addToQueue, playNow } from './play';
-import type { Act } from './useAct';
-import { useRead } from './useRead';
+import type { Action } from '../room/useAction';
+import { useRead } from '../room/useRead';
 
 /** Rows drawn at first and with each "Show more": a folder can hold thousands. */
 const STEP = 100;
@@ -15,24 +15,24 @@ const STEP = 100;
 const TAGS_MS = 2000;
 
 /** The music on the daemon's computer. `stored` counts the files that were sent to it. */
-export function Library({ act, stored }: { act: Act; stored: number }) {
+export function Library({ act, stored }: { act: Action; stored: number }) {
   const [path, setPath] = useState('');
   const folders = useDaemonState((s) => s.config?.stored?.config?.library);
   const read = useCallback(
     (api: ApiClient) => api.get('/library', { query: path ? { path } : {} }),
     [path],
   );
-  const { data: listing, problem, again } = useRead(read, [folders, stored]);
+  const { data: listing, problem, reload } = useRead(read, [folders, stored]);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const unread = listing?.tracks.some((t) => t.status === 'unread') ?? false;
   useEffect(() => {
     if (!unread) return;
-    const timer = setInterval(again, TAGS_MS);
+    const timer = setInterval(() => void reload(), TAGS_MS);
     return () => {
       clearInterval(timer);
     };
-  }, [unread, again]);
+  }, [unread, reload]);
 
   function open(to: string) {
     setPath(to);
@@ -49,7 +49,7 @@ export function Library({ act, stored }: { act: Act; stored: number }) {
       {problem ? (
         <p className="sources__problem" role={path ? 'alert' : undefined}>
           Couldn’t open {path ? 'this folder' : 'the music library'}: {problem.message}{' '}
-          <button type="button" className="link-button" onClick={again}>
+          <button type="button" className="link-button" onClick={() => void reload()}>
             Try again
           </button>
         </p>
@@ -79,7 +79,7 @@ function Folder({
   onOpen,
 }: {
   listing: Schemas['LibraryListing'];
-  act: Act;
+  act: Action;
   onOpen: (path: string) => void;
 }) {
   const store = useDaemonStore();

@@ -263,6 +263,11 @@ enum TransportCommands {
     LoadFile {
         /// Path to audio file
         file_path: String,
+
+        /// IAMF files: the mix presentation to play (an id from the load
+        /// response) instead of the one that fits your speakers best
+        #[arg(long, value_name = "ID")]
+        mix: Option<u32>,
     },
 
     /// Play a live input (line in, or system audio through a loopback or
@@ -520,10 +525,14 @@ async fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&status)?);
             }
 
-            TransportCommands::LoadFile { file_path } => {
-                let body = serde_json::json!({ "file_path": file_path });
-                client.post("/transport/load-file", Some(body)).await?;
+            TransportCommands::LoadFile { file_path, mix } => {
+                let mut body = serde_json::json!({ "file_path": file_path });
+                if let Some(id) = mix {
+                    body["mix_presentation_id"] = id.into();
+                }
+                let r = client.post("/transport/load-file", Some(body)).await?;
                 println!("Audio file loaded: {}", file_path);
+                print!("{}", iamf_summary(&r["iamf"]));
             }
 
             TransportCommands::LoadInput { device, rate } => {
@@ -612,6 +621,35 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// How an IAMF file is played, and the mixes to choose from; empty for any
+/// other file.
+fn iamf_summary(iamf: &Value) -> String {
+    let Some(mixes) = iamf["mix_presentations"].as_array() else {
+        return String::new();
+    };
+    let playing = &iamf["mix_presentation_id"];
+    let mut out = format!(
+        "IAMF, rendered to {}\n",
+        iamf["layout"].as_str().unwrap_or("?")
+    );
+    if mixes.len() > 1 {
+        for m in mixes {
+            out.push_str(&format!(
+                "  mix {} {}{}\n",
+                m["id"],
+                m["names"][0]["name"].as_str().unwrap_or("(no name)"),
+                if m["id"] == *playing {
+                    " (playing)"
+                } else {
+                    ""
+                }
+            ));
+        }
+        out.push_str("Choose one with --mix <ID>\n");
+    }
+    out
 }
 
 async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
@@ -802,4 +840,31 @@ fn read_wav_channel(path: &std::path::Path, channel: usize) -> Result<(Vec<f32>,
     };
     let samples = all.chunks(channels).map(|f| f[channel]).collect();
     Ok((samples, spec.sample_rate))
+}
+
+#[cfg(test)]
+mod iamf_tests {
+    use super::iamf_summary;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn mixes_are_listed_only_when_there_is_a_choice() {
+        assert_eq!(iamf_summary(&Value::Null), "");
+        let mix = |id, name| json!({ "id": id, "names": [{ "language": "en", "name": name }] });
+        let one = json!({
+            "layout": "5.1",
+            "mix_presentation_id": 3,
+            "mix_presentations": [mix(3, "Film")],
+        });
+        assert_eq!(iamf_summary(&one), "IAMF, rendered to 5.1\n");
+        let two = json!({
+            "layout": "7.1.4",
+            "mix_presentation_id": 4,
+            "mix_presentations": [mix(3, "Film"), { "id": 4, "names": [] }],
+        });
+        assert_eq!(
+            iamf_summary(&two),
+            "IAMF, rendered to 7.1.4\n  mix 3 Film\n  mix 4 (no name) (playing)\nChoose one with --mix <ID>\n"
+        );
+    }
 }

@@ -8,8 +8,8 @@ import { followDrops, isDesktopApp, pickFile } from './desktop';
 import { isAudioFile, nameOfPath, whyNoUploads } from './files';
 import { addToQueue, playNow } from './play';
 import type { Uploader } from './uploads';
-import type { Act } from './useAct';
-import { useRead } from './useRead';
+import type { Action } from '../room/useAction';
+import { useRead } from '../room/useRead';
 
 const readSettings = (api: ApiClient) => api.get('/library/folders');
 
@@ -17,7 +17,7 @@ const readSettings = (api: ApiClient) => api.get('/library/folders');
  * Files of the device in someone's hands. They are sent to the daemon, except in the desktop app on
  * the daemon's own computer: there the daemon can read them where they are.
  */
-export function useFiles(act: Act, uploader: Uploader) {
+export function useFiles(act: Action, uploader: Uploader) {
   const store = useDaemonStore();
   const { data: settings } = useRead(readSettings);
   const [over, setOver] = useState(false);

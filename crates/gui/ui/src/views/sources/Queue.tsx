@@ -8,12 +8,12 @@ import { describeNowPlaying } from '../../player/nowPlaying';
 import { IconButton, Row } from './Row';
 import { describeItem, dropIndex, moved, splitQueue } from './queueRows';
 import type { QueueItem } from './queueRows';
-import type { Act } from './useAct';
+import type { Action } from '../room/useAction';
 
 const STEP = 100;
 
 /** What plays, then what comes next. `hint` ends the section. */
-export function Queue({ act, hint }: { act: Act; hint: string }) {
+export function Queue({ act, hint }: { act: Action; hint: string }) {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const queue = useDaemonState((s) => s.queue);
@@ -118,7 +118,7 @@ function Items({
   items: readonly QueueItem[];
   offset: number;
   queue: Schemas['QueueView'];
-  act: Act;
+  act: Action;
   label: string;
 }) {
   const store = useDaemonStore();

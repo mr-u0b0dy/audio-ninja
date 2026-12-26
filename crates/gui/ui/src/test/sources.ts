@@ -98,7 +98,7 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
   };
 
   daemon.on('GET /library', (_, url) => {
-    const found = daemon.listings[url.searchParams.get('path') ?? ''];
+    const found = daemon.listings[url?.searchParams.get('path') ?? ''];
     return found ? { body: found } : refuse(404, 'not in the library');
   });
   daemon.on('GET /library/folders', () => ({ body: daemon.library }));

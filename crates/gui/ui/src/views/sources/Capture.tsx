@@ -4,13 +4,13 @@ import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient } from '../../api';
 import { isThisComputer } from '../../daemons/known';
 import { captureDevices } from './files';
-import type { Act } from './useAct';
-import { useRead } from './useRead';
+import type { Action } from '../room/useAction';
+import { useRead } from '../room/useRead';
 
 const readInputs = (api: ApiClient) => api.get('/input/devices');
 
 /** Playing an input of the daemon's computer. Capturing everything it plays comes with D1. */
-export function Capture({ act }: { act: Act }) {
+export function Capture({ act }: { act: Action }) {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const playing = useDaemonState((s) => s.transport?.live?.device);
@@ -36,7 +36,7 @@ export function Capture({ act }: { act: Act }) {
       {inputs.problem ? (
         <p className="sources__problem">
           Couldn’t list its inputs: {inputs.problem.message}{' '}
-          <button type="button" className="link-button" onClick={inputs.again}>
+          <button type="button" className="link-button" onClick={() => void inputs.reload()}>
             Try again
           </button>
         </p>

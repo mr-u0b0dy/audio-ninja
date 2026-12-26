@@ -12,7 +12,7 @@ import { Queue } from './sources/Queue';
 import { Radio } from './sources/Radio';
 import { Sending } from './sources/Sending';
 import { uploaderOf } from './sources/uploads';
-import { useAct } from './sources/useAct';
+import { useAction } from './room/useAction';
 import { useFiles } from './sources/useFiles';
 import './sources/sources.css';
 
@@ -23,7 +23,7 @@ import './sources/sources.css';
 export function Sources() {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
-  const act = useAct();
+  const act = useAction();
   const uploader = uploaderOf(store);
   const uploads = useSyncExternalStore(uploader.subscribe, uploader.getState);
   const files = useFiles(act, uploader);

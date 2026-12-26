@@ -20,6 +20,8 @@ rest of this page describes the previous GUI, which still runs in a browser: see
   the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
   and the next three items of the queue.
 - **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
+- **Room**: your speakers, what each one plays on, the stereo zones, and the
+  [layout editor](#the-layout-editor).
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.
@@ -62,6 +64,54 @@ open another view while they are on their way, but closing the app or the page s
 browser you can also drop files on the page. In the desktop app on the computer that runs Audio
 Ninja, files play from where they are, without a copy, whether you open or drop them. In the
 desktop app connected to another computer, use **Open file**: dropping doesn't work there.
+
+### The Room view
+
+The plan on the left, a row per speaker on the right. In a phone-sized window it is a list: tap a
+speaker for the rest.
+
+| In a row | What it is |
+|---|---|
+| Plays on | The output and channel. Press it to change them, the trim (−60 to +12 dB) and the delay (0 to 500 ms). For Snapcast clients and network speakers, **Sent as** picks the codec |
+| Not wired | It is silent until you give it an output |
+| Not found | Its output isn't there now. It plays again when the output is back |
+| Not connected | The daemon knows the output, but it is off or away |
+| No channel left | Wired automatically, and the output has too few channels. The other speakers play its sound |
+| Level | Its live level, over the top 60 dB |
+| Test | A 1 kHz tone on that speaker only, until you press **Stop** or leave the view. Pause the music first |
+
+Until you wire a speaker yourself, all of them share the default output. Wiring one writes down the
+others as they are now; the form says when that changes what you hear. **Wire automatically** goes
+back, and forgets trims, delays and room correction.
+
+**Stereo zones** play a stereo mix of everything. Each has a switch and says how far behind the room
+it is.
+
+**Headphones** lists the listeners that [ask for a headphone mix](network-speakers.md#headphones-and-stereo-mixes)
+while they are connected. Network speakers started with another `--mode` are in a list of their own
+below. Neither needs wiring, and a speaker that plays a mix can't be wired until it stops asking.
+
+**Layout** switches between your [saved layouts](saved-layouts.md), also while music plays.
+
+### The layout editor
+
+**Room → Edit layout** opens the layout in use.
+
+- **Move a speaker**: drag it on the plan, or select it and type its angle, height and distance. Up
+  and Down in a field change the number a step at a time. A drag goes in steps of 1° and 5 cm.
+- **Standard position**: the place content is mixed for, by its ITU-R BS.2051 label. Choosing one
+  moves the speaker there. If yours stands a little off, drag it afterwards: it keeps the label, and
+  [plays that channel directly](../spatial/position.md).
+- **Add speaker** puts one in the widest gap. Give it a standard position before the first save, and
+  it also gets the usual short name (`TFL`), which its wiring goes by from then on.
+- **Start from a preset**: any of the [ready-made layouts](preset-layouts.md). Search by name, or by
+  the standard's (`4+5+0`).
+- **Save layout** applies at once if the layout is in use. A new one is only saved: **Use this
+  layout** plays on it.
+- **Import a file**, **Export** and **Delete layout** do the same as the
+  [commands](saved-layouts.md#share-a-layout). An export goes to your downloads folder.
+
+Changes you haven't saved stay while you look at another view, until you close the app.
 
 ### Controlling another computer
 

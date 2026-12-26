@@ -3,10 +3,10 @@ import { useId, useState } from 'react';
 import { useDaemonState, useDaemonStore } from '../../api';
 import { receiverRows, whatTheySee } from './receiverRows';
 import type { ReceiverRow } from './receiverRows';
-import type { Act } from './useAct';
+import type { Action } from '../room/useAction';
 
 /** What phones and apps can play to, each with its switch. Names and ports are in Settings (J8). */
-export function PhonesAndApps({ act }: { act: Act }) {
+export function PhonesAndApps({ act }: { act: Action }) {
   const receivers = useDaemonState((s) => s.receivers);
   if (!receivers) return null;
   return (
@@ -22,7 +22,7 @@ export function PhonesAndApps({ act }: { act: Act }) {
   );
 }
 
-function ReceiverSwitch({ row, act }: { row: ReceiverRow; act: Act }) {
+function ReceiverSwitch({ row, act }: { row: ReceiverRow; act: Action }) {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const [waiting, setWaiting] = useState(false);

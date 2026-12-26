@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+use audio_ninja::hrtf::HeadphoneProfile;
+use audio_ninja::layout::Label;
 use audio_ninja::loudness::{GatedLoudness, KWeighting, LoudnessNormalizer, LoudnessTarget};
-use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
+use audio_ninja::render::{Content, DRCPreset, ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::AudioBlock;
 
 fn peak_linear(samples: &[f32]) -> f32 {
@@ -199,4 +201,130 @@ fn test_renderer_headroom_limits_peaks() {
         after_peak <= before_peak,
         "peak should not increase after limiting"
     );
+}
+
+fn labels(names: &[&str]) -> Vec<Label> {
+    names.iter().map(|n| Label::parse(n).unwrap()).collect()
+}
+
+/// A tone in one channel of 7.1.4 (WAVE-style order, sides before backs).
+const L7_1_4: [&str; 12] = [
+    "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045", "U-045",
+    "U+135", "U-135",
+];
+
+fn only(channel: usize, frames: usize) -> Vec<Vec<f32>> {
+    let mut c = vec![vec![0.0; frames]; 12];
+    c[channel] = sine(997.0, 0.1, frames, 48_000);
+    c
+}
+
+#[test]
+fn test_loudness_weighs_channels_by_their_place() {
+    let sr = 48_000;
+    let measure = |channel: usize| {
+        let mut m = GatedLoudness::new(sr);
+        m.set_labels(&labels(&L7_1_4));
+        blocks(&only(channel, 48_000), sr, |b| m.add(&b));
+        m.integrated()
+    };
+    let front = measure(0).unwrap();
+    // BS.1770-4: +1.5 dB at the sides only.
+    assert!((measure(4).unwrap() - front - 1.5).abs() < 0.02);
+    assert!((measure(6).unwrap() - front).abs() < 0.01, "back");
+    assert!((measure(8).unwrap() - front).abs() < 0.01, "height");
+    assert_eq!(measure(3), None, "the LFE does not count");
+}
+
+#[test]
+fn test_known_loudness_is_used_unless_compressed() {
+    let content = Content {
+        labels: labels(&["M+000"]),
+        loudness_lkfs: Some(-20.0),
+        binaural: false,
+    };
+    let opts = RenderOptions {
+        target_loudness: None,
+        ..Default::default()
+    };
+    let block = || AudioBlock {
+        sample_rate: 48_000,
+        channels: vec![vec![0.01; 1024]],
+    };
+    let mut r = ReferenceRenderer::new(48_000);
+    r.set_loudness_target(LoudnessTarget::StreamingMusic);
+    r.set_content(content.clone());
+    let out = r.render(block(), &opts);
+    let first = out.channels[0][0];
+    assert!((first - 0.01 * db_to_linear(6.0)).abs() < 1e-5, "{first}");
+
+    // The compressor changes the loudness: measured, so no gain at first.
+    let mut r = ReferenceRenderer::new(48_000);
+    r.set_loudness_target(LoudnessTarget::StreamingMusic);
+    r.set_content(content);
+    r.apply_drc_preset(DRCPreset::Speech);
+    let mut plain = ReferenceRenderer::new(48_000);
+    plain.apply_drc_preset(DRCPreset::Speech);
+    let (a, b) = (r.render(block(), &opts), plain.render(block(), &opts));
+    assert!((a.channels[0][0] - b.channels[0][0]).abs() < 1e-6);
+}
+
+#[test]
+fn test_headphones_place_every_channel_of_7_1_4() {
+    let opts = RenderOptions {
+        target_loudness: None,
+        ..Default::default()
+    };
+    let ears = |channel: usize| {
+        let mut r = ReferenceRenderer::new(48_000);
+        r.enable_binaural(HeadphoneProfile::Flat).unwrap();
+        r.set_content(Content {
+            labels: labels(&L7_1_4),
+            ..Default::default()
+        });
+        let out = r.render(
+            AudioBlock {
+                sample_rate: 48_000,
+                channels: only(channel, 9_600),
+            },
+            &opts,
+        );
+        assert_eq!(out.channels.len(), 2);
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        (rms(&out.channels[0]), rms(&out.channels[1]))
+    };
+    for (left, right) in [(0, 1), (4, 5), (6, 7), (8, 9), (10, 11)] {
+        let (l, r) = ears(left);
+        assert!(l > 1.1 * r, "{}: {l} {r}", L7_1_4[left]);
+        let (l, r) = ears(right);
+        assert!(r > 1.1 * l, "{}: {l} {r}", L7_1_4[right]);
+    }
+    let (l, r) = ears(2);
+    assert!((l - r).abs() < 1e-6, "centre");
+    // The side is further round than the front.
+    let ild = |c: usize| {
+        let (l, r) = ears(c);
+        l / r
+    };
+    assert!(ild(4) > ild(0));
+}
+
+#[test]
+fn test_a_mix_made_for_headphones_passes_through() {
+    let mut r = ReferenceRenderer::new(48_000);
+    r.enable_binaural(HeadphoneProfile::Flat).unwrap();
+    r.set_content(Content {
+        labels: labels(&["M+030", "M-030"]),
+        binaural: true,
+        ..Default::default()
+    });
+    let input = AudioBlock {
+        sample_rate: 48_000,
+        channels: vec![vec![0.1; 256], vec![0.2; 256]],
+    };
+    let opts = RenderOptions {
+        target_loudness: None,
+        ..Default::default()
+    };
+    assert_eq!(r.render(input.clone(), &opts).channels, input.channels);
 }

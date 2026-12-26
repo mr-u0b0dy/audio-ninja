@@ -14,10 +14,10 @@ import {
   saveStations,
 } from './stations';
 import type { Station } from './stations';
-import type { Act } from './useAct';
+import type { Action } from '../room/useAction';
 
 /** Stations by their stream's address, kept on this device. */
-export function Radio({ act }: { act: Act }) {
+export function Radio({ act }: { act: Action }) {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const stream = useDaemonState((s) => s.transport?.stream);

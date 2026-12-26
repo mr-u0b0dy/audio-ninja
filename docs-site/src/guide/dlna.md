@@ -50,7 +50,8 @@ lists marked "Stereo zone".
 audio-ninja dlna add Kitchen
 ```
 
-This adds `dlna:<udn>` to the stereo zones (the same as `POST /api/v1/zones`). When audio
+This adds `dlna:<udn>` to the stereo zones (the same as `POST /api/v1/zones`, or its switch under
+**Room → Stereo zones** in the app). When audio
 plays, the daemon tells the renderer to play its stream (`SetAVTransportURI` and `Play`).
 When you take it out of the zones (`audio-ninja dlna remove Kitchen`), the renderer is
 stopped a few seconds later. While the transport is stopped but the zone stays, the renderer

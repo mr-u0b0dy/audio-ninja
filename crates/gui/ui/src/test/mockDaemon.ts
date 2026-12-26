@@ -10,7 +10,7 @@ import type { TopicData } from '../api/events';
 import { DaemonStore } from '../api/store';
 
 type Reply = { status?: number; body?: unknown } | undefined;
-type Handler = (body: unknown, url: URL) => Reply;
+type Handler = (body: unknown, url?: URL) => Reply;
 
 export const ADDRESS = 'http://127.0.0.1:8080';
 

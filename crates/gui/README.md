@@ -27,8 +27,8 @@ The app is being rebuilt as one React + Vite + TypeScript frontend for the deskt
 daemon-served web UI and Android (roadmap track J, design in
 `docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
 desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing),
-Now playing and Sources; the other screens follow in J6 to J8. The old page in `public/` still runs in a browser
-(`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
+Now playing, Sources and Room; the other screens follow in J7 and J8. The old page in `public/`
+still runs in a browser (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
 
 It needs Node.js 22.12 or newer. From the repository root:
 
@@ -56,6 +56,10 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
 - **The room plan** (`ui/src/room/`): `<LiveRoomPlan />` follows the daemon. `<RoomPlan />` draws
   only what it is given (layout, levels, zones, batteries, the listener's place), so it also works
   without one. `geometry.ts` has the places and converts between the drawing and metres.
+  With `onSelect` its speakers are buttons, and with `onMove` they can be dragged.
+- **Room and the layout editor** (`ui/src/views/room/`): `ui/src/room/wiring.ts` says what each
+  speaker plays on and builds the routes of a change; `layoutDraft.ts` has the changes to a layout
+  before it is saved. Both are plain TypeScript. `useRead` reads what the live state doesn't carry.
 - **The daemon** (`ui/src/api/`): screens read it through one store and never poll.
   - `useDaemonState((s) => s.transport)` gives a live part of the state. A part is
     `undefined` until the daemon has sent it. `s.connection` says whether the state is
@@ -86,6 +90,8 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
   `VolumeSlider`, `UpNext`),
   `ui/src/components/` (`View`, `EmptyState`, `ErrorBanner`, `Icon`, and the `.button` classes) and
   `ui/src/daemons/` (`StatusDot`, the picker, the pairing screen).
+- **Tests with speakers and outputs**: `MockRoom` (`ui/src/test/room.ts`) makes a `MockDaemon` keep
+  layouts, wiring and zones.
 - **Tests at a width**: `setWidth(375)` from `ui/src/test/viewport.ts`.
 - **Plain `cargo build`** without the UI built gets a placeholder page, so the crate still
   compiles; `build.rs` writes it and prints a warning.
