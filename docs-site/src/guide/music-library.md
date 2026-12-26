@@ -4,7 +4,7 @@ Browse the music that is on the daemon's computer from anywhere, play a track or
 folder, and send it a file from another computer, a phone or a web page.
 
 ::: warning Experimental
-The library is tested in simulation only. The new app browses, plays and queues it and sends
+The library is tested in simulation only. The app browses, plays and queues it and sends
 files, under [Sources](gui-quick-reference.md#sources). Its folders and the upload limits are in
 [Settings](gui-quick-reference.md#settings). The commands below and the
 [API](../api/reference.md#music-library) do the same.

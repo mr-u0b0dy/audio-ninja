@@ -88,7 +88,7 @@ highlights:
 - ✅ HRTF binaural processing
 - ✅ REST API daemon service
 - ✅ CLI tool for command-line control
-- ✅ Desktop GUI (Tauri)
+- ✅ One app for the desktop and the browser
 - ✅ Room calibration system
 - ✅ Network transport with sync
 

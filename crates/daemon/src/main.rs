@@ -3,7 +3,8 @@
 //! Audio Ninja Daemon - Background service for audio engine
 //!
 //! This daemon runs the core audio engine as a system service and exposes
-//! a REST API for control and monitoring by GUI clients or CLI tools.
+//! a REST API for control and monitoring, which the app and the CLI use. It also
+//! serves the app to browsers.
 
 use anyhow::Result;
 use axum::{
@@ -25,7 +26,7 @@ use audio_ninja_daemon::{
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
-    queue, receivers, streams, AppState, OutputKind,
+    queue, receivers, streams, ui, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -52,8 +53,9 @@ struct Args {
     #[arg(short, long)]
     verbose: bool,
 
-    /// Another browser origin allowed to call the API, besides the bundled
-    /// GUI (repeatable), e.g. `--allow-origin http://localhost:5173`
+    /// Another browser origin allowed to call the API, besides the app
+    /// (repeatable), e.g. `--allow-origin https://music.example.com` for a
+    /// reverse proxy
     #[arg(long = "allow-origin", value_name = "ORIGIN")]
     allow_origins: Vec<String>,
 
@@ -645,14 +647,21 @@ async fn main() -> Result<()> {
         .route("/api/v1/events", get(events::events_ws))
         // API token
         .merge(auth::routes(api_auth.clone()));
-    // Only the GUI (and origins passed with --allow-origin) may call the API
-    // from a browser (origin_guard.rs), and requests from other devices need
-    // the token (auth.rs).
-    let app = auth::secure(app, api_auth, &allowed_origins).with_state(app_state);
+    // Only the app, on the desktop or served here (and origins passed with
+    // --allow-origin), may call the API from a browser (origin_guard.rs), and
+    // requests from other devices need the token (auth.rs). The app's own files
+    // come after those checks: a browser loads them before it has the token.
+    let app = ui::serve(auth::secure(app, api_auth, &allowed_origins)).with_state(app_state);
+    if !ui::is_built() {
+        tracing::warn!("This daemon was built without the app: run `make ui`, then build it again");
+    }
 
     // Start server
     let addr = SocketAddr::new(bind_ip, port);
-    info!("Listening on http://{}", addr);
+    info!("Listening on http://{addr}");
+    if ui::is_built() {
+        info!("Open the app in a browser: {}", ui::address(addr));
+    }
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     // The peer address tells the token check who is on this computer,

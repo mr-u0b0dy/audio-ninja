@@ -29,7 +29,8 @@ This project includes a DevContainer configuration for VS Code that provides a f
 ### What's Included
 
 - **Rust toolchain** (latest stable with clippy, rustfmt)
-- **GUI dependencies** (GTK 3, WebKit 2, AppIndicator)
+- **Node.js 22** (builds the app)
+- **Desktop app dependencies** (GTK 3, WebKit 2, AppIndicator)
 - **Audio libraries** (ALSA, PulseAudio)
 - **Development tools** (cargo-watch, cargo-expand, cargo-edit, cargo-audit)
 - **VS Code extensions**:
@@ -55,9 +56,9 @@ make test
 ```bash
 make run-daemon
 ```
-The daemon will be accessible on `localhost:8080` from your host machine.
+The daemon and the app will be on `localhost:8080` from your host machine.
 
-### Run GUI Client
+### Run the Desktop App
 ```bash
 make run-gui
 ```
@@ -126,9 +127,9 @@ The daemon API port (8080) is automatically forwarded to your host. You can acce
 - First build includes compiling all dependencies (~5-10 minutes depending on machine)
 - Subsequent builds are much faster due to caching
 
-### Audio/GUI Issues in Container
-- GUI rendering requires X11 forwarding or Wayland support (not needed for daemon/CLI/tests)
-- For audio development: Focus on CLI/daemon/tests in container; run GUI locally if needed
+### Audio/App Issues in Container
+- The desktop app requires X11 forwarding or Wayland support (not needed for daemon/CLI/tests)
+- For audio development: Focus on CLI/daemon/tests in container; run the desktop app locally if needed
 
 ### Extensions Not Loading
 - Rebuild the container: `Dev Containers: Rebuild Container`

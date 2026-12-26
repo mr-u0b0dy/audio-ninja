@@ -1,12 +1,32 @@
-# GUI Quick Reference
+# The App
 
-::: warning The app is being rebuilt
-On `main`, the desktop app opens the new app ([UI spec](../design/ui-spec.md)). It has
-[the parts below](#the-new-app). The rest of this page describes the previous GUI, which still runs in a browser: see
-[Previewing in a browser](#previewing-in-a-browser).
-:::
+Audio Ninja has one app. It opens in its own window on Linux, macOS and Windows, and in any browser on
+your network. Both are the same: see [Open it](#open-it). Everything it shows comes from the daemon,
+and the daemon saves every change (see [Configuration](configuration.md)). Its look is described in the
+[UI spec](../design/ui-spec.md).
 
-## The new app
+## Open it
+
+Start the daemon first: `audio-ninja-daemon`, or `make run-daemon` in the source folder.
+
+- **In a browser on the same computer**: go to `http://localhost:8080`. The daemon also shows the
+  address when it starts.
+- **On a phone, tablet or another computer**: turn on
+  [remote access](configuration.md#remote-access-and-the-api-token), then open the address of the
+  daemon's computer with `:8080` after it, such as `http://192.168.1.20:8080`. The app asks for the
+  code. To see it, run `audio-ninja token show` on the daemon's computer.
+- **As a desktop app**: `make run-gui`, or `target/release/audio-ninja-gui` after `make release`.
+
+If the page says that the daemon was built without the app, run `make ui` (it needs Node.js 22.12 or
+newer) and build the daemon again. `make run-daemon`, `make release` and `make install` do that for you.
+
+Only the desktop app can open the system's file dialog and play files from where they are. A browser
+sends them to the daemon's computer instead (see [Sources](#sources)). A page in a browser controls the
+daemon it came from; for another one, open that one's address.
+
+It was tried with simulated sound only, on Linux.
+
+## What is in it
 
 - **Views**: Now playing, Sources, Room, Sound, Calibrate, Health and Settings, in the rail on
   the left. In a narrow window the rail shrinks to icons, and under 600 px it becomes tabs at the
@@ -27,6 +47,8 @@ On `main`, the desktop app opens the new app ([UI spec](../design/ui-spec.md)). 
 - **Settings**: other daemons, phones, the theme, outputs, receivers and music folders. See
   [Settings](#settings).
 - **First setup**: opens by itself while the daemon has no speakers. See [The first setup](#the-first-setup).
+- **Keyboard**: Space plays and pauses while no button, link or field is selected. Tab reaches
+  everything.
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.
@@ -217,98 +239,8 @@ The network switch itself isn't in the app: start the daemon with
 1. On that computer, start the daemon with [remote access](configuration.md#remote-access-and-the-api-token)
    on, and run `audio-ninja token show` to see its code. The app there can also make a new one:
    **Settings → Phones and other computers → New code**.
-2. In the app, open **Settings → Add a daemon**, and type the computer's address (such as
-   `192.168.1.20`) and the code.
+2. In the desktop app, open **Settings → Add a daemon**, and type the computer's address (such as
+   `192.168.1.20`) and the code. In a browser, open `http://192.168.1.20:8080` and type the code.
 
 The app tries the address and code before it switches, and remembers both on this device. If the
 code changes, the app asks for the new one. **Forget** removes a daemon and its code from the list.
-
-## The previous GUI
-
-The desktop GUI (`crates/gui`) is a window onto the daemon: everything it shows
-comes from the daemon's API, and every change it makes is saved by the daemon
-(see [Configuration](configuration.md)). Start the daemon first:
-
-```bash
-cargo run -p audio-ninja-daemon --release
-cargo run -p audio-ninja-gui --release
-```
-
-### Views
-
-| Key | View | What it holds |
-|---|---|---|
-| 1 | **Monitor** | Engine readouts (transport, output latency, timeline error, underruns, CPU, memory), latency broken down per output (block, queue, device), a level for each speaker, network speakers and their sync |
-| 2 | **Sources** | Audio file and playback mode, input device (**Play this input** plays it live instead of a file), default output and the outputs currently open, where the setup is saved |
-| 3 | **Processing** | The chain in engine order: compression, loudness (preset or custom LUFS), binaural, headroom (limiter), volume. Changes apply to the engine as you make them; "Reset to defaults" keeps the volume |
-| 4 | **Speakers** | [Layout preset](preset-layouts.md) with a top-down drawing (preview until you apply it), speaker positions, saved layouts, and the wiring table |
-| 5 | **Calibration** | Measure the speakers with a microphone, review delay, trim and room EQ per speaker, apply them to the routes or export a CamillaDSP config. See [Room Calibration](/processing/calibration.md) |
-
-The **meter bridge** along the bottom is on every view: transport, the loaded
-file, seek, and input/output meters with a clip LED.
-
-### Saved layouts
-
-**Speakers → Saved layouts** keeps [several layouts](saved-layouts.md). Type a name, then
-*Start from the preset above* saves a copy of the preset picked under **Layout**, and *Save
-the layout in use* saves what plays now. *Use* switches, also while audio plays; *Export*
-downloads a layout as a file and *Import a file* adds one. A layout of your own shows in the
-drawing and the preset list as "(in use)". Moving speakers by hand comes with the new app's
-layout editor.
-
-### Wiring speakers
-
-In **Speakers → Wiring** each speaker of the applied layout gets a row:
-
-- **Output** and **Channel**: where the speaker plays. Leave a speaker on *Not
-  wired* to silence it.
-- **Trim** (dB) and **Delay** (ms): level and time alignment for that speaker.
-- **Level**: the speaker's live meter.
-- **Tone**: plays a test tone on that speaker only. Click it again, or *Stop
-  tone*, to stop.
-
-*Save wiring* switches the engine to manual wiring; *Use auto wiring* goes back
-to playing every speaker on the default output in layout order. If the daemon
-refuses a change (an output that doesn't exist, a channel it doesn't have), the
-GUI shows the daemon's reason.
-
-### Keyboard
-
-| Key | Action |
-|---|---|
-| 1–5 | Switch view |
-| Arrow keys, Home, End | Move between views while the rail has focus |
-| Space | Play / pause (when no control has focus) |
-| Esc | Stop |
-| Ctrl/⌘ + O | Choose an audio file |
-
-You can also drop an audio file anywhere in the window to load it, or click the
-file name in the bridge.
-
-### What the indicators mean
-
-- **Connection** (title bar): green *Connected*; amber *Reconnecting in Ns* with
-  doubling back-off; red *Offline* once retries reach 30 s. While offline the
-  bridge dims and the meters stop.
-- **Orange** means live: the active view, the play button while playing, a
-  speaker that is sounding, the active test tone.
-- **Clip LED** latches red when the engine clips; click it to reset.
-- **Setup notice**: if part of the saved setup could not be restored when the
-  daemon started (for example a route to an output that is gone), a notice at
-  the top of the workspace lists what was skipped.
-- **Simulated preview** badge: the graph is an illustration, not a measurement.
-
-### Previewing in a browser
-
-The previous GUI runs in a normal browser, which is also how to use it now that the desktop
-app opens the new one:
-
-```bash
-cargo run -p audio-ninja-daemon -- --allow-origin http://127.0.0.1:5173
-python3 -m http.server 5173 --bind 127.0.0.1 --directory crates/gui/public
-```
-
-The file picker and file drop need the desktop app; in a browser, *Choose file…*
-asks for a path instead.
-
-The look is described in the [design system](../design/design-system.md).

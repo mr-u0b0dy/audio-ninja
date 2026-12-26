@@ -286,6 +286,32 @@ describe('the keyboard', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
+  it('plays and pauses with Space, unless a control has it', async () => {
+    play();
+    await open('#/room');
+    const pauses = () => daemon.requests.filter((r) => r === 'POST /transport/pause').length;
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeEnabled();
+    await user.keyboard(' ');
+    expect(pauses()).toBe(1);
+    expect(await screen.findByRole('button', { name: 'Play' })).toBeEnabled();
+    await user.keyboard(' ');
+    expect(daemon.requests).toContain('POST /transport/play');
+    // On a link it scrolls or does nothing, as in any page.
+    await screen.findByRole('button', { name: 'Pause' });
+    within(nav()).getByRole('link', { name: 'Health' }).focus();
+    await user.keyboard(' ');
+    expect(pauses()).toBe(1);
+    act(() => {
+      window.location.hash = '#/now-playing';
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Tidal Lines' });
+    act(() => {
+      (document.activeElement as HTMLElement).blur();
+    });
+    await user.keyboard(' ');
+    expect(pauses()).toBe(2);
+  });
+
   it('is not lost when the link that was pressed goes away', async () => {
     await open();
     screen.getByRole('link', { name: 'Open Sources' }).focus();

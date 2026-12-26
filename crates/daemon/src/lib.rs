@@ -22,6 +22,7 @@ pub mod processing;
 pub mod queue;
 pub mod receivers;
 pub mod streams;
+pub mod ui;
 
 pub use audio_engine::OutputKind;
 pub use engine::EngineState;

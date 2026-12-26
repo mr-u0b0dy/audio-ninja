@@ -20,7 +20,7 @@ Audio Ninja is an open-source wireless immersive audio platform with:
 Audio Ninja uses a modular **daemon-first** architecture:
 
 ```
-GUI/CLI Clients → REST API (port 8080) → Audio Ninja Daemon → Core Engine → Speakers
+App, CLI → REST API (port 8080) → Audio Ninja Daemon → Core Engine → Speakers
 ```
 
 The core engine handles:

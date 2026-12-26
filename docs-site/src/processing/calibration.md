@@ -59,8 +59,6 @@ Open **Calibrate**:
 If the speakers were wired automatically, Apply writes the wiring down as it is and adds the
 corrections. **Room → Wire automatically** goes back, and forgets them.
 
-The previous GUI has the same under **Calibration** (key <kbd>5</kbd>).
-
 ## From the command line
 
 ```bash
@@ -111,7 +109,7 @@ placeholders (stdin and stdout): set them to your own devices before running it.
   microphone moved, during the run. Measure again.
 - **Delays are relative.** The farthest speaker gets 0 ms. Network speakers (Snapcast) have
   their own buffering; the measurement includes it, so the delays already compensate for it.
-- **Automatic wiring on 7.1.** From the command line and the previous GUI, `apply` and `export`
+- **Automatic wiring on 7.1.** From the command line, `apply` and `export`
   wire the speakers in the order of the layout. With an 8-channel output and a 7.1 layout that swaps
   sides and backs. Use the app, or wire the speakers yourself first.
 - **One listening position.** Averaging several microphone positions, target curves, and

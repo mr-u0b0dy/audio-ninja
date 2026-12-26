@@ -5,7 +5,7 @@ Background service providing the core audio engine for Audio Ninja.
 ## Overview
 
 The daemon runs as a system service and exposes a REST API on `http://127.0.0.1:8080/api/v1`.  
-The GUI and CLI tools communicate with this service for all audio processing operations.
+The app and the CLI use it for everything. It also serves the app to browsers at `/` when the app was built first (`make ui`).
 
 ## API Documentation
 
@@ -20,7 +20,7 @@ The GUI and CLI tools communicate with this service for all audio processing ope
 
 ```mermaid
 flowchart TD
-    A[Clients: GUI, CLI, HTTP]
+    A[Clients: app, CLI, HTTP]
     B[audio-ninja-daemon]
     C[audio-ninja core library]
     
@@ -183,15 +183,6 @@ curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
 ## Future Plans
-
-### Phase 2: GUI Enhancement (5 weeks)
-The daemon API is production-ready. Phase 2 focuses on expanding GUI capabilities:
-- I/O device selection and routing
-- Transport mode controls (file/stream/mixed)
-- Real-time stats dashboard
-- Layout visualization
-
-No daemon changes required for Phase 2 — all endpoints are functional.
 
 ### Phase 3: Audio Backend Implementation (3-4 months)
 The daemon currently supports the architecture layer. Phase 3 adds real audio I/O backends:
