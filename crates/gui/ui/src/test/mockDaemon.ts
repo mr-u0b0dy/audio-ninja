@@ -10,7 +10,7 @@ import type { TopicData } from '../api/events';
 import { DaemonStore } from '../api/store';
 
 /** `text` is an answer that isn't JSON. */
-type Reply = { status?: number; body?: unknown; text?: string } | undefined;
+type Reply = { status?: number; body?: unknown; text?: string; picture?: BlobPart } | undefined;
 type Handler = (body: unknown, url?: URL) => Reply;
 
 export const ADDRESS = 'http://127.0.0.1:8080';
@@ -109,6 +109,7 @@ function initialTopics(): TopicData {
     },
     queue: { items: [], current: null, current_index: null },
     receivers: { policy: 'last_wins', active: null, receivers: [] },
+    now_playing: { kind: null, title: null, artist: null, album: null, artwork: null },
   };
 }
 
@@ -223,6 +224,7 @@ export class MockDaemon {
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     const answer = this.answer(route, method, path, body, url) ?? { status: 404 };
     if (answer.text !== undefined) return new Response(answer.text);
+    if (answer.picture !== undefined) return new Response(answer.picture);
     return answer.body === undefined
       ? new Response(null, { status: answer.status ?? 200 })
       : Response.json(answer.body, { status: answer.status ?? 200 });

@@ -22,7 +22,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, cast, dlna, events, layouts, library, mqtt, netstream,
+    bass, cast, dlna, events, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
@@ -555,6 +555,9 @@ async fn main() -> Result<()> {
             get(api::playback_status),
         )
         .route("/api/v1/transport/seek", post(api::transport_seek))
+        // What is playing, and its cover (now_playing.rs)
+        .route("/api/v1/now-playing", get(now_playing::get_now_playing))
+        .route("/api/v1/now-playing/artwork", get(now_playing::get_artwork))
         // Processing chain (loudness, DRC, headroom, binaural)
         .route(
             "/api/v1/processing",

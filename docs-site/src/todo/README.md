@@ -38,7 +38,8 @@ All tracks run in parallel.
 | F. Packaging | .deb/.rpm + systemd, AUR, Flatpak, Homebrew, .dmg, MSI, winget | Planned |
 | G. Validation | Sync, interop and calibration measured on real hardware; a timed first-install walkthrough | Planned |
 | H. Docs | README and roadmap rewrite; full docs and API reference audit; a docs site rebuilt on new tech (Astro + Starlight) with the app's look, an honest homepage, sections by task, every page rewritten in one plain voice, and link checks | Planned |
-| Could | Measured HRTFs (SOFA), now-playing metadata and artwork | Planned |
+| Could | Measured HRTFs (SOFA) | Planned |
+| Could | Track names and covers in the app, the TUI and the API | Built; tested in simulation and loopback only |
 
 ## Not planned
 

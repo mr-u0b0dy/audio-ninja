@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::clock::{Clock, MonotonicClock, SkewedClock};
 use audio_ninja::receiver::sendspin::Player;
 use audio_ninja::receiver::synced::schedule::LEAD_NS;
@@ -292,7 +293,7 @@ impl Server {
 
     async fn activate(&mut self, playback: bool) {
         let p = if playback {
-            json!({ "activities": ["playback"], "active_roles": ["player@v1", "metadata@v1"] })
+            json!({ "activities": ["playback"], "active_roles": ["player@v1", "metadata@v1", "artwork@v1"] })
         } else {
             json!({ "activities": [], "active_roles": [] })
         };
@@ -390,7 +391,7 @@ async fn test_says_what_it_is() {
     assert_eq!(hello["name"], "Living room");
     assert_eq!(
         hello["supported_roles"],
-        json!(["player@v1", "metadata@v1"])
+        json!(["player@v1", "metadata@v1", "artwork@v1"])
     );
     assert_eq!(hello["unpaired_access"]["enabled"], true);
     assert_eq!(
@@ -400,6 +401,7 @@ async fn test_says_what_it_is() {
     assert_eq!(state["available"], true);
     assert_eq!(state["player"]["volume"], 35);
     assert_eq!(state["player"]["muted"], false);
+    assert_eq!(state["artwork"]["channels"][0]["source"], "album");
     assert!(state["player"]["min_buffer_ms"].as_i64().unwrap() >= LEAD_NS / MS);
 }
 
@@ -501,6 +503,39 @@ async fn test_track_changes_when_it_is_heard() {
     assert_eq!(conn.event().await, track("Two"));
     let off = rig.server_us() - (now + 400_000);
     assert!((-2_000..60_000).contains(&off), "off by {off} µs");
+}
+
+#[tokio::test]
+async fn test_a_cover_comes_with_the_track_and_goes() {
+    let png = include_bytes!("fixtures/cover.png");
+    let rig = rig().await;
+    let (mut s, state) = Server::playing(&rig, keypair()).await;
+    let mut conn = rig.conn().await;
+    conn.event().await;
+    let start = json!({ "server_transmitted": 0, "artwork": state["artwork"] });
+    s.send("stream/start", start).await;
+    let announce = |at: i64, size: u32| {
+        let at = at.to_be_bytes();
+        [&[8, 2][..], &at, &size.to_be_bytes()].concat()
+    };
+    let now = rig.server_us();
+    s.send_plain(&announce(now + 300_000, png.len() as u32))
+        .await;
+    for part in png.chunks(40) {
+        s.send_plain(&[&[8, 0], part].concat()).await;
+    }
+    let cover = Artwork::new(png);
+    assert!(cover.is_some());
+    assert_eq!(conn.event().await, Event::Artwork(cover));
+    let off = rig.server_us() - (now + 300_000);
+    assert!((-2_000..60_000).contains(&off), "off by {off} µs");
+    let end = json!({ "server_transmitted": 0, "roles": ["artwork"] });
+    s.send("stream/end", end).await;
+    assert_eq!(conn.event().await, Event::Artwork(None));
+
+    // What the specification calls malformed ends the connection.
+    s.send_plain(&[8, 3]).await;
+    assert!(conn.end.await.unwrap().is_err());
 }
 
 #[tokio::test]

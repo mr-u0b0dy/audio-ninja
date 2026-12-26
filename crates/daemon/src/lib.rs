@@ -17,6 +17,7 @@ pub mod layouts;
 pub mod library;
 pub mod mqtt;
 pub mod netstream;
+pub mod now_playing;
 pub mod origin_guard;
 pub mod outputs;
 pub mod persist;

@@ -10,8 +10,9 @@
 use std::path::Path;
 
 use serde::Serialize;
-use symphonia::core::meta::{MetadataRevision, StandardTagKey, Value};
+use symphonia::core::meta::{MetadataRevision, StandardTagKey, StandardVisualKey, Value};
 
+use crate::artwork::Artwork;
 use crate::decode::{DecodeError, FileDecoder, MediaInfo};
 use crate::layout::{Label, Layer};
 
@@ -47,6 +48,18 @@ impl Tags {
             self.artist = album_artist;
         }
     }
+}
+
+/// The cover in `revision`: the front cover, or else the first picture that
+/// can be shown.
+pub(crate) fn cover(revision: &MetadataRevision) -> Option<Artwork> {
+    use StandardVisualKey::{FileIcon, FrontCover, OtherIcon};
+    let pictures = revision.visuals();
+    let front = pictures.iter().filter(|v| v.usage == Some(FrontCover));
+    let others = pictures
+        .iter()
+        .filter(|v| !matches!(v.usage, Some(FrontCover | FileIcon | OtherIcon)));
+    front.chain(others).find_map(|v| Artwork::new(&v.data))
 }
 
 fn set(slot: &mut Option<String>, value: &Value) {
@@ -150,6 +163,19 @@ mod tests {
             let secs = f.duration_secs.unwrap();
             assert!((0.2..0.4).contains(&secs), "{name}: {secs}");
         }
+    }
+
+    #[test]
+    fn finds_the_front_cover() {
+        let cover = Artwork::new(&std::fs::read(fixture("cover.png")).unwrap());
+        assert!(cover.is_some());
+        for name in ["cover.flac", "cover.mp3", "cover.m4a", "cover.ogg"] {
+            let decoder = FileDecoder::open(&fixture(name)).unwrap();
+            assert_eq!(decoder.cover(), cover, "{name}");
+            assert_eq!(decoder.tags().title.as_deref(), Some("Low Water"), "{name}");
+        }
+        let plain = FileDecoder::open(&fixture("tagged.flac")).unwrap();
+        assert_eq!(plain.cover(), None);
     }
 
     #[test]

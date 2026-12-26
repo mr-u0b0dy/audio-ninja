@@ -702,6 +702,9 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     if let Ok(transport) = client.get("/transport/playback-status").await {
         app.transport_status = Some(transport);
     }
+    if let Ok(now) = client.get("/now-playing").await {
+        app.now_playing = Some(now);
+    }
     if let Ok(calibration) = client.get("/calibration/status").await {
         app.calibration_status = Some(calibration);
     }
@@ -759,6 +762,9 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
             last_poll = std::time::Instant::now();
             if let Ok(v) = client.get("/transport/playback-status").await {
                 app.transport_status = Some(v);
+            }
+            if let Ok(v) = client.get("/now-playing").await {
+                app.now_playing = Some(v);
             }
             if let Ok(v) = client.get("/calibration/status").await {
                 app.calibration_status = Some(v);

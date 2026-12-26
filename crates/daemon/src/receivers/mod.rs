@@ -36,6 +36,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::live::LiveInput;
 use audio_ninja::netstream::NetStream;
 use audio_ninja::receiver::{SenderInfo, TakeoverPolicy, TrackInfo};
@@ -173,7 +174,15 @@ struct Active {
     receiver: &'static str,
     sender: SenderInfo,
     track: TrackInfo,
+    artwork: Option<Artwork>,
     loaded: Loaded,
+}
+
+impl Active {
+    /// Stopped, it stays loaded but nobody is sending.
+    fn is_sending(&self, snap: &EngineSnapshot) -> bool {
+        self.loaded.load_seq == snap.load_seq && snap.state != PlayState::Stopped
+    }
 }
 
 /// The receivers and who is sending; one per daemon, in [`AppState`].
@@ -342,6 +351,24 @@ impl ReceiverHub {
         state.events.nudge();
     }
 
+    /// Like [`ReceiverHub::update_track`], for the cover.
+    pub fn update_artwork(&self, state: &AppState, loaded: &Loaded, artwork: Option<Artwork>) {
+        if let Some(a) = lock(&self.active).as_mut() {
+            if a.loaded == *loaded {
+                a.artwork = artwork;
+            }
+        }
+        state.events.nudge();
+    }
+
+    /// What a sender says is playing or paused, and its cover.
+    pub fn playing(&self, snap: &EngineSnapshot) -> Option<(TrackInfo, Option<Artwork>)> {
+        lock(&self.active)
+            .as_ref()
+            .filter(|a| a.is_sending(snap))
+            .map(|a| (a.track.clone(), a.artwork.clone()))
+    }
+
     /// Make a sender's audio the active source and play it. `wanted` is
     /// asked before loading and before playing.
     pub async fn load(
@@ -385,6 +412,7 @@ impl ReceiverHub {
             receiver,
             sender,
             track,
+            artwork: None,
             loaded,
         });
         state
@@ -408,8 +436,7 @@ impl ReceiverHub {
     pub fn view(&self, snap: &EngineSnapshot) -> ReceiversView {
         let active = lock(&self.active)
             .as_ref()
-            // Stopped, it stays loaded but nobody is sending.
-            .filter(|a| a.loaded.load_seq == snap.load_seq && snap.state != PlayState::Stopped)
+            .filter(|a| a.is_sending(snap))
             .map(|a| ActiveView {
                 receiver: a.receiver,
                 sender: a.sender.clone(),

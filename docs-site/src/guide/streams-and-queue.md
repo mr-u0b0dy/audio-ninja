@@ -45,6 +45,11 @@ section:
 | `reconnects`, `underruns` | Times the connection was made again, and times the buffer ran dry |
 | `last_error` | Why the connection last dropped |
 
+The app, the TUI and [`GET /now-playing`](../api/reference.md#now-playing) split a title of the form
+"Artist - Title" in two. Stations have no cover: what some send as an address for one is not
+fetched. An Ogg or FLAC station's tags, and the tags and cover of a file played by its address, are
+read when the stream connects.
+
 ### Buffer and reconnects
 
 Playback starts once two seconds of audio have arrived. If the network can't keep up and

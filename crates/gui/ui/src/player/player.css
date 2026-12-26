@@ -223,3 +223,36 @@
     min-height: var(--touch-target);
   }
 }
+
+/* A cover: square, whatever the picture's shape. */
+.cover {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: var(--radius-row);
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover--large {
+  width: 176px;
+  height: 176px;
+}
+
+.cover--mini {
+  width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 599px) {
+  .cover--large {
+    width: 96px;
+    height: 96px;
+  }
+}

@@ -74,6 +74,8 @@ struct Inner {
     /// The engine's `load_seq` and `track_ends` when the queue loaded the
     /// current item; `None` once something else is loaded.
     loaded: Option<(u64, u64)>,
+    /// The title of the item the queue loaded last, and its `load_seq`.
+    named: Option<(u64, String)>,
 }
 
 /// The queue, shared by the API and the watcher.
@@ -103,6 +105,13 @@ impl PlayQueue {
             current: q.current.and_then(|i| q.items.get(i)).map(|i| i.id.clone()),
             current_index: q.current,
         }
+    }
+
+    /// The title of the item that load `load_seq` of the engine loaded.
+    pub fn title_of(&self, load_seq: u64) -> Option<String> {
+        let q = self.lock();
+        let (seq, title) = q.named.as_ref()?;
+        (*seq == load_seq).then(|| title.clone())
     }
 
     pub fn config(&self) -> QueueConfig {
@@ -176,7 +185,11 @@ impl PlayQueue {
 
     pub fn clear(&self) {
         let mut q = self.lock();
-        *q = Inner::default();
+        let named = q.named.take();
+        *q = Inner {
+            named,
+            ..Inner::default()
+        };
     }
 
     /// Move an item to `to` (clamped to the end).
@@ -249,6 +262,7 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
         // The item may have moved while it loaded.
         q.current = q.items.iter().position(|i| i.id == item.id);
         q.loaded = q.current.map(|_| (snap.load_seq, snap.track_ends));
+        q.named = item.title.clone().map(|t| (snap.load_seq, t));
     }
     let a = audio.clone();
     tokio::task::spawn_blocking(move || a.play())

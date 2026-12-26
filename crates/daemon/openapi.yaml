@@ -463,6 +463,48 @@ paths:
         '400':
           description: No file loaded or invalid position
 
+  /now-playing:
+    get:
+      summary: Title, artist, album and cover of what is loaded
+      description: >
+        From a file's tags, a station's titles, or what a phone, an app or a
+        server says it sends. The `now_playing` event carries the same.
+      tags: [Transport]
+      responses:
+        '200':
+          description: What is loaded; everything is `null` when nothing is
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NowPlaying' }
+
+  /now-playing/artwork:
+    get:
+      summary: The cover of what is loaded
+      description: >
+        A JPEG, PNG or WebP picture of at most 8 MiB and 5000 pixels a side.
+        `artwork.url` in `/now-playing` is this address with the picture's id.
+      tags: [Transport]
+      parameters:
+        - name: id
+          in: query
+          required: false
+          description: The picture meant. Once another one plays, the answer is `404`.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No cover, or not this one any more
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /transport/status:
     get:
       summary: Get transport status
@@ -2508,7 +2550,8 @@ paths:
         `transport` (same data as `/transport/playback-status`), `position`
         (at most 4 Hz while playing), `meters` (same data as
         `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
-        `calibration` (same data as `/calibration/status`) and `config`.
+        `calibration` (same data as `/calibration/status`), `config` and
+        `now_playing` (same data as `/now-playing`).
         Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
         `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
 
@@ -2878,6 +2921,33 @@ components:
       required: [message]
       properties:
         message: { type: string }
+    NowPlaying:
+      type: object
+      required: [kind, title, artist, album, artwork]
+      properties:
+        kind:
+          type: string
+          nullable: true
+          enum: [file, stream, input, receiver, null]
+        title:
+          type: string
+          nullable: true
+          description: The name of the file, station or input when nothing gives the track one
+          example: Low Water
+        artist: { type: string, nullable: true, example: The Lowlands }
+        album: { type: string, nullable: true, example: Tidal Lines }
+        artwork:
+          type: object
+          nullable: true
+          description: The cover, when there is one
+          required: [id, url, content_type]
+          properties:
+            id: { type: string, example: 5f1d7a84db61f2c0 }
+            url:
+              type: string
+              description: Where to get it, on this daemon and with the API token
+              example: /api/v1/now-playing/artwork?id=5f1d7a84db61f2c0
+            content_type: { type: string, enum: [image/jpeg, image/png, image/webp] }
     PositionEvent:
       type: object
       required: [position, total_samples, sample_rate, transport_state, timeline_error_ms, underruns]

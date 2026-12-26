@@ -29,6 +29,8 @@ pub struct Message {
 struct Shared {
     login: Option<(String, String)>,
     retained: BTreeMap<String, String>,
+    /// The last payload on each topic, as it came.
+    raw: BTreeMap<String, Vec<u8>>,
     log: Vec<Message>,
     clients: Vec<(Vec<String>, mpsc::UnboundedSender<Publish>)>,
     /// The logins tried, and the client ids.
@@ -112,6 +114,10 @@ impl MockBroker {
 
     pub fn retained(&self) -> BTreeMap<String, String> {
         self.shared.lock().unwrap().retained.clone()
+    }
+
+    pub fn raw(&self, topic: &str) -> Option<Vec<u8>> {
+        self.shared.lock().unwrap().raw.get(topic).cloned()
     }
 
     pub fn log(&self) -> Vec<Message> {
@@ -200,6 +206,8 @@ async fn client(
                 }
             }
             Packet::Publish(p) => {
+                let raw = (p.topic.clone(), p.payload.to_vec());
+                shared.lock().unwrap().raw.extend([raw]);
                 shared.lock().unwrap().publish(Message {
                     topic: p.topic,
                     payload: String::from_utf8_lossy(&p.payload).into(),

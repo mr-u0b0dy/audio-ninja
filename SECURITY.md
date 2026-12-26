@@ -94,6 +94,7 @@ See [Play from your phone](docs-site/src/guide/receivers.md),
 - Off until a broker is set. The daemon connects out to the broker; it opens no port for it.
 - Whoever may publish on the broker can play, pause and stop, set the volume, start a live input and
   turn receivers on, without the API token. Protect the broker with logins.
+- Whoever may read from the broker sees the title, artist and cover of what plays, but no file paths.
 - MQTT over TLS is not built yet: the login crosses the network readable. Use it on a network you trust.
 - The password is kept in `mqtt-password` next to the setup file, readable by its owner only. The API can
   set it but never shows it, and it is not logged, not in the setup file and not in events. It is forgotten

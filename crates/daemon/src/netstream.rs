@@ -90,29 +90,44 @@ impl HttpConnector {
     /// resolves to it or a redirect leads to it. No proxy is used, because
     /// the proxy would do the resolving.
     pub fn for_sender(url: reqwest::Url, rt: Handle, sender: IpAddr) -> Result<Self, String> {
-        if !may_fetch_url(sender, &url) {
-            return Err(refusal(&url));
-        }
-        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() > MAX_REDIRECTS {
-                attempt.error("too many redirects")
-            } else if !may_fetch_url(sender, attempt.url()) {
-                let why = refusal(attempt.url());
-                attempt.error(why)
-            } else {
-                attempt.follow()
-            }
-        });
-        let client = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
-            .no_proxy()
-            .redirect(redirects)
-            .dns_resolver(Arc::new(SenderResolver { sender }))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let allowed = Arc::new(move |ip| may_fetch(sender, ip));
+        let client = client_for(&url, allowed, MAX_REDIRECTS)?;
         Ok(Self { url, client, rt })
     }
+}
+
+/// Which addresses may be connected to.
+pub type Allowed = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
+
+/// A client for `url`, which another device sent, that connects only to
+/// addresses that are `allowed` (see [`HttpConnector::for_sender`]).
+pub fn client_for(
+    url: &reqwest::Url,
+    allowed: Allowed,
+    max_redirects: usize,
+) -> Result<reqwest::Client, String> {
+    if !allows_url(&*allowed, url) {
+        return Err(refusal(url));
+    }
+    let to = allowed.clone();
+    let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() > max_redirects {
+            attempt.error("too many redirects")
+        } else if !allows_url(&*to, attempt.url()) {
+            let why = refusal(attempt.url());
+            attempt.error(why)
+        } else {
+            attempt.follow()
+        }
+    });
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
+        .no_proxy()
+        .redirect(redirects)
+        .dns_resolver(Arc::new(SenderResolver { allowed }))
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 fn refusal(url: &reqwest::Url) -> String {
@@ -125,6 +140,10 @@ fn refusal(url: &reqwest::Url) -> String {
 /// Whether `sender` may have `url` fetched, as far as its host is an
 /// address; names are checked when they are resolved.
 pub fn may_fetch_url(sender: IpAddr, url: &reqwest::Url) -> bool {
+    allows_url(&|ip| may_fetch(sender, ip), url)
+}
+
+fn allows_url(allowed: &dyn Fn(IpAddr) -> bool, url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
@@ -133,23 +152,23 @@ pub fn may_fetch_url(sender: IpAddr, url: &reqwest::Url) -> bool {
         .trim_end_matches(']')
         .parse::<IpAddr>()
     {
-        Ok(ip) => may_fetch(sender, ip),
+        Ok(ip) => allowed(ip),
         Err(_) => true,
     }
 }
 
-/// Resolves names, leaving out addresses `sender` may not have fetched.
+/// Resolves names, leaving out addresses that are not `allowed`.
 struct SenderResolver {
-    sender: IpAddr,
+    allowed: Allowed,
 }
 
 impl reqwest::dns::Resolve for SenderResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let sender = self.sender;
+        let allowed = self.allowed.clone();
         Box::pin(async move {
             let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
                 .await?
-                .filter(|a| may_fetch(sender, a.ip()))
+                .filter(|a| allowed(a.ip()))
                 .collect();
             if found.is_empty() {
                 return Err(format!(

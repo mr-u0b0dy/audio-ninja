@@ -16,7 +16,7 @@ use rumqttc::{
     AsyncClient, ConnectReturnCode, ConnectionError, EventLoop, Incoming, LastWill, MqttOptions,
     Publish, QoS,
 };
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot, Notify};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{sleep, sleep_until, timeout, Instant};
 use tracing::{info, warn};
@@ -26,6 +26,7 @@ use audio_ninja::receiver::synced::percent_to_db;
 use super::entities::{self, Command, Now, Topics, QUEUE_SOURCE};
 use super::{lock, Link, MqttConfig, Password, Status};
 use crate::events::{Event, Topic};
+use crate::now_playing::now_playing;
 use crate::receivers::ReceiverUpdate;
 use crate::{api, queue, receivers, AppState};
 
@@ -43,7 +44,9 @@ const GOODBYE: Duration = Duration::from_secs(2);
 const OUTBOX: usize = 256;
 /// Largest message taken in and sent. Commands are tiny.
 const MAX_IN: usize = 16 * 1024;
-const MAX_OUT: usize = 256 * 1024;
+const MAX_OUT: usize = 1024 * 1024;
+/// Largest cover sent. Some brokers hang up on messages over 1 MiB.
+const MAX_COVER: usize = 1_000_000;
 
 /// Where to connect and as whom.
 #[derive(Debug)]
@@ -88,6 +91,7 @@ impl Session {
             status,
             sources: Vec::new(),
             sent: BTreeMap::new(),
+            sent_cover: None,
         };
         let task = tokio::spawn(run.run(login, stopped));
         Self { stop, task }
@@ -163,7 +167,11 @@ async fn next_event(rx: &mut Option<broadcast::Receiver<Arc<Event>>>) {
     loop {
         match rx.recv().await {
             Ok(ev) => match ev.topic {
-                Topic::Transport | Topic::Config | Topic::Queue | Topic::Receivers => return,
+                Topic::Transport
+                | Topic::Config
+                | Topic::Queue
+                | Topic::Receivers
+                | Topic::NowPlaying => return,
                 _ => {}
             },
             Err(broadcast::error::RecvError::Lagged(_)) => return,
@@ -183,6 +191,8 @@ struct Run {
     sources: Vec<String>,
     /// The last payload of each state topic.
     sent: BTreeMap<String, String>,
+    /// The id of the last cover, empty for none.
+    sent_cover: Option<String>,
 }
 
 impl Run {
@@ -213,7 +223,8 @@ impl Run {
         // Ended with the session, however that ends.
         let mut tasks = JoinSet::new();
         tasks.spawn(drive(eventloop, tx));
-        tasks.spawn(obey(self.state.clone(), todo));
+        let obeyed = Arc::new(Notify::new());
+        tasks.spawn(obey(self.state.clone(), todo, obeyed.clone()));
 
         // The sampler behind the events runs only while connected.
         let mut events = None;
@@ -241,6 +252,7 @@ impl Run {
                         up = true;
                         events = Some(self.state.events.subscribe(&self.state));
                         self.sent.clear();
+                        self.sent_cover = None;
                         self.subscribe(&client);
                         self.announce(&client).await;
                     }
@@ -266,7 +278,13 @@ impl Run {
                     }
                 },
                 _ = next_event(&mut events) => self.publish_states(&client).await,
-                _ = measure.tick(), if up => self.publish_measurements(&client).await,
+                // The queue may load the file that played already, which is
+                // no event.
+                _ = obeyed.notified(), if up => self.publish_states(&client).await,
+                _ = measure.tick(), if up => {
+                    self.publish_states(&client).await;
+                    self.publish_measurements(&client).await;
+                }
                 _ = sleep_until(announce_at.unwrap_or_else(Instant::now)), if announce_at.is_some() => {
                     announce_at = None;
                     self.announce(&client).await;
@@ -285,7 +303,13 @@ impl Run {
     }
 
     /// Whether it was handed to the client.
-    fn send(&self, client: &AsyncClient, topic: String, payload: String, retain: bool) -> bool {
+    fn send(
+        &self,
+        client: &AsyncClient,
+        topic: String,
+        payload: impl Into<Vec<u8>>,
+        retain: bool,
+    ) -> bool {
         client
             .try_publish(topic, QoS::AtLeastOnce, retain, payload)
             .is_ok()
@@ -330,6 +354,24 @@ impl Run {
     async fn publish_states(&mut self, client: &AsyncClient) {
         let states = self.now(|now, t| now.states(t)).await;
         self.publish(client, states);
+        self.publish_cover(client).await;
+    }
+
+    async fn publish_cover(&mut self, client: &AsyncClient) {
+        let snap = self.state.engine.read().await.audio().snapshot();
+        let cover = now_playing(&self.state, &snap).1;
+        let cover = cover.filter(|c| c.data().len() <= MAX_COVER);
+        let id = cover.as_ref().map(|c| c.id()).unwrap_or_default();
+        if self.sent_cover.as_ref() == Some(&id) {
+            return;
+        }
+        let available = if cover.is_some() { "online" } else { "offline" };
+        let data = cover.map(|c| c.data().to_vec()).unwrap_or_default();
+        if self.send(client, self.topics.cover(), data, true) {
+            self.sent_cover = Some(id);
+            let topic = self.topics.cover_availability();
+            self.publish(client, [(topic, available.into())].into());
+        }
     }
 
     async fn publish_measurements(&mut self, client: &AsyncClient) {
@@ -343,6 +385,7 @@ impl Run {
         let now = Now {
             snap: &snap,
             receivers: &receivers,
+            playing: &now_playing(&self.state, &snap).0,
             from_queue: self.state.queue.loaded(snap.load_seq),
             sources: &self.sources,
         };
@@ -366,11 +409,11 @@ impl Run {
             self.send(client, topic, String::new(), true);
         }
         if how == Goodbye::Offline {
-            self.send(client, self.topics.availability(), "offline".into(), true);
+            self.send(client, self.topics.availability(), "offline", true);
         } else {
             // An empty message takes back the retained one.
-            for topic in self.sent.keys() {
-                self.send(client, topic.clone(), String::new(), true);
+            for topic in self.sent.keys().cloned().chain([self.topics.cover()]) {
+                self.send(client, topic, String::new(), true);
             }
         }
         let _ = client.try_disconnect();
@@ -384,14 +427,14 @@ fn birth_wait() -> Duration {
     Duration::from_millis(u64::from(nanos / 1000) % MAX_BIRTH_WAIT_MS)
 }
 
-async fn obey(state: AppState, mut todo: mpsc::Receiver<Command>) {
+async fn obey(state: AppState, mut todo: mpsc::Receiver<Command>, done: Arc<Notify>) {
     while let Some(command) = todo.recv().await {
         info!("MQTT: {command:?}");
         if let Err(e) = execute(&state, command).await {
             warn!("MQTT: {e:?}");
         }
-        // A state that did not change is not sent again, so nothing to undo.
         state.events.nudge();
+        done.notify_one();
     }
 }
 

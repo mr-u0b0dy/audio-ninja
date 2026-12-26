@@ -40,18 +40,20 @@ or in the setup file.
 
 | Entity | Kind | What it does |
 |--------|------|--------------|
-| Playback | Sensor | `playing`, `paused` or `stopped`. Its attributes hold the volume, the source and the list of sources |
+| Playback | Sensor | `playing`, `paused` or `stopped`. Its attributes hold the track, the volume, the source and the list of sources |
 | Play, Pause, Stop | Buttons | As in the app. **Play** starts the [play queue](streams-and-queue.md) when nothing is loaded |
 | Volume | Number, 0 to 100 % | Audio Ninja's volume, for everything it plays. 100 % is full (0 dB), 0 % is silent |
 | Source | Select | **Play queue**, and each live input of the daemon's computer. Choosing one plays it |
 | … receiver | Switches | One for each receiver: DLNA, AirPlay 1, Snapcast and Sendspin |
+| Title, Artist | Sensors | What plays, as the app shows it. The album is an attribute of **Playback** |
+| Cover | Image | The cover of what plays; "unavailable" when there is none |
 | Sync error | Sensor (diagnostic) | How far the main output is behind (+) or ahead (−) of the clock, in ms |
 | Underruns | Sensor (diagnostic) | How often an output ran out of audio since the daemon started |
 
 - **Source** reads "unknown" while something plays that can't be chosen there, such as a file you opened
   in the app or a phone playing through a receiver. The `source` attribute of **Playback** still says what
   it is.
-- Titles and artwork are not sent yet.
+- Covers over 1 MB are left out, because some brokers refuse messages that large.
 - When the daemon stops or loses the network, everything reads "unavailable".
 - The two diagnostic sensors change at most every 10 seconds, to keep Home Assistant's history small.
 - Inputs that you plug in later are listed after Home Assistant or the daemon restarts.
@@ -101,14 +103,19 @@ media_player:
       volume_level: sensor.audio_ninja_playback|volume_level
       source: sensor.audio_ninja_playback|source
       source_list: sensor.audio_ninja_playback|source_list
+      entity_picture: image.audio_ninja_cover|entity_picture
 ```
+
+The Universal media player can't take the title and artist from sensors, so the card shows the cover but not the
+track's name. Put **Title** and **Artist** beside it on the dashboard.
+There is no picture while what plays has no cover.
 
 If you renamed the entities in Home Assistant, use your names.
 
 ## Who can control it
 
 **Anyone who can publish on the broker can do all of this too**: play, stop, change the volume, start a
-live input and turn receivers on, without Audio Ninja's API token. While a receiver is on, any device on
+live input and turn receivers on, without Audio Ninja's API token. Anyone who can read from it sees what plays. While a receiver is on, any device on
 your network can play to it. So:
 
 - Give the broker a password, and give logins only to what you trust. Brokers can also limit what each
@@ -141,7 +148,10 @@ retain flag are ignored, because they would be done again at every connection.
 |-------|---------|
 | `/availability` | `online` or `offline` |
 | `/state` | `playing`, `paused`, `stopped` |
-| `/attributes` | JSON: `volume_level` (0 to 1), `source`, `source_list` |
+| `/attributes` | JSON: `media_title`, `media_artist`, `media_album_name`, `volume_level` (0 to 1), `source`, `source_list` |
+| `/title`, `/artist` | Text; `None` if there is none |
+| `/cover` | The picture itself (JPEG, PNG or WebP); empty if there is none |
+| `/cover/availability` | `online` if there is a cover, otherwise `offline` |
 | `/volume`, `/volume/set` | 0 to 100 |
 | `/source`, `/source/set` | A source's name; `None` if what plays can't be chosen |
 | `/transport/set` | `play`, `pause`, `stop` |

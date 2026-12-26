@@ -17,6 +17,8 @@
 - Optional client with broker, credentials and base topic: done. Also Home Assistant's discovery prefix.
 - "`media_player`-like set (state, volume, source select, play/pause/stop)": done as separate entities, because
   MQTT discovery has no media player. The guide's Universal media player makes one out of them.
+- From I2, which landed first: title, artist and cover, as two sensors and an image. The Universal media player
+  takes the cover but not the title or artist (it reads those only from a child player), as the guide says.
 - Sensors (sync error, underruns) and receiver switches: done.
 - Driven by the A4 event bus: done.
 - Tests against a mock broker, and the guide: done.

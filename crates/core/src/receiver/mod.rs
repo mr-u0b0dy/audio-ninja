@@ -92,6 +92,31 @@ pub fn may_fetch(sender: IpAddr, target: IpAddr) -> bool {
     !link_local(target) || link_local(sender)
 }
 
+/// Whether `ip` is on the public internet, rather than on this computer, a
+/// local network or a private one laid over it (RFC 6598, which VPNs use).
+fn is_public(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            !(is_local_network(ip) || a == 0 || (a == 100 && (64..128).contains(&b)) || a >= 224)
+        }
+        // Global unicast, without 6to4: that names an IPv4 address.
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            (0x2000..0x4000).contains(&first) && first != 0x2002
+        }
+    }
+}
+
+/// Whether a cover at `target` may be fetched because `sender` said so.
+/// Less than the audio ([`may_fetch`]), which people chose to play: only
+/// from the sender, the public internet, or the host the audio is on
+/// (`with_audio`), and so from nothing else on the local network.
+pub fn may_fetch_cover(sender: IpAddr, target: IpAddr, with_audio: bool) -> bool {
+    may_fetch(sender, target)
+        && (with_audio || is_public(target) || target.to_canonical() == sender.to_canonical())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,5 +167,36 @@ mod tests {
         assert!(may_fetch(ip("127.0.0.1"), ip("127.0.0.1")));
         assert!(may_fetch(ip("169.254.1.1"), ip("169.254.1.1")));
         assert!(!may_fetch(ip("127.0.0.1"), ip("0.0.0.0")));
+    }
+
+    #[test]
+    fn test_where_a_cover_may_come_from() {
+        let phone = ip("192.168.1.9");
+        for good in [
+            "192.168.1.9",
+            "::ffff:192.168.1.9",
+            "203.0.113.5",
+            "2606:4700::1",
+        ] {
+            assert!(may_fetch_cover(phone, ip(good), false), "{good}");
+        }
+        for bad in [
+            "192.168.1.1",
+            "10.0.0.1",
+            "100.64.0.1",
+            "0.1.2.3",
+            "240.0.0.1",
+            "fd00::1",
+            "::ffff:10.0.0.1",
+            "2002:c0a8:101::1",
+            "64:ff9b::c0a8:101",
+            "127.0.0.1",
+            "169.254.169.254",
+        ] {
+            assert!(!may_fetch_cover(phone, ip(bad), false), "{bad}");
+        }
+        // The media server the audio comes from, but never this computer.
+        assert!(may_fetch_cover(phone, ip("192.168.1.50"), true));
+        assert!(!may_fetch_cover(phone, ip("127.0.0.1"), true));
     }
 }

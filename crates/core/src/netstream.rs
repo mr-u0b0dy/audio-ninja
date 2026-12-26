@@ -41,9 +41,11 @@ use serde::Serialize;
 use symphonia::core::io::{MediaSourceStream, ReadOnlySource};
 use symphonia::core::probe::Hint;
 
+use crate::artwork::Artwork;
 use crate::decode::{DecodeError, FileDecoder, MediaInfo};
 use crate::resample::Resampler;
 use crate::spatial::{speaker_at, PositionMap, Spread};
+use crate::tags::Tags;
 use crate::AudioBlock;
 
 /// Audio buffered before playback starts, and again after an underrun.
@@ -163,6 +165,8 @@ struct Shared {
     phase: Mutex<Phase>,
     station: Mutex<Option<String>>,
     title: Mutex<Option<String>>,
+    /// The tags and the cover in the audio itself, read when it connects.
+    tags: Mutex<(Arc<Tags>, Option<Artwork>)>,
     last_error: Mutex<Option<String>>,
     reconnects: AtomicU64,
     /// The thread has stopped: what is in the ring is all there will be.
@@ -209,6 +213,7 @@ impl NetStream {
             phase: Mutex::new(Phase::Connecting),
             station: Mutex::new(None),
             title: Mutex::new(None),
+            tags: Mutex::default(),
             last_error: Mutex::new(None),
             reconnects: AtomicU64::new(0),
             finished: AtomicBool::new(false),
@@ -262,6 +267,15 @@ impl NetStream {
 
     pub fn url(&self) -> &str {
         &self.url
+    }
+
+    /// The tags and the cover in the audio, read at the last connection.
+    pub fn tags(&self) -> (Arc<Tags>, Option<Artwork>) {
+        self.shared
+            .tags
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     fn buffered_frames(&self) -> usize {
@@ -503,6 +517,9 @@ impl Worker {
             hint.mime_type(&mime);
         }
         let decoder = FileDecoder::open_stream(mss, &hint).map_err(|e| e.to_string())?;
+        if let Ok(mut g) = self.shared.tags.lock() {
+            *g = (Arc::new(decoder.tags()), decoder.cover());
+        }
         Ok((conn.length, decoder))
     }
 

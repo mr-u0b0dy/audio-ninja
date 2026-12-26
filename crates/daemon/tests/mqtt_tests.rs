@@ -243,6 +243,51 @@ async fn test_changes_are_published_and_commands_obeyed() {
 }
 
 #[tokio::test]
+async fn test_the_track_and_its_cover_are_published() {
+    let fixture = |name: &str| {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        dir.join("../core/tests/fixtures").join(name)
+    };
+    let r = rig().await;
+    let broker = MockBroker::start(None).await;
+    r.connect(&broker).await;
+    broker.wait("audio-ninja/title", "None").await;
+    let load = |name| json!({ "file_path": fixture(name) });
+    r.api("POST", "/transport/load-file", load("cover.flac"))
+        .await;
+    broker.wait("audio-ninja/title", "Low Water").await;
+    broker.wait("audio-ninja/artist", "The Lowlands").await;
+    let attributes = &broker.retained()["audio-ninja/attributes"];
+    assert!(attributes.contains("\"media_album_name\":\"Tidal Lines\""));
+    let png = std::fs::read(fixture("cover.png")).unwrap();
+    broker
+        .until("cover", |b| {
+            b.raw("audio-ninja/cover").as_ref() == Some(&png)
+        })
+        .await;
+
+    broker
+        .wait("audio-ninja/cover/availability", "online")
+        .await;
+
+    // One without a cover takes the last one back.
+    r.api("POST", "/transport/load-file", load("tone-5.1.opus"))
+        .await;
+    broker.wait("audio-ninja/title", "tone-5.1").await;
+    broker
+        .until("no cover", |b| {
+            !b.retained().contains_key("audio-ninja/cover")
+        })
+        .await;
+    broker
+        .wait("audio-ninja/cover/availability", "offline")
+        .await;
+    let covers = broker.log().into_iter();
+    let covers = covers.filter(|m| m.topic == "audio-ninja/cover").count();
+    assert_eq!(covers, 3, "none, one, none");
+}
+
+#[tokio::test]
 async fn test_retained_and_bad_commands_do_nothing() {
     let r = rig().await;
     let broker = MockBroker::start(None).await;

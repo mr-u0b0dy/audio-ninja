@@ -15,6 +15,9 @@ and are covered by the project's licence.
 | `tone-5.1.opus` | Opus, 5.1 (mapping family 1) | Ogg |
 | `tone-alac.m4a` | ALAC | MP4 |
 | `tagged.flac`, `.mp3`, `.m4a`, `.ogg` | FLAC, MP3, AAC-LC, Vorbis | with title, artist, album and track number tags |
+| `cover.flac`, `.mp3`, `.m4a`, `.ogg` | the `tagged` files | with `cover.png` as the front cover; the FLAC and MP3 have a back cover before it |
+
+`cover.png` is a plain blue square, added to the files with Mutagen.
 
 Example: `ffmpeg -f lavfi -i sine=frequency=440:sample_rate=44100:duration=0.5 -f lavfi -i sine=frequency=660:sample_rate=44100:duration=0.5 -filter_complex "[0][1]amerge=inputs=2[a]" -map "[a]" -c:a libmp3lame -b:a 64k tone.mp3`
 

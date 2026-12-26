@@ -47,6 +47,9 @@ does the rest.
   file's name is used. IAMF files have no tags yet. The daemon reads tags in the background
   when it starts, and reads a folder's new files when you open it.
 
+- **Covers**: the picture in the file shows while the track plays, if it is a JPEG, PNG or WebP of at
+  most 8 MB and 5000 pixels a side. Pictures next to the file, such as `cover.jpg`, are not used.
+
 A folder on a drive that isn't plugged in shows as not available and comes back with the
 drive.
 

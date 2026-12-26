@@ -15,6 +15,7 @@ use audio_ninja::receiver::synced::db_to_percent;
 use serde_json::{json, Map, Value};
 
 use crate::audio_engine::{EngineSnapshot, PlayState};
+use crate::now_playing::NowPlaying;
 use crate::receivers::ReceiversView;
 
 /// The source that plays the queue.
@@ -46,6 +47,16 @@ impl Topics {
     /// `online`, or `offline`, which the broker sets when it loses the daemon.
     pub fn availability(&self) -> String {
         self.at("availability")
+    }
+
+    /// The picture itself, or nothing.
+    pub fn cover(&self) -> String {
+        self.at("cover")
+    }
+
+    /// Whether there is one.
+    pub fn cover_availability(&self) -> String {
+        self.at("cover/availability")
     }
 
     /// Everything a command can arrive on.
@@ -118,6 +129,7 @@ pub fn sources(inputs: impl IntoIterator<Item = String>) -> Vec<String> {
 pub struct Now<'a> {
     pub snap: &'a EngineSnapshot,
     pub receivers: &'a ReceiversView,
+    pub playing: &'a NowPlaying,
     /// The queue loaded what is loaded.
     pub from_queue: bool,
     pub sources: &'a [String],
@@ -154,9 +166,21 @@ impl Now<'_> {
         let volume = db_to_percent(self.snap.processing.volume_db);
         let source = self.source();
         let chosen = source.as_ref().filter(|s| self.sources.contains(s));
-        // Names are those of a media player's attributes. Titles and artwork
-        // belong here too, once the daemon has them for every source.
+        let NowPlaying {
+            title,
+            artist,
+            album,
+            ..
+        } = self.playing;
+        let text = |t: &Option<String>| match t {
+            Some(t) if !t.is_empty() => t.chars().take(MAX_STATE).collect(),
+            _ => UNKNOWN.to_string(),
+        };
+        // Named as a media player's attributes.
         let attributes = json!({
+            "media_title": title,
+            "media_artist": artist,
+            "media_album_name": album,
             "volume_level": f64::from(volume) / 100.0,
             "source": source,
             "source_list": self.sources,
@@ -164,6 +188,8 @@ impl Now<'_> {
         let mut out = BTreeMap::from([
             (t.at("state"), state.to_string()),
             (t.at("attributes"), attributes.to_string()),
+            (t.at("title"), text(title)),
+            (t.at("artist"), text(artist)),
             (t.at("volume"), volume.to_string()),
             (
                 t.at("source"),
@@ -220,6 +246,28 @@ pub fn discovery(t: &Topics, id: &str, sources: &[String], receivers: &Receivers
             "state_topic": t.at("state"),
             "json_attributes_topic": t.at("attributes"),
             "icon": "mdi:speaker-multiple",
+        }),
+    );
+    for (key, name, icon) in [
+        ("title", "Title", "mdi:music-note"),
+        ("artist", "Artist", "mdi:account-music"),
+    ] {
+        let rest = json!({ "state_topic": t.at(key), "icon": icon });
+        add(key, "sensor", name, rest);
+    }
+    // Without a cover the entity is unavailable: Home Assistant has no other
+    // way to show no picture. Some covers are PNG or WebP. The type can't
+    // follow the picture, and browsers go by what is in it.
+    let available = |topic: String| json!({ "topic": topic });
+    add(
+        "cover",
+        "image",
+        "Cover",
+        json!({
+            "image_topic": t.cover(),
+            "content_type": "image/jpeg",
+            "availability": [available(t.availability()), available(t.cover_availability())],
+            "availability_mode": "all",
         }),
     );
     for (key, name) in [("play", "Play"), ("pause", "Pause"), ("stop", "Stop")] {
@@ -312,7 +360,7 @@ pub fn discovery(t: &Topics, id: &str, sources: &[String], receivers: &Receivers
             "sw_version": version,
             "support_url": PROJECT_URL,
         },
-        "availability_topic": t.availability(),
+        "availability": [available(t.availability())],
         "qos": 1,
         "components": components,
     })
@@ -388,10 +436,12 @@ mod tests {
     fn test_states_when_nothing_is_loaded() {
         let snap = EngineSnapshot::default();
         let receivers = receivers(&snap);
+        let playing = NowPlaying::default();
         let sources = sources(["Line In".to_string()]);
         let now = Now {
             snap: &snap,
             receivers: &receivers,
+            playing: &playing,
             from_queue: false,
             sources: &sources,
         };
@@ -400,6 +450,7 @@ mod tests {
         assert_eq!(s["audio-ninja/state"], "stopped");
         assert_eq!(s["audio-ninja/volume"], "100");
         assert_eq!(s["audio-ninja/source"], "None");
+        assert_eq!(s["audio-ninja/title"], "None");
         assert_eq!(s["audio-ninja/receivers/dlna"], "OFF");
         let a: Value = serde_json::from_str(&s["audio-ninja/attributes"]).unwrap();
         assert_eq!(a["source"], Value::Null);
@@ -418,10 +469,16 @@ mod tests {
             ..Default::default()
         };
         let receivers = receivers(&snap);
+        let playing = NowPlaying {
+            title: Some("a".into()),
+            artist: Some("é".repeat(300)),
+            ..Default::default()
+        };
         let sources = sources([]);
         let mut now = Now {
             snap: &snap,
             receivers: &receivers,
+            playing: &playing,
             from_queue: false,
             sources: &sources,
         };
@@ -429,7 +486,9 @@ mod tests {
         let s = now.states(&t);
         assert_eq!(s["a/source"], "None");
         assert!(s["a/attributes"].contains("\"source\":\"File\""));
-        assert!(!s["a/attributes"].contains("music"), "no paths");
+        assert!(!s["a/attributes"].contains("/music"), "no paths");
+        assert_eq!(s["a/title"], "a");
+        assert_eq!(s["a/artist"].chars().count(), 255);
         assert_eq!(now.measurements(&t)["a/sync_error_ms"], "-1.23");
         now.from_queue = true;
         assert_eq!(now.states(&t)["a/source"], QUEUE_SOURCE);
@@ -439,6 +498,7 @@ mod tests {
     fn test_discovery_describes_every_state_and_command_topic() {
         let snap = EngineSnapshot::default();
         let receivers = receivers(&snap);
+        let playing = NowPlaying::default();
         let sources = sources([]);
         let t = Topics::new("audio-ninja");
         let d = discovery(&t, "audio_ninja_1234", &sources, &receivers);
@@ -446,10 +506,10 @@ mod tests {
         assert_eq!(d["origin"]["name"], "Audio Ninja");
         let url = d["origin"]["support_url"].as_str().unwrap();
         assert!(url.starts_with("https://"), "{url:?}");
-        assert_eq!(d["availability_topic"], "audio-ninja/availability");
+        assert_eq!(d["availability"][0]["topic"], "audio-ninja/availability");
         // What Home Assistant's documentation lists for MQTT discovery.
         // `media_player` is not in that list.
-        let known = ["sensor", "button", "number", "select", "switch"];
+        let known = ["sensor", "button", "image", "number", "select", "switch"];
         let components = d["components"].as_object().unwrap();
         let mut ids = std::collections::HashSet::new();
         let mut state_topics = Vec::new();
@@ -468,6 +528,7 @@ mod tests {
         let now = Now {
             snap: &snap,
             receivers: &receivers,
+            playing: &playing,
             from_queue: false,
             sources: &sources,
         };

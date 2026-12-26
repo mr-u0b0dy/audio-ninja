@@ -1395,6 +1395,11 @@ impl EngineThread {
         self.snap.stream = None;
         self.snap.load_seq += 1;
         self.snap.media = Some(media.clone());
+        (self.snap.tags, self.snap.cover) = match &source {
+            Source::File(d) => (Arc::new(d.tags()), d.cover()),
+            Source::Net(n) => n.tags(),
+            Source::Live(_) => Default::default(),
+        };
         self.snap.last_error = None;
         self.reset_levels();
 
@@ -2031,7 +2036,10 @@ impl EngineThread {
                 Source::File(_) | Source::Net(_) => None,
             };
             self.snap.stream = match &s.source {
-                Source::Net(n) => Some(n.status()),
+                Source::Net(n) => {
+                    (self.snap.tags, self.snap.cover) = n.tags();
+                    Some(n.status())
+                }
                 _ => None,
             };
             // The tone moves the master's counter; the file stays put.

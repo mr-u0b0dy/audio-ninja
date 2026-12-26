@@ -26,8 +26,8 @@ Assistant's birth message over retained discovery, and one device message over o
   connected, so the sampler does not run for nothing.
 - Setup file: optional `[mqtt]`, no version bump (as D3 and D6), with an old-format test. The password is in a
   file of its own (`mqtt-password`, owner-only), as the API token is, so nothing that shows the setup can show it.
-- Hook for I2: titles and artwork go into the attributes in `Now::states`; the attribute names are a media
-  player's already.
+- Titles and covers come from I2's `now_playing`: two sensors, attributes named as a media player's, and the
+  picture itself on `/cover`, since Home Assistant can't fetch it from the API without the token.
 
 ## Tests
 
