@@ -232,12 +232,11 @@ describe('the keyboard', () => {
     play();
     await open('#/settings');
     await screen.findByRole('button', { name: 'Try again' });
-    expect(await walk(18)).toEqual([
+    expect(await walk(17)).toEqual([
       'Skip to content',
       ...VIEWS,
       'This computer, connected. Choose a daemon',
       'Add a daemon',
-      'New code',
       'system',
       'Look again',
       // This daemon has no music library to show.

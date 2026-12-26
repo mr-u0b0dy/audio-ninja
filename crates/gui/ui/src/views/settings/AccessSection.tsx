@@ -53,40 +53,46 @@ export function AccessSection({ daemons }: { daemons: Daemons }) {
         <>
           <p>Only the computer it runs on can control Audio Ninja.</p>
           <p>
-            To let other devices in, start the daemon with <code>--bind 0.0.0.0</code>, or set{' '}
-            <code>bind</code> under <code>[api]</code> in its setup file. Do that only on a network
-            you trust.
+            To let other devices in, start the daemon with{' '}
+            <code className="settings__option">--bind 0.0.0.0</code>, or set <code>bind</code> under{' '}
+            <code>[api]</code> in its setup file. Do that only on a network you trust.
           </p>
         </>
       )}
-      {code && shown ? (
+      {live && open ? (
         <>
-          <CopyCode key={code} text={code} />
-          {unsaved ? <p>This code ends when the daemon stops, because it saves nothing.</p> : null}
+          {code && shown ? (
+            <>
+              <CopyCode key={code} text={code} />
+              {unsaved ? (
+                <p>This code ends when the daemon stops, because it saves nothing.</p>
+              ) : null}
+            </>
+          ) : code ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setShown(true);
+              }}
+            >
+              Show the code
+            </button>
+          ) : (
+            <p>
+              To see the code, run <code>audio-ninja token show</code> on that computer.
+            </p>
+          )}
+          <ConfirmButton
+            question="Every other phone, computer and browser that uses the code is signed out, and needs the new one."
+            confirm="Make a new code"
+            disabled={!live || action.busy}
+            onConfirm={renew}
+          >
+            New code
+          </ConfirmButton>
         </>
-      ) : code ? (
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setShown(true);
-          }}
-        >
-          Show the code
-        </button>
-      ) : (
-        <p>
-          To see the code, run <code>audio-ninja token show</code> on that computer.
-        </p>
-      )}
-      <ConfirmButton
-        question="Every other phone, computer and browser that uses the code is signed out, and needs the new one."
-        confirm="Make a new code"
-        disabled={!live || action.busy}
-        onConfirm={renew}
-      >
-        New code
-      </ConfirmButton>
+      ) : null}
     </Section>
   );
 }

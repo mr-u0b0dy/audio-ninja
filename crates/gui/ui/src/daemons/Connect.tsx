@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { SubmitEvent } from 'react';
 
 import { parseAddress, useDaemonState, useDaemonStore } from '../api';
 import { href, navigate } from '../shell/router';
@@ -13,10 +13,10 @@ import './daemons.css';
 /**
  * The pairing screen: an address and a code. The app shows it when the daemon wants its code, and
  * at `#/connect` to add another daemon. What is typed is tried first, so a mistake never
- * disconnects the daemon in use. K2 adds the QR code. With `header`, it is the first step of the
+ * disconnects the daemon in use. K2 adds the QR code. With `firstRun`, it is the first step of the
  * first setup, which goes on by itself once a daemon answers.
  */
-export function Connect({ header }: { header?: ReactNode }) {
+export function Connect({ firstRun = false }: { firstRun?: boolean }) {
   const store = useDaemonStore();
   const daemons = useDaemons();
   const refused = useDaemonState((s) =>
@@ -66,7 +66,7 @@ export function Connect({ header }: { header?: ReactNode }) {
       return;
     }
     daemons.use(daemon);
-    if (!header) leave();
+    if (!firstRun) leave();
   }
 
   const problemId = `${id}-problem`;
@@ -77,12 +77,12 @@ export function Connect({ header }: { header?: ReactNode }) {
 
   return (
     <main className="connect">
-      {header ?? <p className="app-name">Audio Ninja</p>}
+      {firstRun ? null : <p className="app-name">Audio Ninja</p>}
       <h1>Connect to your speakers</h1>
       <p className="connect__intro">
         This device and the computer running Audio Ninja need to be on the same network.
       </p>
-      {header && !refused && isThisComputer(store.daemon.address) ? (
+      {firstRun && !refused && isThisComputer(store.daemon.address) ? (
         <p>
           Nothing answers on this computer. To play from here, start <code>audio-ninja-daemon</code>
           : this goes on by itself. Or connect to another computer that runs it.
@@ -138,7 +138,7 @@ export function Connect({ header }: { header?: ReactNode }) {
           <button type="submit" className="button button--main" disabled={trying}>
             {trying ? 'Connecting…' : 'Connect'}
           </button>
-          {refused || header ? null : (
+          {refused || firstRun ? null : (
             <a className="button" href={href('settings', 'daemons')}>
               Cancel
             </a>
@@ -149,7 +149,7 @@ export function Connect({ header }: { header?: ReactNode }) {
       {daemons.known.some((d) => d.address !== daemons.current.address) ? (
         <section className="connect__known" aria-labelledby={`${id}-known`}>
           <h2 id={`${id}-known`}>Your daemons</h2>
-          <DaemonList daemons={daemons} {...(header ? {} : { onUse: leave })} />
+          <DaemonList daemons={daemons} {...(firstRun ? {} : { onUse: leave })} />
         </section>
       ) : null}
     </main>

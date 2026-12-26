@@ -1,11 +1,13 @@
+/* Sections differ a lot in height: columns pack them, a grid would leave holes. */
 .settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-6) var(--space-7);
+  columns: 2 320px;
+  column-gap: var(--space-7);
 }
 
 .settings__section {
   display: flex;
+  break-inside: avoid;
+  padding-bottom: var(--space-6);
   flex-direction: column;
   gap: var(--space-3);
   align-items: flex-start;
@@ -48,6 +50,15 @@
   width: 100%;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-row);
+}
+
+.settings__section p code {
+  overflow-wrap: anywhere;
+}
+
+/* "--bind" must not break after its first hyphen. */
+.settings__section .settings__option {
+  white-space: nowrap;
 }
 
 .settings__hint,

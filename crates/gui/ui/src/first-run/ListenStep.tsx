@@ -66,7 +66,8 @@ export function ListenStep() {
 
   const placeName = ({ sink_id, channel }: Schemas['Route']) => {
     const sink = sinks?.find((s) => s.id === sink_id);
-    const name = sink ? outputName(sink).text : sink_id;
+    // Its own name first: a narrow list cuts the end off.
+    const name = sink ? outputName(sink).text.split(' · ').reverse().join(' · ') : sink_id;
     return (sink?.capabilities.max_channels ?? 1) > 1 ? `${name}, channel ${channel + 1}` : name;
   };
   const places = manual ? (routes ?? []) : [];

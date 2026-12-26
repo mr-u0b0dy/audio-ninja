@@ -74,17 +74,24 @@ describe('Phones and other computers', () => {
       await access.findByText('Only the computer it runs on can control Audio Ninja.'),
     ).toBeInTheDocument();
     expect(access.getByText(/--bind 0.0.0.0/)).toBeInTheDocument();
-    expect(access.getByText(/audio-ninja token show/)).toBeInTheDocument();
+    // Nobody needs the code then.
+    expect(access.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('knows from the daemon that others can get in', async () => {
+  const reachable = () => {
     daemon.on('GET /dlna', () => ({
       body: { enabled: true, network_reachable: true, renderers: [] },
     }));
+  };
+
+  it('knows from the daemon that others can get in, and where their code is', async () => {
+    reachable();
     open();
+    const access = await section(title);
     expect(
-      await (await section(title)).findByText(/Phones and computers on this network can control/),
+      await access.findByText(/Phones and computers on this network can control/),
     ).toBeInTheDocument();
+    expect(access.getByText(/audio-ninja token show/)).toBeInTheDocument();
   });
 
   it('shows and copies the code this device has', async () => {
@@ -111,9 +118,7 @@ describe('Phones and other computers', () => {
     });
     const store = open({ address: 'http://192.168.1.20:8080', token: 's3cret' });
     const access = await section(title);
-    await waitFor(() => {
-      expect(access.getByRole('button', { name: 'New code' })).toBeEnabled();
-    });
+    expect(await access.findByRole('button', { name: 'New code' })).toBeEnabled();
     await user.click(access.getByRole('button', { name: 'New code' }));
     expect(daemon.token).toBe('s3cret');
     expect(access.getByRole('alert')).toHaveTextContent('is signed out');
@@ -127,12 +132,11 @@ describe('Phones and other computers', () => {
   });
 
   it('warns when a new code is not kept, and says when none was made', async () => {
+    reachable();
     daemon.on('POST /auth/token/rotate', () => ({ status: 500, body: { error: 'disk full' } }));
     const store = open();
     const access = await section(title);
-    await waitFor(() => {
-      expect(access.getByRole('button', { name: 'New code' })).toBeEnabled();
-    });
+    expect(await access.findByRole('button', { name: 'New code' })).toBeEnabled();
     const renew = async () => {
       await user.click(access.getByRole('button', { name: 'New code' }));
       await user.click(access.getByRole('button', { name: 'Make a new code' }));

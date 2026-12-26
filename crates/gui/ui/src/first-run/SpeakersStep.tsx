@@ -22,6 +22,7 @@ export function SpeakersStep() {
   const sinksProblem = useDaemonState((s) => s.problems.sinkList);
   const defaultSink = useDaemonState((s) => s.sinks?.default_sink);
   const listeners = useDaemonState((s) => s.sinks?.listeners);
+  const replaces = useDaemonState((s) => Boolean(s.layout?.speakers.length));
   const presets = useRead(readPresets);
   const { busy, problem, run, dismiss } = useAction();
   const [outputId, setOutputId] = useState<string | null>(null);
@@ -110,26 +111,29 @@ export function SpeakersStep() {
       }
     >
       {problem ? <ErrorBanner onDismiss={dismiss}>{problem}</ErrorBanner> : null}
-      <fieldset className="first-run__outputs">
-        <legend>Found on this computer and network</legend>
-        {choices.map((choice) => (
-          <label key={choice.id} className="first-run__output">
-            <input
-              type="radio"
-              name={`${id}-output`}
-              checked={choice === output}
-              onChange={() => {
-                setOutputId(choice.id);
-                setPresetId(null);
-              }}
-            />
-            <span>
-              <span className="first-run__name">{choice.name}</span>
-              <span className="first-run__detail">{choice.detail}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {/* WebKit counts the legend's height twice where a fieldset is a flex item itself. */}
+      <div>
+        <fieldset className="first-run__outputs">
+          <legend>Found on this computer and network</legend>
+          {choices.map((choice) => (
+            <label key={choice.id} className="first-run__output">
+              <input
+                type="radio"
+                name={`${id}-output`}
+                checked={choice === output}
+                onChange={() => {
+                  setOutputId(choice.id);
+                  setPresetId(null);
+                }}
+              />
+              <span>
+                <span className="first-run__name">{choice.name}</span>
+                <span className="first-run__detail">{choice.detail}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
       {choosing && preset ? (
         <div className="field">
           <label htmlFor={`${id}-layout`}>Layout</label>
@@ -155,6 +159,11 @@ export function SpeakersStep() {
             later.
           </p>
         </div>
+      ) : null}
+      {replaces ? (
+        <p className="first-run__detail">
+          This replaces the speakers and the wiring in use now. Saved layouts stay.
+        </p>
       ) : null}
       <div className="first-run__buttons">
         <button

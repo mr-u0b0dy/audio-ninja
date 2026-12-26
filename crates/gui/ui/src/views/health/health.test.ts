@@ -64,10 +64,12 @@ describe('the rows', () => {
         status: 'In sync',
         tone: 'ok',
       },
-      { output: 'Snapcast · den-pi', plays: 'SL', syncMs: 0.8, dropouts: 2, status: 'In sync' },
+      // Its number would only say that the daemon sends on time.
+      { output: 'Snapcast · den-pi', plays: 'SL', syncMs: null, dropouts: 2, status: 'Playing' },
     ]);
-    expect(summarize(rows, true)).toBe('Everything is in sync.');
-    expect(totals(rows)).toEqual({ worstMs: 0.8, dropouts: 2 });
+    expect(summarize(rows, true)).toBe('Nothing needs attention.');
+    expect(summarize(rows.slice(0, 1), true)).toBe('Everything is in sync.');
+    expect(totals(rows)).toEqual({ worstMs: 0.1, dropouts: 2 });
   });
 
   it('have no numbers while nothing is open or playing', () => {
@@ -100,11 +102,13 @@ describe('the rows', () => {
     const rows = healthRows(
       source({
         sinks: [hdmi, away],
-        routes: [route('FL', 'cpal:gone'), route('FR', den.id)],
+        routes: [route('FL', 'rtp:gone'), route('FR', den.id)],
+        // The daemon goes on sending to where a speaker was.
+        counters: { active: [openSink('rtp:gone')], listeners: [] },
       }),
     );
     expect(rows).toMatchObject([
-      { output: 'gone', plays: 'FL', status: 'Not found', trouble: 'missing', fix: true },
+      { output: 'gone', plays: 'FL', status: 'Not found', latency: null, dropouts: null },
       { output: 'Snapcast · den-pi', status: 'Not connected', trouble: 'away', fix: true },
       { output: 'Not wired', plays: 'SL', status: 'Silent', trouble: 'silent', fix: true },
     ]);
@@ -213,7 +217,7 @@ it('notes the problems that belong to no output', () => {
   const transport = { last_error: 'the disk is gone' } as Schemas['PlaybackStatus'];
   const config = { stored: { warnings: ['unknown key "x"'] } } as unknown as Schemas['ConfigEvent'];
   expect(notesOf(transport, config)).toEqual([
-    'The last problem while playing: the disk is gone.',
+    'The last problem: the disk is gone.',
     'Setup file: unknown key "x"',
   ]);
   expect(notesOf(undefined, undefined)).toEqual([]);

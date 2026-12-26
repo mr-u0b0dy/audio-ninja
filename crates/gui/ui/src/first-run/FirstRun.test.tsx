@@ -110,13 +110,13 @@ describe('the first setup', () => {
     expect(await screen.findByRole('radio', { name: /2 network speakers/ })).toBeChecked();
     await user.click(button('Continue with Stereo'));
     const where = await screen.findByRole('combobox', { name: 'Where Front left plays' });
-    expect(where).toHaveDisplayValue('Snapcast · shelf');
-    await user.selectOptions(where, 'Snapcast · desk');
+    expect(where).toHaveDisplayValue('shelf · Snapcast');
+    await user.selectOptions(where, 'desk · Snapcast');
     await waitFor(() => {
-      expect(where).toHaveDisplayValue('Snapcast · desk');
+      expect(where).toHaveDisplayValue('desk · Snapcast');
     });
     expect(screen.getByRole('combobox', { name: 'Where Front right plays' })).toHaveDisplayValue(
-      'Snapcast · shelf',
+      'shelf · Snapcast',
     );
   });
 
@@ -183,5 +183,6 @@ describe('the first setup', () => {
     open();
     await user.click(await screen.findByRole('link', { name: 'Set up the speakers again' }));
     await heading('Where should the sound come out?');
+    expect(await screen.findByText(/This replaces the speakers/)).toBeInTheDocument();
   });
 });

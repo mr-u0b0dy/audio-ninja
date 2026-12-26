@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../api';
 import { Connect } from '../daemons/Connect';
+import { LiveRoomPlan } from '../room/LiveRoomPlan';
 import { ConnectionBanner } from '../shell/ConnectionBanner';
 import { href, navigate, useRoute } from '../shell/router';
 import { browserStorage } from '../storage';
@@ -17,6 +18,7 @@ const STEPS = [
   { id: 'listen', label: 'Hear it' },
   { id: 'play', label: 'Play something' },
 ] as const;
+const RETRY_MS = 3_000;
 type StepId = (typeof STEPS)[number]['id'];
 
 /**
@@ -35,6 +37,19 @@ export function FirstRun() {
   useEffect(() => {
     document.title = 'Set up · Audio Ninja';
   }, []);
+
+  // Someone is starting the daemon right now: don't let them wait for the next try.
+  const away = useDaemonState((s) => s.connection.phase === 'retrying');
+  const waiting = away && step === 'connect';
+  useEffect(() => {
+    if (!waiting) return;
+    const tries = setInterval(() => {
+      store.retryNow();
+    }, RETRY_MS);
+    return () => {
+      clearInterval(tries);
+    };
+  }, [waiting, store]);
 
   // Connected: on to the speakers, or into the app when someone has chosen them before.
   const next =
@@ -57,7 +72,12 @@ export function FirstRun() {
   );
   if (step === 'connect') {
     // A daemon that starts wanting its code gets a form that says so.
-    return <Connect key={String(refused)} header={header} />;
+    return (
+      <div className="first-run">
+        {header}
+        <Connect key={String(refused)} firstRun />
+      </div>
+    );
   }
   return (
     <div className="first-run">
@@ -97,6 +117,7 @@ function PlayStep() {
     <Step
       title="Your speakers are ready"
       intro="Pick a file, a station or a phone to play from. You can change all of this any time: the speakers in Room, the rest in Settings."
+      aside={<LiveRoomPlan />}
     >
       <div className="first-run__buttons">
         <a className="button button--main" href={href('sources')}>

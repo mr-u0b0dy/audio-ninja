@@ -143,8 +143,9 @@ describe('Health', () => {
     daemon.topics.transport = { ...daemon.topics.transport, last_error: 'the output went away' };
     open();
     expect(await screen.findByRole('list', { name: 'Problems' })).toHaveTextContent(
-      'The last problem while playing: the output went away.',
+      'The last problem: the output went away.',
     );
+    expect(screen.getByText('The outputs are fine, but something went wrong:')).toBeInTheDocument();
   });
 
   it('says why it has nothing, and tries again', async () => {

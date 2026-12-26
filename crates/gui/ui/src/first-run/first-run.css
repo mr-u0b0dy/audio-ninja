@@ -74,9 +74,6 @@
 }
 
 .first-run__outputs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   padding: 0;
   margin: 0;
   border: 0;
@@ -98,6 +95,10 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-control);
   cursor: pointer;
+}
+
+.first-run__output + .first-run__output {
+  margin-top: var(--space-2);
 }
 
 .first-run__output:has(input:checked) {
@@ -151,7 +152,7 @@
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-height: 56px;
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
   border-bottom: var(--border-width) solid var(--line);
 }
 
@@ -160,11 +161,12 @@
 }
 
 .first-run__speakers select {
-  flex: 0 1 240px;
+  flex: 0 1 280px;
 }
 
-.connect .first-run__header {
-  padding: 0 0 var(--space-4);
+.first-run .connect {
+  width: 100%;
+  min-height: 0;
 }
 
 @media (max-width: 1023px) {
@@ -187,6 +189,7 @@
 
   .first-run__steps {
     flex: 1 1 100%;
+    gap: var(--space-2) var(--space-3);
     order: 1;
     font-size: var(--text-13);
   }
@@ -197,6 +200,14 @@
 
   .first-run__step {
     padding: var(--space-3) 20px var(--space-6);
+  }
+
+  .first-run__speakers .first-run__name {
+    flex: 1 1 100%;
+  }
+
+  .first-run__speakers select {
+    flex: 1 1 180px;
   }
 
   .first-run h1 {

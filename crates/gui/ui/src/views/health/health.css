@@ -34,7 +34,8 @@
   color: var(--muted);
 }
 
-.health__tile dd {
+.health__tile dd,
+p.health__hint {
   margin: 0;
 }
 

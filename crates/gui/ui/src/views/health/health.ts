@@ -27,6 +27,8 @@ export interface HealthRow {
   /** How far it is from the shared clock, without a sign. */
   syncMs: number | null;
   dropouts: number | null;
+  /** It keeps time by itself and doesn't say how well. */
+  unreported?: boolean;
   /** In words: "In sync", "Not found". */
   status: string;
   tone: 'ok' | 'quiet' | 'zone' | 'attention';
@@ -49,6 +51,12 @@ export interface HealthSource {
   playing: boolean;
 }
 
+/**
+ * Outputs whose clock the daemon hears back from. Network speakers follow its clock by themselves
+ * and don't report how well: for them its number only says that it sends on time.
+ */
+const MEASURED: readonly Schemas['SinkInfo']['kind'][] = ['local_device', 'null'];
+
 /** `cpal:HDMI 1` without its prefix. */
 const plainId = (id: string) => id.replace(/^[a-z0-9]+:/, '') || id;
 
@@ -62,23 +70,32 @@ export function healthRows(source: HealthSource): HealthRow[] {
   const rows: HealthRow[] = [];
 
   /** An output of the room: in time with the others, to the sample. */
-  const room = (id: string, plays: string, bad?: Pick<WiredSpeaker, 'state' | 'problem'>) => {
+  const room = (
+    id: string,
+    plays: string,
+    bad?: Pick<WiredSpeaker, 'state' | 'problem'>,
+  ): HealthRow => {
     const sink = open(id);
+    const kind = sinks.find((s) => s.id === id)?.kind;
     const base = {
       key: id,
       output: nameOf(id),
       plays,
       latency: sink ? ms(sink.total_latency_ms) : null,
-      syncMs: errorOf(sink, playing),
+      syncMs: kind && MEASURED.includes(kind) ? errorOf(sink, playing) : null,
       dropouts: sink?.underruns ?? null,
+      unreported: kind !== undefined && !MEASURED.includes(kind),
       details: detailsOf(sink),
       fix: false,
       trouble: null,
     };
     if (bad?.problem) {
       const trouble = bad.state === 'missing' ? 'missing' : awayOrOther(bad.problem);
-      const status = trouble === 'missing' ? 'Not found' : bad.problem;
-      return { ...base, status, tone: 'attention', trouble, fix: true } as const;
+      return {
+        ...none(id, base.output, plays),
+        status: trouble === 'missing' ? 'Not found' : bad.problem,
+        trouble,
+      };
     }
     if (base.syncMs === null) {
       return { ...base, status: sink && playing ? 'Playing' : 'Ready', tone: 'quiet' } as const;
@@ -133,12 +150,12 @@ export function healthRows(source: HealthSource): HealthRow[] {
       plays: 'Stereo zone',
       latency: describeDelay(renderer?.latency_ms ?? stream?.latency_ms),
       syncMs: null,
-      dropouts: open(id)?.underruns ?? null,
+      dropouts: problem ? null : (open(id)?.underruns ?? null),
       status: problem ?? 'Stereo zone, looser sync',
       tone: problem ? 'attention' : 'zone',
       trouble: !problem ? null : sink ? awayOrOther(problem) : 'missing',
       fix: problem !== null,
-      details: detailsOf(open(id)),
+      details: problem ? [] : detailsOf(open(id)),
     });
   }
 
@@ -230,12 +247,13 @@ const TROUBLES: Record<Trouble, (n: number) => string> = {
   other: (n) => (n === 1 ? 'reports a problem' : 'report a problem'),
 };
 
-/** "Two outputs need attention: one isn’t found, one is out of sync." */
-export function summarize(rows: readonly HealthRow[], playing: boolean): string {
+/** "Two things need attention: one isn’t found, one is out of sync." `notes`: how many follow it. */
+export function summarize(rows: readonly HealthRow[], playing: boolean, notes = 0): string {
   const bad = rows.flatMap((r) => (r.trouble ? [r.trouble] : []));
   if (bad.length === 0) {
+    if (notes) return 'The outputs are fine, but something went wrong:';
     if (!playing) return 'Nothing needs attention. Sync is measured while something plays.';
-    return rows.some((r) => r.syncMs !== null)
+    return rows.some((r) => r.syncMs !== null) && !rows.some((r) => r.unreported)
       ? 'Everything is in sync.'
       : 'Nothing needs attention.';
   }
@@ -286,7 +304,7 @@ export function notesOf(
   config: DaemonState['config'],
 ): string[] {
   return [
-    ...(transport?.last_error ? [`The last problem while playing: ${transport.last_error}.`] : []),
+    ...(transport?.last_error ? [`The last problem: ${transport.last_error}.`] : []),
     ...(config?.stored?.warnings ?? []).map((w) => `Setup file: ${w}`),
   ];
 }

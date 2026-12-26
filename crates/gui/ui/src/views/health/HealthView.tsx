@@ -24,12 +24,18 @@ import { makeReport } from './report';
 import { usePolled } from './usePolled';
 import './health.css';
 
-const readDaemon = (api: ApiClient) => api.get('/stats/daemon');
+/** The daemon counts its CPU time since the last answer, so the first one says nothing. */
+const readDaemon = async (api: ApiClient) => {
+  await api.get('/stats/daemon');
+  await new Promise((done) => setTimeout(done, CPU_OVER_MS));
+  return api.get('/stats/daemon');
+};
 const readRenderers = (api: ApiClient) => api.get('/dlna');
 const readStreams = (api: ApiClient) => api.get('/streams');
 
 const COUNTERS_MS = 2_000;
 const DAEMON_MS = 5_000;
+const CPU_OVER_MS = 500;
 
 export function HealthView() {
   const store = useDaemonStore();
@@ -122,7 +128,9 @@ export function HealthView() {
         }
       >
         <p className="health__summary">
-          {live ? summarize(rows, playing) : 'This is how it was when the daemon last answered.'}
+          {live
+            ? summarize(rows, playing, notes.length)
+            : 'This is how it was when the daemon last answered.'}
         </p>
         {notes.length ? (
           <ul className="health__notes" aria-label="Problems">
@@ -163,6 +171,12 @@ export function HealthView() {
         ) : (
           <HealthTable rows={rows} />
         )}
+        {rows.some((r) => r.unreported) ? (
+          <p className="health__hint">
+            Network speakers keep time with the daemon’s clock by themselves. They don’t report how
+            close they are, so no sync error is shown for them.
+          </p>
+        ) : null}
       </View>
     </>
   );
@@ -181,7 +195,7 @@ function Tile({ title, value, hint }: { title: string; value: string | null; hin
 /** The daemon measures itself only on Linux, and answers zeros elsewhere. */
 function DaemonTile() {
   const { data } = usePolled(readDaemon, DAEMON_MS);
-  if (!data) return <Tile title="Daemon" value={null} hint="Not read yet" />;
+  if (!data) return <Tile title="Daemon" value={null} hint="Measuring" />;
   const up = `up ${describeUptime(data.uptime_secs)}`;
   if (data.memory_mb === 0) {
     return (
