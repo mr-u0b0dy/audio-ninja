@@ -11,7 +11,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use audio_ninja::listener::{ListenerMix, ListenerRequest};
+use audio_ninja::listener::{ListenerMix, ListenerRequest, RenderMode};
 use audio_ninja::sink::rtp::{self, Listener, RtpServer};
 use audio_ninja::sink::{time_origin, SinkShared, SpeakerSink};
 use audio_ninja::{AudioBlock, SpeakerDescriptor};
@@ -114,17 +114,20 @@ impl Listeners {
         }
     }
 
-    /// Send everyone their mix of `bed`, due at `pts`; `finish` works on each
-    /// mix before it goes out.
+    /// Send everyone what they ask for, due at `pts`: a mix of `bed`, or one
+    /// channel of `room`, which is the bed as the room's speakers play it.
+    /// `finish` works on each block before it goes out.
     pub(super) fn write(
         &mut self,
         bed: &AudioBlock,
+        room: &AudioBlock,
         pts: i64,
         scratch: &mut Vec<f32>,
         finish: impl Fn(&mut AudioBlock),
     ) {
         for m in &mut self.mixes {
-            m.mix.process(bed, &mut m.block);
+            let from = if m.request.mode.is_mix() { bed } else { room };
+            m.mix.process(from, &mut m.block);
             finish(&mut m.block);
             for f in &mut self.feeds {
                 if f.listener.request == m.request {
@@ -132,6 +135,13 @@ impl Listeners {
                 }
             }
         }
+    }
+
+    /// Whether somebody asks for the channel of layout speaker `id`.
+    pub(super) fn plays(&self, id: &str) -> bool {
+        self.feeds
+            .iter()
+            .any(|f| matches!(&f.listener.request.mode, RenderMode::Channel(c) if c == id))
     }
 
     /// Whether speaker `id` hears what it asked for; `None` if it is not fed.

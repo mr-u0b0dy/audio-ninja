@@ -7,11 +7,15 @@
 //! commands go in over a channel and state comes back as an [`EngineSnapshot`].
 //!
 //! ```text
-//! FileDecoder → meter(in) → ReferenceRenderer ─┬─ auto:   default sink
-//!                     (or the test tone)       └─ manual: ChannelRouter
+//! FileDecoder → meter(in) → ReferenceRenderer → bass ─┬─ auto:   default sink
+//!                     (or the test tone)              └─ manual: ChannelRouter
 //!                                                         (trim, delay) → one block per sink
 //!     → rtrb ring per sink → consumer (cpal callback | null thread)
 //! ```
+//!
+//! Bass management ([`audio_ninja::bass`]) needs a layout and works on the
+//! room's copy of the bed (below), after the volume. Stereo zones and
+//! listeners' mixes are made from the bed as it was before.
 //!
 //! The renderer places the content's channels by position onto the *bed*: one
 //! channel per layout speaker, or per channel of the sink when there is no
@@ -33,6 +37,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use audio_ninja::bass::{BassPlan, BassStage, BedSpeaker};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{FileDecoder, MediaInfo};
 use audio_ninja::layout::Label;
@@ -49,15 +54,16 @@ use audio_ninja::sink::{
     default_sink_id, open_sink_with_channels, probe_sink, probe_wired, rtp, SinkKind, SpeakerSink,
 };
 use audio_ninja::spatial::{
-    auto_channels, labels_for_count, room_labels, speakers_for_count, PositionMap, Spread,
+    auto_channels, labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap,
+    Spread,
 };
 use audio_ninja::{AudioBlock, SpeakerDescriptor, SpeakerLayout};
 use tracing::{info, warn};
 
 pub use handle::{
-    AudioEngine, AudioEngineHandle, ControlError, EngineSnapshot, LatencyStageMs, ListenerStatus,
-    LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan, SinkStatus,
-    SpeakerLevel, TapData,
+    AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, LatencyStageMs,
+    ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan,
+    SinkStatus, SpeakerLevel, TapData,
 };
 use handle::{Command, Reply};
 use listeners::{Bed, Listeners};
@@ -256,11 +262,16 @@ struct EngineThread {
     /// The auto sink's channel for each layout speaker, and as a map.
     auto_channels: Vec<Option<usize>>,
     auto_wiring: PositionMap,
-    /// Folds the bed onto the auto sink while stereo zones need the whole
-    /// bed; otherwise the renderer places content on that sink itself.
+    /// Folds the bed onto the speakers the auto sink reaches while stereo
+    /// zones or listeners need the whole bed; otherwise the renderer places
+    /// content on those itself.
     sink_fold: Option<PositionMap>,
+    folded: AudioBlock,
     /// The bed is in the auto sink's channel order, not the layout's.
     bed_for_sink: bool,
+    bass: BassStage,
+    /// The bed after bass management: what the room's speakers play.
+    managed: AudioBlock,
     outputs: Option<Outputs>,
     session: Option<Session>,
     tone: Option<Tone>,
@@ -311,7 +322,10 @@ impl EngineThread {
             auto_channels: Vec::new(),
             auto_wiring: PositionMap::by_index(0, 0),
             sink_fold: None,
+            folded: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             bed_for_sink: false,
+            bass: BassStage::default(),
+            managed: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             outputs: None,
             session: None,
             tone: None,
@@ -421,6 +435,10 @@ impl EngineThread {
                 if ears {
                     self.mix_for_listeners(false);
                 }
+            }
+            Command::SetBass(settings) => {
+                self.snap.bass.settings = settings;
+                self.place_session();
             }
             Command::SetLayout(speakers, zone_gains, reply) => {
                 let r = self.set_layout(speakers, zone_gains);
@@ -813,8 +831,17 @@ impl EngineThread {
     }
 
     /// Tell the session's renderer where its channels go: onto the layout's
-    /// speakers, or without a layout onto the sink's channels.
+    /// speakers, or without a layout onto the sink's channels. Bass management
+    /// follows.
     fn place_session(&mut self) {
+        self.snap.bass.plays_on.clear();
+        self.snap.bass.crossed_over.clear();
+        let silent: Vec<String> = self
+            .room
+            .iter()
+            .filter(|s| !self.has_output(s))
+            .map(|s| s.id.clone())
+            .collect();
         let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
             return;
         };
@@ -835,18 +862,59 @@ impl EngineThread {
                 .unzip();
             if o.mixes_layout() {
                 // Stereo zones and listeners get the whole layout all the same: then the
-                // bed is that, and the sink's copy is folded.
+                // bed is that, and the room's copy is folded. The subwoofers'
+                // channels stay: bass management knows which of them play.
                 let own = room_labels(&self.room);
-                let fold = PositionMap::new(&own, &reached, Spread::Front);
-                self.sink_fold = Some(fold.rewired(&channels, sink));
+                let (mains, places): (Vec<_>, Vec<_>) = self
+                    .room
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, s)| !s.is_subwoofer() && self.auto_channels[*i].is_some())
+                    .map(|(i, s)| (s.clone(), i))
+                    .unzip();
+                let mut fold = PositionMap::new(&own, &mains, Spread::Front)
+                    .rewired(&places, self.room.len() + 1);
+                for (i, s) in self.room.iter().enumerate() {
+                    let asked = o.listeners.plays(&s.id) && !places.contains(&i);
+                    if s.is_subwoofer() || asked {
+                        fold = fold.with_direct(i, i);
+                    }
+                }
+                // The LFE's own channel, in a layout without a subwoofer.
+                self.sink_fold = Some(fold.with_direct(self.room.len(), self.room.len()));
             } else {
                 speakers = reached;
                 wires = Some((channels, sink));
             }
         }
+        let bass_speakers: Vec<BedSpeaker> = speakers
+            .iter()
+            .enumerate()
+            .map(|(i, s)| BedSpeaker {
+                speaker: s.clone(),
+                channel: wires.as_ref().map_or(i, |(channels, _)| channels[i]),
+                plays: !silent.contains(&s.id),
+            })
+            .collect();
+        // Without a subwoofer the LFE gets a channel of its own after the
+        // others, for bass management to find it a place.
+        let mut lfe_channel = None;
+        if !speakers.is_empty() && !speakers.iter().any(SpeakerDescriptor::is_subwoofer) {
+            let extra = wires.as_ref().map_or(speakers.len(), |(_, sink)| *sink);
+            lfe_channel = Some(extra);
+            if let Some((channels, sink)) = &mut wires {
+                channels.push(extra);
+                *sink += 1;
+            }
+        }
         let place = |labels: &[Label], channels: usize, spread: Spread| {
             if speakers.is_empty() {
                 return PositionMap::for_sink(labels, channels, auto_sink.unwrap_or(2), spread);
+            }
+            let mut speakers = speakers.clone();
+            // Channels without a known meaning have no LFE among them.
+            if lfe_channel.is_some() && labels.len() == channels {
+                speakers.push(speaker_at(Label::Lfe(1)));
             }
             let map = PositionMap::for_room(labels, channels, &speakers, spread);
             match &wires {
@@ -866,13 +934,51 @@ impl EngineThread {
         // Glide only while playing, not under a layout switch's own fade, and
         // only between beds that mean the same.
         let for_sink = wires.is_some();
-        if self.snap.state != PlayState::Playing
-            || self.fade != Fade::None
-            || self.bed_for_sink != for_sink
-        {
+        let glide = self.snap.state == PlayState::Playing
+            && self.fade == Fade::None
+            && self.bed_for_sink == for_sink;
+        if !glide {
             s.renderer.settle_placement();
         }
         self.bed_for_sink = for_sink;
+
+        // Headphones on the room's own output get the whole sound.
+        let managed = !self.room.is_empty() && !self.snap.processing.binaural;
+        let plan = managed.then(|| {
+            BassPlan::new(
+                &self.snap.bass.settings,
+                &bass_speakers,
+                lfe_channel,
+                o.rate,
+            )
+        });
+        if let Some(plan) = &plan {
+            let ids = |channels: &mut dyn Iterator<Item = usize>| {
+                let id = |c| {
+                    let s = bass_speakers.iter().find(|s| s.channel == c)?;
+                    Some(s.speaker.id.clone())
+                };
+                channels.filter_map(id).collect()
+            };
+            self.snap.bass.plays_on = ids(&mut plan.bass_channels());
+            self.snap.bass.crossed_over = ids(&mut plan.crossed_channels());
+        }
+        self.bass.set(plan, glide);
+    }
+
+    /// Whether something plays `speaker`'s channel of the bed: its route, the
+    /// auto sink, or a network speaker that asks for it.
+    fn has_output(&self, speaker: &SpeakerDescriptor) -> bool {
+        let Some(o) = &self.outputs else {
+            return false;
+        };
+        let wired = if o.router.is_none() && o.routed > 0 {
+            let index = self.layout.iter().position(|id| *id == speaker.id);
+            index.is_some_and(|i| self.auto_channels.get(i).copied().flatten().is_some())
+        } else {
+            self.routes.iter().any(|r| r.speaker_id == speaker.id)
+        };
+        wired || o.listeners.plays(&speaker.id)
     }
 
     /// Work out which channel of the auto sink each layout speaker plays on.
@@ -1227,6 +1333,7 @@ impl EngineThread {
             at_end: false,
         });
         self.place_session();
+        self.bass.reset();
         Ok(media)
     }
 
@@ -1328,6 +1435,7 @@ impl EngineThread {
             o.set_draining(false);
         }
         self.match_session_rate();
+        self.bass.reset();
         let s = self.session.as_mut().unwrap();
         s.played_base = played;
         s.seek_base = actual;
@@ -1625,12 +1733,26 @@ impl EngineThread {
             Fade::Out(done) => Some(done),
             _ => None,
         };
+        // A test tone or a measuring signal is for the bare speaker.
+        let room = if self.tone.is_some() {
+            rendered
+        } else {
+            let bed = match &self.sink_fold {
+                Some(fold) => {
+                    fold.process(rendered, &mut self.folded);
+                    &self.folded
+                }
+                None => rendered,
+            };
+            self.bass.process(bed, &mut self.managed);
+            &self.managed
+        };
 
         match &mut o.router {
             Some(router) => {
                 // A signal plan measures the bare speakers.
                 router.set_bypass(self.tone.as_ref().is_some_and(|t| t.program.is_some()));
-                router.process(rendered, &mut o.blocks);
+                router.process(room, &mut o.blocks);
                 if let Some(done) = fading {
                     for b in &mut o.blocks {
                         fade_block(b, done, fade_total, false);
@@ -1652,10 +1774,11 @@ impl EngineThread {
                 o.blocks
                     .resize_with(1, || AudioBlock::silence(0, 0, o.rate));
                 let fitted = &mut o.blocks[0];
-                match (&self.tone, &self.sink_fold) {
-                    (Some(_), _) => self.auto_wiring.process(rendered, fitted),
-                    (None, Some(fold)) => fold.process(rendered, fitted),
-                    (None, None) => fitted.clone_from(rendered),
+                if self.tone.is_some() || self.sink_fold.is_some() {
+                    self.auto_wiring.process(room, fitted);
+                } else {
+                    fitted.sample_rate = room.sample_rate;
+                    fitted.channels.clone_from(&room.channels);
                 }
                 fitted.channels.resize_with(channels, || vec![0.0; frames]);
                 if let Some(done) = fading {
@@ -1693,7 +1816,7 @@ impl EngineThread {
         // copy of it in the microphone.
         let measuring = self.tone.as_ref().is_some_and(|t| t.program.is_some());
         o.listeners
-            .write(rendered, pts, &mut self.interleaved, |block| {
+            .write(rendered, room, pts, &mut self.interleaved, |block| {
                 if measuring {
                     block.channels.iter_mut().for_each(|c| c.fill(0.0));
                 } else if let Some(done) = fading {

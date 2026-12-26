@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+use audio_ninja::bass::BassSettings;
 use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
 use audio_ninja::listener::RenderMode;
@@ -73,6 +74,7 @@ pub enum Command {
     Stop,
     Seek(u64),
     SetProcessing(ProcessingConfig),
+    SetBass(BassSettings),
     /// The layout's speakers, and each one's stereo-zone fold.
     SetLayout(Vec<SpeakerDescriptor>, Vec<(f32, f32)>, Reply<()>),
     /// Layout and routes together, without a click while playing.
@@ -168,6 +170,18 @@ pub struct LatencyStageMs {
     pub ms: f64,
 }
 
+/// Bass management: what is set, and what it does now.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct BassStatus {
+    pub settings: BassSettings,
+    /// Speakers that play the LFE and the small speakers' bass. Empty when
+    /// nothing is loaded, there is no layout, the room plays the headphone
+    /// render, or no speaker can take them.
+    pub plays_on: Vec<String>,
+    /// Small speakers whose bass goes to those.
+    pub crossed_over: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SpeakerLevel {
     pub speaker_id: String,
@@ -219,6 +233,7 @@ pub struct EngineSnapshot {
     /// presentation timeline, while audio is running.
     pub timeline_error_ms: Option<f64>,
     pub processing: ProcessingConfig,
+    pub bass: BassStatus,
     pub last_error: Option<String>,
 }
 
@@ -300,6 +315,14 @@ impl AudioEngineHandle {
             snap.processing = cfg.clone();
         }
         let _ = self.tx.send(Command::SetProcessing(cfg));
+    }
+
+    /// Change bass management, with a glide while playing.
+    pub fn set_bass(&self, settings: BassSettings) {
+        if let Ok(mut snap) = self.snapshot.lock() {
+            snap.bass.settings = settings.clone();
+        }
+        let _ = self.tx.send(Command::SetBass(settings));
     }
 
     /// Tell the engine the layout's speaker ids, in order. Routes for

@@ -945,7 +945,9 @@ fn test_channels_go_to_speakers_by_position() {
     let info = h.load(path.clone()).unwrap();
     assert_eq!(info.channel_labels[4].to_string(), "M+135");
     // A 7.1 device has the file's order; its meters go by speaker.
-    let wave: Vec<f32> = (1..=8).map(|c| 0.01 * c as f32).collect();
+    let mut wave: Vec<f32> = (1..=8).map(|c| 0.01 * c as f32).collect();
+    let lfe = 0.04 * 10f32.powf(0.5); // +10 dB
+    wave[3] = lfe;
     assert_levels(&first_samples(&h, 2048), &wave);
     let level = |id: &str| {
         let snap = h.snapshot();
@@ -973,7 +975,7 @@ fn test_channels_go_to_speakers_by_position() {
         .collect();
     h.set_routing(routes).unwrap();
     // Wired in layout order: the sides (the file's last two) come first.
-    let want = [0.01, 0.02, 0.03, 0.04, 0.07, 0.08, 0.05, 0.06];
+    let want = [0.01, 0.02, 0.03, lfe, 0.07, 0.08, 0.05, 0.06];
     assert_levels(&first_samples(&h, 2048), &want);
 }
 
@@ -1089,4 +1091,249 @@ fn test_moving_a_speaker_while_playing_moves_the_sound() {
     h.stop();
     let left = &tapped(&tap, "null:6")[4];
     assert!(left[played..].iter().all(|x| (x - l).abs() < 1e-3));
+}
+
+// ===== Bass management =====
+
+use audio_ninja::bass::{BassSettings, SpeakerBass, SpeakerSize};
+
+fn small(ids: &[&str]) -> BassSettings {
+    BassSettings {
+        speakers: ids
+            .iter()
+            .map(|id| SpeakerBass {
+                speaker_id: id.to_string(),
+                size: SpeakerSize::Small,
+                crossover_hz: 80.0,
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A 5.1 file with `hz` on the channels where `amp` is not 0.
+fn write_tones(path: &Path, hz: f32, amp: [f32; 6]) {
+    let spec = hound::WavSpec {
+        channels: 6,
+        sample_rate: 48000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(path, spec).unwrap();
+    for i in 0..48_000 {
+        let x = (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin();
+        amp.iter().for_each(|a| w.write_sample(a * x).unwrap());
+    }
+    w.finalize().unwrap();
+}
+
+/// Peaks once the filters have settled.
+fn peaks(h: &AudioEngineHandle) -> Vec<f32> {
+    let n = 16_384;
+    first_samples(h, n)
+        .iter()
+        .map(|c| c[n / 2..].iter().fold(0f32, |m, x| m.max(x.abs())))
+        .collect()
+}
+
+fn assert_peaks(h: &AudioEngineHandle, want: &[f32]) {
+    let got = peaks(h);
+    assert_eq!(got.len(), want.len());
+    for (g, w) in got.iter().zip(want) {
+        assert!((g - w).abs() < 0.02 * w.max(0.05), "{got:?}, not {want:?}");
+    }
+}
+
+fn wires(speakers: &[(&str, usize)]) -> Vec<Route> {
+    speakers.iter().map(|(s, c)| route(s, "null:8", *c)).collect()
+}
+
+const TEN_DB: f32 = 3.162;
+
+#[test]
+fn test_lfe_plays_10_db_up_with_a_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lfe.wav");
+    write_tones(&path, 40.0, [0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.load(path).unwrap();
+    // Without a layout the channels go out as they are: what is connected
+    // (an AV receiver, say) knows what to do with them.
+    assert_peaks(&h, &[0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
+    assert!(h.snapshot().bass.plays_on.is_empty());
+    h.stop();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    assert_peaks(&h, &[0.0, 0.0, 0.0, 0.1 * TEN_DB, 0.0, 0.0]);
+    let snap = h.snapshot();
+    assert_eq!(snap.bass.plays_on, ["LFE"]);
+    let sub = snap.speaker_levels.iter().find(|l| l.speaker_id == "LFE");
+    let sub = sub.unwrap().levels.peak_db;
+    assert!((sub - -10.0).abs() < 0.2, "the meter shows {sub} dB");
+    h.stop();
+    h.set_bass(BassSettings {
+        lfe_gain_db: 0.0,
+        ..Default::default()
+    });
+    assert_peaks(&h, &[0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
+}
+
+/// A sink with two channels, a layout with or without a subwoofer: the LFE is
+/// heard from the fronts.
+#[test]
+fn test_lfe_is_heard_without_a_subwoofer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lfe.wav");
+    write_tones(&path, 40.0, [0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.load(path).unwrap();
+    let half = 0.05 * TEN_DB;
+    for layout in [SpeakerLayout::stereo(), SpeakerLayout::surround_5_1()] {
+        h.apply_layout(&layout).unwrap();
+        assert_peaks(&h, &[half, half]);
+        assert_eq!(h.snapshot().bass.plays_on, ["FL", "FR"]);
+        h.stop();
+    }
+    // Wired by hand, without the subwoofer.
+    h.set_routing(wires(&[("FL", 4), ("FR", 5)])).unwrap();
+    assert_peaks(&h, &[0.0, 0.0, 0.0, 0.0, half, half, 0.0, 0.0]);
+    h.stop();
+    // Small speakers are spared it.
+    h.set_bass(small(&["FL", "FR"]));
+    assert_peaks(&h, &[0.0; 8]);
+    assert!(h.snapshot().bass.plays_on.is_empty());
+}
+
+#[test]
+fn test_bass_of_small_speakers_plays_on_the_wired_subwoofer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    write_tones(&path, 20.0, [0.2, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_bass(small(&["FL"]));
+    let mut routes = wires(&[("FL", 0), ("FR", 1), ("LFE", 2)]);
+    // The subwoofer's own level and delay are its route's.
+    routes[2].trim_db = -6.0206;
+    routes[2].delay_ms = 5.0;
+    h.set_routing(routes).unwrap();
+    h.load(path).unwrap();
+    // 20 Hz is two octaves below the crossover: 48 dB less for a small one.
+    let got = peaks(&h);
+    assert!(got[0] < 0.002 && got[1] == 0.0, "{got:?}");
+    assert!((got[2] - 0.1).abs() < 0.002, "{got:?}");
+    assert_eq!(h.snapshot().bass.crossed_over, ["FL"]);
+    h.stop();
+    // Unplug it: the bass stays with the large front right.
+    h.set_routing(wires(&[("FL", 0), ("FR", 1)])).unwrap();
+    let got = peaks(&h);
+    assert!(got[0] < 0.002 && (got[1] - 0.2).abs() < 0.004, "{got:?}");
+}
+
+/// The room's crossovers and LFE gain are not in a stereo zone, which has
+/// speakers of its own.
+#[test]
+fn test_a_stereo_zone_keeps_the_whole_sound() {
+    use audio_ninja::sink::http_stream;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    write_tones(&path, 20.0, [0.2, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hub = http_stream::StreamHub::new(h.clock());
+    let _ = http_stream::install(hub);
+    let zone = "http:bass-zone".to_string();
+    http_stream::installed()
+        .unwrap()
+        .add_stream("bass-zone", 200)
+        .unwrap();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.set_zones(vec![zone.clone()]).unwrap();
+    h.set_bass(small(&["FL", "FR", "C", "SL", "SR"]));
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    assert!(wait_for(Duration::from_secs(3), || tapped(&tap, "null:6")
+        .first()
+        .is_some_and(|c| c.len() > 16_384)));
+    h.stop();
+    let peak = |sink: &str, ch: usize| {
+        tapped(&tap, sink)[ch][8192..16_384]
+            .iter()
+            .fold(0f32, |m, x| m.max(x.abs()))
+    };
+    assert!(peak("null:6", 0) < 0.002);
+    assert!((peak("null:6", 3) - 0.2).abs() < 0.004);
+    assert!((peak(&zone, 0) - 0.2).abs() < 1e-3);
+}
+
+/// Headphones on the room's own output have no subwoofer.
+#[test]
+fn test_binaural_rendering_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    write_tones(&path, 40.0, [0.2, 0.2, 0.0, 0.0, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&SpeakerLayout::from_preset("2.1").unwrap())
+        .unwrap();
+    h.set_default_sink("null:4".into()).unwrap();
+    h.set_processing(crate::processing::ProcessingConfig {
+        binaural: true,
+        ..Default::default()
+    });
+    h.load(path).unwrap();
+    let before = peaks(&h);
+    h.stop();
+    h.set_bass(small(&["FL", "FR"]));
+    assert_eq!(peaks(&h), before);
+    assert!(before[0] > 0.1 && before[2] == 0.0, "{before:?}");
+}
+
+#[test]
+fn test_the_test_tone_is_for_the_bare_speaker() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.set_bass(small(&["FL"]));
+    h.test_tone(Some("LFE".into())).unwrap();
+    assert!(wait_for(Duration::from_secs(2), || h
+        .snapshot()
+        .output_levels
+        .get(3)
+        .is_some_and(|l| (l.peak_db - -20.0).abs() < 0.1)));
+    h.test_tone(None).unwrap();
+}
+
+#[test]
+fn test_changing_the_crossover_while_playing_does_not_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    write_tones(&path, 60.0, [0.3, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    h.set_bass(small(&["FL"]));
+    std::thread::sleep(Duration::from_millis(150));
+    h.set_bass(BassSettings::default());
+    std::thread::sleep(Duration::from_millis(150));
+    h.stop();
+    let out = tapped(&tap, "null:6");
+    let step = 0.3 * std::f32::consts::TAU * 60.0 / 48_000.0;
+    for ch in [0, 3] {
+        let got = largest_step(&out[ch]);
+        assert!(got > 0.1 * step && got < 1.6 * step, "{ch}: {got}");
+    }
 }

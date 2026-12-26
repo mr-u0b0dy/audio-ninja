@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+pub mod bass;
 pub mod calibration;
 pub mod clock;
 pub mod codecs;
