@@ -6,9 +6,9 @@
 //! - `POST /api/v1/mqtt`: set the broker, or `"broker": ""` to turn it off.
 //!
 //! Off until a broker is set. Then the daemon connects to it, describes
-//! itself with Home Assistant's MQTT discovery ([`entities`]), keeps the
+//! itself with Home Assistant's MQTT discovery (`entities`), keeps the
 //! states up to date from the [event bus](crate::events) and does what
-//! arrives on the command topics ([`session`]).
+//! arrives on the command topics (`session`).
 //!
 //! Whoever may publish on the broker can do the same as Home Assistant.
 //!
