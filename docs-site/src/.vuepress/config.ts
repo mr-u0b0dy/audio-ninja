@@ -168,7 +168,7 @@ export default defineUserConfig({
             "bass_management.md",
             "sync.md",
             "codecs.md",
-            "iamf_decoder.md",
+            "iamf.md",
             "firmware_update.md",
           ],
         },

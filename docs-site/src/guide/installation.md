@@ -39,7 +39,7 @@ CI only: nobody has yet run Audio Ninja on Windows with real audio hardware. If 
 not build from source, use WSL2 with Ubuntu.
 
 CMake (3.16 or later) and a C compiler build the bundled IAMF decoder
-(libiamf); see [IAMF Decoder](/processing/iamf_decoder.md).
+(libiamf); see [IAMF](/processing/iamf.md).
 
 ## Clone Repository
 

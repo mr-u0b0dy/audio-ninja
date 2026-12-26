@@ -27,7 +27,7 @@ All tracks run in parallel.
 | Track | What | Status |
 |-------|------|--------|
 | A. Foundations | Windows CI, removal of placeholder code, a licence and proprietary-code audit (with checks in CI), API token auth (localhost by default), WebSocket live events, HTTP audio stream server | Planned |
-| B. IAMF | Real IAMF decoding via AOM libiamf, rendered to your layout, with conformance tests | Planned |
+| B. IAMF | Real IAMF decoding via AOM libiamf, rendered to your layout, with conformance tests | Done, not yet heard on real speakers |
 | C. Speaker reach | DLNA/UPnP, Google Cast and Bluetooth as labelled **stereo zones** (Bluetooth can also be one speaker, opt-in); LE Audio outputs and an experimental Auracast broadcaster; a ready-to-flash Raspberry Pi image and ESP32 firmware for the Audio Ninja speaker; Opus for RTP/Snapcast; AES67 mDNS discovery; Sendspin pairing | Planned |
 | D. Inputs | System-audio capture; MP3/AAC/Vorbis/Opus files; internet radio and a play queue; receivers: UPnP renderer, AirPlay 1, Spotify Connect (experimental), Snapcast/Sendspin source | Planned |
 | L. Speaker layouts | Every standard layout (ITU-R BS.2051 up to 22.2, IAMF layouts, 7.2.4/9.2.6, Auro-style, small rooms), fully custom named layouts you can save and share, bass management for up to 4 subs, any content played correctly on any layout, speakers placed automatically (by sound, plus UWB where devices have it), and a sweet spot that follows where you sit | Planned |

@@ -35,7 +35,7 @@ does not clip.
 |---|---|
 | WAV | The channel mask; without a real one, the channel count |
 | FLAC, Vorbis, Opus, ALAC, MP3, AAC | The format's channel order |
-| IAMF | The layout it is rendered to: yours, or the [nearest standard one](../processing/iamf_decoder.md#fitted-to-your-speakers) |
+| IAMF | The layout it is rendered to: yours, or the [nearest standard one](../processing/iamf.md#fitted-to-your-speakers) |
 | Radio and other streams | As for the same format in a file |
 | Live inputs | The channel count |
 

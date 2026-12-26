@@ -11,7 +11,7 @@ What Audio Ninja can play today, and what is planned.
 | Vorbis | Ogg | Plays |
 | Opus (mono, stereo, up to 7.1) | Ogg | Plays |
 | ALAC | MP4 (`.m4a`) | Plays |
-| IAMF (Opus, FLAC, LPCM inside) | `.iamf`, MP4 | Rendered for your speakers ([details](/processing/iamf_decoder.md#fitted-to-your-speakers)) |
+| IAMF (Opus, FLAC, LPCM inside) | `.iamf`, MP4 | Rendered for your speakers ([details](/processing/iamf.md#fitted-to-your-speakers)) |
 
 Every format but IAMF also plays from an HTTP(S) or Icecast stream; see
 [Internet radio and the play queue](/guide/streams-and-queue.md).
@@ -36,7 +36,7 @@ MP4 file with an IAMF track is played as IAMF whatever its extension.
 ## See Also
 
 - [Internet radio and the play queue](/guide/streams-and-queue.md)
-- [IAMF Decoder](/processing/iamf_decoder.md)
+- [IAMF](/processing/iamf.md)
 - [Loudness Normalization](/processing/loudness.md)
 - [Calibration Guide](/processing/calibration.md)
 - [Configuration Guide](/guide/configuration.md)

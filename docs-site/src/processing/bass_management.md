@@ -87,6 +87,6 @@ Bass on the front speakers is limited together with all main speakers, to keep t
 - Tested in simulation only: the numbers come from tests, not from a measured room.
 - The [CamillaDSP export](./calibration.md) holds each speaker's trim, delay and EQ, not the crossovers
   and the LFE gain.
-- An [IAMF file](./iamf_decoder.md) played in a stereo or mono room without a subwoofer is mixed down
+- An [IAMF file](./iamf.md) played in a stereo or mono room without a subwoofer is mixed down
   the way the file describes, which leaves the LFE out.
 - There is no extra low-pass on the LFE channel; mixes have none above 120 Hz.
