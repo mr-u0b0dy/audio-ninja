@@ -4,7 +4,9 @@
   column-gap: var(--space-7);
 }
 
+/* Relative: a hidden legend or label must stay inside its column. */
 .settings__section {
+  position: relative;
   display: flex;
   break-inside: avoid;
   padding-bottom: var(--space-6);
@@ -212,9 +214,7 @@
 }
 
 .settings__more summary {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
+  padding: var(--space-2) 0;
   font-size: var(--text-13);
   color: var(--muted);
   cursor: pointer;

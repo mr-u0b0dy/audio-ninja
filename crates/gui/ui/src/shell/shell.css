@@ -29,7 +29,10 @@
   min-width: 0;
 }
 
+/* Relative: what is hidden for screen readers is placed absolutely, and would otherwise make the
+   whole page as tall as the longest view and scroll the shell away. */
 .shell__content {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
