@@ -51,7 +51,8 @@ use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
 };
 use audio_ninja::sink::{
-    default_sink_id, open_sink_with_channels, probe_sink, probe_wired, rtp, SinkKind, SpeakerSink,
+    default_sink_id, open_sink_with_channels, probe_sink, probe_wired, rtp, OutputUse, SinkInfo,
+    SinkKind, SpeakerSink,
 };
 use audio_ninja::spatial::{
     auto_channels, labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap,
@@ -67,7 +68,7 @@ pub use handle::{
 };
 use handle::{Command, Reply};
 use listeners::{Bed, Listeners};
-use outputs::{update_speaker_levels, write_block, Outputs};
+use outputs::{update_speaker_levels, write_block, Outputs, StartPlan};
 
 /// Frames decoded and rendered per block.
 pub const BLOCK_FRAMES: usize = 1024;
@@ -477,6 +478,10 @@ impl EngineThread {
                 let r = self.set_default_sink(id);
                 self.answer(reply, r);
             }
+            Command::ReopenSink(id, reply) => {
+                let r = self.reopen_sink(&id);
+                self.answer(reply, r);
+            }
             Command::TestTone(speaker, reply) => {
                 let r = match speaker {
                     Some(id) => self.start_tone(id),
@@ -557,6 +562,9 @@ impl EngineThread {
         if self.routes.is_empty() {
             return Ok(None);
         }
+        for s in sinks {
+            one_speaker_only(&self.routes, s.info())?;
+        }
         let routed = sinks
             .iter()
             .filter(|s| !self.zones.iter().any(|z| z == s.id()));
@@ -583,10 +591,14 @@ impl EngineThread {
     }
 
     fn open_outputs(&self, ids: &[String], rate: u32) -> Result<Outputs, ControlError> {
-        let sinks = ids
+        let mut sinks = ids
             .iter()
             .map(|id| open_sink_with_channels(id, rate, self.needed_channels(id)))
             .collect::<Result<Vec<_>, _>>()?;
+        // The master paces everything: rather a wired output than a speaker
+        // that can be switched off or walk out of range.
+        sinks[..self.routed_count(ids)]
+            .sort_by_key(|s| s.info().local.is_some_and(|l| l.bluetooth));
         let router = self.build_router(&sinks, rate)?;
         Ok(Outputs {
             routed: self.routed_count(ids),
@@ -604,12 +616,20 @@ impl EngineThread {
             drift_ms: Vec::new(),
             slipped: Vec::new(),
             next_drift_ns: 0,
+            start: StartPlan::default(),
+            emptied_ns: None,
         })
     }
 
     /// The open sinks are the wanted ones, with enough channels.
     fn sinks_fit(&self, o: &Outputs, ids: &[String]) -> bool {
-        o.ids() == ids
+        let sorted = |mut ids: Vec<String>| {
+            ids.sort();
+            ids
+        };
+        // In any order: a Bluetooth output is not opened as the master.
+        sorted(o.ids()) == sorted(ids.to_vec())
+            && o.routed == self.routed_count(ids)
             && o.sinks
                 .iter()
                 .all(|s| s.channels() >= self.needed_channels(s.id()))
@@ -1199,10 +1219,11 @@ impl EngineThread {
 
     /// Let the sinks play what is queued, before they are closed.
     fn play_out(&mut self) {
-        let Some(o) = &self.outputs else { return };
+        let clock = self.clock.clone();
+        let Some(o) = &mut self.outputs else { return };
         o.set_draining(true);
         let give_up = Instant::now() + SWITCH_PLAY_OUT;
-        while o.queued_frames() > 0 && Instant::now() < give_up {
+        while !o.played_out(&clock) && Instant::now() < give_up {
             std::thread::sleep(Duration::from_millis(2));
         }
         // The device still holds its last buffers.
@@ -1226,6 +1247,7 @@ impl EngineThread {
                 continue;
             }
             let info = probe_wired(&r.sink_id).map_err(|e| ControlError::Invalid(e.to_string()))?;
+            one_speaker_only(&routes, &info)?;
             slots.push(SinkSlot {
                 id: info.id,
                 channels: info.capabilities.max_channels,
@@ -1297,6 +1319,16 @@ impl EngineThread {
         }
         self.snap.default_sink = self.default_sink.clone();
         Ok(())
+    }
+
+    /// Close a sink that is open and open it again, the way it is used now.
+    fn reopen_sink(&mut self, id: &str) -> Result<(), ControlError> {
+        let resume = self.current_position();
+        match self.outputs.take_if(|o| o.ids().iter().any(|s| s == id)) {
+            Some(old) => old.set_running(false),
+            None => return Ok(()),
+        }
+        self.reconfigure(resume)
     }
 
     // ===== Transport =====
@@ -1430,7 +1462,7 @@ impl EngineThread {
         // Network sinks already sent audio stamped for the old timeline, and
         // their speakers will play it. Drop it everywhere (a flush restarts
         // their streams) and requeue from what was heard on resume.
-        if o.lead_ns() > 0 {
+        if o.requeues_after_pause() {
             if let Some(pos) = self.current_position() {
                 self.seek(pos);
             }
@@ -1887,19 +1919,20 @@ impl EngineThread {
         let Some(o) = &mut self.outputs else { return };
         // A device reports its latency from its first callback; one opened
         // a moment ago may not have run yet.
-        let master = o.master();
-        if master.info().kind == SinkKind::LocalDevice {
-            let deadline = Instant::now() + DEVICE_LATENCY_WAIT;
-            while master.shared().device_latency_ns.load(Ordering::Relaxed) == 0
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(2));
-            }
+        let deadline = Instant::now() + DEVICE_LATENCY_WAIT;
+        while o.latency_unknown() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
         }
-        let device = master.shared().device_latency_ns.load(Ordering::Relaxed) as i64;
+        o.plan_start();
+        let device = o.start.budget_ns;
         let now = self.clock.now_ns();
-        let lead =
-            (device.max(o.lead_ns()) + START_MARGIN_NS).clamp(MIN_START_LEAD_NS, MAX_START_LEAD_NS);
+        // Room for the longer prefill when outputs wait for a slow one.
+        let margin = if o.start.waits {
+            MIN_START_LEAD_NS
+        } else {
+            START_MARGIN_NS
+        };
+        let lead = (device.max(o.lead_ns()) + margin).clamp(MIN_START_LEAD_NS, MAX_START_LEAD_NS);
         o.timeline = Some(MediaTimeline::new(now + lead, o.rate));
         o.emitted = 0;
 
@@ -1932,8 +1965,8 @@ impl EngineThread {
             return;
         }
         let Some(s) = &mut self.session else { return };
-        let Some(o) = &self.outputs else { return };
-        if s.draining && o.queued_frames() == 0 {
+        let Some(o) = &mut self.outputs else { return };
+        if s.draining && o.played_out(&self.clock) {
             o.set_running(false);
             s.at_end = true;
             self.snap.track_ends += 1;
@@ -1967,10 +2000,12 @@ impl EngineThread {
         match &self.outputs {
             Some(o) => {
                 self.snap.sinks = o.status(&self.clock);
+                self.snap.added_delay_ms = o.added_delay_ms();
                 self.snap.underruns = self.snap.sinks.iter().map(|s| s.underruns).sum();
             }
             None => {
                 self.snap.sinks.clear();
+                self.snap.added_delay_ms = 0.0;
                 self.snap.output_name = None;
             }
         }
@@ -2030,6 +2065,33 @@ fn apply_volume(block: &mut AudioBlock, current: &mut f32, to: f32) {
         for (i, x) in ch.iter_mut().enumerate() {
             *x *= from + step * (i + 1) as f32;
         }
+    }
+}
+
+/// A Bluetooth output used as one speaker carries that one alone.
+fn one_speaker_only(routes: &[Route], sink: &SinkInfo) -> Result<(), ControlError> {
+    let mut wired = routes.iter().filter(|r| r.sink_id == sink.id);
+    let Some(first) = wired.next() else {
+        return Ok(());
+    };
+    let Some(local) = sink.local.filter(|l| l.bluetooth) else {
+        return Ok(());
+    };
+    if local.use_as == OutputUse::StereoZone {
+        return Err(ControlError::Invalid(format!(
+            "{} is a Bluetooth output and plays a stereo mix of everything: add it to the zones, \
+             or choose to use it as one speaker before wiring {} to it",
+            sink.id, first.speaker_id
+        )));
+    }
+    match wired.next() {
+        Some(second) if local.use_as == OutputUse::OneSpeaker => {
+            Err(ControlError::Invalid(format!(
+                "{} is used as one speaker: it cannot be both {} and {}",
+                sink.id, first.speaker_id, second.speaker_id
+            )))
+        }
+        _ => Ok(()),
     }
 }
 

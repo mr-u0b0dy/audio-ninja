@@ -9,7 +9,7 @@ use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::latency::LatencyBudget;
 use audio_ninja::meter::ChannelLevels;
 use audio_ninja::router::{ChannelRouter, ZoneDownmix};
-use audio_ninja::sink::{time_origin, SpeakerSink};
+use audio_ninja::sink::{time_origin, SinkInfo, SinkKind, SpeakerSink, MAX_LATENCY_MS};
 use audio_ninja::AudioBlock;
 
 use super::listeners::Listeners;
@@ -45,6 +45,83 @@ pub(super) struct Outputs {
     pub(super) slipped: Vec<i64>,
     /// When drift is next checked, on the engine clock.
     pub(super) next_drift_ns: i64,
+    /// How the sinks start together in this run.
+    pub(super) start: StartPlan,
+    /// When the master ran empty at the end of the stream (engine clock).
+    pub(super) emptied_ns: Option<i64>,
+}
+
+/// When each sink starts, so that what they play is heard together although
+/// a Bluetooth output is late. Planned at the start of every run.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct StartPlan {
+    /// What the timeline allows for from handing audio over until it is
+    /// heard: the slowest output of the room.
+    pub(super) budget_ns: i64,
+    /// An output of the room is late in a way its device does not tell, and
+    /// the others wait for it.
+    pub(super) waits: bool,
+    pub(super) sinks: Vec<SinkStart>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct SinkStart {
+    /// How long the sink holds back at the start.
+    pub(super) hold_ns: i64,
+    /// Latency the device does not report.
+    pub(super) unreported_ns: i64,
+    /// How far behind the room it plays: a zone that is slower than that.
+    pub(super) behind_ns: i64,
+}
+
+impl StartPlan {
+    /// `sinks`: each sink's description, reported latency and whether the
+    /// timeline paces it (network sinks). The first `routed` are the room.
+    pub(super) fn new(sinks: &[(&SinkInfo, u64, bool)], routed: usize) -> Self {
+        let latency = |&(info, reported, paced): &(&SinkInfo, u64, bool)| match info.local {
+            Some(l) if !paced => l.latency_ns(reported) as i64,
+            _ => reported as i64,
+        };
+        let corrected = |&(info, _, paced): &(&SinkInfo, u64, bool)| {
+            !paced && info.local.is_some_and(|l| l.corrects_latency())
+        };
+        let slowest = sinks[..routed.max(1).min(sinks.len())]
+            .iter()
+            .filter(|s| corrected(s))
+            .map(latency)
+            .max();
+        let budget_ns = match slowest {
+            Some(slow) => slow
+                .max(sinks.first().map_or(0, latency))
+                .min(i64::from(MAX_LATENCY_MS) * 1_000_000),
+            None => sinks.first().map_or(0, latency),
+        };
+        let starts = sinks.iter().map(|s| {
+            let own = latency(s);
+            SinkStart {
+                hold_ns: if slowest.is_some() && !s.2 {
+                    (budget_ns - own).max(0)
+                } else {
+                    0
+                },
+                unreported_ns: own - s.1 as i64,
+                behind_ns: if corrected(s) {
+                    (own - budget_ns).max(0)
+                } else {
+                    0
+                },
+            }
+        });
+        Self {
+            budget_ns,
+            waits: slowest.is_some(),
+            sinks: starts.collect(),
+        }
+    }
+
+    fn sink(&self, i: usize) -> SinkStart {
+        self.sinks.get(i).copied().unwrap_or_default()
+    }
 }
 
 /// Start errors beyond this are left alone: something else is wrong.
@@ -53,6 +130,9 @@ const MAX_ALIGN_MS: f64 = 250.0;
 const DRIFT_CHECK_NS: i64 = 100_000_000;
 /// A smoothed error past this is walked back by slipping single frames.
 const DRIFT_TOLERANCE_MS: f64 = 0.3;
+/// Longest the others may play on after the master has run empty, beyond what
+/// they were held back at the start.
+const TAIL_NS: i64 = 100_000_000;
 /// Weight of a new measurement in the smoothed error.
 const DRIFT_SMOOTHING: f64 = 0.2;
 /// Most frames slipped per check: 4 every 100 ms is over 800 ppm at
@@ -134,10 +214,72 @@ impl Outputs {
         let lead = (self.lead_ns().max(0) as u128 * self.rate as u128 / 1_000_000_000) as usize;
         let master = self.master();
         let capacity = master.queued_frames() + master.free_frames();
-        (self.rate as usize / 10)
+        // A slower output takes its audio this long before the master.
+        let ahead = self.frames(self.start.sink(0).hold_ns);
+        (self.rate as usize / 10 + ahead)
             .max(2 * BLOCK_FRAMES)
             .max(lead + BLOCK_FRAMES)
             .min(capacity)
+    }
+
+    fn frames(&self, ns: i64) -> usize {
+        (ns.max(0) as u128 * self.rate as u128 / 1_000_000_000) as usize
+    }
+
+    /// The master, or a device whose latency is corrected, has not reported
+    /// one yet.
+    pub(super) fn latency_unknown(&self) -> bool {
+        self.sinks.iter().enumerate().any(|(i, s)| {
+            let info = s.info();
+            info.kind == SinkKind::LocalDevice
+                && (i == 0 || info.local.is_some_and(|l| l.corrects_latency()))
+                && s.shared().device_latency_ns.load(Ordering::Relaxed) == 0
+        })
+    }
+
+    /// Work out how the sinks start together, from the latencies the devices
+    /// report by now.
+    pub(super) fn plan_start(&mut self) {
+        let sinks: Vec<_> = self
+            .sinks
+            .iter()
+            .map(|s| {
+                let reported = s.shared().device_latency_ns.load(Ordering::Relaxed);
+                (s.info(), reported, s.lead_ns() > 0)
+            })
+            .collect();
+        self.start = StartPlan::new(&sinks, self.routed);
+    }
+
+    /// The end of the stream has been played: by the master, and by outputs
+    /// that were held back for a slower one. An output that stopped taking
+    /// audio (a speaker switched off) is not waited for.
+    pub(super) fn played_out(&mut self, clock: &MonotonicClock) -> bool {
+        if self.queued_frames() > 0 {
+            self.emptied_ns = None;
+            return false;
+        }
+        if !self.start.waits {
+            return true;
+        }
+        let local = self.sinks.iter().filter(|s| s.lead_ns() == 0);
+        let now = clock.now_ns();
+        let since = *self.emptied_ns.get_or_insert(now);
+        local.map(|s| s.queued_frames()).max() == Some(0)
+            || now - since > self.start.budget_ns + TAIL_NS
+    }
+
+    /// What is queued differs from sink to sink, or was sent ahead, so a
+    /// pause cannot simply go on from it.
+    pub(super) fn requeues_after_pause(&self) -> bool {
+        self.lead_ns() > 0 || self.start.waits
+    }
+
+    /// How long the room waits for a Bluetooth output that is one of its
+    /// speakers.
+    pub(super) fn added_delay_ms(&self) -> f64 {
+        let holds = self.start.sinks.iter().map(|s| s.hold_ns);
+        holds.max().unwrap_or(0) as f64 / 1e6
     }
 
     pub(super) fn needs_fill(&self) -> bool {
@@ -150,12 +292,15 @@ impl Outputs {
         self.run_start = self
             .sinks
             .iter()
-            .map(|s| {
+            .enumerate()
+            .map(|(i, s)| {
                 let sh = s.shared();
-                sh.align_frames.store(0, Ordering::Release);
+                let hold = self.frames(self.start.sink(i).hold_ns) as i64;
+                sh.align_frames.store(-hold, Ordering::Release);
                 sh.frames_played.load(Ordering::Relaxed)
             })
             .collect();
+        self.emptied_ns = None;
         self.aligned = vec![false; self.sinks.len()];
         self.drift_ms = vec![None; self.sinks.len()];
         self.slipped = vec![0; self.sinks.len()];
@@ -164,7 +309,8 @@ impl Outputs {
 
     /// How far sink `i` is behind (+) or ahead (−) of the timeline, in ms;
     /// `None` unless it is running and has reported when a frame of this
-    /// run is heard.
+    /// run is heard. A zone that plays behind the room on purpose is measured
+    /// against that.
     ///
     /// Compares the latest frame the sink knows the hearing time of with
     /// the frame the timeline has due at that time, so the size of the
@@ -181,7 +327,10 @@ impl Outputs {
         if at_ns <= 0 || frame < start {
             return None;
         }
-        let heard_at = clock.ns_at(time_origin() + Duration::from_nanos(at_ns as u64));
+        let plan = self.start.sink(i);
+        let heard_at = clock.ns_at(time_origin() + Duration::from_nanos(at_ns as u64))
+            + plan.unreported_ns
+            - plan.behind_ns;
         let due = timeline.frames_due(heard_at) as f64;
         Some((due - (frame - start) as f64) * 1000.0 / self.rate as f64)
     }
@@ -272,11 +421,19 @@ impl Outputs {
             .enumerate()
             .map(|(i, s)| {
                 let sh = s.shared();
-                let device = Duration::from_nanos(sh.device_latency_ns.load(Ordering::Relaxed));
-                let budget = LatencyBudget::new()
+                let plan = self.start.sink(i);
+                let reported = sh.device_latency_ns.load(Ordering::Relaxed) as i64;
+                let device = Duration::from_nanos((reported + plan.unreported_ns).max(0) as u64);
+                // What waits for a slower output sits in the queue.
+                let queued = s.queued_frames();
+                let held = queued.min(self.frames(plan.hold_ns));
+                let mut budget = LatencyBudget::new()
                     .with("block", frames_to_duration(BLOCK_FRAMES, self.rate))
-                    .with("queue", frames_to_duration(s.queued_frames(), self.rate))
-                    .with("device", device);
+                    .with("queue", frames_to_duration(queued - held, self.rate));
+                if held > 0 {
+                    budget.add("wait", frames_to_duration(held, self.rate));
+                }
+                budget.add("device", device);
                 SinkStatus {
                     id: s.id().to_string(),
                     channels: s.channels(),
@@ -288,6 +445,7 @@ impl Outputs {
                     master: i == 0,
                     timeline_error_ms: self.sink_timeline_error_ms(i, clock),
                     slipped_frames: self.slipped.get(i).copied().unwrap_or(0),
+                    behind_ms: plan.behind_ns as f64 / 1e6,
                     device_latency_ms: ms(device),
                     total_latency_ms: ms(budget.total()),
                     latency: budget
