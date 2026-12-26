@@ -16,7 +16,10 @@ interface PresetFile {
   }[];
 }
 
-export function readPresets(file = FILE): { name: string; speakers: Speaker[] }[] {
+export function readPresets(file = FILE): {
+  name: string;
+  speakers: (Speaker & { label: string })[];
+}[] {
   const { names, presets } = parse(readFileSync(file, 'utf8')) as unknown as PresetFile;
   return presets.map(({ id: name, speakers }) => ({
     name,
@@ -27,13 +30,14 @@ export function readPresets(file = FILE): { name: string; speakers: Speaker[] }[
       const { azimuth, elevation } = nominal(label);
       return {
         id,
+        label,
         name: names[id] ?? id,
         kind: label.startsWith('LFE') ? 'subwoofer' : 'full_range',
         azimuth,
         elevation,
         distance: 1,
         ...own,
-      } satisfies Speaker;
+      } satisfies Speaker & { label: string };
     }),
   }));
 }

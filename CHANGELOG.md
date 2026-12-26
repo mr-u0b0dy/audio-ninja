@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   may see it and refuse to play, and AirPlay 2-only senders don't see it. `warning` on the
   receiver says when a sender gave up for that reason. Tested with a simulated sender, and with
   PulseAudio and PipeWire on a virtual network; not with any Apple device.
+- **Room view and layout editor (roadmap J6)**: the new app's Room view has a row for every speaker
+  with its output, trim, delay and live level. Press the output to change them, or the codec sent to
+  a Snapcast client or network speaker; test one speaker at a time; turn stereo zones on and off and
+  see how far behind they are. Headphone listeners have a list of their own. **Edit layout** opens
+  the editor: drag speakers to where they stand or type angle, height and distance, give them names
+  and standard BS.2051 positions, start from any preset, and save, use, import, export or delete
+  layouts. It works from the keyboard and in a phone-sized window. Tested with simulated outputs
+  only.
 - **Music library and uploads (roadmap D7)**: add folders of the daemon's computer, browse them
   from any client with title, artist, album, length and channel layout, and queue a track or a
   whole folder. Send the daemon a file from another device and play it. `/api/v1/library`,

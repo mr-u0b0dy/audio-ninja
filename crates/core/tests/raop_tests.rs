@@ -63,7 +63,7 @@ fn test_compressed_apple_lossless_decodes_bit_for_bit() {
     let mut left = Vec::new();
     for p in &packets {
         let out = decoder.decode(p).unwrap();
-        left.extend(out.chunks_exact(2).map(|f| f[0]));
+        left.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
     }
 
     let mut file = FileDecoder::open(FIXTURE.as_ref()).unwrap();

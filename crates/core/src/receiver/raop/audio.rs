@@ -168,10 +168,11 @@ impl PacketDecoder {
         let channels = self.format.channels();
         let Some(alac) = &mut self.alac else {
             let whole = payload.len() / (2 * channels) * (2 * channels);
+            let (samples, _) = payload[..whole].as_chunks::<2>();
             self.out.extend(
-                payload[..whole]
-                    .chunks_exact(2)
-                    .map(|b| f32::from(i16::from_be_bytes([b[0], b[1]])) / 32_768.0),
+                samples
+                    .iter()
+                    .map(|b| f32::from(i16::from_be_bytes(*b)) / 32_768.0),
             );
             return Ok(&self.out);
         };
