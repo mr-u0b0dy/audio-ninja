@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   apply it or export it for CamillaDSP. With automatic wiring it keeps every speaker on the channel
   it plays on. The live loudness, the microphone's level and the noise floor are not shown, because
   the daemon doesn't measure them yet. Tested with a simulated microphone and outputs only.
+- **Bluetooth speakers (roadmap C3)**: a Bluetooth output is now labelled as one and plays a stereo
+  mix of the whole layout (a stereo zone), about 0.2 s behind the room. It can be one speaker of the
+  layout instead, if you agree to the cost: everything else then plays about 200 ms later to stay in
+  time with it, and its sync can wander. macOS and Windows say which outputs are Bluetooth; on Linux
+  only BlueALSA outputs are recognised, others can be marked by hand. Any output with two channels
+  can be made a stereo zone. New: `POST /sinks/use`, `local` and `added_delay_ms` in `GET /sinks`,
+  `audio-ninja sinks use`, `[[outputs]]` in the setup file, and the choice and its warning in the Room
+  view. **If you had speakers wired to a Bluetooth output, wire them again**: that wiring is left out,
+  with a warning, until the output is used as one speaker. Tested with simulated outputs only.
 - **Health, Settings and the first setup (roadmap J8)**: the new app's Health view says in one line
   whether anything needs attention, then shows latency, sync error, dropouts and status for each
   output, with the way to fix it, and saves a diagnostics report without codes or file names. What

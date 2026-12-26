@@ -12,9 +12,10 @@ use std::time::Instant;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+use super::local::{as_used, fit};
 use super::{
-    consume_into, ring_capacity, RingSink, SinkCapabilities, SinkError, SinkInfo, SinkKind,
-    SinkShared,
+    bluetooth, consume_into, ring_capacity, too_few_channels, OutputUse, RingSink,
+    SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink,
 };
 
 pub(super) const PREFIX: &str = "cpal:";
@@ -84,6 +85,7 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
         },
         is_default,
         codec: None,
+        local: None,
     })
 }
 
@@ -96,13 +98,38 @@ pub(super) fn default_id() -> Option<String> {
 
 pub(super) fn list() -> Vec<SinkInfo> {
     let default = default_id();
-    devices()
+    let devices = devices();
+    let bluetooth = bluetooth::Detector::new();
+    devices
         .into_iter()
         .filter_map(|(id, device)| {
             let is_default = default.as_deref() == Some(id.as_str());
-            describe(id, &device, is_default)
+            let is_bluetooth = bluetooth.is_bluetooth(&device.name().ok()?);
+            Some(as_used(describe(id, &device, is_default)?, is_bluetooth))
         })
         .collect()
+}
+
+/// A device as it is, and whether it was recognised as Bluetooth.
+pub(super) fn device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
+    let (_, info, is_bluetooth) = find(id)?;
+    Ok((info, is_bluetooth))
+}
+
+fn find(id: &str) -> Result<(cpal::Device, SinkInfo, bool), SinkError> {
+    let device = devices()
+        .into_iter()
+        .find(|(existing, _)| existing == id)
+        .map(|(_, d)| d)
+        .ok_or_else(|| SinkError::NotFound(id.to_string()))?;
+    let is_default = default_id().as_deref() == Some(id);
+    let info = describe(id.to_string(), &device, is_default).ok_or_else(|| SinkError::Open {
+        id: id.to_string(),
+        reason: "cannot query the device's output format".into(),
+    })?;
+    let name = device.name().unwrap_or_default();
+    let is_bluetooth = bluetooth::Detector::new().is_bluetooth(&name);
+    Ok((device, info, is_bluetooth))
 }
 
 struct SendStream(#[allow(dead_code)] cpal::Stream);
@@ -183,19 +210,26 @@ where
     )
 }
 
-pub(super) fn open(id: &str, sample_rate: u32, min_channels: usize) -> Result<RingSink, SinkError> {
+pub(super) fn open(
+    id: &str,
+    sample_rate: u32,
+    min_channels: usize,
+) -> Result<Box<dyn SpeakerSink>, SinkError> {
     let open_err = |reason: String| SinkError::Open {
         id: id.to_string(),
         reason,
     };
-    let device = devices()
-        .into_iter()
-        .find(|(existing, _)| existing == id)
-        .map(|(_, d)| d)
-        .ok_or_else(|| SinkError::NotFound(id.to_string()))?;
-    let is_default = default_id().as_deref() == Some(id);
-    let mut info = describe(id.to_string(), &device, is_default)
-        .ok_or_else(|| open_err("cannot query the device's output format".into()))?;
+    let (device, mut info, is_bluetooth) = find(id)?;
+    let used = as_used(info.clone(), is_bluetooth);
+    // A zone or a single speaker takes the device as it comes, and is fitted
+    // to its channels.
+    let min_channels = match used.local.map(|l| l.use_as) {
+        None | Some(OutputUse::Speakers) => min_channels,
+        _ => {
+            too_few_channels(&used, min_channels)?;
+            0
+        }
+    };
 
     let (channels, format) =
         choose_config(&device, min_channels, sample_rate).ok_or_else(|| {
@@ -227,11 +261,12 @@ pub(super) fn open(id: &str, sample_rate: u32, min_channels: usize) -> Result<Ri
         .play()
         .map_err(|e| open_err(format!("cannot start the stream: {e}")))?;
 
-    Ok(RingSink {
+    let sink = RingSink {
         info,
         sample_rate,
         producer,
         shared,
         _backend: Box::new(SendStream(stream)),
-    })
+    };
+    Ok(fit(sink, used))
 }

@@ -12,7 +12,12 @@ use super::{
     SinkShared,
 };
 
+/// The sink as it is used.
 pub(super) fn info(channels: usize) -> SinkInfo {
+    super::local::as_used(device(channels), false)
+}
+
+pub(super) fn device(channels: usize) -> SinkInfo {
     SinkInfo {
         id: if channels == 2 {
             "null".to_string()
@@ -31,6 +36,7 @@ pub(super) fn info(channels: usize) -> SinkInfo {
         clock_domain: "system".to_string(),
         is_default: false,
         codec: None,
+        local: None,
     }
 }
 
@@ -137,7 +143,7 @@ pub(super) fn open(channels: usize, sample_rate: u32) -> RingSink {
     };
 
     RingSink {
-        info: info(channels),
+        info: device(channels),
         sample_rate,
         producer,
         shared,

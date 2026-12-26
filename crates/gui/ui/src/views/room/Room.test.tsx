@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DaemonProvider } from '../../api';
 import type { Schemas } from '../../api';
 import { MockDaemon } from '../../test/mockDaemon';
-import { MockRoom, hdmi, sink, speakers } from '../../test/room';
+import { MockRoom, bluetooth, hdmi, sink, speakers } from '../../test/room';
 import { setWidth } from '../../test/viewport';
 import { Room } from '../Room';
 
@@ -192,6 +192,86 @@ describe('wiring', () => {
     await waitFor(() => {
       expect(last('POST /routing')).toEqual({ routes: [] });
     });
+  });
+});
+
+describe('Bluetooth outputs', () => {
+  const jbl = 'cpal:JBL';
+  const routed = () => (last('POST /routing') as { routes: Schemas['Route'][] }).routes;
+
+  it('are stereo zones, a little behind the room', async () => {
+    room.sinks = [hdmi, bluetooth(jbl, 'JBL Flip')];
+    await open();
+    const zone = screen.getByRole('checkbox', { name: 'JBL Flip on' });
+    expect(zone.closest('label')).toHaveTextContent('Bluetooth · 0.2 s behind');
+  });
+
+  it('become one speaker only after agreeing to the delay', async () => {
+    room.sinks = [hdmi, bluetooth(jbl, 'JBL Flip')];
+    daemon.zones = [jbl];
+    wire({}, { speaker_id: 'FR', channel: 1 });
+    await open();
+    await user.click(within(row(/Front right/)).getByRole('button', { name: /HDMI/ }));
+    await user.selectOptions(screen.getByLabelText('Output'), jbl);
+    expect(screen.queryByLabelText('Channel')).toBeNull();
+    expect(screen.getByText(/adds about 200 ms to everything/)).toHaveTextContent(
+      'Its sync can wander. Otherwise it plays a stereo mix of everything',
+    );
+    expect(button('Save wiring')).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Use it as one speaker' }));
+    const delay = screen.getByLabelText('Bluetooth delay');
+    await user.clear(delay);
+    await user.type(delay, '180{Tab}');
+    await user.click(button('Save wiring'));
+    await waitFor(() => {
+      expect(screen.queryByRole('form')).toBeNull();
+    });
+    expect(room.sent.map(([route]) => route)).toEqual(['POST /sinks/use', 'POST /routing']);
+    expect(last('POST /sinks/use')).toEqual({
+      sink_id: jbl,
+      use_as: 'one_speaker',
+      latency_ms: 180,
+    });
+    expect(routed().find((r) => r.speaker_id === 'FR')).toMatchObject({ sink_id: jbl, channel: 0 });
+    expect(row(/Front right/)).toHaveTextContent('Bluetooth · JBL Flip');
+    expect(screen.queryByRole('checkbox', { name: 'JBL Flip on' })).toBeNull();
+  });
+
+  it('carry one speaker only, and are a zone again when nothing is wired to them', async () => {
+    room.sinks = [hdmi, bluetooth(jbl, 'JBL Flip', true)];
+    wire({}, { speaker_id: 'FR', sink_id: jbl });
+    await open();
+    await user.click(within(row(/Front left/)).getByRole('button', { name: /HDMI/ }));
+    expect(screen.getByRole('option', { name: /JBL Flip, plays Front right/ })).toBeDisabled();
+    await user.click(button('Cancel'));
+
+    await user.click(within(row(/Front right/)).getByRole('button', { name: /JBL/ }));
+    expect(screen.queryByRole('checkbox', { name: 'Use it as one speaker' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Output'), hdmi.id);
+    await user.click(button('Save wiring'));
+    expect(await screen.findByRole('checkbox', { name: 'JBL Flip on' })).toBeInTheDocument();
+    expect(last('POST /sinks/use')).toEqual({ sink_id: jbl, use_as: null });
+  });
+
+  it('stay a zone when the daemon refuses the wiring', async () => {
+    room.sinks = [hdmi, bluetooth(jbl, 'JBL Flip')];
+    wire({}, { speaker_id: 'FR', channel: 1 });
+    room.change('POST /routing', () => ({ status: 409, body: { error: 'JBL is switched off' } }));
+    await open();
+    await user.click(within(row(/Front right/)).getByRole('button', { name: /HDMI/ }));
+    await user.selectOptions(screen.getByLabelText('Output'), jbl);
+    await user.click(screen.getByRole('checkbox', { name: 'Use it as one speaker' }));
+    await user.click(button('Save wiring'));
+    expect(await screen.findByText(/JBL is switched off/)).toBeInTheDocument();
+    expect(last('POST /sinks/use')).toEqual({ sink_id: jbl, use_as: null });
+  });
+
+  it('with wiring from before they were told apart need a look', async () => {
+    room.sinks = [hdmi, bluetooth(jbl, 'JBL Flip')];
+    wire({}, { speaker_id: 'FR', sink_id: jbl });
+    await open();
+    expect(row(/Front right/)).toHaveTextContent('Plays a stereo mix');
   });
 });
 

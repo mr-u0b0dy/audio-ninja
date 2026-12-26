@@ -306,6 +306,7 @@ fn playout(channels: usize) -> (Playout, Arc<ManualClock>, Arc<SinkShared>, Reco
         clock_domain: "test".into(),
         is_default: false,
         codec: None,
+        local: None,
     };
     let (shared, data) = (Arc::new(SinkShared::default()), Recorded::default());
     let clock = Arc::new(ManualClock::new(0));

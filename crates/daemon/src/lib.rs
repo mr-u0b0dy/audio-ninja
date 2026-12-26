@@ -16,6 +16,7 @@ pub mod layouts;
 pub mod library;
 pub mod netstream;
 pub mod origin_guard;
+pub mod outputs;
 pub mod persist;
 pub mod processing;
 pub mod queue;
@@ -176,6 +177,11 @@ impl AppState {
             }
         }
 
+        // Before anything opens an output.
+        for w in outputs::restore(&cfg.outputs) {
+            handle.warn(w);
+        }
+
         if let Some(id) = cfg.default_sink.clone() {
             let a = audio.clone();
             let sink = id.clone();
@@ -190,9 +196,16 @@ impl AppState {
             handle.warn(w);
         }
 
-        if !cfg.routes.is_empty() {
+        let stored = cfg.routes.clone();
+        let (routes, left_out) =
+            tokio::task::spawn_blocking(move || outputs::playable_routes(&stored))
+                .await
+                .unwrap_or_default();
+        for w in left_out {
+            handle.warn(w);
+        }
+        if !routes.is_empty() {
             let a = audio.clone();
-            let routes = cfg.routes.clone();
             if let Err(e) = run_blocking(move || a.set_routing(routes)).await {
                 handle.warn(format!(
                     "stored routing not applied ({e}); playing with auto routing, \

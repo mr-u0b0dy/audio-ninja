@@ -58,7 +58,7 @@ impl From<SinkError> for ControlError {
         match e {
             SinkError::NotFound(_) => Self::NotFound(e.to_string()),
             SinkError::Open { .. } => Self::Conflict(e.to_string()),
-            SinkError::Codec { .. } => Self::Invalid(e.to_string()),
+            SinkError::Codec { .. } | SinkError::Settings { .. } => Self::Invalid(e.to_string()),
         }
     }
 }
@@ -83,6 +83,7 @@ pub enum Command {
     SetRouting(Vec<Route>, Reply<()>),
     SetZones(Vec<String>, Reply<()>),
     SetDefaultSink(String, Reply<()>),
+    ReopenSink(String, Reply<()>),
     TestTone(Option<String>, Reply<()>),
     OutputRate(Reply<u32>),
     PlaySignal(SignalPlan, Reply<()>),
@@ -142,7 +143,11 @@ pub struct SinkStatus {
     /// Frames skipped (+) or repeated (−) in this run to follow the
     /// timeline as the device's clock drifts.
     pub slipped_frames: i64,
-    /// Time the device takes to play what it is handed, as it reports it.
+    /// How far behind the room it plays on purpose: a Bluetooth stereo zone.
+    /// `timeline_error_ms` is measured from there.
+    pub behind_ms: f64,
+    /// Time the device takes to play what it is handed: as it reports it, or
+    /// what a Bluetooth output is taken to need or was set to.
     pub device_latency_ms: f64,
     /// Where the time goes from decoding a frame to hearing it.
     pub latency: Vec<LatencyStageMs>,
@@ -218,6 +223,8 @@ pub struct EngineSnapshot {
     /// Open sinks, comma separated; the master first.
     pub output_name: Option<String>,
     pub sinks: Vec<SinkStatus>,
+    /// How long everything waits for a Bluetooth output that is one speaker.
+    pub added_delay_ms: f64,
     pub default_sink: Option<String>,
     pub routes: Vec<Route>,
     /// Stereo-zone sinks playing a downmix of the whole layout.
@@ -383,6 +390,12 @@ impl AudioEngineHandle {
     /// Choose the sink used by auto routing.
     pub fn set_default_sink(&self, id: String) -> Result<(), ControlError> {
         self.request(|r| Command::SetDefaultSink(id, r))
+    }
+
+    /// Open a sink anew if it is open, because the way it is used changed.
+    /// Playback goes on from where it was.
+    pub fn reopen_sink(&self, id: String) -> Result<(), ControlError> {
+        self.request(|r| Command::ReopenSink(id, r))
     }
 
     /// Play the test tone on one speaker, or stop it with `None`.

@@ -18,6 +18,7 @@ export function openSink(
     master: id === hdmi.id,
     timeline_error_ms: 0.1,
     slipped_frames: 0,
+    behind_ms: 0,
     device_latency_ms: 0,
     total_latency_ms: 21,
     latency: [],

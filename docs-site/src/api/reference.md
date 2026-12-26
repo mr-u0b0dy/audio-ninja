@@ -870,8 +870,9 @@ Where the time goes between decoding audio and hearing it.
 }
 ```
 
-- `stages` per sink: one engine block, the audio queued for the sink, and the latency the
-  device reports for its own buffer. Network sinks will add their own stages.
+- `stages` per sink: one engine block, the audio queued for the sink, `wait` (queued only to stay in
+  time with a Bluetooth output that is one speaker), and the latency the device reports for its own
+  buffer, or the one a Bluetooth output is taken to have. Network sinks will add their own stages.
 - `output_latency_ms` is the master sink's total; `null` until a sink is open.
 - `timeline_error_ms` is how far the master is behind (+) or ahead (−) of when its audio
   was due, while playing; `null` otherwise. Each sink's start is aligned when a run begins,
@@ -952,14 +953,26 @@ audio; `overruns` counts frames dropped because a non-master sink was full.
 keep the sink on schedule as its clock drifts; `timeline_error_ms` is `null` unless playing.
 
 `kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67` or
-`http_stream`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
-the whole layout (HTTP streams); add those to [`POST /zones`](#post-zones), not to routes.
+`http_stream` or `dlna`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
+the whole layout (HTTP streams, DLNA renderers, Bluetooth outputs); add those to [`POST /zones`](#post-zones), not to routes.
 A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>`) or a
 Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
 connected; routes to it are accepted while it is away, and it plays again when it
 reconnects. The AES67 stream (`aes67`) has one channel per stream channel. See
 [Snapcast speakers](../guide/snapcast.md), [Network speakers](../guide/network-speakers.md),
 [Sendspin players](../guide/sendspin.md) and [AES67 stream](../guide/aes67.md).
+
+Outputs of this computer also carry `local`: whether it is a Bluetooth output, how it is used
+(`speakers`, `stereo_zone` or `one_speaker`), and the latency assumed for it.
+
+```json
+{ "id": "cpal:JBL Flip 5", "local": { "bluetooth": true, "use_as": "stereo_zone", "expected_latency_ms": 200 } }
+```
+
+`added_delay_ms`, next to `active`, is how much later everything plays to stay in time with a
+Bluetooth output that is [one speaker](../guide/bluetooth.md#as-one-speaker). An open sink's
+`behind_ms` is how far a Bluetooth zone plays behind the room on purpose; its `timeline_error_ms` is
+measured from there, so both show live drift only.
 
 Network speakers and Snapcast clients also carry `codec`: what was chosen, what is really
 sent, and what the speaker takes. `active` is `pcm` when a speaker cannot decode the chosen
@@ -998,7 +1011,7 @@ wired to a layout speaker, and a route it already had waits. The `sinks` event c
 [Headphones and stereo mixes](../guide/network-speakers.md#headphones-and-stereo-mixes).
 
 #### `GET /sinks/active`
-Only `active` and `listeners` of [`GET /sinks`](#get-sinks). It doesn't look for devices, so it is
+Only `active`, `added_delay_ms` and `listeners` of [`GET /sinks`](#get-sinks). It doesn't look for devices, so it is
 cheap enough to read every second or two, as the app's Health view does.
 
 ```json
@@ -1006,6 +1019,31 @@ cheap enough to read every second or two, as the app's Health view does.
 ```
 
 `active` is empty while no sink is open.
+
+#### `POST /sinks/use`
+Choose how an output of this computer is used. See [Bluetooth speakers](../guide/bluetooth.md).
+
+**Request Body:** fields that are left out stay as they are; `null` leaves them to the daemon.
+```json
+{ "sink_id": "cpal:JBL Flip 5", "use_as": "one_speaker", "bluetooth": true, "latency_ms": 240 }
+```
+
+- `use_as`: `speakers`, `stereo_zone` (Bluetooth outputs, and others with one or two channels) or
+  `one_speaker` (Bluetooth outputs only).
+- `bluetooth`: whether it is one, where the daemon cannot tell.
+- `latency_ms`: from sending it audio until it is heard, 0 to 350.
+
+**Response:** the output as in `GET /sinks`, and for one speaker what that costs:
+```json
+{
+  "sink": { "id": "cpal:JBL Flip 5", "local": { "bluetooth": true, "use_as": "one_speaker", "latency_ms": 240, "expected_latency_ms": 240 } },
+  "warning": "While JBL Flip 5 is one speaker, everything plays about 240 ms later to stay in time with it, and its sync can wander."
+}
+```
+
+Takes effect at once, with a short gap if the output is open. An output that becomes one speaker
+leaves the zones. Returns `400` if it cannot be used like this, `404` if it is not there, and `409`
+while speakers are wired to an output that is to be a zone. The choice is saved.
 
 #### `POST /sinks/codec`
 Choose what a network speaker or Snapcast client is sent: `pcm` (the default), `flac`

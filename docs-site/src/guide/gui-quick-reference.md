@@ -78,6 +78,8 @@ speaker for the rest.
 | In a row | What it is |
 |---|---|
 | Plays on | The output and channel. Press it to change them, the trim (−60 to +12 dB) and the delay (0 to 500 ms). For Snapcast clients and network speakers, **Sent as** picks the codec |
+| Use it as one speaker | Shown for a [Bluetooth output](bluetooth.md#as-one-speaker). Tick it to accept that everything else plays later to stay in time with it. **Bluetooth delay** says by how much |
+| Plays a stereo mix | Its output is a Bluetooth speaker that isn't used as one speaker. Press the output to change that |
 | Not wired | It is silent until you give it an output |
 | Not found | Its output isn't there now. It plays again when the output is back |
 | Not connected | The daemon knows the output, but it is off or away |
@@ -89,7 +91,7 @@ Until you wire a speaker yourself, all of them share the default output. Wiring 
 others as they are now; the form says when that changes what you hear. **Wire automatically** goes
 back, and forgets trims, delays and room correction.
 
-**Stereo zones** play a stereo mix of everything. Each has a switch and says how far behind the room
+**Stereo zones** play a stereo mix of everything: DLNA speakers, network streams and Bluetooth speakers. Each has a switch and says how far behind the room
 it is.
 
 **Headphones** lists the listeners that [ask for a headphone mix](network-speakers.md#headphones-and-stereo-mixes)
