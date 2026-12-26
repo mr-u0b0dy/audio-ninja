@@ -1,0 +1,356 @@
+.sources {
+  min-height: 100%;
+}
+
+/* Files held over the window: they land in the queue. */
+.sources--over .sources__queue {
+  outline: var(--focus-ring-width) solid var(--live);
+  outline-offset: var(--space-2);
+}
+
+/* In sight wherever the button was that didn't work. */
+.sources__banner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Side by side: phones and computer, music, queue. */
+.sources__columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.sources__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.sources__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.sources__section h2 {
+  font-size: var(--text-17);
+  overflow-wrap: anywhere;
+}
+
+.sources__section h2:focus {
+  outline: none;
+}
+
+.sources__queue {
+  padding-left: var(--space-5);
+  border-left: var(--border-width) solid var(--line);
+}
+
+.sources__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+}
+
+.sources__hint,
+.sources__problem {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sources__problem {
+  color: var(--error);
+}
+
+.sources__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.sources__field label {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.sources__field input,
+.sources__field select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.sources__field input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.sources__inline {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+}
+
+.button--strong {
+  color: var(--ground);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.button--strong:disabled {
+  background: var(--line);
+  border-color: var(--line);
+}
+
+.link-button {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 32px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-13);
+  color: var(--live);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-row);
+  cursor: pointer;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.sources__back {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.icon-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Rows */
+
+.source-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 60px;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.source-row--dragged {
+  position: relative;
+  z-index: 1;
+  background: var(--panel);
+  border-radius: var(--radius-row);
+}
+
+.source-row__main {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: var(--space-2) 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-row);
+}
+
+button.source-row__main {
+  cursor: pointer;
+}
+
+button.source-row__main:hover:not(:disabled) .source-row__title {
+  text-decoration: underline;
+}
+
+button.source-row__main:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.source-row__main svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.source-row__main input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--live);
+}
+
+.source-row__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.source-row__title,
+.source-row__detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.source-row__title {
+  font-weight: var(--weight-semibold);
+}
+
+.source-row--missing .source-row__title {
+  color: var(--muted);
+}
+
+.source-row__detail {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.source-row__detail--live {
+  color: var(--live);
+}
+
+.source-row__detail--problem {
+  color: var(--error);
+}
+
+/* The queue */
+
+.queue-now {
+  width: 100%;
+  padding: var(--space-3);
+  font-size: var(--text-13);
+  color: var(--line);
+  background: var(--ink);
+  border-radius: var(--radius-control);
+}
+
+.queue-now p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.queue-now .queue-now__title {
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+  color: var(--ground);
+}
+
+.queue-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: var(--touch-target);
+  padding: 0;
+  color: var(--muted);
+  /* A finger on the handle drags the row and not the page. */
+  touch-action: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-row);
+  cursor: grab;
+}
+
+.source-row--dragged .queue-handle {
+  cursor: grabbing;
+}
+
+.queue-handle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Two columns: the queue beside everything else. */
+@media (max-width: 1199px) {
+  .sources__columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sources__queue {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 799px) {
+  .sources__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sources__queue {
+    grid-row: auto;
+    grid-column: auto;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .sources__field input,
+  .sources__field select {
+    font-size: var(--text-body);
+  }
+
+  .link-button {
+    min-height: var(--touch-target);
+  }
+
+  .queue-handle {
+    width: var(--touch-target);
+  }
+}

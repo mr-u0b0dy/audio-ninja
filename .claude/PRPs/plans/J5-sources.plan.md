@@ -12,7 +12,7 @@ Choose what plays and manage the queue, from the desktop app, a browser or a pho
 ## Steps
 
 1. **Claim**: J5 row `in-progress` with the branch, first commit.
-2. **Without React, tests first** (`src/sources/`): the queue as the view shows it, stations kept
+2. **Without React, tests first** (`src/views/sources/`): the queue as the view shows it, stations kept
    on the device, receivers with the ones this build lacks, inputs, checks before an upload.
 3. **Upload** (`src/api/upload.ts`): `XMLHttpRequest`, for its progress; same errors as `ApiClient`.
 4. **Sections** (`src/views/sources/`): phones and apps; this computer (capture); internet radio;
