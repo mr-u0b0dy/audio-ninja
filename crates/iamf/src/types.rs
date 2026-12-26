@@ -218,7 +218,7 @@ pub struct MixPresentationInfo {
 }
 
 /// Stream information, copied out of libiamf after configuration.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct StreamInfo {
     /// Largest frame libiamf outputs, in samples per channel.
     pub max_frame_size: u32,

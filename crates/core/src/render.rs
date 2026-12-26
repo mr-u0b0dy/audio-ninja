@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use crate::hrtf::{HeadphoneProfile, SphericalHeadVirtualizer};
+use crate::layout::Label;
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};
-use crate::spatial::PositionMap;
+use crate::spatial::{labels_for_count, speaker_at, PositionMap};
 use crate::{AudioBlock, SpeakerLayout};
 use std::time::Duration;
 
@@ -71,8 +72,23 @@ pub struct ReferenceRenderer {
     headroom_manager: HeadroomManager,
     drc: Option<DynamicRangeControl>,
     binaural: Option<SphericalHeadVirtualizer>,
+    /// Brings the ears of `binaural` to the level of its usual layouts.
+    binaural_gain: f32,
+    binaural_rotation: f32,
+    content: Content,
     placement: Option<Placement>,
     sample_rate: u32,
+}
+
+/// What is played: see [`ReferenceRenderer::set_content`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Content {
+    /// What each channel is; empty if unknown.
+    pub labels: Vec<Label>,
+    /// Integrated loudness from the programme's metadata (LKFS).
+    pub loudness_lkfs: Option<f32>,
+    /// The two channels are made for headphones.
+    pub binaural: bool,
 }
 
 /// Where the rendered channels go: see [`ReferenceRenderer::set_placement`].
@@ -92,6 +108,9 @@ impl ReferenceRenderer {
             headroom_manager: HeadroomManager::new(3.0, sample_rate),
             drc: None,
             binaural: None,
+            binaural_gain: 1.0,
+            binaural_rotation: 0.0,
+            content: Content::default(),
             placement: None,
             sample_rate,
         }
@@ -100,6 +119,53 @@ impl ReferenceRenderer {
     /// Enable loudness normalization
     pub fn set_loudness_target(&mut self, target: LoudnessTarget) {
         self.loudness_normalizer = Some(LoudnessNormalizer::new(self.sample_rate, target));
+        self.apply_loudness();
+    }
+
+    /// Say what is played, so that loudness and headphones go by it instead
+    /// of by the channel count.
+    pub fn set_content(&mut self, content: Content) {
+        if self.content.labels != content.labels {
+            self.content = content;
+            self.build_binaural();
+        } else {
+            self.content = content;
+        }
+        self.apply_loudness();
+    }
+
+    /// The metadata's loudness is that of the programme as it was made, so
+    /// compressed audio is measured instead.
+    fn apply_loudness(&mut self) {
+        if let Some(n) = &mut self.loudness_normalizer {
+            n.set_labels(&self.content.labels);
+            n.set_programme_loudness(self.content.loudness_lkfs.filter(|_| self.drc.is_none()));
+        }
+    }
+
+    /// One virtual speaker per channel, at its label's place. The usual
+    /// channel orders keep the directions `hrtf::virtual_speakers` gives
+    /// them.
+    fn build_binaural(&mut self) {
+        if self.binaural.is_none() {
+            return;
+        }
+        let labels = &self.content.labels;
+        let n = labels.len();
+        let usual = n <= 8 && labels_for_count(n).is_some_and(|l| l == *labels);
+        self.binaural_gain = 1.0;
+        let mut v = if n == 0 || usual {
+            SphericalHeadVirtualizer::new(self.sample_rate)
+        } else {
+            // `for_speakers` gives each speaker the level it has in a stereo
+            // pair; more of them share it, as in the usual layouts.
+            let mains = labels.iter().filter(|l| !l.is_lfe()).count().max(1);
+            self.binaural_gain = (2.0 / mains as f32).sqrt();
+            let speakers: Vec<_> = labels.iter().copied().map(speaker_at).collect();
+            SphericalHeadVirtualizer::for_speakers(self.sample_rate, &speakers)
+        };
+        v.set_rotation(self.binaural_rotation);
+        self.binaural = Some(v);
     }
 
     /// Disable loudness normalization
@@ -132,11 +198,13 @@ impl ReferenceRenderer {
         if let Some(drc) = &mut self.drc {
             drc.set_makeup_gain(DynamicRangeControl::auto_makeup_db(ratio, threshold_db));
         }
+        self.apply_loudness();
     }
 
     /// Disable DRC
     pub fn disable_drc(&mut self) {
         self.drc = None;
+        self.apply_loudness();
     }
 
     /// Apply DRC preset (Speech, Music, Cinema)
@@ -161,6 +229,7 @@ impl ReferenceRenderer {
     /// Headphone EQ profiles are accepted but not applied yet.
     pub fn enable_binaural(&mut self, _headphone_profile: HeadphoneProfile) -> anyhow::Result<()> {
         self.binaural = Some(SphericalHeadVirtualizer::new(self.sample_rate));
+        self.build_binaural();
         Ok(())
     }
 
@@ -177,6 +246,7 @@ impl ReferenceRenderer {
         _elevation_deg: f32,
         _distance_m: f32,
     ) {
+        self.binaural_rotation = azimuth_deg;
         if let Some(b) = &mut self.binaural {
             b.set_rotation(azimuth_deg);
         }
@@ -234,6 +304,7 @@ impl Renderer for ReferenceRenderer {
             if let Some(target) = &opts.target_loudness {
                 self.loudness_normalizer =
                     Some(LoudnessNormalizer::new(self.sample_rate, target.clone()));
+                self.apply_loudness();
             }
         }
         if let Some(loudness) = &mut self.loudness_normalizer {
@@ -241,8 +312,14 @@ impl Renderer for ReferenceRenderer {
         }
 
         // Binaural: every channel to its virtual speaker, then the two ears.
-        if let Some(binaural) = &mut self.binaural {
-            let (left, right) = binaural.process(&input.channels);
+        // A mix made for headphones has been through that already.
+        if let (Some(binaural), false) = (&mut self.binaural, self.content.binaural) {
+            let (mut left, mut right) = binaural.process(&input.channels);
+            if self.binaural_gain != 1.0 {
+                for x in left.iter_mut().chain(&mut right) {
+                    *x *= self.binaural_gain;
+                }
+            }
             input.channels = vec![left, right];
         }
 

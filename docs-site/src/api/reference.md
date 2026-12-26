@@ -407,6 +407,9 @@ recognised from the file's contents. Loading stops playback of any previous file
 { "file_path": "/home/me/music/track.flac" }
 ```
 
+For an IAMF file, `mix_presentation_id` picks one of its mixes; without it the one that fits
+your speakers best plays.
+
 **Response:** `200 OK`
 ```json
 {
@@ -417,7 +420,8 @@ recognised from the file's contents. Loading stops playback of any previous file
   "channels": 6,
   "channel_labels": ["M+030", "M-030", "M+000", "LFE1", "M+110", "M-110"],
   "total_frames": 14400000,
-  "codec": "flac"
+  "codec": "flac",
+  "iamf": null
 }
 ```
 
@@ -425,12 +429,27 @@ recognised from the file's contents. Loading stops playback of any previous file
 the speakers at those positions (see [Any mix on any room](../spatial/position.md)). It is
 empty when the file's channel count has no usual meaning.
 
-For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`, and `channels` is the
-speaker layout the stream is decoded to (see
-[Playing IAMF files](/processing/iamf_decoder.md#playing-iamf-files)).
+For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`. `channels` and
+`channel_labels` are what the stream is rendered to for your speakers, and change with the
+layout and with binaural processing (see
+[Fitted to your speakers](/processing/iamf_decoder.md#fitted-to-your-speakers)). `iamf` says
+how it is rendered:
+```json
+{
+  "layout": "7.1.4",
+  "mix_presentation_id": 11,
+  "loudness_lkfs": -17.0,
+  "mix_presentations": [
+    { "id": 11, "names": [{ "language": "en-us", "name": "Film" }] },
+    { "id": 12, "names": [{ "language": "en-us", "name": "Commentary" }] }
+  ]
+}
+```
+`layout` is `binaural` for a mix made for headphones. `loudness_lkfs` is `null` when the
+file doesn't say.
 
 `400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format
-(including IAMF streams with AAC-LC audio).
+(including IAMF streams with AAC-LC audio), or has no mix with the given id.
 
 #### `POST /transport/load-url`
 Play an HTTP(S) or Icecast stream (internet radio), or an audio file served over HTTP, in
@@ -575,6 +594,7 @@ Get the loaded file and the audible position.
   "total_samples": 14400000,
   "sample_rate": 48000,
   "channels": 6,
+  "iamf": null,
   "transport_state": "Playing",
   "underruns": 0,
   "output": "cpal: Built-in Audio",
@@ -586,6 +606,9 @@ Get the loaded file and the audible position.
 While a network stream is loaded, `stream` holds its state as in the `load-url` response
 (`state` is `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed`),
 and `total_samples` is `0`; otherwise `stream` is `null`.
+
+`iamf` says how an IAMF file is rendered, as in the `load-file` response; `null` for anything
+else.
 
 `position` counts frames the output has actually played, so it tracks what you hear.
 `total_samples` is the length in frames. `underruns` counts times the output ran out of audio. `timeline_error_ms` is how far playback is behind its schedule (see `GET /stats/latency`); `null` unless playing.

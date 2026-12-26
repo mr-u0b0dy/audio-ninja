@@ -24,7 +24,7 @@ explains each one.
 
 | Command | What it does |
 |---|---|
-| `transport load-file <path>`, `play`, `pause`, `stop`, `seek <frames>`, `status` | Playback |
+| `transport load-file <path>` (`--mix <id>` for an IAMF file with several mixes), `play`, `pause`, `stop`, `seek <frames>`, `status` | Playback |
 | `transport load-input [--device D] [--rate R]` | Play a live input (line in, or system audio through a loopback or monitor device) instead of a file; then `transport play` |
 | `layout set <preset>`, `layout get`, `layout presets` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) and the list of [presets](preset-layouts.md) |
 | `layout list`, `save <name>`, `new <preset> <name>`, `use <layout>`, `rename`, `delete`, `export <layout> [file]`, `import <file>` | [Saved layouts](saved-layouts.md): keep several, switch between them, share them as files |

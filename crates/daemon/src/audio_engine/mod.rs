@@ -39,13 +39,13 @@ use std::time::{Duration, Instant};
 
 use audio_ninja::bass::{BassPlan, BassStage, BedSpeaker};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
-use audio_ninja::decode::{FileDecoder, MediaInfo};
+use audio_ninja::decode::{DecodeError, FileDecoder, MediaInfo};
 use audio_ninja::layout::Label;
 use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveRead};
 use audio_ninja::meter::measure_into;
 use audio_ninja::netstream::{NetRead, NetStream};
-use audio_ninja::render::{ReferenceRenderer, RenderOptions, Renderer};
+use audio_ninja::render::{Content, ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
 use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
@@ -157,6 +157,22 @@ impl Source {
             }
             // A stream carries on from what is buffered.
             Source::Net(_) => Ok(frame),
+        }
+    }
+
+    /// Render for these speakers, or for headphones, from here on (IAMF).
+    /// Returns the new properties if that changed the channels.
+    fn set_room(&mut self, room: &[SpeakerDescriptor], headphones: bool) -> Option<MediaInfo> {
+        let Source::File(d) = self else {
+            return None;
+        };
+        match d.set_room(room, headphones) {
+            Ok(true) => Some(d.info().clone()),
+            Ok(false) => None,
+            Err(e) => {
+                warn!("cannot render for this layout: {e}");
+                None
+            }
         }
     }
 
@@ -394,8 +410,8 @@ impl EngineThread {
     /// Returns false on shutdown.
     fn handle(&mut self, cmd: Command) -> bool {
         match cmd {
-            Command::Load(path, reply) => {
-                let r = self.load(path);
+            Command::Load(path, mix, reply) => {
+                let r = self.load(path, mix);
                 self.answer(reply, r);
             }
             Command::LoadLive(input, reply) => {
@@ -908,6 +924,32 @@ impl EngineThread {
                 *sink += 1;
             }
         }
+        // A file that is rendered here (IAMF) is rendered for those speakers.
+        let known = if speakers.is_empty() {
+            speakers_for_count(auto_sink.unwrap_or(2)).unwrap_or_default()
+        } else {
+            speakers.clone()
+        };
+        let changed = s.source.set_room(&known, s.renderer.has_binaural());
+        let rerendered = changed.is_some();
+        if let Some(media) = changed {
+            if media.channels != s.media.channels && s.resampler.is_some() {
+                s.resampler = Some(Resampler::new(
+                    media.sample_rate,
+                    s.out_rate,
+                    media.channels,
+                ));
+            }
+            self.snap.media = Some(media.clone());
+            self.snap.input_levels.clear();
+            s.media = media;
+        }
+        let iamf = s.media.iamf.as_ref();
+        s.renderer.set_content(Content {
+            labels: s.media.channel_labels.clone(),
+            loudness_lkfs: iamf.and_then(|i| i.loudness_lkfs),
+            binaural: iamf.is_some_and(|i| i.binaural),
+        });
         let place = |labels: &[Label], channels: usize, spread: Spread| {
             if speakers.is_empty() {
                 return PositionMap::for_sink(labels, channels, auto_sink.unwrap_or(2), spread);
@@ -938,7 +980,7 @@ impl EngineThread {
         let glide = self.snap.state == PlayState::Playing
             && self.fade == Fade::None
             && self.bed_for_sink == for_sink;
-        if !glide {
+        if !glide || rerendered {
             s.renderer.settle_placement();
         }
         self.bed_for_sink = for_sink;
@@ -1259,8 +1301,12 @@ impl EngineThread {
 
     // ===== Transport =====
 
-    fn load(&mut self, path: PathBuf) -> Result<MediaInfo, ControlError> {
-        let decoder = FileDecoder::open(&path).map_err(|e| ControlError::Invalid(e.to_string()))?;
+    fn load(&mut self, path: PathBuf, mix: Option<u32>) -> Result<MediaInfo, ControlError> {
+        let invalid = |e: DecodeError| ControlError::Invalid(e.to_string());
+        let mut decoder = FileDecoder::open(&path).map_err(invalid)?;
+        if let Some(id) = mix {
+            decoder.set_mix(id).map_err(invalid)?;
+        }
         let media = decoder.info().clone();
         self.load_source(Source::File(decoder), media, Some(path))
     }
@@ -1335,7 +1381,7 @@ impl EngineThread {
         });
         self.place_session();
         self.bass.reset();
-        Ok(media)
+        Ok(self.session.as_ref().map_or(media, |s| s.media.clone()))
     }
 
     fn play(&mut self) -> Result<(), ControlError> {

@@ -52,7 +52,12 @@ target:
   peaks a boost pushes too high.
 
 The measurement starts again for each file. The first second or two of a track
-can be louder or quieter than the rest while the gain settles.
+can be louder or quieter than the rest while the gain settles. An IAMF file usually
+states its loudness; then the gain is right from the start and nothing is measured,
+unless a compression preset is on, which changes the loudness.
+
+Channels count as BS.1770-4 says: those at your sides (60° to 120°) 1.5 dB more, the LFE
+not at all.
 
 ## See also
 

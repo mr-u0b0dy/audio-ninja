@@ -35,7 +35,7 @@ does not clip.
 |---|---|
 | WAV | The channel mask; without a real one, the channel count |
 | FLAC, Vorbis, Opus, ALAC, MP3, AAC | The format's channel order |
-| IAMF | The layout the stream is decoded to |
+| IAMF | The layout it is rendered to: yours, or the [nearest standard one](../processing/iamf_decoder.md#fitted-to-your-speakers) |
 | Radio and other streams | As for the same format in a file |
 | Live inputs | The channel count |
 
@@ -70,6 +70,7 @@ total energy as before. Subwoofers stay out of it, and surround content is not c
   listening.
 - Speaker distance does not change the panning; delays and trims come from
   [calibration](../processing/calibration.md).
-- [Binaural rendering](./hrtf.md) still goes by channel count and has no heights.
+- [Binaural rendering](./hrtf.md) goes by the same positions, but its model has no ears: a
+  height is not heard as above.
 - Stereo zones carry their own fold of the whole layout, with centre, surrounds and heights
   3 dB down.

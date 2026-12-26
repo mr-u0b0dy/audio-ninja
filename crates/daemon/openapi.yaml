@@ -726,7 +726,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoadFileResponse'
         '400':
-          description: File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC, IAMF; IAMF with AAC-LC audio is refused)
+          description: File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC, IAMF; IAMF with AAC-LC audio is refused), or no such mix presentation
           content:
             application/json:
               schema:
@@ -3533,6 +3533,56 @@ components:
         file_path:
           type: string
           example: /home/user/music/song.wav
+        mix_presentation_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: 'IAMF: the mix to play, instead of the one that fits the speakers best'
+          example: 12
+
+    IamfInfo:
+      type: object
+      description: How an IAMF file is rendered
+      required: [layout, mix_presentation_id, loudness_lkfs, mix_presentations]
+      properties:
+        layout:
+          type: string
+          description: The standard layout rendered to; `binaural` for a mix made for headphones
+          example: 7.1.4
+        mix_presentation_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The mix playing
+          example: 11
+        loudness_lkfs:
+          type: number
+          nullable: true
+          description: Its integrated loudness, if the file says
+          example: -17.0
+        mix_presentations:
+          type: array
+          description: Every mix in the file
+          items:
+            type: object
+            required: [id, names]
+            properties:
+              id:
+                type: integer
+                format: int64
+                example: 11
+              names:
+                type: array
+                items:
+                  type: object
+                  required: [language, name]
+                  properties:
+                    language:
+                      type: string
+                      example: en-us
+                    name:
+                      type: string
+                      example: Commentary
 
     LoadFileResponse:
       type: object
@@ -3562,6 +3612,11 @@ components:
         codec:
           type: string
           example: pcm_s16le
+        iamf:
+          description: How an IAMF file is rendered; null for any other file
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/IamfInfo'
 
     ChannelLevels:
       type: object
@@ -4140,6 +4195,11 @@ components:
         channels:
           type: integer
           example: 2
+        iamf:
+          description: How an IAMF file is rendered; null for anything else
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/IamfInfo'
         transport_state:
           type: string
           enum: [Stopped, Playing, Paused]

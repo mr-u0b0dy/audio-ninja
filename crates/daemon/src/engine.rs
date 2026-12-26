@@ -121,7 +121,7 @@ impl EngineState {
     /// Load an audio file into the engine. Blocks while the file is probed;
     /// call from a blocking context.
     pub fn load_audio_file(&self, file_path: &str) -> Result<MediaInfo, String> {
-        load_audio_file(&self.audio(), file_path)
+        load_audio_file(&self.audio(), file_path, None)
     }
 
     /// Set transport mode (file-only, stream-only, or mixed)
@@ -199,11 +199,16 @@ impl EngineState {
     }
 }
 
-/// Validate the path and load it into the engine.
-pub fn load_audio_file(audio: &AudioEngineHandle, file_path: &str) -> Result<MediaInfo, String> {
+/// Validate the path and load it into the engine; `mix` picks an IAMF mix
+/// presentation.
+pub fn load_audio_file(
+    audio: &AudioEngineHandle,
+    file_path: &str,
+    mix: Option<u32>,
+) -> Result<MediaInfo, String> {
     let path = PathBuf::from(file_path);
     if !path.exists() {
         return Err(format!("File not found: {}", file_path));
     }
-    audio.load(path)
+    audio.load_mix(path, mix)
 }

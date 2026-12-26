@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while audio plays. Headphones, stereo mixes and stereo zones keep the whole sound; a network speaker
   with `--mode channel:LFE` is a subwoofer like any other. Every speaker starts as large. New
   guide: "Bass management". Tested with simulated outputs only.
+- **IAMF rendered for your speakers (roadmap B3)**: an IAMF file's beds, objects and ambisonics
+  are rendered for the layout you have set, by the reference decoder: exactly for a standard
+  layout, and through the nearest one, then by position, for any other room. Switching the
+  layout while it plays renders it anew from the same place. A file with several mixes plays
+  the one that fits best; `mix_presentation_id` in `POST /transport/load-file` and
+  `transport load-file --mix` choose another. Loudness normalisation uses the loudness the
+  file states, so the gain is right from the start. On headphones a mix made for them plays as
+  it is. The load response and the playback status have a new `iamf` field. Tested in
+  simulation only.
 - **Room view and layout editor (roadmap J6)**: the new app's Room view has a row for every speaker
   with its output, trim, delay and live level. Press the output to change them, or the codec sent to
   a Snapcast client or network speaker; test one speaker at a time; turn stereo zones on and off and
@@ -228,6 +237,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Several subwoofers share a single LFE channel by level, not by energy**: two play 3 dB and four 6 dB
   lower each than before (and then 10 dB louder, as above), so together they are as loud as one.
 - **`GET /api/v1/events`: the `config` event** has a `bass` field.
+- **Loudness and headphones go by channel position (roadmap B3)**: loudness measurement counts
+  the back channels of 7.1 as ITU-R BS.1770-4 has them, 1.5 dB lower than before, and leaves the
+  LFE of 5.1.4 and 7.1.4 out. On headphones the channels of those layouts no longer play from
+  the front centre.
 - **Fold-downs keep each channel's energy (roadmap L3)**: on a stereo output, surrounds are no
   longer 3 dB down and a mono file plays 3 dB lower on each of the two speakers (it used to play
   at full level on both). In a room with a centre speaker, mono plays there. Sides and backs of a
@@ -257,6 +270,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **IAMF files with a binaural track** played the right channel on the left and nothing on the
+  right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:
   `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
   the second run on it played up to about 100 ms off until corrected, or kept old audio. Update

@@ -19,9 +19,9 @@ actions:
     link: https://github.com/mr-u0b0dy/audio-ninja
 
 features:
-  - title: IAMF (in progress)
+  - title: IAMF
     icon: 🎵
-    details: The AOM reference decoder (libiamf) is bundled; IAMF playback is being built on it
+    details: Beds, objects and ambisonics rendered for your speakers with the AOM reference decoder (libiamf)
     
   - title: 3D Spatial Audio
     icon: 🎧

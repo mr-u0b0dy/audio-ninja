@@ -79,12 +79,14 @@ LFE.
 
 The gain, and the bass of many speakers in one place, can add up to more than digital full scale. A
 limiter for the subwoofers alone then turns them down for a moment, and the music from the other
-speakers stays as it is. It comes after the volume, so at normal listening levels it does nothing. Bass on the front speakers is limited together with all main speakers, to keep the sound in
-its place.
+speakers stays as it is. It comes after the volume, so at normal listening levels it does nothing.
+Bass on the front speakers is limited together with all main speakers, to keep the sound in its place.
 
 ## Limits
 
 - Tested in simulation only: the numbers come from tests, not from a measured room.
 - The [CamillaDSP export](./calibration.md) holds each speaker's trim, delay and EQ, not the crossovers
   and the LFE gain.
+- An [IAMF file](./iamf_decoder.md) played in a stereo or mono room without a subwoofer is mixed down
+  the way the file describes, which leaves the LFE out.
 - There is no extra low-pass on the LFE channel; mixes have none above 120 Hz.

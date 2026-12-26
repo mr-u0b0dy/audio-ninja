@@ -73,8 +73,8 @@ cargo run -p audio-ninja-cli --release -- status
 - Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
 - Detailed task cards (v0.2: IAMF decode, stereo zones for Cast/DLNA/Bluetooth, receivers,
   packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
-- Note: IAMF playback is not implemented yet. The AOM libiamf
-  decoder is vendored and builds on all three OSes (`crates/iamf`, phase B1); wiring it into playback is B2–B3.
+- Note: IAMF files play, rendered for your speaker layout with the vendored AOM libiamf decoder
+  (tested in simulation only; streams with AAC-LC audio are refused). Conformance tests are phase B4.
 
 ## License
 
