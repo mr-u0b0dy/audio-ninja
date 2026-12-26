@@ -2185,6 +2185,579 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The folders and tracks at a library path
+         * @description A library path is `<folder id>/<sub folder>/<file>`, as answers give
+         *     it; `uploads` is the uploads folder. Paths of the daemon's file
+         *     system are not accepted, and nothing outside the library's folders
+         *     is reachable, through symbolic links neither.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /**
+                     * @description Default: the library's folders
+                     * @example music/Tidal Lines
+                     */
+                    path?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is there */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LibraryListing"];
+                    };
+                };
+                /** @description Not a library path (`..`, a hidden name, a full path) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not in the library, or not available now */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a track, or every track in a folder and the folders inside it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Library path
+                         * @example music/Tidal Lines
+                         */
+                        path: string;
+                        /** @description 0 = first; default: the end */
+                        position?: number;
+                        /**
+                         * @description Play the first of them now
+                         * @default false
+                         */
+                        play?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Queued */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["QueueItem"][];
+                            queue: components["schemas"]["QueueView"];
+                        };
+                    };
+                };
+                /** @description Not a library path */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not in the library, or a folder without tracks */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description More than 1000 tracks, or the queue is full */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The file does not open as audio */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Queued, but the first one could not be played */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an audio file to the daemon
+         * @description The body is the file itself, not a form. It is stored in the uploads
+         *     folder once it has arrived whole and opens as audio. Compressed
+         *     bodies are refused.
+         */
+        post: {
+            parameters: {
+                query: {
+                    /**
+                     * @description The file's name with its extension; one that is taken gets a number
+                     * @example Low Water.flac
+                     */
+                    name: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Stored */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            track: components["schemas"]["LibraryTrack"];
+                        };
+                    };
+                };
+                /** @description Not a plain file name, or the upload broke off */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Uploads are off, or the daemon has no folder for them */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nothing arrived for 30 seconds */
+                408: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Larger than `max_file_mb` */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Another file type, not audio inside, a compressed body or a form */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Four uploads are running already */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No room: the other uploads are all in the queue or playing, or the disk is full */
+                507: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/uploads/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an uploaded file */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a file name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such upload */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It is playing or in the queue */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change how uploads are kept
+         * @description What is left out stays as it is. Applies to the files there at once.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        max_file_mb?: number;
+                        /** @description At least max_file_mb */
+                        max_total_mb?: number;
+                        /** @description 0 keeps them */
+                        keep_days?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The settings now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LibrarySettings"];
+                    };
+                };
+                /** @description Limits that make no sense */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The library's folders and the upload settings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LibrarySettings"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a folder of the daemon's computer
+         * @description The daemon only reads it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description A full path on the daemon's computer; `~/` is its user's home folder
+                         * @example /home/me/Music
+                         */
+                        path: string;
+                        /** @description Default: the folder's own name */
+                        name?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LibraryFolder"];
+                    };
+                };
+                /** @description Not a full path, not a readable folder, or a whole drive */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It overlaps a folder that is in the library */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/folders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a folder out of the library (its files stay) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such folder */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the tags of new and changed files now */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Started */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/mode": {
         parameters: {
             query?: never;
@@ -3594,6 +4167,100 @@ export interface components {
          *     ]
          */
         ChannelLabels: string[];
+        LibraryListing: {
+            /** @description The library path listed; empty for the library itself */
+            path: string;
+            name: string;
+            /** @description The path above; null at the top */
+            parent: string | null;
+            folders: {
+                name: string;
+                /** @example music/Tidal Lines */
+                path: string;
+                /** @description False when it cannot be opened now, like a drive that is not plugged in */
+                available: boolean;
+            }[];
+            tracks: components["schemas"]["LibraryTrack"][];
+            /** @description The folder holds more than 10000 folders or tracks; the rest is left out */
+            truncated: boolean;
+            index: components["schemas"]["LibraryIndex"];
+        };
+        LibraryTrack: {
+            /** @description The file's name */
+            name: string;
+            /**
+             * @description Its library path
+             * @example music/Tidal Lines/02 Low Water.flac
+             */
+            path: string;
+            size_bytes: number;
+            /** @description The title tag, or the file's name without its extension */
+            title: string;
+            /**
+             * @description unread = the tags are not read yet, ask again; unreadable = it does not open as audio
+             * @enum {string}
+             */
+            status: "ready" | "unread" | "unreadable";
+            artist: string | null;
+            album: string | null;
+            track_number: number | null;
+            duration_secs: number | null;
+            channels: number | null;
+            /**
+             * @description mono, stereo, 5.1, 7.1.4, …
+             * @example stereo
+             */
+            layout: string | null;
+            sample_rate: number | null;
+            /** @example flac */
+            codec: string | null;
+        };
+        /** @description The background scan that reads tags */
+        LibraryIndex: {
+            scanning: boolean;
+            /** @description Tracks whose tags are read */
+            tracks: number;
+        };
+        LibraryFolder: {
+            /**
+             * @description The first part of its library paths
+             * @example music
+             */
+            id: string;
+            /** @example Music */
+            name: string;
+            /**
+             * @description Where it is on the daemon's computer
+             * @example /home/me/Music
+             */
+            path: string;
+        };
+        LibrarySettings: {
+            folders: (components["schemas"]["LibraryFolder"] & {
+                available: boolean;
+                /** @description Why it is not available */
+                error?: string;
+            })[];
+            uploads: {
+                enabled: boolean;
+                available: boolean;
+                /** @description Why files cannot be uploaded */
+                error?: string;
+                /** @description Where they go on the daemon's computer */
+                path: string | null;
+                /** @example 500 */
+                max_file_mb: number;
+                /** @example 5000 */
+                max_total_mb: number;
+                /** @example 30 */
+                keep_days: number;
+                files: number;
+                used_bytes: number;
+                /** @description The file name extensions accepted */
+                extensions: string[];
+            };
+            index: components["schemas"]["LibraryIndex"];
+        };
         LiveInputStatus: {
             device: string;
             /** @description Audio waiting to be played */
@@ -3624,6 +4291,8 @@ export interface components {
             id: string;
             file?: string;
             url?: string;
+            /** @description The library path of a track in the music library */
+            library?: string;
             title?: string;
         };
         QueueView: {
@@ -4224,6 +4893,8 @@ export interface components {
                 http_streams?: Record<string, never>[];
                 /** @description The saved play queue; absent when empty */
                 queue?: Record<string, never>;
+                /** @description The music library's folders and upload settings; absent until one is changed */
+                library?: Record<string, never>;
                 /** @description The takeover policy and each receiver's settings; absent until one is set up */
                 receivers?: Record<string, never>;
                 /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */

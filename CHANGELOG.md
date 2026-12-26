@@ -21,10 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Room view and layout editor (roadmap J6)**: the new app's Room view has a row for every speaker
   with its output, trim, delay and live level. Press the output to change them, or the codec sent to
   a Snapcast client or network speaker; test one speaker at a time; turn stereo zones on and off and
-  see how far behind they are. Headphone listeners have a list of their own. **Edit layout** opens the editor: drag speakers to where they stand
-  or type angle, height and distance, give them names and standard BS.2051 positions, start from any
-  preset, and save, use, import, export or delete layouts. It works from the keyboard and in a
-  phone-sized window. Tested with simulated outputs only.
+  see how far behind they are. Headphone listeners have a list of their own. **Edit layout** opens
+  the editor: drag speakers to where they stand or type angle, height and distance, give them names
+  and standard BS.2051 positions, start from any preset, and save, use, import, export or delete
+  layouts. It works from the keyboard and in a phone-sized window. Tested with simulated outputs
+  only.
+- **Music library and uploads (roadmap D7)**: add folders of the daemon's computer, browse them
+  from any client with title, artist, album, length and channel layout, and queue a track or a
+  whole folder. Send the daemon a file from another device and play it. `/api/v1/library`,
+  `audio-ninja library list|queue|upload|delete|folders|add|remove|uploads|rescan`, and an
+  optional `[library]` section in the setup file (older files load without it). The library's
+  folders are only read, and paths cannot lead out of them. Uploads need the API token from
+  other devices, are at most 500 MB each, must open as audio, and go to a folder of their own,
+  where they are deleted after 30 days or, oldest first, past 5 GB, unless they are in the queue;
+  all of that can be changed. Queue items can name a library track (`library`). No screen in the
+  app yet (J5, J8). See the new guide "Music library and uploads". Tested in simulation only.
 - **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
   from above, each lit by its real level, with height speakers on a ring of their own, subs and
   stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as

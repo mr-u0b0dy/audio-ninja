@@ -52,6 +52,11 @@ fn wait_for_port(host: &str, port: u16, timeout: Duration) {
 }
 
 fn spawn_daemon(port: u16) -> Child {
+    // Never touch the user's setup file.
+    spawn_daemon_with(port, &["--no-config"])
+}
+
+fn spawn_daemon_with(port: u16, setup: &[&str]) -> Child {
     let child = Command::new("cargo")
         .args([
             "run",
@@ -62,11 +67,11 @@ fn spawn_daemon(port: u16) -> Child {
             "127.0.0.1",
             "--port",
             &port.to_string(),
-            // Never touch the user's setup file or play through a device.
-            "--no-config",
+            // Never play through a device.
             "--output",
             "null",
         ])
+        .args(setup)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -196,6 +201,43 @@ fn e2e_saved_layouts() {
     let exported = std::fs::read_to_string(&file).unwrap();
     assert_eq!(again.replace("Attic", "Desk"), exported);
     let _ = std::fs::remove_file(&file);
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+}
+
+#[test]
+fn e2e_library_and_upload() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("An Album");
+    std::fs::create_dir(&music).unwrap();
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures");
+    std::fs::copy(fixtures.join("tagged.flac"), music.join("1.flac")).unwrap();
+    let config = dir.path().join("daemon.toml");
+
+    let port = pick_free_port();
+    let mut daemon = spawn_daemon_with(port, &["--config", config.to_str().unwrap()]);
+    let base = format!("http://127.0.0.1:{}", port);
+    let cli = |args: &[&str]| {
+        let mut all = vec!["--daemon", base.as_str(), "library"];
+        all.extend_from_slice(args);
+        run_cli(&all)
+    };
+    let added = cli(&["add", music.to_str().unwrap()]);
+    assert!(added.contains("(an-album)"), "{added}");
+    let list = cli(&["list", "an-album"]);
+    assert!(list.contains("an-album/1.flac"), "{list}");
+    assert!(list.contains("Low Water | The Lowlands"), "{list}");
+
+    let file = fixtures.join("tagged.mp3");
+    let sent = cli(&["upload", file.to_str().unwrap(), "--queue"]);
+    assert!(sent.contains("Uploaded uploads/tagged.mp3"), "{sent}");
+    assert!(sent.contains("Queued"), "{sent}");
+    let settings = cli(&["uploads", "--keep-days", "0"]);
+    assert!(settings.contains("Uploads: 1 files"), "{settings}");
+    assert!(settings.contains("no room"), "{settings}");
+    cli(&["remove", "an-album"]);
+    assert!(music.join("1.flac").exists());
 
     let _ = daemon.kill();
     let _ = daemon.wait();
