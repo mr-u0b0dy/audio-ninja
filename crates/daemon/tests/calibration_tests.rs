@@ -20,7 +20,7 @@ use tower::util::ServiceExt;
 use audio_ninja::calibration::convolve;
 use audio_ninja::dsp::{Biquad, PeqBand};
 use audio_ninja::input::{InputError, Recorder};
-use audio_ninja_daemon::audio_engine::{AudioEngineHandle, OutputTap};
+use audio_ninja_daemon::audio_engine::{AudioEngineHandle, OutputTap, PlayState};
 use audio_ninja_daemon::calibrate::RecorderFactory;
 use audio_ninja_daemon::{api, AppState, OutputKind};
 
@@ -335,6 +335,158 @@ async fn test_apply_with_auto_routing_wires_the_speakers() {
             { "speaker_id": "FR", "sink_id": "null", "channel": 1, "trim_db": 0.0, "delay_ms": 0.0 }
         ])
     );
+}
+
+/// Settled level of every channel of `sink` while `file` plays from the start.
+async fn played_levels(audio: &AudioEngineHandle, sink: &str, file: &std::path::Path) -> Vec<f32> {
+    const FRAMES: usize = 8192;
+    let (audio, sink, file) = (audio.clone(), sink.to_string(), file.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        audio.load(file).unwrap();
+        let tap: OutputTap = Default::default();
+        audio.set_tap(Some(tap.clone()));
+        audio.play().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let levels = loop {
+            let levels = tap.lock().unwrap().sinks.iter().find_map(|(id, channels)| {
+                (*id == sink && channels.iter().all(|c| c.len() > FRAMES))
+                    .then(|| channels.iter().map(|c| c[FRAMES]).collect())
+            });
+            if let Some(levels) = levels {
+                break levels;
+            }
+            assert!(Instant::now() < deadline, "nothing played on {sink}");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        audio.set_tap(None);
+        audio.stop();
+        while audio.snapshot().state == PlayState::Playing {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        levels
+    })
+    .await
+    .unwrap()
+}
+
+/// A 7.1 output has its backs before its sides, a 7.1 layout the other way
+/// round. The corrections must land where each speaker was measured.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_apply_and_export_keep_auto_wired_7_1_speakers_in_place() {
+    let sink = "null:8";
+    let heard = |channel, gain_db| {
+        (
+            (sink.to_string(), channel),
+            path(10.0 - channel as f64, gain_db, None),
+        )
+    };
+    // Channel 4 is the left back, channel 6 the left side.
+    let state = state_with(Room::from([heard(4, 0.0), heard(6, -6.0)])).await;
+    let audio = state.engine.read().await.audio();
+    audio.set_default_sink(sink.into()).unwrap();
+    let app = app(state);
+    set_layout(&app, "7.1").await;
+
+    // Every channel at a level of its own.
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("7.1.wav");
+    let spec = hound::WavSpec {
+        channels: 8,
+        sample_rate: SR,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&file, spec).unwrap();
+    for i in 0..SR as usize * 8 {
+        w.write_sample(0.02 * (i % 8 + 1) as f32).unwrap();
+    }
+    w.finalize().unwrap();
+    let before = played_levels(&audio, sink, &file).await;
+
+    let (code, body) = send(
+        &app,
+        "POST",
+        "/api/v1/calibration/start",
+        Some(json!({ "speakers": ["SL", "RL"], "sweep_seconds": 1.0 })),
+    )
+    .await;
+    assert_eq!(code, StatusCode::ACCEPTED, "{body}");
+    let status = wait_done(&app).await;
+    assert_eq!(status["state"], "done", "{status}");
+    let trim = result(&status, "RL")["trim_db"].as_f64().unwrap() as f32;
+    assert!((trim + 6.0).abs() < 0.5, "the back is the louder: {status}");
+
+    let wired = [
+        ("FL", 0),
+        ("FR", 1),
+        ("C", 2),
+        ("LFE", 3),
+        ("SL", 6),
+        ("SR", 7),
+        ("RL", 4),
+        ("RR", 5),
+    ];
+    let (code, _, yaml) = get_text(&app, "/api/v1/calibration/export").await;
+    assert_eq!(code, StatusCode::OK, "{yaml}");
+    for step in ["SL\n    channels: [6]", "RL\n    channels: [4]"] {
+        assert!(yaml.contains(&format!("description: {step}")), "{yaml}");
+    }
+
+    let (code, routing) = send(&app, "POST", "/api/v1/calibration/apply", None).await;
+    assert_eq!(code, StatusCode::OK, "{routing}");
+    let got: Vec<_> = routing["routes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["speaker_id"].as_str().unwrap(),
+                r["channel"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(got, wired);
+
+    // The same sound on the same channels, but for the correction.
+    let after = played_levels(&audio, sink, &file).await;
+    for (channel, (b, a)) in before.iter().zip(&after).enumerate() {
+        let gain = if channel == 4 {
+            10f32.powf(trim / 20.0)
+        } else {
+            1.0
+        };
+        assert!(
+            *b > 0.0 && (a - b * gain).abs() < 1e-3,
+            "channel {channel}: {b} before, {a} after"
+        );
+    }
+}
+
+/// Speakers the output has no channel for stay without a route.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_apply_leaves_out_speakers_without_a_channel() {
+    let room = Room::from([(("null".to_string(), 0), path(3.0, 0.0, None))]);
+    let app = app(state_with(room).await);
+    set_layout(&app, "5.1").await;
+    let (code, body) = send(
+        &app,
+        "POST",
+        "/api/v1/calibration/start",
+        Some(json!({ "speakers": ["FL"], "sweep_seconds": 1.0 })),
+    )
+    .await;
+    assert_eq!(code, StatusCode::ACCEPTED, "{body}");
+    let status = wait_done(&app).await;
+    assert_eq!(status["state"], "done", "{status}");
+
+    let (code, routing) = send(&app, "POST", "/api/v1/calibration/apply", None).await;
+    assert_eq!(code, StatusCode::OK, "{routing}");
+    let routes = routing["routes"].as_array().unwrap();
+    let got: Vec<_> = routes
+        .iter()
+        .map(|r| (&r["speaker_id"], &r["channel"]))
+        .collect();
+    assert_eq!(got, [(&json!("FL"), &json!(0)), (&json!("FR"), &json!(1))]);
 }
 
 #[tokio::test]
