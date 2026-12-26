@@ -17,6 +17,8 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
 - Network speakers: the bundled `audio-ninja-speaker` receiver (RTP), Snapcast clients,
   Sendspin players (partial: player role, PCM/FLAC) and AES67 receivers (software PTP,
   SAP announcement)
+- Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
+  Assistant, and Snapcast servers (tested in simulation)
 - 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
 - Measured room calibration: per-speaker sweeps give trims, delays and EQ
 - Processing: DRC, BS.1770 loudness normalisation, limiter and volume

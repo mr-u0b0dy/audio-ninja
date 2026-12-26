@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Play from Music Assistant and Snapcast servers (roadmap D6)**: Audio Ninja can be a player
+  of a music server and render its music to your whole layout. `audio-ninja receivers enable
+  sendspin` makes it a Sendspin player that servers such as Music Assistant find over mDNS (TCP
+  port 8928); `audio-ninja receivers enable snapcast [--server HOST[:PORT]]` makes it a client of
+  a Snapcast server, the first one found on the network if none is given. PCM, FLAC and Opus, played
+  at the time the server asks for, with volume and mute both ways, and titles from Sendspin. Off by
+  default. **Sendspin pairing is not built yet**, so any device on the local network can play to it
+  while it is on. New optional `server` and `last_server` under `[receivers.<id>]` in the setup file
+  (older files load unchanged), and `server` and `connected_to` in `/api/v1/receivers`. Tested in
+  loopback, bit for bit, and with the stock snapserver 0.27.0 on one computer; not with Music
+  Assistant or real speakers.
 - **Google Cast speakers and groups (roadmap C2)**: Cast speakers, displays, TVs and speaker groups
   found by mDNS are stereo-zone sinks `cast:<id>`. In a zone, the daemon starts Google's Default Media
   Receiver on the device and has it play its own HTTP stream (WAV, or FLAC if chosen), reconnects

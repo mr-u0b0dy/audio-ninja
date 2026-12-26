@@ -26,8 +26,9 @@ pub mod rtsp;
 pub mod sdp;
 pub mod timeline;
 
-use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
+
+use super::announce::{Announcement, Service};
 
 /// The RTSP port (TCP). Audio, control and timing use this one and the two
 /// after it (UDP).
@@ -98,95 +99,29 @@ pub fn txt_records() -> [(&'static str, &'static str); 14] {
     ]
 }
 
-/// The IPv4 addresses to announce: `bind` if it is one address, or every
-/// local-network address of this computer.
-fn addresses(bind: Ipv4Addr) -> Vec<IpAddr> {
-    if !bind.is_unspecified() {
-        return vec![bind.into()];
-    }
-    let mut found: Vec<IpAddr> = if_addrs::get_if_addrs()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|i| i.ip())
-        .filter(|ip| ip.is_ipv4() && !ip.is_loopback() && super::is_local_network(*ip))
-        .collect();
-    found.sort();
-    found.dedup();
-    found
-}
-
-/// Announces the receiver over mDNS until dropped.
-pub struct Advertisement {
-    daemon: mdns_sd::ServiceDaemon,
-    instance: String,
-    host: String,
+/// Announce the receiver over mDNS until the result is dropped.
+pub fn announce(
+    identity: &str,
+    name: &str,
     bind: Ipv4Addr,
     port: u16,
-    announced: Vec<IpAddr>,
-}
-
-impl Advertisement {
-    pub fn start(
-        identity: &str,
-        name: &str,
-        bind: Ipv4Addr,
-        port: u16,
-    ) -> Result<Self, mdns_sd::Error> {
-        let mut ad = Self {
-            daemon: mdns_sd::ServiceDaemon::new()?,
-            instance: instance_name(identity, name),
-            host: format!("audio-ninja-{}.local.", device_id(identity)),
-            bind,
-            port,
-            announced: Vec::new(),
-        };
-        ad.register(addresses(bind))?;
-        Ok(ad)
-    }
-
-    /// Announce again if this computer's addresses have changed.
-    pub fn refresh(&mut self) -> Result<(), mdns_sd::Error> {
-        let now = addresses(self.bind);
-        if now != self.announced {
-            self.register(now)?;
-        }
-        Ok(())
-    }
-
-    fn register(&mut self, addresses: Vec<IpAddr>) -> Result<(), mdns_sd::Error> {
-        let props: HashMap<String, String> = txt_records()
+) -> Result<Announcement, mdns_sd::Error> {
+    let service = Service {
+        kind: SERVICE_TYPE,
+        instance: instance_name(identity, name),
+        host: format!("audio-ninja-{}.local.", device_id(identity)),
+        properties: txt_records()
             .into_iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-        // Only IPv4 addresses: that is what the receiver listens on.
-        self.daemon.register(mdns_sd::ServiceInfo::new(
-            SERVICE_TYPE,
-            &self.instance,
-            &self.host,
-            &addresses[..],
-            self.port,
-            Some(props),
-        )?)?;
-        self.announced = addresses;
-        Ok(())
-    }
-}
-
-impl Drop for Advertisement {
-    fn drop(&mut self) {
-        // Says goodbye, so senders forget it at once.
-        if let Ok(done) = self
-            .daemon
-            .unregister(&format!("{}.{SERVICE_TYPE}", self.instance))
-        {
-            let _ = done.recv_timeout(std::time::Duration::from_millis(500));
-        }
-        let _ = self.daemon.shutdown();
-    }
+            .collect(),
+    };
+    Announcement::start(service, bind, port)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
 
     const ID: &str = "119da4f2-d32d-46d7-b87a-1654e88e3f2d";

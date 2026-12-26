@@ -63,8 +63,9 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
 
 ### Receivers
 
-- Receivers let phones and apps play to Audio Ninja (DLNA/UPnP and AirPlay 1).
-  They are off until turned on, and listen on ports of their own that never serve the control API.
+- Receivers let phones, apps and music servers play to Audio Ninja (DLNA/UPnP, AirPlay 1,
+  Sendspin and Snapcast). They are off until turned on, and listen on ports of their own that
+  never serve the control API. Snapcast does not listen: it connects to its server.
 - UPnP has no authentication: while the DLNA receiver is on, any device on the local network
   can play a URL on it, control what it plays and set the volume. Turn it on only on
   networks you trust.
@@ -72,12 +73,20 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
   any device on the local network can play to it and set the volume. It fetches nothing,
   answers local-network addresses only, takes packets only from the address that opened the
   session, and understands only RTSP, which web pages cannot send. It holds no key of Apple's.
+- The Sendspin receiver encrypts what it is sent, but does not check who sends it: pairing is not
+  built yet. While it is on, any device on the local network can play to it and set the volume.
+  It answers local-network addresses only and refuses web pages. Its key is kept in
+  `sendspin-player-key` next to the setup file, readable by its owner only.
+- The Snapcast receiver plays what its server sends, and lets it set the volume. Snapcast has no
+  encryption or authentication. Without a set `server` it connects to the first one announced on
+  the local network, which any device there can be; set `server` to choose.
 - For DLNA, requests from addresses outside the local network, with an `Origin` header, or to a host
   name instead of an address are refused. URLs from other devices may not lead to loopback
   or link-local addresses, directly, by name or through a redirect. Event callbacks go only
   to the address that subscribed.
 
-See [Play from your phone](docs-site/src/guide/receivers.md) and
+See [Play from your phone](docs-site/src/guide/receivers.md),
+[Play from Music Assistant or Snapcast](docs-site/src/guide/music-servers.md) and
 [Remote access and the API token](docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
 
 ### Security Best Practices

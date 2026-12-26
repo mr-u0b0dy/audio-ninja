@@ -1538,8 +1538,11 @@ answer or its volume is fixed.
 
 What phones and apps can play to. All are off until turned on. A receiver listens on a port of
 its own, without a token, for devices on the local network; the API is not on that port. The
-ones so far are `dlna` (a UPnP MediaRenderer) and `airplay` (an AirPlay 1 speaker, unencrypted
-senders only). See [Play from your phone](../guide/receivers.md). Tested in simulation only.
+ones so far are `dlna` (a UPnP MediaRenderer), `airplay` (an AirPlay 1 speaker, unencrypted
+senders only), `sendspin` (a player for Sendspin servers such as Music Assistant) and
+`snapcast` (a client of a Snapcast server; it connects to the server and does not listen). See
+[Play from your phone](../guide/receivers.md) and
+[Play from Music Assistant or Snapcast](../guide/music-servers.md). Tested in simulation only.
 
 #### `GET /receivers`
 ```json
@@ -1576,7 +1579,11 @@ senders only). See [Play from your phone](../guide/receivers.md). Tested in simu
 fields are there when the app gives them. `state` is `off`, `waiting` (on, nobody is sending),
 `active` or `error` (on, but it could not start: see `last_error`). `warning` appears when it
 runs but apps may not find it, or when the last AirPlay sender could not play (it wanted
-encryption, for example).
+encryption, for example), or while `snapcast` is not connected to its server.
+
+`snapcast` also has `server`, the server it is set to play from (absent when it looks for one on
+the network), and `connected_to`, the one it is connected to now. It has no `address`, and its
+`port` is the server's.
 
 #### `POST /receivers`
 What happens when a sender starts while something plays: `last_wins` (it takes over, the
@@ -1590,15 +1597,23 @@ default) or `keep_playing` (it is refused). Saved; returns the same as `GET /rec
 One receiver; `404` if there is no such receiver.
 
 #### `POST /receivers/{id}`
-Turn it on or off, or change its name or port. Every field is optional, and all are saved. A
-change of name or port restarts it, which stops what it plays.
+Turn it on or off, or change its name, port or server. Every field is optional, and all are
+saved. A change of name, port or server restarts it, which stops what it plays.
 
 ```json
 { "enabled": true, "name": "Living room", "port": 49210 }
 ```
 
-Returns the receiver. `400` for a name that is empty or over 64 characters, or port 0; `409`
-if it cannot listen on the port, and everything stays as it was.
+`server` is only for `snapcast`: the server to play from, as `host` or `host:port`. An empty one
+makes it look for a server on the network.
+
+```json
+{ "enabled": true, "server": "192.168.1.5" }
+```
+
+Returns the receiver. `400` for a name that is empty or over 64 characters, port 0, a `server`
+that is not a host, or one for another receiver; `409` if it cannot start (it cannot listen on
+the port, for example), and everything stays as it was.
 
 ## Audio Output
 

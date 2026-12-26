@@ -16,11 +16,14 @@
 //!
 //! Senders cannot give the API token, so receivers are off until the user
 //! turns them on, and each listens on a port of its own that never serves
-//! the API. The API's address and token rule (`auth.rs`) stay as they are.
+//! the API. (Snapcast does not listen: it connects to its server.) The API's address and token rule (`auth.rs`) stay as they are.
 //! The settings are kept in the setup file (`[receivers]`).
 
 pub mod dlna;
+mod playout;
 pub mod raop;
+pub mod sendspin;
+pub mod snapcast;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -57,12 +60,20 @@ pub struct ReceiverConfig {
     /// What senders call it; [`DEFAULT_NAME`] if absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The port it listens on; its own default if absent.
+    /// The port it listens on, or for Snapcast the server's; its own
+    /// default if absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
     /// The IPv4 address it listens on; all of them if absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bind: Option<Ipv4Addr>,
+    /// For Snapcast, the server to play from, `host` or `host:port`; the
+    /// first one announced on the network if absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    /// For Sendspin, the id of the server that last played.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_server: Option<String>,
     /// What senders recognise it by after a restart (for DLNA, its UDN; for
     /// AirPlay, its device id).
     /// Made once.
@@ -99,7 +110,10 @@ impl ReceiversConfig {
 /// How a running receiver is doing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Running {
+    /// Where it listens.
     pub address: Option<SocketAddr>,
+    /// The server it is connected to.
+    pub connected_to: Option<SocketAddr>,
     /// Something the user should know, such as not being announced.
     pub warning: Option<String>,
 }
@@ -110,6 +124,11 @@ pub trait Receiver: Send + Sync {
     fn id(&self) -> &'static str;
     fn label(&self) -> &'static str;
     fn default_port(&self) -> u16;
+    /// Whether it connects to a server, which `server` in its settings
+    /// names, rather than wait for senders.
+    fn connects_out(&self) -> bool {
+        false
+    }
     /// Start listening. Called only while stopped.
     fn start(&self, state: AppState, config: ReceiverConfig) -> BoxFuture<'_, Result<(), String>>;
     /// Stop listening, and stop what it plays. Does nothing while stopped.
@@ -187,6 +206,8 @@ impl ReceiverHub {
         Self::with(vec![
             Arc::new(dlna::DlnaReceiver::new()),
             Arc::new(raop::RaopReceiver::new(mdns)),
+            Arc::new(snapcast::SnapcastReceiver::new(mdns)),
+            Arc::new(sendspin::SendspinReceiver::new(mdns)),
         ])
     }
 
@@ -262,6 +283,26 @@ impl ReceiverHub {
             }
         }
         result
+    }
+
+    /// Keep the server that last played on receiver `id`.
+    pub async fn set_last_server(
+        &self,
+        state: &AppState,
+        id: &'static str,
+        server: Option<String>,
+    ) {
+        lock(&self.config)
+            .each
+            .entry(id.into())
+            .or_default()
+            .last_server
+            .clone_from(&server);
+        state
+            .remember(move |c| {
+                c.receivers.each.entry(id.into()).or_default().last_server = server;
+            })
+            .await;
     }
 
     /// Whether `sender` may start now under the policy. Never while the
@@ -400,6 +441,8 @@ impl ReceiverHub {
                     name: c.display_name().to_string(),
                     port: c.port.unwrap_or(r.default_port()),
                     address: running.address.map(|a| a.to_string()),
+                    server: c.server.clone(),
+                    connected_to: running.connected_to.map(|a| a.to_string()),
                     warning: running.warning,
                     last_error: errors.get(id).cloned(),
                 }
@@ -443,6 +486,13 @@ pub struct ReceiverView {
     /// Where it listens, while it runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    /// The server it is set to play from (Snapcast); absent if it looks for
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    /// The server it is connected to now (Snapcast).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connected_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -516,10 +566,38 @@ pub struct ReceiverUpdate {
     /// What senders call it.
     pub name: Option<String>,
     pub port: Option<u16>,
+    /// The server to play from; empty to look for one.
+    pub server: Option<String>,
+}
+
+/// `host`, `host:port`, `address`, `[address]` or `[address]:port`.
+fn parse_server(server: &str) -> Result<(String, Option<u16>), String> {
+    let bad = || format!("{server:?} is not a server's name or address");
+    let (host, port) = if let Ok(ip) = server.parse::<IpAddr>() {
+        (ip.to_string(), None)
+    } else if let Some(rest) = server.strip_prefix('[') {
+        let (ip, port) = rest.split_once(']').ok_or_else(bad)?;
+        ip.parse::<std::net::Ipv6Addr>().map_err(|_| bad())?;
+        (ip.to_string(), port.strip_prefix(':').or(Some(port)))
+    } else {
+        match server.split_once(':') {
+            Some((host, port)) => (host.to_string(), Some(port)),
+            None => (server.to_string(), None),
+        }
+    };
+    let port = match port {
+        None | Some("") => None,
+        Some(p) => Some(p.parse().ok().filter(|p| *p != 0).ok_or_else(bad)?),
+    };
+    let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':');
+    if host.is_empty() || host.len() > 253 || !host.chars().all(ok) {
+        return Err(bad());
+    }
+    Ok((host, port))
 }
 
 /// POST /api/v1/receivers/{id} - Turn a receiver on or off, or change its
-/// name or port
+/// name, port or server
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -545,6 +623,18 @@ pub async fn update(
     if req.port == Some(0) {
         return Err(error(StatusCode::BAD_REQUEST, "a port is 1-65535"));
     }
+    let server = match req.server.as_deref().map(str::trim) {
+        None => None,
+        Some(_) if !r.connects_out() => {
+            let e = format!("{} waits for senders: it has no server", r.label());
+            return Err(error(StatusCode::BAD_REQUEST, e));
+        }
+        Some("") => Some(None),
+        Some(s) => {
+            parse_server(s).map_err(|e| error(StatusCode::BAD_REQUEST, e))?;
+            Some(Some(s.to_string()))
+        }
+    };
 
     let _changing = hub.changing.lock().await;
     let old = hub.config().get(&id);
@@ -552,8 +642,10 @@ pub async fn update(
     new.enabled = req.enabled.unwrap_or(old.enabled);
     new.name = name.or(new.name);
     new.port = req.port.or(new.port);
+    new.server = server.unwrap_or(new.server);
     let was_running = r.running().is_some();
-    let restart = was_running && (new.name != old.name || new.port != old.port);
+    let set = |c: &ReceiverConfig| (c.name.clone(), c.port, c.server.clone());
+    let restart = was_running && set(&new) != set(&old);
     if was_running && (!new.enabled || restart) {
         r.stop().await;
     }
@@ -571,8 +663,9 @@ pub async fn update(
     } else if !new.enabled {
         lock(&hub.errors).remove(r.id());
     }
-    // `start` may have made the identity.
-    new.identity = hub.config().get(&id).identity;
+    // `start` may have made the identity, and `stop` kept the server.
+    let now = hub.config().get(&id);
+    (new.identity, new.last_server) = (now.identity, now.last_server);
     lock(&hub.config).each.insert(id.clone(), new.clone());
     let key = id.clone();
     state
@@ -581,4 +674,25 @@ pub async fn update(
         })
         .await;
     one(&state, &id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_server_addresses() {
+        let p = |s: &str| parse_server(s).ok();
+        let some = |h: &str, port| Some((h.to_string(), port));
+        assert_eq!(p("music.local"), some("music.local", None));
+        assert_eq!(p("192.168.1.5:1705"), some("192.168.1.5", Some(1705)));
+        assert_eq!(p("fd00::5"), some("fd00::5", None));
+        assert_eq!(p("[fd00::5]:1704"), some("fd00::5", Some(1704)));
+        assert_eq!(p("[fd00::5]"), some("fd00::5", None));
+        for bad in [
+            "", ":1704", "a b", "http://x", "x:0", "x:99999", "x:y", "[x]:1", "x/y",
+        ] {
+            assert_eq!(p(bad), None, "{bad}");
+        }
+    }
 }

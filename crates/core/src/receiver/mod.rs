@@ -4,11 +4,16 @@
 //!
 //! What the receivers share lives here: who is sending, what is playing,
 //! and who wins when a second sender starts. The protocols are the
-//! submodules ([`dlna`], [`raop`]). The daemon runs them (`receivers` there):
-//! it owns the listening sockets and loads what arrives into the engine.
+//! submodules ([`dlna`], [`raop`], [`snapcast`], [`sendspin`]). The daemon
+//! runs them (`receivers` there): it owns the listening sockets and loads
+//! what arrives into the engine.
 
+pub mod announce;
 pub mod dlna;
 pub mod raop;
+pub mod sendspin;
+pub mod snapcast;
+pub mod synced;
 
 use std::net::IpAddr;
 
@@ -55,6 +60,17 @@ pub fn is_local_network(ip: IpAddr) -> bool {
         IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
         IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
     }
+}
+
+/// Whether `ip` is this computer: its loopback, or an address of one of
+/// its interfaces.
+pub fn is_this_computer(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback()
+        || if_addrs::get_if_addrs()
+            .unwrap_or_default()
+            .iter()
+            .any(|i| i.ip() == ip)
 }
 
 /// Whether audio at `target` may be fetched because `sender` said so. A

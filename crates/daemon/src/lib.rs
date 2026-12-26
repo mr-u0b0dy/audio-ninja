@@ -280,6 +280,11 @@ impl AppState {
         self.events.nudge();
     }
 
+    /// The setup file, if there is one.
+    pub fn setup_path(&self) -> Option<&std::path::Path> {
+        self.config.as_deref().map(|h| h.store.path())
+    }
+
     pub fn config_view(&self) -> Option<ConfigView> {
         let handle = self.config.as_ref()?;
         Some(ConfigView {

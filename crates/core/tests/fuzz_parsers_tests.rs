@@ -231,3 +231,54 @@ fn test_airplay_parsers_never_panic() {
         let _ = buffer.pop(|t| timeline.heard_at(t).is_some_and(|at| at <= now));
     });
 }
+
+/// Everything a Snapcast server can send a client, and a Sendspin server a
+/// player.
+#[test]
+fn test_synced_player_parsers_never_panic() {
+    use audio_ninja::receiver::synced::chunks::{flac_header, ChunkDecoder, Codec, StreamFormat};
+    use audio_ninja::receiver::{sendspin, snapcast};
+    use audio_ninja::sink::snapcast::proto;
+
+    let settings = proto::server_settings(1000, 0, 50, false);
+    let samples: Vec<i32> = (0..256).map(|i| i * 90).collect();
+    let mut flac = audio_ninja::flac::FlacEncoder::new(48_000, 1, 16);
+    let header = flac.header(16, 4096);
+    let frame = flac.encode_frame(&samples);
+    let mut streams = Vec::new();
+    for (codec, data) in [
+        (proto::pcm_codec_header(48_000, 16, 2), vec![1; 64]),
+        (proto::codec_header("flac", &header), frame.clone()),
+        (proto::opus_codec_header(48_000, 16, 2), vec![0xfc; 20]),
+    ] {
+        let mut b = proto::message(proto::SERVER_SETTINGS, 0, &settings);
+        b.extend(proto::time_reply(1, 5, 7));
+        b.extend(proto::message(proto::CODEC_HEADER, 0, &codec));
+        b.extend(proto::wire_chunk_message(1_000_000, &data));
+        b.extend(proto::wire_chunk_message(3_000_000, &data));
+        streams.push(b);
+    }
+    run("snapcast client", &streams, 400, snapcast::fuzz);
+
+    let info = flac_header(&header).unwrap();
+    let mut decoders = [Codec::Flac(info.header), Codec::Opus].map(|codec| {
+        let format = StreamFormat {
+            codec,
+            rate: 48_000,
+            channels: 1,
+        };
+        ChunkDecoder::new(format).unwrap()
+    });
+    run("synced chunks", &[frame], 400, |b| {
+        for d in &mut decoders {
+            let _ = d.decode(b);
+        }
+    });
+
+    let messages = [
+        r#"{"codec":"flac","sample_rate":48000,"channels":2,"bit_depth":16,"codec_header":"ZkxhQw=="}"#,
+        r#"{"timestamp":1,"title":"x","progress":{"track_duration":1},"roles":["player"]}"#,
+    ];
+    let messages = messages.map(|m| m.as_bytes().to_vec());
+    run("sendspin player", &messages, 200, sendspin::fuzz);
+}

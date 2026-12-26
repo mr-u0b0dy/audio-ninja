@@ -77,7 +77,7 @@ move between speakers. In a phone-sized window the plan has no labels.
 | Section | What it does |
 |---|---|
 | **Open file** (top right) | Plays files of the device you hold. The first plays now, the others follow it |
-| **Phones and apps** | A switch for each [receiver](receivers.md), and who is playing through it. All are off until you turn them on. Ones your build doesn't have say so |
+| **Phones and apps** | A switch for each [receiver](receivers.md), [Music Assistant and Snapcast](music-servers.md) included, and who is playing through it. All are off until you turn them on. Ones your build doesn't have say so |
 | **This computer** | Plays a [line in, microphone or "Monitor of …" input](live-input.md) of the computer running Audio Ninja |
 | **Internet radio** | Your stations: paste a stream's address and click **Add**. A station's name shows once it has played. The list is kept on this device |
 | **Music library** | The [music folders](music-library.md) on the computer running Audio Ninja, and the files you sent it. Click a track to play it now, or **+** to add it to the end of the queue; a folder has **Play all** and **+** for everything in it |
@@ -226,7 +226,7 @@ does have the names of your outputs and speakers.
 | Phones and other computers | Whether others on the network can control this daemon and, if so, the code they need. **New code** signs all of them out |
 | Theme | Light, Dark or System |
 | Outputs and inputs | The output your speakers share unless they are wired one by one, and the inputs found |
-| Play from a phone | [Receivers](receivers.md), on or off, the name that apps show, the port, and who wins when two play. While one is on, any device on the network can play to it and change the volume |
+| Play from a phone | [Receivers](receivers.md), on or off, the name that apps show, the port, and who wins when two play. While one is on, any device on the network can play to it and change the volume. For Snapcast, the port is the server's; its address is set with [`audio-ninja receivers`](music-servers.md#snapcast) |
 | Music library | [Folders](music-library.md) of the daemon's computer, and whether other devices may send files. Sent files are deleted after a while: choose when, and how much space they may take |
 | Saved setup | Where the daemon keeps its setup |
 | About | The daemon's version |

@@ -139,7 +139,8 @@ struct Args {
     no_sap: bool,
 
     /// Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin,
-    /// the AirPlay receiver) and no search for Sendspin players
+    /// the AirPlay and Sendspin receivers) and no search for Sendspin
+    /// players or a Snapcast server to play from
     #[arg(long)]
     no_mdns: bool,
 

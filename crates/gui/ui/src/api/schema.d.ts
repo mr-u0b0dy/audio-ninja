@@ -3673,7 +3673,7 @@ export interface paths {
         };
         /**
          * What phones and apps can play to, who is sending, and the policy
-         * @description Receivers are off until turned on. Each listens on a port of its own for devices on the local network, without the API token; the API is not on that port.
+         * @description Receivers are off until turned on. Each listens on a port of its own for devices on the local network, without the API token; the API is not on that port. `snapcast` does not listen: it connects to a Snapcast server.
          */
         get: {
             parameters: {
@@ -3734,7 +3734,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description `dlna` or `airplay` */
+                /** @description `dlna`, `airplay`, `snapcast` or `sendspin` */
                 id: string;
             };
             cookie?: never;
@@ -3745,7 +3745,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description `dlna` or `airplay` */
+                    /** @description `dlna`, `airplay`, `snapcast` or `sendspin` */
                     id: string;
                 };
                 cookie?: never;
@@ -3774,15 +3774,15 @@ export interface paths {
         };
         put?: never;
         /**
-         * Turn a receiver on or off, or change its name or port (saved)
-         * @description A new name or port restarts it, which stops what it plays.
+         * Turn a receiver on or off, or change its name, port or server (saved)
+         * @description A new name, port or server restarts it, which stops what it plays.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description `dlna` or `airplay` */
+                    /** @description `dlna`, `airplay`, `snapcast` or `sendspin` */
                     id: string;
                 };
                 cookie?: never;
@@ -3793,7 +3793,13 @@ export interface paths {
                         enabled?: boolean;
                         /** @description What senders call it */
                         name?: string;
+                        /** @description The port it listens on; for `snapcast` the server's */
                         port?: number;
+                        /**
+                         * @description Only for `snapcast`: the server to play from, `host` or `host:port`. Empty looks for one on the network.
+                         * @example 192.168.1.5
+                         */
+                        server?: string;
                     };
                 };
             };
@@ -3807,7 +3813,7 @@ export interface paths {
                         "application/json": components["schemas"]["Receiver"];
                     };
                 };
-                /** @description Bad name or port */
+                /** @description Bad name, port or server */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5894,7 +5900,17 @@ export interface components {
              * @example 0.0.0.0:49210
              */
             address?: string;
-            /** @description Why apps may not find it, though it runs, or why the last sender could not play */
+            /**
+             * @description The server `snapcast` is set to play from; absent when it looks for one on the network
+             * @example 192.168.1.5
+             */
+            server?: string;
+            /**
+             * @description The server that `snapcast` is connected to now
+             * @example 192.168.1.5:1704
+             */
+            connected_to?: string;
+            /** @description Why apps may not find it, though it runs, why the last sender could not play, or why it is not connected to its server */
             warning?: string;
             /** @description Why it could not start */
             last_error?: string;

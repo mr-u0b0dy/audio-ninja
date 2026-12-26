@@ -1,6 +1,9 @@
 # Sendspin players
 
 Audio Ninja can act as a server for [Sendspin](https://www.sendspin-audio.com) players.
+To play music *from* a Sendspin server such as Music Assistant instead, see
+[Play from Music Assistant or Snapcast](music-servers.md).
+
 Each connected player becomes a one-channel output, `sendspin:<player id>`, which you
 route a speaker of your layout to, as with [Snapcast speakers](snapcast.md) and
 [network speakers](network-speakers.md).
