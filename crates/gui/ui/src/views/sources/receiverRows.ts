@@ -25,7 +25,7 @@ const KINDS: readonly Kind[] = [
     label: 'AirPlay',
     ids: ['airplay'],
     missing: 'AirPlay isn’t in this build',
-    hint: 'AirPlay 2-only apps won’t see it',
+    hint: 'iPhones, iPads and Macs may not play to it',
   },
   { label: 'UPnP / DLNA', ids: ['dlna'], missing: 'DLNA isn’t in this build' },
   {

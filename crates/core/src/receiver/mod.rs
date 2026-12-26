@@ -4,10 +4,11 @@
 //!
 //! What the receivers share lives here: who is sending, what is playing,
 //! and who wins when a second sender starts. The protocols are the
-//! submodules ([`dlna`] so far). The daemon runs them (`receivers` there):
+//! submodules ([`dlna`], [`raop`]). The daemon runs them (`receivers` there):
 //! it owns the listening sockets and loads what arrives into the engine.
 
 pub mod dlna;
+pub mod raop;
 
 use std::net::IpAddr;
 

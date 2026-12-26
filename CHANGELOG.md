@@ -129,6 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/api/v1/receivers`, `receivers` event topic and `[receivers]` in the setup file (additive;
   older files load with receivers off). AirPlay, Spotify Connect and Snapcast input will
   build on the same framework. Tested in simulation and loopback only
+- **AirPlay 1 receiver (roadmap D4)**: `audio-ninja receivers enable airplay` makes Audio Ninja
+  an AirPlay 1 (RAOP) speaker, found over mDNS. It plays Apple Lossless and PCM at the time the
+  sender asks for, asks for lost packets again, and follows the sender's pause, volume, mute and
+  titles. Off by default; TCP port 49220 and UDP ports 49220 to 49222, for the local network
+  only. **Unencrypted senders only**: Audio Ninja has no Apple key, so iPhones, iPads and Macs
+  may see it and refuse to play, and AirPlay 2-only senders don't see it. `warning` on the
+  receiver says when a sender gave up for that reason. Tested with a simulated sender, and with
+  PulseAudio and PipeWire on a virtual network; not with any Apple device.
 - **Opus and FLAC for network speakers (roadmap C4)**: `audio-ninja sinks codec <sink>
   opus` (or `POST /api/v1/sinks/codec`) sends one channel to an `audio-ninja-speaker` or a
   Snapcast client as Opus, about 120 kbit/s instead of 820; Snapcast clients can also get

@@ -72,7 +72,7 @@ it('uses what the daemon has instead, also what this app has never heard of', ()
     'Snapcast',
     'Cast',
   ]);
-  expect(rows[1]?.detail).toBe('Ready. AirPlay 2-only apps won’t see it');
+  expect(rows[1]?.detail).toBe('Ready. iPhones, iPads and Macs may not play to it');
 });
 
 it('says what the apps see and who wins', () => {

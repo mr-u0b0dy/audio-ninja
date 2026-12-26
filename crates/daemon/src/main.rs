@@ -135,8 +135,8 @@ struct Args {
     #[arg(long)]
     no_sap: bool,
 
-    /// Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin)
-    /// and no search for Sendspin players
+    /// Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin,
+    /// the AirPlay receiver) and no search for Sendspin players
     #[arg(long)]
     no_mdns: bool,
 
@@ -353,7 +353,7 @@ async fn main() -> Result<()> {
     let token_file = store
         .as_ref()
         .map(|s| TokenFile::new(auth::token_path_for(s.path())));
-    let (app_state, saved) = match store {
+    let (mut app_state, saved) = match store {
         Some(store) => {
             info!("Setup file: {}", store.path().display());
             (AppState::with_config(args.output, store), true)
@@ -363,6 +363,9 @@ async fn main() -> Result<()> {
             (AppState::new(args.output), false)
         }
     };
+    if args.no_mdns {
+        app_state.receivers = Arc::new(receivers::ReceiverHub::announced(false));
+    }
 
     // How the API is reached: flags, then `[api]` in the setup file, then
     // this computer only.
