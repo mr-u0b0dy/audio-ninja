@@ -162,7 +162,7 @@ impl ListenerMix {
         Self {
             kind,
             width: speakers.len(),
-            limiter: Limiter { gain: 1.0 },
+            limiter: Limiter::default(),
         }
     }
 
@@ -211,11 +211,17 @@ fn turned(speaker: &SpeakerDescriptor, facing: i16) -> SpeakerDescriptor {
     }
 }
 
-/// Keeps the sum of many speakers under full scale, both channels alike so
-/// that the image does not move.
+/// Keeps the sum of many speakers under full scale, all its channels alike
+/// so that the image does not move.
 #[derive(Clone, Debug)]
-struct Limiter {
+pub(crate) struct Limiter {
     gain: f32,
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        Self { gain: 1.0 }
+    }
 }
 
 /// −0.1 dBFS.
@@ -227,11 +233,18 @@ const ATTACK_FRAMES: usize = 64;
 
 impl Limiter {
     fn process(&mut self, channels: &mut [Vec<f32>]) {
-        let frames = channels.iter().map(Vec::len).max().unwrap_or(0);
-        let peak = channels
-            .iter()
-            .flatten()
-            .fold(0.0f32, |m, x| m.max(x.abs()));
+        self.process_only(channels, 0..channels.len());
+    }
+
+    /// Limit the channels `only` lists together, and leave the others alone.
+    pub(crate) fn process_only(
+        &mut self,
+        channels: &mut [Vec<f32>],
+        only: impl Iterator<Item = usize> + Clone,
+    ) {
+        let limited = || only.clone().filter_map(|c| channels.get(c));
+        let frames = limited().map(Vec::len).max().unwrap_or(0);
+        let peak = limited().flatten().fold(0.0f32, |m, x| m.max(x.abs()));
         let fits = if peak > CEILING { CEILING / peak } else { 1.0 };
         let from = self.gain;
         let to = fits.min(from + RELEASE * frames as f32 / 1024.0);
@@ -239,7 +252,10 @@ impl Limiter {
         if from == 1.0 && to == 1.0 {
             return;
         }
-        for ch in channels {
+        for c in only {
+            let Some(ch) = channels.get_mut(c) else {
+                continue;
+            };
             for (i, x) in ch.iter_mut().enumerate() {
                 let t = ((i + 1) as f32 / ATTACK_FRAMES as f32).min(1.0);
                 *x = (*x * (from + (to - from) * t)).clamp(-CEILING, CEILING);

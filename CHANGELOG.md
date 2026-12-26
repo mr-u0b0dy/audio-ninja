@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Bass management (roadmap L4)**: make a speaker *small* and its bass below a crossover (80 Hz, or 40
+  to 250) goes to the subwoofers, with a 4th-order Linkwitz-Riley crossover that sums flat. Up to four
+  subwoofers share the bass, each with its own level and delay from its wiring, which calibration
+  fills in. In the layout editor under **Bass**, as `audio-ninja bass show|set`, and at `/api/v1/bass`;
+  the setup file has an optional `[bass]` section. Settings go by speaker id and change without a click
+  while audio plays. Headphones, stereo mixes and stereo zones keep the whole sound; a network speaker
+  with `--mode channel:LFE` is a subwoofer like any other. Every speaker starts as large. New
+  guide: "Bass management". Tested with simulated outputs only.
 - **Sources view (roadmap J5)**: the new app can choose what plays. Browse the music library and
   play or queue a track or a whole folder; send files from a phone, a browser or another computer,
   with their progress; keep a list of internet radio stations (on the device) and play them; play
@@ -235,6 +243,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **The LFE channel plays 10 dB louder when a layout is set (roadmap L4)**, as films are mixed for. If
+  you had turned your subwoofer up to make up for it, turn it down again. **If an AV receiver plays
+  your speakers over HDMI, it adds the 10 dB itself: run `audio-ninja bass set --lfe-gain 0`.** A
+  limiter for the subwoofers alone keeps loud bass below full scale. Without a layout nothing changes.
+- **Rooms without a subwoofer play the LFE** on the large speakers at front left and right, at the
+  same +10 dB together. It was left out before. Mark small fronts as small to keep it from them:
+  `audio-ninja bass set --small FL,FR`.
+- **Several subwoofers share a single LFE channel by level, not by energy**: two play 3 dB and four 6 dB
+  lower each than before (and then 10 dB louder, as above), so together they are as loud as one.
+- **`GET /api/v1/events`: the `config` event** has a `bass` field.
 - **Loudness and headphones go by channel position (roadmap B3)**: loudness measurement counts
   the back channels of 7.1 as ITU-R BS.1770-4 has them, 1.5 dB lower than before, and leaves the
   LFE of 5.1.4 and 7.1.4 out. On headphones the channels of those layouts no longer play from

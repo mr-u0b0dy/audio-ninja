@@ -3993,6 +3993,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bass management of the layout in use
+         * @description Which speakers are small, their crossovers, the LFE gain, the subwoofers, and which speakers play the bass right now.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current settings; no speakers without a layout */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Bass"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Change bass management (saved)
+         * @description What is left out stays as it is. Settings go by speaker id, as wiring does, so they hold for that speaker in every layout. A change while audio plays does not click.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        lfe_gain_db?: components["schemas"]["LfeGain"];
+                        speakers?: {
+                            /**
+                             * @description A main speaker of the layout in use or of a saved one
+                             * @example SL
+                             */
+                            id: string;
+                            size?: components["schemas"]["SpeakerSize"];
+                            crossover_hz?: components["schemas"]["Crossover"];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The settings now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Bass"];
+                    };
+                };
+                /** @description A value out of range, an unknown speaker, or a subwoofer among the speakers */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/playback-status": {
         parameters: {
             query?: never;
@@ -4416,6 +4502,7 @@ export interface components {
         };
         ConfigEvent: {
             processing: components["schemas"]["ProcessingConfig"];
+            bass?: components["schemas"]["BassStatus"];
             /** @description The stored setup, or null with `--no-config` */
             stored: components["schemas"]["ConfigView"] | null;
         };
@@ -4887,6 +4974,8 @@ export interface components {
                 processing?: components["schemas"]["ProcessingConfig"];
                 layout?: Record<string, never>;
                 routes?: components["schemas"]["Route"][];
+                /** @description Bass management; absent while it is the default */
+                bass?: components["schemas"]["BassSettings"];
                 /** @description Stereo-zone sinks; absent when there are none */
                 zones?: string[];
                 /** @description HTTP audio streams; absent when there are none */
@@ -5387,6 +5476,75 @@ export interface components {
              */
             speakers: string[];
             default_sink: string | null;
+        };
+        /**
+         * @description Gain of the LFE channel in dB. It is recorded 10 dB low, so 10 is standard. Use 0 when an AV receiver after Audio Ninja adds it.
+         * @default 10
+         */
+        LfeGain: number;
+        /**
+         * @description A small speaker's bass below its crossover goes to the subwoofers
+         * @default large
+         * @enum {string}
+         */
+        SpeakerSize: "large" | "small";
+        /**
+         * @description Hz; used while the speaker is small
+         * @default 80
+         */
+        Crossover: number;
+        SpeakerBass: {
+            /** @example SL */
+            speaker_id: string;
+            size: components["schemas"]["SpeakerSize"];
+            crossover_hz: components["schemas"]["Crossover"];
+        };
+        BassSettings: {
+            lfe_gain_db: components["schemas"]["LfeGain"];
+            /** @description Speakers that differ from the default (large, 80 Hz); absent without any */
+            speakers?: components["schemas"]["SpeakerBass"][];
+        };
+        BassStatus: {
+            settings: components["schemas"]["BassSettings"];
+            plays_on: components["schemas"]["BassPlaysOn"];
+            /** @description Small speakers whose bass goes to those */
+            crossed_over: string[];
+        };
+        /**
+         * @description Ids of the speakers that play the LFE and the small speakers' bass right now: the subwoofers with an output, or without one the large front speakers. Empty when nothing is loaded, without a layout, while the room plays the headphone render, or when no speaker can take the bass.
+         * @example [
+         *       "LFE"
+         *     ]
+         */
+        BassPlaysOn: string[];
+        Bass: {
+            lfe_gain_db: components["schemas"]["LfeGain"];
+            /** @description The main speakers of the layout in use */
+            speakers: {
+                /** @example SL */
+                id: string;
+                /** @example Side left */
+                name: string;
+                size: components["schemas"]["SpeakerSize"];
+                crossover_hz: components["schemas"]["Crossover"];
+                /** @description Its bass goes elsewhere right now */
+                crossed_over: boolean;
+            }[];
+            subwoofers: {
+                /** @example LFE */
+                id: string;
+                /** @example Subwoofer */
+                name: string;
+                /** @description Its route's `trim_db`; null while it is not wired by hand */
+                level_db: number | null;
+                /** @description Its route's `delay_ms`; null while it is not wired by hand */
+                delay_ms: number | null;
+                /** @description What it plays now; null while nothing is metered */
+                levels: components["schemas"]["ChannelLevels"] | null;
+            }[];
+            plays_on: components["schemas"]["BassPlaysOn"];
+            /** @description Settings of speakers that are only in other layouts */
+            other_speakers: components["schemas"]["SpeakerBass"][];
         };
         ProcessingConfig: {
             /**

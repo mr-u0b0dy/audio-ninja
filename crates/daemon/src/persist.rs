@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use audio_ninja::bass::BassSettings;
 use audio_ninja::router::Route;
 use audio_ninja::sink::dlna::{RememberedRenderer, RendererSettings};
 use audio_ninja::sink::http_stream::StreamFormat;
@@ -69,6 +70,10 @@ pub struct DaemonConfig {
     /// Manual routing; empty means auto.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<Route>,
+    /// Bass management; files without it load with every speaker large and
+    /// the LFE 10 dB up.
+    #[serde(skip_serializing_if = "BassSettings::is_default")]
+    pub bass: BassSettings,
     /// How the API is reached (version 2).
     #[serde(skip_serializing_if = "ApiConfig::is_default")]
     pub api: ApiConfig,
@@ -194,6 +199,7 @@ impl Default for DaemonConfig {
             processing: ProcessingConfig::default(),
             layout: None,
             routes: Vec::new(),
+            bass: BassSettings::default(),
             api: ApiConfig::default(),
             http_streams: Vec::new(),
             zones: Vec::new(),
@@ -488,6 +494,36 @@ mod tests {
         assert_eq!(loaded.codecs.len(), 2);
         cfg.set_sink_codec("rtp:left", SinkCodec::Pcm);
         assert_eq!(cfg.codecs.len(), 1, "PCM is the default");
+    }
+
+    #[test]
+    fn test_bass_round_trips_and_older_files_have_the_defaults() {
+        use audio_ninja::bass::{SpeakerBass, SpeakerSize};
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        // Written by a version 3 daemon before bass management.
+        std::fs::write(
+            store.path(),
+            "version = 3\nzones = [\"http:kitchen\"]\n\n[processing]\nvolume_db = -6.0\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.bass, BassSettings::default());
+        assert_eq!(cfg.bass.lfe_gain_db, 10.0);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("bass"), "{text}");
+
+        cfg.bass.lfe_gain_db = 0.0;
+        cfg.bass.set_speaker(SpeakerBass {
+            speaker_id: "SL".into(),
+            size: SpeakerSize::Small,
+            crossover_hz: 100.0,
+        });
+        store.save(&cfg).unwrap();
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[[bass.speakers]]"), "{text}");
     }
 
     #[test]

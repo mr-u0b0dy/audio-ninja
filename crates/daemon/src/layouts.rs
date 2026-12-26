@@ -106,6 +106,11 @@ impl LayoutLibrary {
         self.saved.iter_mut().find(|s| s.id == id)
     }
 
+    /// The saved layouts.
+    pub fn layouts(&self) -> impl Iterator<Item = &SpeakerLayout> {
+        self.saved.iter().map(|s| &s.layout)
+    }
+
     /// A free id made from `name`.
     fn new_id(&self, name: &str) -> String {
         let base = slug(name);

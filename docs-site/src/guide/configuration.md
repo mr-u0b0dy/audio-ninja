@@ -95,7 +95,8 @@ A request without the token, or with a wrong one, gets `401 Unauthorized`.
 ## The setup file
 
 The daemon remembers your setup: the speaker layout, which sink each speaker plays on
-(with its trim and delay), the default sink, and the processing settings. It reads the
+(with its trim and delay), the default sink, the processing settings and
+[bass management](../processing/bass_management.md). It reads the
 file at start and rewrites it after every change, so a restart brings everything back.
 
 | Platform | Default location |
@@ -127,6 +128,15 @@ volume_db = -6.0
 spread = "front"
 loudness = "film_home"
 drc = "music"
+
+# Bass management; absent while every speaker is large and the LFE 10 dB up
+[bass]
+lfe_gain_db = 10.0
+
+[[bass.speakers]]
+speaker_id = "SL"
+size = "small"
+crossover_hz = 100.0
 
 [layout]
 name = "5.1"
