@@ -17,6 +17,8 @@ export default defineConfig({
     target: 'es2022',
   },
   test: {
+    // `e2e/` is Playwright's.
+    dir: 'src',
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: true,

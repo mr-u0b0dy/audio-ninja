@@ -22,6 +22,7 @@ pub mod persist;
 pub mod processing;
 pub mod queue;
 pub mod receivers;
+pub mod simulated_mic;
 pub mod streams;
 pub mod ui;
 
