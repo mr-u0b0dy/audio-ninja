@@ -1876,7 +1876,7 @@ paths:
       - name: id
         in: path
         required: true
-        description: "`dlna`"
+        description: "`dlna` or `airplay`"
         schema:
           type: string
     get:
@@ -3919,7 +3919,9 @@ components:
           example: 0.0.0.0:49210
         warning:
           type: string
-          description: Why apps may not find it, though it runs
+          description: >
+            Why apps may not find it, though it runs, or why the last sender
+            could not play
         last_error:
           type: string
           description: Why it could not start
@@ -4399,7 +4401,7 @@ tags:
   - name: Library
     description: Music folders of the daemon's computer, and files sent to it
   - name: Receivers
-    description: What phones and apps can play to (DLNA/UPnP)
+    description: What phones and apps can play to (DLNA/UPnP, AirPlay 1)
   - name: Calibration
     description: Room calibration
   - name: Statistics

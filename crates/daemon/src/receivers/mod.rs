@@ -20,6 +20,7 @@
 //! The settings are kept in the setup file (`[receivers]`).
 
 pub mod dlna;
+pub mod raop;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -62,7 +63,8 @@ pub struct ReceiverConfig {
     /// The IPv4 address it listens on; all of them if absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bind: Option<Ipv4Addr>,
-    /// What senders recognise it by after a restart (for DLNA, its UDN).
+    /// What senders recognise it by after a restart (for DLNA, its UDN; for
+    /// AirPlay, its device id).
     /// Made once.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
@@ -176,7 +178,16 @@ impl Default for ReceiverHub {
 
 impl ReceiverHub {
     pub fn new() -> Self {
-        Self::with(vec![Arc::new(dlna::DlnaReceiver::new())])
+        Self::announced(true)
+    }
+
+    /// With every receiver; those found over mDNS announce themselves only
+    /// if `mdns`.
+    pub fn announced(mdns: bool) -> Self {
+        Self::with(vec![
+            Arc::new(dlna::DlnaReceiver::new()),
+            Arc::new(raop::RaopReceiver::new(mdns)),
+        ])
     }
 
     /// With these receivers, all stopped.
@@ -277,6 +288,17 @@ impl ReceiverHub {
         lock(&self.active)
             .as_ref()
             .is_some_and(|a| a.receiver == id && a.loaded.load_seq == snap.load_seq)
+    }
+
+    /// Take in what the sender says is playing now, if what it loaded is
+    /// still the active source.
+    pub fn update_track(&self, state: &AppState, loaded: &Loaded, track: TrackInfo) {
+        if let Some(a) = lock(&self.active).as_mut() {
+            if a.loaded == *loaded {
+                a.track = track;
+            }
+        }
+        state.events.nudge();
     }
 
     /// Make a sender's audio the active source and play it. `wanted` is

@@ -35,7 +35,7 @@ pub enum ReceiverCommands {
     },
     /// Turn a receiver on: apps on the local network can then play to it
     Enable {
-        /// Receiver: `dlna`
+        /// Receiver: `dlna` or `airplay`
         receiver: String,
         /// Name the apps show
         #[arg(long)]
@@ -46,7 +46,7 @@ pub enum ReceiverCommands {
     },
     /// Turn a receiver off
     Disable {
-        /// Receiver: `dlna`
+        /// Receiver: `dlna` or `airplay`
         receiver: String,
     },
     /// What happens when a sender starts while something is playing

@@ -44,16 +44,27 @@ struct Shared {
     overruns: AtomicU64,
     /// The capture's first error, if any.
     error: Mutex<Option<String>>,
+    /// Frames written before the last [`LiveWriter::flush`]: not to be
+    /// played.
+    flushed: AtomicU64,
 }
 
 /// The capture side.
 pub struct LiveWriter {
     producer: rtrb::Producer<f32>,
     channels: usize,
+    /// Frames written.
+    written: u64,
     shared: Arc<Shared>,
 }
 
 impl LiveWriter {
+    /// Drop what is queued: the engine plays only what is pushed from now
+    /// on, once enough of it has built up.
+    pub fn flush(&mut self) {
+        self.shared.flushed.store(self.written, Ordering::Release);
+    }
+
     /// Push interleaved frames of `in_channels` channels; extra channels
     /// are dropped and missing ones are silent. Frames that do not fit are
     /// counted and lost.
@@ -84,6 +95,7 @@ impl LiveWriter {
             }
         }
         chunk.commit_all();
+        self.written += take as u64;
     }
 
     /// Record a capture error; the first one is kept.
@@ -120,6 +132,8 @@ pub struct LiveInput {
     smoothed: f64,
     /// Frames read since playing started.
     read_since_start: usize,
+    /// Frames taken out of the ring, to compare with the writer's flush.
+    taken: u64,
     /// The latency to hold, learnt once playback has settled: the target
     /// plus whatever the outputs add (a device's buffer, network sinks'
     /// lead time).
@@ -145,6 +159,7 @@ pub fn channel(name: &str, rate: u32, channels: usize, target_ms: u32) -> (LiveW
         LiveWriter {
             producer,
             channels,
+            written: 0,
             shared: shared.clone(),
         },
         LiveInput {
@@ -163,6 +178,7 @@ pub fn channel(name: &str, rate: u32, channels: usize, target_ms: u32) -> (LiveW
             primed: false,
             smoothed: 0.0,
             read_since_start: 0,
+            taken: 0,
             baseline: None,
             underflows: 0,
             slipped: 0,
@@ -188,8 +204,22 @@ impl LiveInput {
         self._guard = Some(guard);
     }
 
+    /// Frames queued before the writer's last flush.
+    fn stale(&self) -> usize {
+        let flushed = self.shared.flushed.load(Ordering::Acquire);
+        flushed.saturating_sub(self.taken) as usize
+    }
+
     fn available(&self) -> usize {
-        self.consumer.slots() / self.channels
+        (self.consumer.slots() / self.channels).saturating_sub(self.stale())
+    }
+
+    /// Take `frames` out of the ring unplayed.
+    fn discard(&mut self, frames: usize) {
+        if let Ok(chunk) = self.consumer.read_chunk(frames * self.channels) {
+            chunk.commit_all();
+            self.taken += frames as u64;
+        }
     }
 
     pub fn stats(&self) -> LiveStats {
@@ -209,7 +239,7 @@ impl LiveInput {
     /// True once a read of `frames` would start playing (the backlog has
     /// built up), or while playing.
     pub fn ready(&self, frames: usize) -> bool {
-        self.primed || self.available() >= self.target + frames
+        (self.primed && self.stale() == 0) || self.available() >= self.target + frames
     }
 
     /// Start again at the target latency: the next read keeps only the
@@ -229,6 +259,11 @@ impl LiveInput {
     /// is normal; only when the outputs are empty too does the input wait
     /// for a full backlog again.
     pub fn read_block(&mut self, frames: usize, downstream: usize) -> LiveRead {
+        let stale = self.stale();
+        if stale > 0 {
+            self.discard(stale);
+            self.primed = false;
+        }
         let mut avail = self.available();
         if !self.primed {
             if avail < self.target + frames {
@@ -237,9 +272,7 @@ impl LiveInput {
             // Start at the target latency: drop the oldest of any excess.
             let excess = avail - self.target - frames;
             if excess > 0 {
-                if let Ok(chunk) = self.consumer.read_chunk(excess * self.channels) {
-                    chunk.commit_all();
-                }
+                self.discard(excess);
                 avail -= excess;
             }
             self.primed = true;
@@ -301,6 +334,7 @@ impl LiveInput {
             }
         }
         chunk.commit_all();
+        self.taken += take as u64;
         if repeat {
             for ch in &mut block.channels {
                 let last = ch.last().copied().unwrap_or(0.0);
@@ -320,6 +354,28 @@ mod tests {
             LiveRead::Block(b) => b.channels[0].clone(),
             LiveRead::Wait => Vec::new(),
         }
+    }
+
+    #[test]
+    fn test_flush_plays_only_what_comes_after() {
+        let (mut w, mut r) = channel("test", 1000, 1, 10);
+        let old = vec![-1.0f32; 40];
+        w.push(&old, 1, |x| x);
+        assert!(matches!(r.read_block(5, 0), LiveRead::Block(_)));
+        w.flush();
+        assert!(!r.ready(5));
+        assert_eq!(r.stats().backlog_ms, 0.0);
+        assert!(
+            matches!(r.read_block(5, 0), LiveRead::Wait),
+            "builds up again"
+        );
+        let new: Vec<f32> = (0..20).map(|i| i as f32).collect();
+        w.push(&new, 1, |x| x);
+        assert!(r.ready(5));
+        let got = frames(&r.read_block(5, 0));
+        assert_eq!(got.len(), 5);
+        assert!(got.iter().all(|x| *x >= 0.0), "{got:?}");
+        assert_eq!(frames(&r.read_block(5, 5))[0], got[4] + 1.0);
     }
 
     #[test]

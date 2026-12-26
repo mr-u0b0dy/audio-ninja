@@ -1464,8 +1464,8 @@ The renderer's own volume, 0–100 (UPnP RenderingControl): `{ "volume": 40 }`. 
 
 What phones and apps can play to. All are off until turned on. A receiver listens on a port of
 its own, without a token, for devices on the local network; the API is not on that port. The
-first one is `dlna` (a UPnP MediaRenderer). See
-[Play from your phone](../guide/receivers.md). Tested in simulation only.
+ones so far are `dlna` (a UPnP MediaRenderer) and `airplay` (an AirPlay 1 speaker, unencrypted
+senders only). See [Play from your phone](../guide/receivers.md). Tested in simulation only.
 
 #### `GET /receivers`
 ```json
@@ -1485,6 +1485,14 @@ first one is `dlna` (a UPnP MediaRenderer). See
       "name": "Living room",
       "port": 49210,
       "address": "0.0.0.0:49210"
+    },
+    {
+      "id": "airplay",
+      "label": "AirPlay 1",
+      "enabled": false,
+      "state": "off",
+      "name": "Audio Ninja",
+      "port": 49220
     }
   ]
 }
@@ -1493,7 +1501,8 @@ first one is `dlna` (a UPnP MediaRenderer). See
 `active` is who sends what is playing or paused, or `null`. `sender.name` and the track's
 fields are there when the app gives them. `state` is `off`, `waiting` (on, nobody is sending),
 `active` or `error` (on, but it could not start: see `last_error`). `warning` appears when it
-runs but apps may not find it.
+runs but apps may not find it, or when the last AirPlay sender could not play (it wanted
+encryption, for example).
 
 #### `POST /receivers`
 What happens when a sender starts while something plays: `last_wins` (it takes over, the
