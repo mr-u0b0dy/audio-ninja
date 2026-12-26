@@ -33,7 +33,7 @@ it('says what each receiver is doing', () => {
   });
   expect(
     detail({ enabled: true, state: 'error', last_error: 'port 49210 is in use' }),
-  ).toMatchObject({ detail: "Couldn't start: port 49210 is in use", tone: 'problem' });
+  ).toMatchObject({ detail: 'Couldn’t start: port 49210 is in use', tone: 'problem' });
   expect(
     detail({
       enabled: true,
@@ -48,10 +48,10 @@ it('says what each receiver is doing', () => {
 
 it('lists the ones this build lacks, and says so', () => {
   expect(receiverRows(view(dlna)).map((r) => [r.label, r.on, r.detail])).toEqual([
-    ['Spotify Connect', null, "Spotify isn't in this build"],
-    ['AirPlay', null, "AirPlay isn't in this build"],
+    ['Spotify Connect', null, 'Spotify isn’t in this build'],
+    ['AirPlay', null, 'AirPlay isn’t in this build'],
     ['DLNA / UPnP', false, 'Off'],
-    ['Music Assistant', null, "Snapcast and Sendspin servers can't play to this build"],
+    ['Music Assistant', null, 'Snapcast and Sendspin servers can’t play to this build'],
   ]);
 });
 
@@ -72,7 +72,7 @@ it('uses what the daemon has instead, also what this app has never heard of', ()
     'Snapcast',
     'Cast',
   ]);
-  expect(rows[1]?.detail).toBe("Ready. AirPlay 2-only apps won't see it");
+  expect(rows[1]?.detail).toBe('Ready. AirPlay 2-only apps won’t see it');
 });
 
 it('says what the apps see and who wins', () => {
@@ -84,6 +84,6 @@ it('says what the apps see and who wins', () => {
     'These apps see Audio Ninja as “Living room” or “Den”. Whoever is playing keeps the speakers until they stop.',
   );
   expect(whatTheySee(view(dlna))).toBe(
-    'Turn one on, and phones and apps on your network can play to these speakers.',
+    'Turn one on, and any phone or app on your network can play to these speakers, without a code.',
   );
 });

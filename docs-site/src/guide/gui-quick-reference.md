@@ -19,6 +19,7 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 - **Now playing**: the title, where the sound comes from and what it plays on, previous and next in
   the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
   and the next three items of the queue.
+- **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.
@@ -41,6 +42,26 @@ middle and the front at the top.
 
 Hover over a speaker for its full name. With the keyboard, Tab goes to the plan and the arrow keys
 move between speakers. In a phone-sized window the plan has no labels.
+
+### Sources
+
+| Section | What it does |
+|---|---|
+| **Open file** (top right) | Plays files of the device you hold. The first plays now, the others follow it |
+| **Phones and apps** | A switch for each [receiver](receivers.md), and who is playing through it. All are off until you turn them on. Ones your build doesn't have say so |
+| **This computer** | Plays a [line in, microphone or "Monitor of …" input](live-input.md) of the computer running Audio Ninja |
+| **Internet radio** | Your stations: paste a stream's address and click **Add**. A station's name shows once it has played. The list is kept on this device |
+| **Music library** | The [music folders](music-library.md) on the computer running Audio Ninja, and the files you sent it. Click a track to play it now, or **+** to add it to the end of the queue; a folder has **Play all** and **+** for everything in it |
+| **Queue** | What plays, and what comes next. Click an item to play it, drag its handle to move it, or press the up and down arrow keys on the handle |
+
+Playing something now puts it after what is playing, so the rest of the queue still follows.
+
+**Files from your device** are sent to the computer running Audio Ninja, kept there for
+[a while](music-library.md#where-uploads-go-and-for-how-long), and added to the queue. You can
+open another view while they are on their way, but closing the app or the page stops them. In a
+browser you can also drop files on the page. In the desktop app on the computer that runs Audio
+Ninja, files play from where they are, without a copy, whether you open or drop them. In the
+desktop app connected to another computer, use **Open file**: dropping doesn't work there.
 
 ### Controlling another computer
 

@@ -20,18 +20,18 @@ interface Kind {
 }
 
 const KINDS: readonly Kind[] = [
-  { label: 'Spotify Connect', ids: ['spotify'], missing: "Spotify isn't in this build" },
+  { label: 'Spotify Connect', ids: ['spotify'], missing: 'Spotify isn’t in this build' },
   {
     label: 'AirPlay',
     ids: ['airplay'],
-    missing: "AirPlay isn't in this build",
-    hint: "AirPlay 2-only apps won't see it",
+    missing: 'AirPlay isn’t in this build',
+    hint: 'AirPlay 2-only apps won’t see it',
   },
-  { label: 'UPnP / DLNA', ids: ['dlna'], missing: "DLNA isn't in this build" },
+  { label: 'UPnP / DLNA', ids: ['dlna'], missing: 'DLNA isn’t in this build' },
   {
     label: 'Music Assistant',
     ids: ['snapcast', 'sendspin'],
-    missing: "Snapcast and Sendspin servers can't play to this build",
+    missing: 'Snapcast and Sendspin servers can’t play to this build',
   },
 ];
 
@@ -65,7 +65,7 @@ function stateOf(
     case 'off':
       return { detail: 'Off', tone: 'quiet' };
     case 'error':
-      return { detail: `Couldn't start${error ? `: ${error}` : ''}`, tone: 'problem' };
+      return { detail: `Couldn’t start${error ? `: ${error}` : ''}`, tone: 'problem' };
     case 'active': {
       const from = active?.receiver === id ? (active.sender.name ?? active.sender.address) : null;
       return { detail: from ? `Playing now, from ${from}` : 'Playing now', tone: 'live' };
@@ -81,7 +81,7 @@ function stateOf(
 export function whatTheySee({ receivers, policy }: Schemas['ReceiversView']): string {
   const names = [...new Set(receivers.filter((r) => r.enabled).map((r) => `“${r.name}”`))];
   if (names.length === 0) {
-    return 'Turn one on, and phones and apps on your network can play to these speakers.';
+    return 'Turn one on, and any phone or app on your network can play to these speakers, without a code.';
   }
   const rule =
     policy === 'last_wins'

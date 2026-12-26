@@ -9,7 +9,7 @@ export function checkFile(
   { name, size }: Pick<File, 'name' | 'size'>,
   { max_file_mb: limit, extensions }: Pick<Uploads, 'max_file_mb' | 'extensions'>,
 ): string | null {
-  if (!isAudioFile(name, extensions)) return "It isn't a file type Audio Ninja plays";
+  if (!isAudioFile(name, extensions)) return 'It isn’t a file type Audio Ninja plays';
   if (size === 0) return 'It is empty';
   if (size > limit * 1024 * 1024) {
     return `It is larger than ${limit} MB, the most this daemon takes`;
@@ -38,7 +38,7 @@ const extensionOf = (name: string) => /.\.([^.]+)$/.exec(name)?.[1] ?? null;
 /** "The Lowlands · FLAC 5.1 · 4:05", as far as it is known. */
 export function describeTrack(track: Schemas['LibraryTrack']): string {
   const { status, artist, codec, name, layout, duration_secs: seconds } = track;
-  if (status === 'unreadable') return "Can't be opened as audio";
+  if (status === 'unreadable') return 'Can’t be opened as audio';
   const format = [(codec ?? extensionOf(name) ?? '').toUpperCase(), layout].filter(Boolean);
   const length = seconds === null ? null : formatTime(seconds);
   return [artist, format.join(' '), length].filter(Boolean).join(' · ');

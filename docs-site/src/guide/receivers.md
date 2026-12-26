@@ -14,7 +14,7 @@ virtual network. It has not been tried with a real phone yet.
 
 ## Turn it on
 
-Receivers are off until you turn them on:
+Receivers are off until you turn them on, in the app under **Sources → Phones and apps** or with:
 
 ```bash
 audio-ninja receivers enable dlna --name "Living room"

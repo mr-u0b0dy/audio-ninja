@@ -42,13 +42,13 @@ export function useFiles(act: Act, uploader: Uploader) {
           return;
         }
         const audio = paths.filter((path) => !extensions || isAudioFile(path, extensions));
-        if (audio.length < paths.length) {
-          fail('Some of that isn’t a file type Audio Ninja plays.');
-        }
         void (async () => {
           for (const file of audio) {
             const added = await run(`add ${nameOfPath(file)}`, () => addToQueue(store, { file }));
-            if (!added) break;
+            if (!added) return;
+          }
+          if (audio.length < paths.length) {
+            fail('Some of that isn’t a file type Audio Ninja plays.');
           }
         })();
       },

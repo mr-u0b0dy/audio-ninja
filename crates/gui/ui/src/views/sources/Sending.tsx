@@ -9,7 +9,8 @@ export function Sending({ items, uploader }: { items: readonly UploadItem[]; upl
       <h2 id="sources-sending">Sending files</h2>
       <ul className="source-list">
         {items.map((item) => {
-          const { id, name, state, problem } = item;
+          const { id, name, state } = item;
+          const problem = item.problem && sentence(item.problem);
           return (
             <li key={id} className="source-row">
               <Row
@@ -37,7 +38,10 @@ export function Sending({ items, uploader }: { items: readonly UploadItem[]; upl
 }
 
 function progressOf({ state, sent, problem }: UploadItem): string {
-  if (state === 'failed') return `Not sent. ${problem ?? ''}`;
+  if (state === 'failed') return `Not sent. ${sentence(problem ?? '')}`;
   if (state === 'waiting') return 'Waiting';
   return sent < 1 ? `${Math.floor(sent * 100)} % sent` : 'Sent. Checking the file';
 }
+
+/** The daemon's own messages start in lower case. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

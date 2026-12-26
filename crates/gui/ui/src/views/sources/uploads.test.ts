@@ -89,7 +89,7 @@ it('sends nothing the daemon would refuse, and goes on with the rest', async () 
     expect(running.map((r) => r.name)).toEqual(['b.flac']);
   });
   const [zip] = uploader.getState().items;
-  expect(zip).toMatchObject({ state: 'failed', problem: "It isn't a file type Audio Ninja plays" });
+  expect(zip).toMatchObject({ state: 'failed', problem: 'It isn’t a file type Audio Ninja plays' });
   uploader.dismiss(zip?.id ?? -1);
   expect(uploader.getState().items).toHaveLength(1);
 });

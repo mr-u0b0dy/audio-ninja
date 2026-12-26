@@ -29,7 +29,7 @@ it('refuses a file before sending what the daemon would refuse', () => {
     'It is larger than 500 MB, the most this daemon takes',
   );
   expect(checkFile({ name: 'a.zip', size: 1 }, uploads)).toBe(
-    "It isn't a file type Audio Ninja plays",
+    'It isn’t a file type Audio Ninja plays',
   );
   expect(checkFile({ name: 'flac', size: 1 }, uploads)).not.toBeNull();
   expect(checkFile({ name: 'a.wav', size: 0 }, uploads)).toBe('It is empty');
@@ -66,7 +66,7 @@ it('describes a track with what is known of it', () => {
   const bare = { artist: null, layout: null, duration_secs: null, codec: null };
   expect(describeTrack({ ...track, ...bare, status: 'unread' })).toBe('FLAC');
   expect(describeTrack({ ...track, ...bare, status: 'unreadable' })).toBe(
-    "Can't be opened as audio",
+    'Can’t be opened as audio',
   );
 });
 

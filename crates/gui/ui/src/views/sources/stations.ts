@@ -87,10 +87,13 @@ export function describeStation({ url, name, codec, channels }: Station): {
     channels ? (CHANNELS[channels] ?? `${channels} channels`) : undefined,
   ].filter(Boolean);
   return {
-    title: name ?? new URL(url).hostname,
+    title: name ?? withoutScheme(new URL(url)),
     detail: known.length > 0 ? known.join(' · ') : 'Not played yet',
   };
 }
+
+/** Several stations often share a host. */
+const withoutScheme = ({ host, pathname }: URL) => (host + pathname).replace(/\/$/, '');
 
 const isWeb = ({ protocol }: URL) => protocol === 'http:' || protocol === 'https:';
 

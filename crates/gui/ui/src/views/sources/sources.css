@@ -57,7 +57,11 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 32px;
+}
+
+/* As tall as the title, so that it stays level with the other sections' titles. */
+.sources__heading .link-button {
+  margin: -12px 0;
 }
 
 .sources__hint,
@@ -284,7 +288,7 @@ button.source-row__main:disabled {
 }
 
 .queue-now .queue-now__title {
-  font-size: var(--text-15);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   color: var(--ground);
 }
@@ -293,10 +297,9 @@ button.source-row__main:disabled {
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
   width: 32px;
   height: var(--touch-target);
-  padding: 0;
+  padding: 0 0 0 var(--space-1);
   color: var(--muted);
   /* A finger on the handle drags the row and not the page. */
   touch-action: none;

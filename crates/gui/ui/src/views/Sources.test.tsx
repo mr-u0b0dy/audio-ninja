@@ -68,7 +68,7 @@ describe('phones and apps', () => {
     const box = phones.getByRole('switch', { name: 'DLNA / UPnP' });
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription('Off');
-    expect(phones.getByText("Spotify isn't in this build")).toBeInTheDocument();
+    expect(phones.getByText('Spotify isn’t in this build')).toBeInTheDocument();
     expect(phones.getAllByRole('switch')).toHaveLength(1);
     await user.click(box);
     expect(daemon.bodies['POST /receivers/dlna']).toEqual([{ enabled: true }]);
@@ -150,8 +150,10 @@ describe('internet radio', () => {
     expect(radio.queryByRole('alert')).not.toBeInTheDocument();
     expect(radio.getByText('Not played yet')).toBeInTheDocument();
 
-    await user.click(radio.getByRole('button', { name: 'Play radio.example' }));
-    expect(daemon.bodies['POST /queue']).toEqual([{ url, title: 'radio.example', position: 1 }]);
+    await user.click(radio.getByRole('button', { name: 'Play radio.example/main' }));
+    expect(daemon.bodies['POST /queue']).toEqual([
+      { url, title: 'radio.example/main', position: 1 },
+    ]);
     const id = daemon.topics.queue.items[1]?.id;
     expect(daemon.bodies['POST /queue/play']).toEqual([{ id }]);
 
@@ -191,9 +193,9 @@ describe('internet radio', () => {
     window.localStorage.setItem(STATIONS_STORAGE_KEY, JSON.stringify([{ url }]));
     daemon.on('POST /queue/play', () => ({ status: 502, body: { error: 'HTTP 404' } }));
     await open();
-    await user.click(button('Play radio.example'));
+    await user.click(button('Play radio.example/main'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't play radio.example: HTTP 404",
+      "Couldn't play radio.example/main: HTTP 404",
     );
     expect(daemon.topics.queue.items).toEqual([]);
   });
@@ -232,7 +234,7 @@ describe('the music library', () => {
     const heading = await screen.findByRole('heading', { name: 'Tidal Lines' });
     expect(heading).toHaveFocus();
     expect(button('Play Low Water, The Lowlands · FLAC stereo · 4:05')).toBeEnabled();
-    expect(button("Play Broken, Can't be opened as audio")).toBeDisabled();
+    expect(button('Play Broken, Can’t be opened as audio')).toBeDisabled();
     await user.click(button('Back'));
     await user.click(await screen.findByRole('button', { name: 'All folders' }));
     expect(await screen.findByRole('heading', { name: 'Music library' })).toBeInTheDocument();
@@ -426,7 +428,7 @@ describe('files', () => {
     fireEvent.drop(queue, { dataTransfer });
     expect(queue.closest('.sources')).not.toHaveClass('sources--over');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "a.zip wasn't sent. It isn't a file type Audio Ninja plays",
+      "a.zip wasn't sent. It isn’t a file type Audio Ninja plays",
     );
     await waitFor(() => {
       expect(daemon.bodies['POST /library/queue']).toEqual([
@@ -484,6 +486,7 @@ describe('files', () => {
       await waitFor(() => {
         expect(daemon.bodies['POST /queue']?.[1]).toEqual({ file: '/home/me/b.wav' });
       });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Some of that isn’t a file type');
     });
 
     it('sends files to another computer through the page, not from a drop', async () => {

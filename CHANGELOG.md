@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Sources view (roadmap J5)**: the new app can choose what plays. Browse the music library and
+  play or queue a track or a whole folder; send files from a phone, a browser or another computer,
+  with their progress; keep a list of internet radio stations (on the device) and play them; play
+  an input of the daemon's computer; turn the receivers for phones and apps on and off; and see,
+  reorder and clear the queue, by dragging or with the arrow keys. In the desktop app on the
+  daemon's computer, files play from where they are. What a build doesn't have (Spotify, AirPlay,
+  Snapcast and Sendspin input, capturing everything a computer plays) is listed as such. The file
+  dialog now shows IAMF files too. Tested with simulated outputs only.
 - **Music library and uploads (roadmap D7)**: add folders of the daemon's computer, browse them
   from any client with title, artist, album, length and channel layout, and queue a track or a
   whole folder. Send the daemon a file from another device and play it. `/api/v1/library`,

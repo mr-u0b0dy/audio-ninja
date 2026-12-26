@@ -63,8 +63,12 @@ it('learns what a station is called and sends once it plays', () => {
   expect(learnStation(learnt, { url, station: null, codec: '' }, 0)).toBe(learnt);
 });
 
-it('names a station by its host until it is known', () => {
-  expect(describeStation({ url })).toEqual({ title: 'radio.example', detail: 'Not played yet' });
+it('names a station by its address until it is known', () => {
+  expect(describeStation({ url })).toEqual({
+    title: 'radio.example/main',
+    detail: 'Not played yet',
+  });
+  expect(describeStation({ url: 'http://radio.example:8000/' }).title).toBe('radio.example:8000');
   expect(describeStation({ url, name: 'Radio One', codec: 'flac', channels: 2 })).toEqual({
     title: 'Radio One',
     detail: 'FLAC · stereo',
