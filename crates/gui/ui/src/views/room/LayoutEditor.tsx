@@ -236,6 +236,8 @@ export function LayoutEditor() {
       {speaker ? (
         <SpeakerPanel
           speaker={speaker}
+          subwoofers={draft.speakers.filter((s) => s.kind === 'subwoofer')}
+          known={(savedId !== null || inUse) && editor.baseIds.has(speaker.id)}
           positions={positions}
           taken={
             new Set(

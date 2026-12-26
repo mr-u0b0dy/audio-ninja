@@ -46,6 +46,7 @@ explains each one.
 | `loudness FILE [--target T] [--json]` | A file's integrated loudness (BS.1770), loudest 400 ms and peak; works without a daemon |
 | `config [--json]` | Where the setup is saved, what it holds, and any warnings |
 | `token show [--file F]`, `token rotate` | The API token other devices need (read from this computer), or a new one that retires the old (see [Remote access](configuration.md#remote-access-and-the-api-token)) |
+| `bass show [--json]`, `bass set [--small IDS\|all] [--large IDS\|all] [--crossover HZ] [--lfe-gain DB]` | [Bass management](../processing/bass_management.md): which speakers are small, their crossover, and the LFE gain (0 when an AV receiver adds it) |
 | `measure-sync generate`, `measure-sync analyze` | Click-track sync measurement; works without a daemon (see [Sync](../processing/sync.md)) |
 
 ```bash

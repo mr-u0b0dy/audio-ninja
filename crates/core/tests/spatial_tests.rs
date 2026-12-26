@@ -160,7 +160,7 @@ fn test_5_1_on_stereo() {
     let h = std::f32::consts::FRAC_1_SQRT_2;
     assert!((r.gain("M+000", "FL") - h).abs() < TOL);
     assert!((r.gain("M+000", "FR") - h).abs() < TOL);
-    // No subwoofer: the LFE is dropped, as in the BS.775 fold-down.
+    // No subwoofer: the map leaves the LFE to bass management.
     assert_eq!((r.gain("LFE1", "FL"), r.gain("LFE1", "FR")), (0.0, 0.0));
 }
 
@@ -345,7 +345,7 @@ fn test_height_channels_without_heights_near_them() {
 }
 
 #[test]
-fn test_lfe_until_bass_management() {
+fn test_lfe_goes_to_the_subwoofers() {
     let sub = |id: &str, lfe: Option<&str>| {
         let mut s = at(id, 20.0, -20.0);
         s.kind = SpeakerKind::Subwoofer;
@@ -353,11 +353,11 @@ fn test_lfe_until_bass_management() {
         s
     };
     let room = |subs: Vec<SpeakerDescriptor>| [preset("2.0"), subs].concat();
-    let h = std::f32::consts::FRAC_1_SQRT_2;
-    // One LFE plays on every subwoofer.
+    // One LFE plays on every subwoofer. The same signal from all of them adds
+    // up in amplitude.
     let two = room(vec![sub("a", Some("LFE1")), sub("b", Some("LFE2"))]);
     let r = Render::new(labels_for_count(6).unwrap(), two.clone());
-    assert!((r.gain("LFE1", "a") - h).abs() < TOL && (r.gain("LFE1", "b") - h).abs() < TOL);
+    assert!((r.gain("LFE1", "a"), r.gain("LFE1", "b")) == (0.5, 0.5));
     // Two LFEs go to the subwoofer with their label.
     let r = Render::new(CONTENT_22_2.to_vec(), two);
     r.assert_direct(&[("LFE1", "a"), ("LFE2", "b")]);

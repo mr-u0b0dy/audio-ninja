@@ -161,6 +161,7 @@ export default defineUserConfig({
             "loudness.md",
             "drc.md",
             "calibration.md",
+            "bass_management.md",
             "sync.md",
             "codecs.md",
             "iamf_decoder.md",

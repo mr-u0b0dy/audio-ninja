@@ -5,6 +5,10 @@ import { readPresets } from './presets';
 
 type Sink = Schemas['SinkInfo'];
 type SavedLayout = Schemas['SavedLayout'];
+interface BassChange {
+  lfe_gain_db?: number;
+  speakers?: { id: string; size?: Schemas['SpeakerSize']; crossover_hz?: number }[];
+}
 
 const LABELS = labels();
 
@@ -130,6 +134,7 @@ export class MockRoom {
       });
       return { body };
     });
+    this.change('POST /bass', (body) => this.bass(body as BassChange));
     this.change('POST /layouts', (body) => this.add(body as Schemas['LayoutRequest']));
     this.change('POST /layouts/import', (body) =>
       this.add((body as Schemas['LayoutFile']).layout as Schemas['LayoutRequest']),
@@ -163,6 +168,21 @@ export class MockRoom {
       layout_speakers: layout.speakers.map((s) => s.id),
     });
     return { ...layout, active: true, routing_mode: 'auto', needs_wiring: [] };
+  }
+
+  private bass({ lfe_gain_db, speakers: changes = [] }: BassChange) {
+    const bass = this.daemon.topics.config.bass as Schemas['BassStatus'];
+    const byId = new Map(bass.settings.speakers?.map((s) => [s.speaker_id, s]));
+    for (const { id, ...change } of changes) {
+      const now = byId.get(id) ?? { speaker_id: id, size: 'large', crossover_hz: 80 };
+      byId.set(id, { ...now, ...change });
+    }
+    const settings = {
+      lfe_gain_db: lfe_gain_db ?? bass.settings.lfe_gain_db,
+      speakers: [...byId.values()],
+    };
+    this.daemon.change('config', { bass: { ...bass, settings } });
+    return { body: {} };
   }
 
   private get active() {

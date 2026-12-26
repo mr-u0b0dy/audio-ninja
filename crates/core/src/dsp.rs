@@ -95,6 +95,20 @@ impl Biquad {
         Self::new(band.coefficients(sample_rate))
     }
 
+    /// 2nd-order Butterworth low-pass, 3 dB down at `freq_hz`.
+    pub fn butterworth_low_pass(freq_hz: f32, sample_rate: u32) -> Self {
+        let (cos, a0, a1, a2) = butterworth(freq_hz, sample_rate);
+        let b = (1.0 - cos) / a0;
+        Self::new([0.5 * b, b, 0.5 * b, a1, a2])
+    }
+
+    /// 2nd-order Butterworth high-pass, 3 dB down at `freq_hz`.
+    pub fn butterworth_high_pass(freq_hz: f32, sample_rate: u32) -> Self {
+        let (cos, a0, a1, a2) = butterworth(freq_hz, sample_rate);
+        let b = (1.0 + cos) / a0;
+        Self::new([0.5 * b, -b, 0.5 * b, a1, a2])
+    }
+
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
         let x = x as f64;
@@ -108,6 +122,24 @@ impl Biquad {
         self.z1 = 0.0;
         self.z2 = 0.0;
     }
+
+    /// Drop state far below hearing. A low filter rings on for seconds after
+    /// the sound stops, down to numbers so small that the CPU is slow with
+    /// them; called once a block, this keeps it from getting there.
+    pub fn flush_tiny(&mut self) {
+        if self.z1.abs() < 1e-30 && self.z2.abs() < 1e-30 {
+            self.reset();
+        }
+    }
+}
+
+/// What the Butterworth low- and high-pass share (RBJ Audio EQ Cookbook,
+/// Q = 1/√2): cos w0, a0, and the normalised a1 and a2.
+fn butterworth(freq_hz: f32, sample_rate: u32) -> (f64, f64, f64, f64) {
+    let w0 = std::f64::consts::TAU * freq_hz as f64 / sample_rate as f64;
+    let alpha = w0.sin() * std::f64::consts::FRAC_1_SQRT_2;
+    let a0 = 1.0 + alpha;
+    (w0.cos(), a0, -2.0 * w0.cos() / a0, (1.0 - alpha) / a0)
 }
 
 #[cfg(test)]
