@@ -1180,7 +1180,8 @@ when the speaker's index has no channel on the default sink.
 
 Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
 `transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
-`speakers`, `calibration`, `config`, `queue`, `receivers` and `now_playing`. Each topic's current state is sent on subscribe.
+`speakers`, `calibration`, `config`, `queue`, `receivers` and `now_playing`. Each topic's
+current state is sent on subscribe.
 
 **Query Parameters:**
 - `topics` (optional): comma-separated topics; default is all but `meters`

@@ -34,8 +34,8 @@ It was tried with simulated sound only, on Linux.
 - **Player**: play or pause, what is playing, how far along it is, and the volume. It sits at the
   bottom of every view but Now playing. In a phone-sized window the bar has only play and the
   title.
-- **Now playing**: the title, artist and cover when they are known, where the sound comes from and what it plays on, previous and next in
-  the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
+- **Now playing**: the title, artist and cover when they are known, where the sound comes from and
+  what it plays on, previous and next in the queue, a slider for the place in the file (drag it, or 5 seconds per arrow key), the volume,
   and the next three items of the queue.
 - **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
 - **Room**: your speakers, what each one plays on, the stereo zones, and the
