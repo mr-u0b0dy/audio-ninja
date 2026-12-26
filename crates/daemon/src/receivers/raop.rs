@@ -52,11 +52,12 @@ use crate::AppState;
 
 pub const ID: &str = "airplay";
 
-/// Audio the live input keeps queued, ms.
-const QUEUE_MS: u32 = 100;
+/// Audio kept queued in the engine, its outputs included, ms. Some outputs
+/// (HTTP streams) take 200 ms at once when they start.
+const QUEUE_MS: u32 = 300;
 /// How long before it is heard a frame goes to the engine: the queue and
 /// about what a sound card adds.
-const LEAD_NS: i64 = 150_000_000;
+const LEAD_NS: i64 = 350_000_000;
 const TICK: Duration = Duration::from_millis(10);
 /// How often the engine is looked at.
 const LOOK: Duration = Duration::from_millis(100);
@@ -733,8 +734,8 @@ struct Player {
     /// Cleared when the session ends, so a load under way is dropped.
     alive: Arc<AtomicBool>,
     volume_db: Option<f32>,
-    /// The volume before the sender muted it.
-    muted_from: Option<f32>,
+    /// The volume before the sender muted it, and when it did.
+    muted_from: Option<(f32, Instant)>,
     unsaved_volume: Option<(f32, Instant)>,
     track: TrackInfo,
     lost: u64,
@@ -1049,7 +1050,12 @@ impl Player {
         let Some(db) = self.volume_db else { return };
         if db <= MUTED_DB {
             if self.muted_from.is_none() {
-                self.muted_from = Some(self.shared.audio.snapshot().processing.volume_db);
+                // One just set may not show on the engine yet.
+                let before = match self.unsaved_volume {
+                    Some((db, _)) => db,
+                    None => self.shared.audio.snapshot().processing.volume_db,
+                };
+                self.muted_from = Some((before, Instant::now()));
             }
             self.set_engine_volume(*VOLUME_RANGE_DB.start());
         } else {
@@ -1072,8 +1078,11 @@ impl Player {
         if loaded.is_some_and(|l| l.load_seq == snap.load_seq) {
             self.shared.audio.stop();
         }
-        if let Some(db) = self.muted_from {
-            if snap.processing.volume_db <= *VOLUME_RANGE_DB.start() {
+        if let Some((db, at)) = self.muted_from {
+            // Unless it was turned up here meanwhile. (Right after muting,
+            // the engine may not show it yet.)
+            let still_muted = snap.processing.volume_db <= *VOLUME_RANGE_DB.start();
+            if still_muted || at.elapsed() < VOLUME_SETTLE {
                 self.set_engine_volume(db);
             }
         }

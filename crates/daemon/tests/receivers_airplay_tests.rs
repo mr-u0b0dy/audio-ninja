@@ -29,7 +29,7 @@ use audio_ninja_daemon::{api, AppState, OutputKind};
 const RATE: u32 = 44_100;
 const FRAMES: u32 = 352;
 /// How far ahead the sender sends, frames. Real ones use about 2 s.
-const AHEAD: u32 = RATE / 2;
+const AHEAD: u32 = RATE * 3 / 4;
 const ALAC: &str = "a=rtpmap:96 AppleLossless\r\na=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n";
 const PCM: &str = "a=rtpmap:96 L16/44100/2\r\n";
 
@@ -497,9 +497,9 @@ async fn a_sender_connects_and_its_music_plays() {
     let started = Instant::now();
     let _playing = stream.play(65_500, u32::MAX - 100_000, None, &[]);
     rig.playing_live().await;
-    // It waits until the sender's clock says so: 500 ms after sending, less
+    // It waits until the sender's clock says so: 750 ms after sending, less
     // what the engine needs.
-    assert!(started.elapsed() > Duration::from_millis(250));
+    assert!(started.elapsed() > Duration::from_millis(400));
 
     let v = rig.view().await;
     assert_eq!(v["receivers"][0]["state"], "active");

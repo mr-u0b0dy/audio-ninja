@@ -47,8 +47,9 @@
 
 ## Decisions and deviations
 
-- **Timing**: a packet goes to the engine 150 ms before the sender wants it heard (100 ms
-  queue, about 50 ms of sound card). Outputs with a longer delay (network speakers, stereo
+- **Timing**: a packet goes to the engine 350 ms before the sender wants it heard (300 ms
+  queue, about 50 ms of sound card). A queue of 100 ms, as for line inputs, left an 80 ms gap
+  at the start of an HTTP stream zone, which takes 200 ms at once. Outputs with a longer delay (network speakers, stereo
   zones) are later by that much. Not measured on hardware.
 - **Sync may come late**: PipeWire sends its first sync packet a second after the audio.
   Without one, the first packet is heard after 2 s.
@@ -60,8 +61,6 @@
 - **Volume**: the sender's dB value (−30 to 0) is the engine's volume, saved like DLNA's.
 - **The decoder** (symphonia 0.5's ALAC) panics on a packet that claims more frames than it
   may hold. Such packets are refused first, and any other panic is caught; both are tested.
-- **HTTP zones**: an HTTP stream that a player opened before the music starts can have a short
-  gap in the first half second. That is the stream's own start (A5), not this receiver.
 - `POST /feedback` is answered: PipeWire uses it to check that the speaker is there.
 - No setup-file version bump: `[receivers.airplay]` fits D3's section.
 
