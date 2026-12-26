@@ -28,6 +28,7 @@ Copyright (c) 2022-2025, Alliance for Open Media
 BSD 3-Clause Clear License: crates/iamf-sys/vendor/libiamf/dep_external/src/oar/LICENSE
 Alliance for Open Media Patent License 1.0:
   crates/iamf-sys/vendor/libiamf/dep_external/src/oar/PATENTS
+Modified: crates/iamf-sys/patches/oar-decoders-share-state.patch
 
 --------------------------------------------------------------------------------
 Opus, v1.4

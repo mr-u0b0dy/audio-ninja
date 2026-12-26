@@ -85,6 +85,9 @@ typedef struct MixFactors {
   int w_idx_offset;
 } MixFactors;
 
+// Entries in a dependency table, the closing one included.
+#define def_dep_count 3
+
 /* Now define DependOnChannel */
 typedef struct DependOnChannel {
   IAChannel ch;
@@ -101,20 +104,22 @@ struct Downmixer {
   int chs_ocount;
   float *chs_data[IA_CH_COUNT];
   DependOnChannel *deps[IA_CH_COUNT];
+  // This instance's own copies of the tables below: they hold its factors.
+  DependOnChannel dep_tables[IA_CH_COUNT][def_dep_count];
   MixFactors mix_factors;
 };
 
-static DependOnChannel chmono[] = {{IA_CH_R2, 0.5f}, {IA_CH_L2, 0.5}, {0}};
-static DependOnChannel chl2[] = {{IA_CH_L3, 1.f}, {IA_CH_C, 0.707}, {0}};
-static DependOnChannel chr2[] = {{IA_CH_R3, 1.f}, {IA_CH_C, 0.707}, {0}};
-static DependOnChannel chtl[] = {{IA_CH_HL, 1.f}, {IA_CH_SL5}, {0}};
-static DependOnChannel chtr[] = {{IA_CH_HR, 1.f}, {IA_CH_SR5}, {0}};
-static DependOnChannel chl3[] = {{IA_CH_L5, 1.f}, {IA_CH_SL5}, {0}};
-static DependOnChannel chr3[] = {{IA_CH_R5, 1.f}, {IA_CH_SR5}, {0}};
-static DependOnChannel chsl5[] = {{IA_CH_SL7}, {IA_CH_BL7}, {0}};
-static DependOnChannel chsr5[] = {{IA_CH_SR7}, {IA_CH_BR7}, {0}};
-static DependOnChannel chhl[] = {{IA_CH_HFL, 1.f}, {IA_CH_HBL}, {0}};
-static DependOnChannel chhr[] = {{IA_CH_HFR, 1.f}, {IA_CH_HBR}, {0}};
+static const DependOnChannel chmono[def_dep_count] = {{IA_CH_R2, 0.5f}, {IA_CH_L2, 0.5}, {0}};
+static const DependOnChannel chl2[def_dep_count] = {{IA_CH_L3, 1.f}, {IA_CH_C, 0.707}, {0}};
+static const DependOnChannel chr2[def_dep_count] = {{IA_CH_R3, 1.f}, {IA_CH_C, 0.707}, {0}};
+static const DependOnChannel chtl[def_dep_count] = {{IA_CH_HL, 1.f}, {IA_CH_SL5}, {0}};
+static const DependOnChannel chtr[def_dep_count] = {{IA_CH_HR, 1.f}, {IA_CH_SR5}, {0}};
+static const DependOnChannel chl3[def_dep_count] = {{IA_CH_L5, 1.f}, {IA_CH_SL5}, {0}};
+static const DependOnChannel chr3[def_dep_count] = {{IA_CH_R5, 1.f}, {IA_CH_SR5}, {0}};
+static const DependOnChannel chsl5[def_dep_count] = {{IA_CH_SL7}, {IA_CH_BL7}, {0}};
+static const DependOnChannel chsr5[def_dep_count] = {{IA_CH_SR7}, {IA_CH_BR7}, {0}};
+static const DependOnChannel chhl[def_dep_count] = {{IA_CH_HFL, 1.f}, {IA_CH_HBL}, {0}};
+static const DependOnChannel chhr[def_dep_count] = {{IA_CH_HFR, 1.f}, {IA_CH_HBR}, {0}};
 
 static int _valid_downmix_layout(dm_layout_t layout) {
   return layout > ck_dm_layout_none && layout < ck_dm_layout_count;
@@ -253,6 +258,12 @@ static const MixFactors *_get_mix_factors(int mode) {
   return 0;
 }
 
+static void _set_deps(DMRenderer *self, IAChannel c,
+                      const DependOnChannel *table) {
+  memcpy(self->dep_tables[c], table, sizeof(self->dep_tables[c]));
+  self->deps[c] = self->dep_tables[c];
+}
+
 DMRenderer *DMRenderer_open(dm_layout_t in, dm_layout_t out) {
   DMRenderer *self = 0;
   if (in == out || !_valid_downmix_layout(in) || !_valid_downmix_layout(out))
@@ -273,17 +284,17 @@ DMRenderer *DMRenderer_open(dm_layout_t in, dm_layout_t out) {
   self->mode = -1;
   self->w_idx = -1;
 
-  self->deps[IA_CH_MONO] = chmono;
-  self->deps[IA_CH_L2] = chl2;
-  self->deps[IA_CH_R2] = chr2;
-  self->deps[IA_CH_L3] = chl3;
-  self->deps[IA_CH_R3] = chr3;
-  self->deps[IA_CH_SL5] = chsl5;
-  self->deps[IA_CH_SR5] = chsr5;
-  self->deps[IA_CH_TL] = chtl;
-  self->deps[IA_CH_TR] = chtr;
-  self->deps[IA_CH_HL] = chhl;
-  self->deps[IA_CH_HR] = chhr;
+  _set_deps(self, IA_CH_MONO, chmono);
+  _set_deps(self, IA_CH_L2, chl2);
+  _set_deps(self, IA_CH_R2, chr2);
+  _set_deps(self, IA_CH_L3, chl3);
+  _set_deps(self, IA_CH_R3, chr3);
+  _set_deps(self, IA_CH_SL5, chsl5);
+  _set_deps(self, IA_CH_SR5, chsr5);
+  _set_deps(self, IA_CH_TL, chtl);
+  _set_deps(self, IA_CH_TR, chtr);
+  _set_deps(self, IA_CH_HL, chhl);
+  _set_deps(self, IA_CH_HR, chhr);
 
   self->deps[IA_CH_SR5][0].sp = self->deps[IA_CH_SL5][0].sp =
       &self->mix_factors.alpha;

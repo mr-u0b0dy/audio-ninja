@@ -10,6 +10,12 @@
 pub enum Kind {
     /// `loudspeaker_layout` value, and the coupled substreams.
     Bed { layout: u8, coupled: usize },
+    /// A bed that says how to mix it down: its `dmixp_mode`.
+    Mixable {
+        layout: u8,
+        coupled: usize,
+        dmixp_mode: u8,
+    },
     /// Ambisonics (ACN/SN3D), one substream per channel.
     Scene,
     /// One object at (azimuth to the left, elevation) in degrees.
@@ -89,7 +95,7 @@ fn string(s: &str) -> Vec<u8> {
 /// Substreams of an element: channels each carries.
 fn substreams(e: &Element) -> Vec<usize> {
     match e.kind {
-        Kind::Bed { coupled, .. } => {
+        Kind::Bed { coupled, .. } | Kind::Mixable { coupled, .. } => {
             let mut s = vec![2; coupled];
             s.resize(e.channels.len() - coupled, 1);
             s
@@ -115,7 +121,7 @@ pub fn write(elements: &[Element], mixes: &[Mix]) -> Vec<u8> {
     for (i, e) in elements.iter().enumerate() {
         let subs = substreams(e);
         let kind = match e.kind {
-            Kind::Bed { .. } => 0u8,
+            Kind::Bed { .. } | Kind::Mixable { .. } => 0u8,
             Kind::Scene => 1,
             Kind::Object { .. } => 2,
         };
@@ -127,9 +133,21 @@ pub fn write(elements: &[Element], mixes: &[Mix]) -> Vec<u8> {
             first += n;
             next += 1;
         }
-        b.push(0); // parameters
+        if let Kind::Mixable { dmixp_mode, .. } = e.kind {
+            b.extend([1, 1, 90]); // one parameter: demixing info, its id
+            b.extend(leb(RATE as usize));
+            b.push(0); // blocks have the timing below
+            b.extend(leb(FRAME));
+            b.extend(leb(FRAME));
+            b.extend([dmixp_mode << 5, 0]); // the default, without blocks
+        } else {
+            b.push(0); // parameters
+        }
         match e.kind {
-            Kind::Bed { layout, coupled } => {
+            Kind::Bed { layout, coupled }
+            | Kind::Mixable {
+                layout, coupled, ..
+            } => {
                 b.extend([1 << 5, layout << 4, subs.len() as u8, coupled as u8]);
             }
             Kind::Scene => {

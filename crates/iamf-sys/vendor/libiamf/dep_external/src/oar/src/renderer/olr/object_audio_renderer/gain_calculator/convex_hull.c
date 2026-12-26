@@ -13,7 +13,12 @@
 #include "oar_config.h"
 
 // Global point needed for sorting points with reference to the first point
-struct Point p0;
+// (one per thread: decoders may be set up at the same time)
+#ifdef _MSC_VER
+static __declspec(thread) struct Point p0;
+#else
+static _Thread_local struct Point p0;
+#endif
 
 // A utility function to find the next-to-top element in a stack
 struct Point nextToTop(struct Point *stack, int *top) {
