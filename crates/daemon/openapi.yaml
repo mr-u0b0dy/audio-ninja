@@ -1420,6 +1420,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SinkStatus'
+                  added_delay_ms:
+                    type: number
+                    description: As in `GET /sinks`
                   listeners:
                     type: array
                     description: Connected network speakers that ask for what they hear; not outputs of the room

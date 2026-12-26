@@ -76,7 +76,9 @@ export function healthRows(source: HealthSource): HealthRow[] {
     bad?: Pick<WiredSpeaker, 'state' | 'problem'>,
   ): HealthRow => {
     const sink = open(id);
-    const kind = sinks.find((s) => s.id === id)?.kind;
+    const known = sinks.find((s) => s.id === id);
+    const kind = known?.kind;
+    const bluetooth = known?.local?.bluetooth ?? false;
     const base = {
       key: id,
       output: nameOf(id),
@@ -85,7 +87,12 @@ export function healthRows(source: HealthSource): HealthRow[] {
       syncMs: kind && MEASURED.includes(kind) ? errorOf(sink, playing) : null,
       dropouts: sink?.underruns ?? null,
       unreported: kind !== undefined && !MEASURED.includes(kind),
-      details: detailsOf(sink),
+      details: [
+        ...detailsOf(sink),
+        ...(bluetooth && counters.added_delay_ms
+          ? [{ label: 'Everything else', value: `waits ${ms(counters.added_delay_ms)} for it` }]
+          : []),
+      ],
       fix: false,
       trouble: null,
     };
@@ -100,7 +107,11 @@ export function healthRows(source: HealthSource): HealthRow[] {
     if (base.syncMs === null) {
       return { ...base, status: sink && playing ? 'Playing' : 'Ready', tone: 'quiet' } as const;
     }
-    if (base.syncMs < SYNC_TARGET_MS) return { ...base, status: 'In sync', tone: 'ok' } as const;
+    if (base.syncMs < SYNC_TARGET_MS) {
+      // The radio link behind a Bluetooth output says nothing about itself.
+      const status = bluetooth ? 'In sync, as far as it reports' : 'In sync';
+      return { ...base, status, tone: 'ok' } as const;
+    }
     const way = (sink?.timeline_error_ms ?? 0) > 0 ? 'late' : 'early';
     return {
       ...base,
@@ -148,7 +159,9 @@ export function healthRows(source: HealthSource): HealthRow[] {
       key: id,
       output: nameOf(id),
       plays: 'Stereo zone',
-      latency: describeDelay(renderer?.latency_ms ?? stream?.latency_ms),
+      latency: describeDelay(
+        renderer?.latency_ms ?? stream?.latency_ms ?? sink?.local?.expected_latency_ms,
+      ),
       syncMs: null,
       dropouts: problem ? null : (open(id)?.underruns ?? null),
       status: problem ?? 'Stereo zone, looser sync',
@@ -214,7 +227,12 @@ export function ms(value: number): string {
   return `${formatNumber(value, value < 10 ? 1 : 0)} ms`;
 }
 
-const STAGES: Record<string, string> = { block: 'mixing', queue: 'waiting', device: 'the device' };
+const STAGES: Record<string, string> = {
+  block: 'mixing',
+  queue: 'waiting',
+  wait: 'waiting for Bluetooth',
+  device: 'the device',
+};
 
 function detailsOf(sink: OpenSink | undefined): HealthRow['details'] {
   if (!sink) return [];

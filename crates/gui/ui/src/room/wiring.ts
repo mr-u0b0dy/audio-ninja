@@ -57,6 +57,11 @@ export const canBeOneSpeaker = ({ local }: Pick<Sink, 'local'>): boolean =>
 export const isOneSpeaker = ({ local }: Pick<Sink, 'local'>): boolean =>
   local?.use_as === 'one_speaker';
 
+/** Outputs everything can play on while speakers aren't wired one by one: any of the daemon's
+ * computer, stereo or not, and those that take speakers. */
+export const canPlayRoom = (sink: Pick<Sink, 'capabilities' | 'local'>): boolean =>
+  canCarrySpeakers(sink) || sink.local !== undefined;
+
 /** What a network speaker asked for is a mix of the whole layout, not one speaker's channel. */
 export const isMix = (mode: string): boolean => !mode.startsWith('channel:');
 

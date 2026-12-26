@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Schemas } from '../../api';
 import type { WiringSource } from '../../room/wiring';
-import { hdmi, sink, speakers } from '../../test/room';
+import { bluetooth, hdmi, sink, speakers } from '../../test/room';
 import { openSink } from '../../test/health';
 import { describeUptime, healthRows, ms, notesOf, summarize, totals } from './health';
 import type { HealthSource } from './health';
@@ -41,6 +41,39 @@ function source(
 }
 
 describe('the rows', () => {
+  it('show the live drift of a Bluetooth speaker, and what it costs', () => {
+    const jbl = bluetooth('cpal:JBL', 'JBL Flip', true);
+    const patio = bluetooth('cpal:Patio', 'Patio');
+    const at = (timeline_error_ms: number) =>
+      healthRows(
+        source({
+          sinks: [hdmi, jbl, patio],
+          routes: [route('FL', hdmi.id), route('FR', hdmi.id, 1), route('SL', jbl.id)],
+          zones: [patio.id],
+          counters: {
+            active: [
+              openSink(hdmi.id),
+              openSink(jbl.id, { timeline_error_ms, slipped_frames: 40 }),
+              openSink(patio.id, { behind_ms: 180 }),
+            ],
+            added_delay_ms: 200,
+            listeners: [],
+          },
+        }),
+      );
+    const [wired, one, zone] = at(1.2);
+    expect(wired?.details.some((d) => d.value.includes('for it'))).toBe(false);
+    expect(one).toMatchObject({
+      output: 'Bluetooth · JBL Flip',
+      plays: 'SL',
+      syncMs: 1.2,
+      status: 'In sync, as far as it reports',
+    });
+    expect(one?.details).toContainEqual({ label: 'Everything else', value: 'waits 200 ms for it' });
+    expect(zone).toMatchObject({ plays: 'Stereo zone', latency: '0.2 s behind', tone: 'zone' });
+    expect(at(12)[1]).toMatchObject({ status: 'Out of sync, 12 ms late', trouble: 'sync' });
+  });
+
   it('put the speakers of an output together', () => {
     const rows = healthRows(
       source({

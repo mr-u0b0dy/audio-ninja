@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient } from '../../api';
-import { canCarrySpeakers, outputName } from '../../room/wiring';
+import { canPlayRoom, outputName } from '../../room/wiring';
 import { href } from '../../shell/router';
 import { useAction } from '../room/useAction';
 import { useRead } from '../room/useRead';
@@ -22,7 +22,7 @@ export function OutputsSection() {
   const manual = useDaemonState((s) => s.speakers?.routing_mode === 'manual');
   const inputs = useRead(readInputs);
   const action = useAction();
-  const able = sinks?.filter(canCarrySpeakers) ?? [];
+  const able = sinks?.filter(canPlayRoom) ?? [];
 
   return (
     <Section name="outputs" title="Outputs and inputs" action={action}>
