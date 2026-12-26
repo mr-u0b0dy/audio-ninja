@@ -22,7 +22,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -509,6 +509,8 @@ pub struct SnapcastServer {
     next_conn: AtomicU64,
     /// Close a client that sends nothing for this long, in ms.
     idle_timeout_ms: AtomicU64,
+    /// The port it listens on; 0 until it does.
+    port: AtomicU16,
 }
 
 impl SnapcastServer {
@@ -532,11 +534,20 @@ impl SnapcastServer {
             connections: AtomicUsize::new(0),
             idle_timeout_ms: AtomicU64::new(IDLE_TIMEOUT.as_millis() as u64),
             next_conn: AtomicU64::new(1),
+            port: AtomicU16::new(0),
         })
+    }
+
+    /// Whether `addr` is this very server: this computer, and its port.
+    pub fn is_at(&self, addr: SocketAddr) -> bool {
+        addr.port() == self.port.load(Ordering::Acquire)
+            && crate::receiver::is_this_computer(addr.ip())
     }
 
     /// Accept clients until the task is dropped.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) -> io::Result<()> {
+        self.port
+            .store(listener.local_addr()?.port(), Ordering::Release);
         loop {
             let (stream, addr) = match listener.accept().await {
                 Ok(c) => c,

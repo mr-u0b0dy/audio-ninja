@@ -85,7 +85,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub mod proto {
     use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
     use base64::Engine;
-    use serde::Deserialize;
+    use serde::{Deserialize, Serialize};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
 
@@ -124,6 +124,10 @@ pub mod proto {
             return None;
         }
         URL_SAFE_NO_PAD.decode(s).ok()?.try_into().ok()
+    }
+
+    pub fn from_b64std(s: &str) -> Option<Vec<u8>> {
+        STANDARD.decode(s).ok()
     }
 
     pub fn from_b64url(s: &str) -> Option<Vec<u8>> {
@@ -218,7 +222,7 @@ pub mod proto {
     }
 
     /// An audio format a player lists.
-    #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
     pub struct Format {
         pub codec: String,
         pub channels: u32,
@@ -341,7 +345,7 @@ pub mod proto {
 /// The server's Curve25519 identity; its public key is the `server_id`.
 #[derive(Clone)]
 pub struct Identity {
-    secret: [u8; 32],
+    pub(crate) secret: [u8; 32],
     public: [u8; 32],
 }
 
@@ -438,6 +442,36 @@ fn ws_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
         .max_frame_size(Some(proto::MAX_NOISE))
 }
 
+/// Upgrade an accepted connection at [`PATH`], for a server or a player:
+/// both refuse other paths, and browsers.
+pub(crate) async fn accept_ws(
+    stream: TcpStream,
+) -> Result<WebSocketStream<TcpStream>, SessionError> {
+    // The error type is tungstenite's callback signature.
+    #[allow(clippy::result_large_err)]
+    let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+        let refuse = |code: StatusCode| {
+            let mut r = ErrorResponse::new(None);
+            *r.status_mut() = code;
+            Err(r)
+        };
+        if req.uri().path() != PATH {
+            return refuse(StatusCode::NOT_FOUND);
+        }
+        // Browsers send Origin; the other side never does.
+        if req.headers().contains_key("origin") {
+            return refuse(StatusCode::FORBIDDEN);
+        }
+        Ok(resp)
+    };
+    timeout(async {
+        let upgrade =
+            tokio_tungstenite::accept_hdr_async_with_config(stream, check, Some(ws_config()));
+        Ok(upgrade.await?)
+    })
+    .await
+}
+
 /// One player, known from its connections.
 struct Player {
     id: String,
@@ -520,7 +554,7 @@ fn sink_info(id: &str, name: &str, connected: bool, problem: Option<&str>) -> Si
 }
 
 #[derive(Debug, thiserror::Error)]
-enum SessionError {
+pub(crate) enum SessionError {
     #[error("websocket: {0}")]
     Ws(#[from] tokio_tungstenite::tungstenite::Error),
     #[error("noise: {0}")]
@@ -533,7 +567,7 @@ enum SessionError {
     Protocol(String),
 }
 
-fn protocol(msg: impl Into<String>) -> SessionError {
+pub(crate) fn protocol(msg: impl Into<String>) -> SessionError {
     SessionError::Protocol(msg.into())
 }
 
@@ -618,38 +652,11 @@ impl SendspinServer {
             let server = self.clone();
             tokio::spawn(async move {
                 let _slot = slot;
-                // The error type is tungstenite's callback signature.
-                #[allow(clippy::result_large_err)]
-                let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
-                    let refuse = |code: StatusCode| {
-                        let mut r = ErrorResponse::new(None);
-                        *r.status_mut() = code;
-                        Err(r)
-                    };
-                    if req.uri().path() != PATH {
-                        return refuse(StatusCode::NOT_FOUND);
-                    }
-                    // Browsers send Origin; players never do.
-                    if req.headers().contains_key("origin") {
-                        return refuse(StatusCode::FORBIDDEN);
-                    }
-                    Ok(resp)
-                };
-                match tokio::time::timeout(
-                    HANDSHAKE_TIMEOUT,
-                    tokio_tungstenite::accept_hdr_async_with_config(
-                        stream,
-                        check,
-                        Some(ws_config()),
-                    ),
-                )
-                .await
-                {
-                    Ok(Ok(ws)) => {
+                match accept_ws(stream).await {
+                    Ok(ws) => {
                         server.run_session(ws, addr).await;
                     }
-                    Ok(Err(e)) => debug!("sendspin upgrade from {addr} failed: {e}"),
-                    Err(_) => debug!("sendspin upgrade from {addr} timed out"),
+                    Err(e) => debug!("sendspin upgrade from {addr} failed: {e}"),
                 }
             });
         }
@@ -697,6 +704,10 @@ impl SendspinServer {
             match event {
                 mdns_sd::ServiceEvent::ServiceResolved(info) => {
                     let full = info.get_fullname().to_string();
+                    // This computer's own player would play what it plays.
+                    if crate::receiver::sendspin::is_own_player(&full) {
+                        continue;
+                    }
                     if running.get(&full).is_some_and(|t| !t.is_finished()) {
                         continue;
                     }
@@ -895,13 +906,7 @@ impl SendspinServer {
         if &plain[..n] != b"{}" {
             return Err(protocol("noise message 2 payload is not {}"));
         }
-        let mut chan = Channel {
-            clock: self.clock.clone(),
-            noise: hs.into_transport_mode()?,
-            buf,
-            reassembler: proto::Reassembler::new(1 << 20),
-            last_heard: tokio::time::Instant::now(),
-        };
+        let mut chan = Channel::new(self.clock.clone(), hs.into_transport_mode()?);
 
         // Encrypted hello exchange.
         chan.send_json(&mut ws, "server/hello", json!({ "name": self.name }))
@@ -1236,16 +1241,26 @@ impl SendspinServer {
 }
 
 /// Decrypted, reassembled messages over a WebSocket.
-struct Channel {
+pub(crate) struct Channel {
     clock: Arc<dyn Clock>,
-    noise: snow::TransportState,
+    pub(crate) noise: snow::TransportState,
     buf: Vec<u8>,
     reassembler: proto::Reassembler,
     /// When the peer last sent anything, control frames included.
-    last_heard: tokio::time::Instant,
+    pub(crate) last_heard: tokio::time::Instant,
 }
 
 impl Channel {
+    pub(crate) fn new(clock: Arc<dyn Clock>, noise: snow::TransportState) -> Self {
+        Self {
+            clock,
+            noise,
+            buf: vec![0; proto::MAX_NOISE],
+            reassembler: proto::Reassembler::new(1 << 20),
+            last_heard: tokio::time::Instant::now(),
+        }
+    }
+
     async fn send<S>(
         &mut self,
         ws: &mut WebSocketStream<S>,
@@ -1264,7 +1279,7 @@ impl Channel {
 
     /// Send a JSON message. A `server_transmitted` field is stamped now,
     /// immediately before encryption.
-    async fn send_json<S>(
+    pub(crate) async fn send_json<S>(
         &mut self,
         ws: &mut WebSocketStream<S>,
         kind: &str,
@@ -1282,7 +1297,10 @@ impl Channel {
     }
 
     /// The next complete message: (type, body).
-    async fn recv<S>(&mut self, ws: &mut WebSocketStream<S>) -> Result<(u8, Vec<u8>), SessionError>
+    pub(crate) async fn recv<S>(
+        &mut self,
+        ws: &mut WebSocketStream<S>,
+    ) -> Result<(u8, Vec<u8>), SessionError>
     where
         S: AsyncRead + AsyncWrite + Unpin,
     {
@@ -1435,7 +1453,7 @@ fn goodbye_reason(v: &Value) -> Option<String> {
     v["payload"]["reason"].as_str().map(str::to_string)
 }
 
-async fn timeout<T>(
+pub(crate) async fn timeout<T>(
     f: impl std::future::Future<Output = Result<T, SessionError>>,
 ) -> Result<T, SessionError> {
     tokio::time::timeout(HANDSHAKE_TIMEOUT, f)
@@ -1444,7 +1462,7 @@ async fn timeout<T>(
 }
 
 /// The next cleartext (text) message.
-async fn next_text<S>(ws: &mut WebSocketStream<S>) -> Result<Vec<u8>, SessionError>
+pub(crate) async fn next_text<S>(ws: &mut WebSocketStream<S>) -> Result<Vec<u8>, SessionError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {

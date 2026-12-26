@@ -36,14 +36,15 @@ use tracing::{debug, info, warn};
 
 use audio_ninja::clock::{Clock, MonotonicClock};
 use audio_ninja::live::{self, LiveWriter};
+use audio_ninja::receiver::announce::Announcement;
 use audio_ninja::receiver::raop::audio::{Format, PacketDecoder};
 use audio_ninja::receiver::raop::buffer::{Item, PacketBuffer};
 use audio_ninja::receiver::raop::packets::{self, Control};
 use audio_ninja::receiver::raop::rtsp::{self, Request, Response, Transport};
 use audio_ninja::receiver::raop::sdp::{self, SdpError};
 use audio_ninja::receiver::raop::timeline::Timeline;
-use audio_ninja::receiver::raop::{dmap, Advertisement, DEFAULT_PORT, MIN_VOLUME_DB, MUTED_DB};
-use audio_ninja::receiver::{is_local_network, SenderInfo, TrackInfo};
+use audio_ninja::receiver::raop::{dmap, DEFAULT_PORT, MIN_VOLUME_DB, MUTED_DB};
+use audio_ninja::receiver::{is_local_network, raop, SenderInfo, TrackInfo};
 
 use super::{lock, Audio, LoadError, Loaded, Receiver, ReceiverConfig, Running};
 use crate::audio_engine::{AudioEngineHandle, EngineSnapshot, PlayState};
@@ -142,12 +143,12 @@ impl RaopReceiver {
         if self.mdns {
             let (n, ip, port) = (name.clone(), *bind.ip(), address.port());
             let started = tokio::task::spawn_blocking(move || {
-                Advertisement::start(&identity, &n, ip, port).map_err(|e| e.to_string())
+                raop::announce(&identity, &n, ip, port).map_err(|e| e.to_string())
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
             match started {
-                Ok(ad) => announcer = Some(tokio::spawn(announce(ad, closed.clone()))),
+                Ok(ad) => announcer = Some(tokio::spawn(keep_announced(ad, closed.clone()))),
                 Err(e) => warning = Some(format!("it is not announced (mDNS: {e})")),
             }
         } else {
@@ -235,19 +236,19 @@ impl Receiver for RaopReceiver {
 }
 
 /// Until `flag` is true, or its sender is gone.
-async fn raised(flag: &mut watch::Receiver<bool>) {
+pub(super) async fn raised(flag: &mut watch::Receiver<bool>) {
     let _ = flag.wait_for(|f| *f).await;
 }
 
 /// Keep the announcement right until the receiver stops.
-async fn announce(mut ad: Advertisement, mut closed: watch::Receiver<bool>) {
+pub(super) async fn keep_announced(mut ad: Announcement, mut closed: watch::Receiver<bool>) {
     while tokio::time::timeout(ADDRESS_CHECK, raised(&mut closed))
         .await
         .is_err()
     {
         let checked = tokio::task::spawn_blocking(move || {
             if let Err(e) = ad.refresh() {
-                warn!("AirPlay receiver: could not announce it again: {e}");
+                warn!("could not announce a receiver again: {e}");
             }
             ad
         });
