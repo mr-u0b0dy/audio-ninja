@@ -193,6 +193,12 @@ impl PlayQueue {
         true
     }
 
+    /// Whether the queue loaded what is loaded, going by the engine's
+    /// `load_seq`.
+    pub fn loaded(&self, load_seq: u64) -> bool {
+        self.lock().loaded.is_some_and(|(seq, _)| seq == load_seq)
+    }
+
     fn index_of(&self, id: &str) -> Option<usize> {
         self.lock().items.iter().position(|i| i.id == id)
     }

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::layouts::SavedLayout;
 pub use crate::library::LibraryConfig;
+pub use crate::mqtt::MqttConfig;
 pub use crate::outputs::LocalOutputConfig;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
@@ -119,6 +120,10 @@ pub struct DaemonConfig {
     /// folders and the default limits.
     #[serde(skip_serializing_if = "LibraryConfig::is_default")]
     pub library: LibraryConfig,
+    /// The MQTT broker for Home Assistant; files without it load with none,
+    /// which is off. The password is not here but in a file of its own.
+    #[serde(skip_serializing_if = "MqttConfig::is_default")]
+    pub mqtt: MqttConfig,
 }
 
 impl DaemonConfig {
@@ -277,6 +282,7 @@ impl Default for DaemonConfig {
             active_layout: None,
             saved_layouts: Vec::new(),
             library: LibraryConfig::default(),
+            mqtt: MqttConfig::default(),
         }
     }
 }
@@ -499,6 +505,35 @@ mod tests {
         assert_eq!(store.load().unwrap().unwrap().receivers, cfg.receivers);
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("[receivers.dlna]"), "{text}");
+    }
+
+    #[test]
+    fn test_mqtt_is_off_in_older_files_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("daemon.toml"));
+        // Written by the daemon with receivers, before MQTT.
+        std::fs::write(
+            store.path(),
+            "version = 3\n\n[processing]\nvolume_db = -6.0\n\n[receivers]\npolicy = \"last_wins\"\n\n[receivers.dlna]\nenabled = true\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.mqtt.broker, None);
+        assert!(cfg.receivers.get("dlna").enabled);
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("mqtt"), "{text}");
+
+        cfg.mqtt = MqttConfig {
+            broker: Some("homeassistant.local".into()),
+            username: Some("audio".into()),
+            identity: Some("0123".into()),
+            ..Default::default()
+        };
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[mqtt]"), "{text}");
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
     }
 
     #[test]

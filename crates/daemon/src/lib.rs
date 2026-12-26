@@ -15,6 +15,7 @@ pub mod engine;
 pub mod events;
 pub mod layouts;
 pub mod library;
+pub mod mqtt;
 pub mod netstream;
 pub mod origin_guard;
 pub mod outputs;
@@ -53,6 +54,8 @@ pub struct AppState {
     pub layouts: Arc<layouts::LayoutService>,
     /// Music folders and uploads (`/api/v1/library`).
     pub library: Arc<library::Library>,
+    /// Home Assistant through an MQTT broker (`/api/v1/mqtt`).
+    pub mqtt: Arc<mqtt::MqttService>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -103,6 +106,7 @@ impl AppState {
             receivers: Arc::new(receivers::ReceiverHub::new()),
             layouts: Arc::new(layouts::LayoutService::default()),
             library: Arc::new(library::Library::new(None)),
+            mqtt: Arc::default(),
         }
     }
 
@@ -135,6 +139,7 @@ impl AppState {
         let uploads = library::uploads_dir_for(store.path());
         Self {
             library: Arc::new(library::Library::new(uploads)),
+            mqtt: Arc::new(mqtt::MqttService::saved_with(store.path())),
             config: Some(Arc::new(ConfigHandle {
                 store,
                 desired: Mutex::new(desired),
@@ -250,6 +255,9 @@ impl AppState {
         library::start_clean_up(self);
         // Last, so a sender finds the rest of the setup in place.
         for w in self.receivers.restore(self, &cfg.receivers).await {
+            handle.warn(w);
+        }
+        for w in self.mqtt.restore(self, &cfg.mqtt).await {
             handle.warn(w);
         }
     }

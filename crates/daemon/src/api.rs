@@ -117,7 +117,7 @@ impl From<&SpeakerDescriptor> for SpeakerView {
 
 #[derive(Serialize)]
 pub struct ErrorResponse {
-    error: String,
+    pub(crate) error: String,
 }
 
 pub(crate) type ApiError = (StatusCode, Json<ErrorResponse>);

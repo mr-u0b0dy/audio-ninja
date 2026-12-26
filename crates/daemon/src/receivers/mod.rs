@@ -571,7 +571,7 @@ pub struct ReceiverUpdate {
 }
 
 /// `host`, `host:port`, `address`, `[address]` or `[address]:port`.
-fn parse_server(server: &str) -> Result<(String, Option<u16>), String> {
+pub(crate) fn parse_server(server: &str) -> Result<(String, Option<u16>), String> {
     let bad = || format!("{server:?} is not a server's name or address");
     let (host, port) = if let Ok(ip) = server.parse::<IpAddr>() {
         (ip.to_string(), None)
