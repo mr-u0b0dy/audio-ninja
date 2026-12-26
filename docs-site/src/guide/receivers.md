@@ -100,6 +100,10 @@ again.
 Not there yet: gapless playback (`SetNextAVTransportURI`), raw `audio/L16`, playlists as a
 single address, and videos or pictures.
 
+**Covers**: when the app says where the cover is, Audio Ninja fetches it from the app's own device,
+from the server the music comes from, or from the internet. It asks no other device on your network
+for one. Without an address, the cover in the file itself is shown, if it has one.
+
 ## Which AirPlay senders work
 
 The receiver speaks AirPlay 1 (also called RAOP or AirTunes), **unencrypted**. It is written
@@ -119,7 +123,7 @@ from public descriptions of the protocol.
 From an iPhone, a music app that plays to DLNA devices is the way that needs no key.
 
 What works once a sender plays: pause, skip and seek from the sender, its volume and mute, and
-title, artist, album and length when it sends them. Lost packets are asked for again. The
+title, artist, album, cover and length when it sends them. Lost packets are asked for again. The
 volume is Audio Ninja's own, as with DLNA.
 
 - Pausing on Audio Ninja does not pause the sender: what it sends meanwhile is skipped.
@@ -127,7 +131,7 @@ volume is Audio Ninja's own, as with DLNA.
   Ninja keeps to that for a sound card on the daemon's computer. Outputs that add a delay of
   their own (network speakers, stereo zones) are heard that much later, so the picture of a
   video on the sender can be early.
-- Stereo or mono, 16-bit PCM or Apple Lossless. No cover pictures.
+- Stereo or mono, 16-bit PCM or Apple Lossless.
 
 ## In the setup file
 

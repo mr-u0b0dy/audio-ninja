@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DaemonProvider } from '../api';
 import type { Schemas } from '../api';
@@ -41,8 +41,19 @@ function queue(count: number, current: number | null) {
   };
 }
 
-async function open() {
-  const store = daemon.store();
+function play(now: Partial<Schemas['NowPlaying']>) {
+  Object.assign(daemon.topics.now_playing, { kind: 'file', ...now });
+}
+
+const art = (id: string) => ({
+  id,
+  url: `/api/v1/now-playing/artwork?id=${id}`,
+  content_type: 'image/jpeg' as const,
+});
+const cover = () => document.querySelector('.cover img');
+
+async function open(token: string | null = null) {
+  const store = daemon.store({ token });
   render(
     <DaemonProvider store={store}>
       <NowPlaying />
@@ -66,12 +77,81 @@ describe('what is playing', () => {
     expect(screen.getByText('Stereo → your 2.0 room. 44.1 kHz.')).toBeInTheDocument();
   });
 
+  it('has the names the daemon knows, and what it comes from', async () => {
+    load();
+    play({ title: 'Low Water', artist: 'The Lowlands' });
+    await open();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Low Water');
+    expect(screen.getByText('The Lowlands')).toBeInTheDocument();
+    expect(screen.getByText('FLAC file')).toBeInTheDocument();
+    expect(cover()).toBeNull();
+  });
+
   it('is nothing: says so and leads to Sources, with the room at rest', async () => {
     await open();
     expect(screen.getByRole('heading', { name: 'Nothing playing' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Sources' })).toHaveAttribute('href', '#/sources');
     expect(screen.getByRole('img', { name: 'Front left' })).toHaveClass('speaker--rest');
     expect(screen.queryByRole('slider', { name: 'Position' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the cover', () => {
+  const created = vi.fn<(blob: Blob) => string>();
+  const revoked = vi.fn<(url: string) => void>();
+
+  beforeEach(() => {
+    created.mockReset().mockImplementation(() => `blob:${created.mock.calls.length}`);
+    revoked.mockReset();
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked }),
+    );
+    daemon.token = 'secret';
+    daemon.on('GET /now-playing/artwork', (_, url) =>
+      url?.searchParams.get('id') === 'gone' ? { status: 404 } : { picture: 'JPEG' },
+    );
+    load();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is fetched with the code, and again when it changes', async () => {
+    play({ title: 'One', artwork: art('one') });
+    await open('secret');
+    await waitFor(() => {
+      expect(cover()).toHaveAttribute('src', 'blob:1');
+    });
+    act(() => {
+      daemon.change('now_playing', { title: 'Two', artwork: art('two') });
+    });
+    await waitFor(() => {
+      expect(cover()).toHaveAttribute('src', 'blob:2');
+    });
+    expect(revoked).toHaveBeenCalledExactlyOnceWith('blob:1');
+    act(() => {
+      daemon.change('now_playing', { title: 'Three', artwork: null });
+    });
+    expect(cover()).toBeNull();
+  });
+
+  it("leaves no gap when it can't be had or shown", async () => {
+    play({ title: 'One', artwork: art('gone') });
+    await open('secret');
+    await waitFor(() => {
+      expect(document.querySelector('.cover')).toBeNull();
+    });
+    act(() => {
+      daemon.change('now_playing', { title: 'Two', artwork: art('broken') });
+    });
+    await waitFor(() => {
+      expect(cover()).not.toBeNull();
+    });
+    fireEvent.error(cover() as Element);
+    expect(document.querySelector('.cover')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Two');
   });
 });
 

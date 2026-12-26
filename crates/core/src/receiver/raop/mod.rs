@@ -78,7 +78,7 @@ pub fn instance_name(identity: &str, name: &str) -> String {
 }
 
 /// The TXT record: stereo 16-bit 44.1 kHz, PCM or Apple Lossless (`cn`),
-/// no encryption (`et`), titles and progress but no pictures (`md`), no
+/// no encryption (`et`), titles, covers and progress (`md`), no
 /// password (`pw`), over UDP.
 pub fn txt_records() -> [(&'static str, &'static str); 14] {
     [
@@ -86,7 +86,7 @@ pub fn txt_records() -> [(&'static str, &'static str); 14] {
         ("ch", "2"),
         ("cn", "0,1"),
         ("et", "0"),
-        ("md", "0,2"),
+        ("md", "0,1,2"),
         ("sr", "44100"),
         ("ss", "16"),
         ("sv", "false"),

@@ -84,6 +84,10 @@ async fn phone() -> Phone {
         .route("/short.wav", wav(0.6, true, fetches.clone()))
         .route("/away", get(|| async { Redirect::to("/long.wav") }))
         .route(
+            "/cover",
+            get(|| async { &include_bytes!("../../core/tests/fixtures/cover.png")[..] }),
+        )
+        .route(
             "/events",
             any(
                 |State(log): State<Arc<Mutex<Vec<String>>>>, req: Request<Body>| async move {
@@ -600,6 +604,41 @@ async fn test_takeover_policy() {
         )
         .await;
     assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_the_cover_is_fetched_from_the_sender() {
+    let rig = rig().await;
+    let phone = phone().await;
+    let app = rig.enable().await;
+    let art = format!(
+        "<upnp:albumArtURI>{}/cover</upnp:albumArtURI></item>",
+        phone.base
+    );
+    let with_art = didl("Song", "0:00:30.000").replace("</item>", &art);
+    let url = format!("{}/long.wav", phone.base);
+    app.set(&url, &with_art).await.unwrap();
+    app.play().await.unwrap();
+    app.wait_for("PLAYING").await;
+    let cover = || {
+        let (track, cover) = rig.state.receivers.playing(&rig.audio.snapshot())?;
+        assert_eq!(track.artist.as_deref(), Some("The Band"));
+        cover
+    };
+    let until = Instant::now() + Duration::from_secs(5);
+    while cover().is_none() {
+        assert!(Instant::now() < until, "no cover");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The next track has none.
+    let next = format!("{}/other.wav", phone.base);
+    app.set(&next, &didl("Next", "0:00:30.000")).await.unwrap();
+    app.play().await.unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while rig.stream_url() != Some(next.clone()) || cover().is_some() {
+        assert!(Instant::now() < until, "the old cover stays");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// An app that subscribed is told what changes, in order.

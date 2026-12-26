@@ -220,6 +220,7 @@ fn draw_transport(f: &mut Frame, area: Rect, app: &App) {
     ))];
 
     if let Some(status) = &app.transport_status {
+        text.extend(track_lines(app.now_playing.as_ref()));
         text.extend(transport_lines(status));
     } else {
         text.push(Line::from(Span::styled(
@@ -237,6 +238,18 @@ fn draw_transport(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(para, inner);
 }
 
+/// Title, artist and album from a `now_playing` event or `GET /now-playing`:
+/// a line for each that is known.
+fn track_lines(now: Option<&serde_json::Value>) -> Vec<Line<'static>> {
+    [("Title", "title"), ("Artist", "artist"), ("Album", "album")]
+        .into_iter()
+        .filter_map(|(name, field)| {
+            let value = now?[field].as_str()?;
+            Some(Line::from(format!("{:<10}{value}", format!("{name}:"))))
+        })
+        .collect()
+}
+
 /// State, source and position from a `transport` event or
 /// `GET /transport/playback-status`.
 fn transport_lines(status: &serde_json::Value) -> Vec<Line<'static>> {
@@ -248,6 +261,11 @@ fn transport_lines(status: &serde_json::Value) -> Vec<Line<'static>> {
             status["live"]["device"]
                 .as_str()
                 .map(|d| format!("Live: {d}"))
+        })
+        .or_else(|| {
+            let stream = &status["stream"];
+            let name = stream["station"].as_str().or(stream["url"].as_str())?;
+            Some(format!("Stream: {name}"))
         })
         .unwrap_or_else(|| "nothing loaded".into());
     let rate = status["sample_rate"].as_u64().unwrap_or(48_000).max(1);
@@ -470,4 +488,30 @@ fn draw_output(f: &mut Frame, area: Rect, app: &App) {
         .block(Block::default().borders(Borders::LEFT))
         .wrap(Wrap { trim: true });
     f.render_widget(status_para, chunks[1]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn text(lines: Vec<Line<'_>>) -> Vec<String> {
+        lines.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn what_plays_is_named() {
+        let now = json!({ "title": "Song", "artist": "The Band", "album": null });
+        assert_eq!(
+            text(track_lines(Some(&now))),
+            ["Title:    Song", "Artist:   The Band"]
+        );
+        assert!(track_lines(Some(&json!({ "title": null }))).is_empty());
+        assert!(track_lines(None).is_empty());
+        let station = json!({ "stream": { "station": "Radio One", "url": "http://x/" } });
+        assert_eq!(
+            text(transport_lines(&station))[1],
+            "Source:   Stream: Radio One"
+        );
+    }
 }

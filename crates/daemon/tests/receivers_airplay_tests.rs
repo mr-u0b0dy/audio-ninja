@@ -18,6 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tower::util::ServiceExt;
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::receiver::raop::audio::alac_uncompressed;
 use audio_ninja::receiver::raop::dmap;
 use audio_ninja::receiver::raop::packets::{ns_to_ntp, sender as wire, Sync};
@@ -539,6 +540,46 @@ async fn a_sender_connects_and_its_music_plays() {
     let (from, to) = loud_part(&out);
     assert!(to - from > 40_000, "about a second of tone: {}", to - from);
     assert!(longest_hole(&out) < 20, "no holes: {}", longest_hole(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cover_comes_and_goes_with_its_track() {
+    let png = include_bytes!("../../core/tests/fixtures/cover.png");
+    let cover = Artwork::new(png);
+    let rig = rig().await;
+    let mut phone = Phone::connect(&rig).await;
+    let stream = phone.set_up(ALAC).await;
+    phone.record(1).await;
+    let at =
+        |kind: &str, time: u32| format!("Content-Type: {kind}\r\nRTP-Info: rtptime={time}\r\n");
+    let titled = |title: &str| dmap::item(b"mlit", &dmap::item(b"minm", title.as_bytes()));
+    let dmap_kind = "application/x-dmap-tagged";
+    // Before the music, and before its title.
+    let set = "SET_PARAMETER";
+    phone.send(set, &at("image/jpeg", 7), png).await;
+    phone.send(set, &at(dmap_kind, 7), &titled("One")).await;
+    let _playing = stream.play(1, 1000, None, &[]);
+    rig.playing_live().await;
+    let shows = |title: &'static str, cover: Option<Artwork>| {
+        move |r: &Rig| {
+            let playing = r.state.receivers.playing(&r.audio.snapshot());
+            playing.is_some_and(|(t, c)| t.title.as_deref() == Some(title) && c == cover)
+        }
+    };
+    rig.until("the cover shows", shows("One", cover.clone()))
+        .await;
+
+    // The next track's title takes the last one's cover away.
+    phone
+        .send(set, &at(dmap_kind, 90_000), &titled("Two"))
+        .await;
+    rig.until("the old cover goes", shows("Two", None)).await;
+    phone.send(set, &at("image/png", 90_000), png).await;
+    rig.until("the new one comes", shows("Two", cover)).await;
+    let a = phone.send(set, &at("image/none", 90_000), b"").await;
+    assert_eq!(a.code, 200);
+    rig.until("the sender takes it back", shows("Two", None))
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

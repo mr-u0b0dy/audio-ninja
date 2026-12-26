@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::bass::BassSettings;
 use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
@@ -17,6 +18,7 @@ use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
+use audio_ninja::tags::Tags;
 use audio_ninja::{SpeakerDescriptor, SpeakerLayout};
 use serde::Serialize;
 
@@ -210,6 +212,13 @@ pub struct EngineSnapshot {
     /// Counts the times playback reached the end of what was loaded.
     pub track_ends: u64,
     pub media: Option<MediaInfo>,
+    /// What the file or stream says about itself. `now_playing.rs` makes
+    /// the most of it.
+    #[serde(skip)]
+    pub tags: Arc<Tags>,
+    /// Its cover.
+    #[serde(skip)]
+    pub cover: Option<Artwork>,
     /// Frames played (audible position).
     pub position: u64,
     pub input_levels: Vec<ChannelLevels>,

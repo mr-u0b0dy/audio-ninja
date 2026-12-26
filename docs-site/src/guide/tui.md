@@ -54,6 +54,7 @@ Speaker layout configuration interface:
 
 ### 4. Transport
 Playback control and monitoring:
+- Title, artist and album of what plays
 - Current playback status
 - Quick controls for Play, Stop, Resume
 - Stream information and timing

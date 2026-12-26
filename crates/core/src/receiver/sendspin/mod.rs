@@ -6,7 +6,7 @@
 //! The other side of [`crate::sink::sendspin`], and written like it from
 //! the Sendspin specification text (Community Specification License 1.0),
 //! core version 1. Its core messages, encryption and time filter are here
-//! with the `player@v1` and `metadata@v1` roles:
+//! with the `player@v1`, `metadata@v1` and `artwork@v1` ([`covers`]) roles:
 //!
 //! - **Server-initiated connections**: the player listens at [`PATH`], is
 //!   announced as [`crate::sink::sendspin::CLIENT_SERVICE`], and admits one
@@ -16,9 +16,10 @@
 //!   A server that asks to pair is told that it cannot.
 //! - 48 kHz stereo as FLAC, PCM or Opus. The player asks for one rate, as
 //!   the specification suggests when a change of rate would leave a gap.
-//! - Volume and mute, and what is playing.
+//! - Volume and mute, and what is playing, with its cover.
 
 pub mod admission;
+pub mod covers;
 pub mod filter;
 
 use std::collections::{BTreeSet, HashMap};
@@ -47,6 +48,7 @@ use crate::sink::sendspin::{
     accept_ws, next_text, protocol, timeout, Channel, Identity, SessionError, CLIENT_SERVICE, PATH,
 };
 use admission::{Admission, Decision, Ticket};
+use covers::Covers;
 use filter::{Exchange, Measurement, TimeFilter};
 
 /// The port the specification recommends for a player.
@@ -54,6 +56,7 @@ pub const DEFAULT_PORT: u16 = 8928;
 
 const PLAYER: &str = "player@v1";
 const METADATA: &str = "metadata@v1";
+const ARTWORK: &str = "artwork@v1";
 const RATE: u32 = 48_000;
 /// Encoded audio a server may have outstanding, bytes: about ten seconds
 /// of 24-bit FLAC.
@@ -249,6 +252,7 @@ impl Player {
             stream: None,
             track: None,
             next_track: None,
+            covers: Covers::default(),
             pinged: now,
         };
         s.hello().await?;
@@ -353,6 +357,7 @@ struct Link {
 struct Roles {
     player: bool,
     metadata: bool,
+    artwork: bool,
 }
 
 struct Burst {
@@ -392,6 +397,7 @@ struct Session<'a> {
     track: Option<TrackInfo>,
     /// What plays from this server time on, µs.
     next_track: Option<(i64, TrackInfo)>,
+    covers: Covers,
     pinged: Instant,
 }
 
@@ -523,7 +529,7 @@ impl Session<'_> {
                 "product_name": "Audio Ninja",
                 "software_version": env!("CARGO_PKG_VERSION"),
             },
-            "supported_roles": [PLAYER, METADATA],
+            "supported_roles": [PLAYER, METADATA, ARTWORK],
             "player@v1_support": {
                 "supported_formats": formats(),
                 "buffer_capacity": BUFFER_CAPACITY,
@@ -637,6 +643,10 @@ impl Session<'_> {
         if let Some((_, track)) = self.next_track.take_if(|(at, _)| due(*at)) {
             self.tell_track(track);
         }
+        let later = |at: i64| self.filter.to_client(at).is_some_and(|t| t > now);
+        if let Some(cover) = self.covers.due(later) {
+            self.out.push(Event::Artwork(cover));
+        }
         Ok(())
     }
 
@@ -695,6 +705,9 @@ impl Session<'_> {
                 "supported_commands": ["volume", "mute"],
             });
         }
+        if self.roles.artwork {
+            state["artwork"] = covers::state();
+        }
         self.state_due = false;
         self.send("client/state", state).await
     }
@@ -702,6 +715,10 @@ impl Session<'_> {
     async fn on_message(&mut self, kind: u8, body: &[u8], now: i64) -> Result<Next, SessionError> {
         if kind == proto::MSG_AUDIO {
             self.on_audio(body)?;
+            return Ok(Next::Go);
+        }
+        if covers::TYPES.contains(&kind) {
+            self.covers.on_message(kind, body).map_err(protocol)?;
             return Ok(Next::Go);
         }
         if kind != proto::MSG_JSON {
@@ -716,14 +733,26 @@ impl Session<'_> {
             "server/activate" => return self.on_activate(p).await,
             "noise/handshake" => self.on_new_keys(&v).await?,
             "server/time" => self.on_time(p, now).await?,
-            "stream/start" => self.on_stream_start(&p["player"])?,
+            "stream/start" => {
+                self.on_stream_start(&p["player"])?;
+                if self.roles.artwork && p["artwork"].is_object() {
+                    self.covers.start(&p["artwork"]);
+                }
+            }
             "stream/clear" if concerns(p, "player") && self.stream.is_some() => {
                 match proto::integer(&p["from_timestamp"]) {
                     Some(t) => self.schedule.clear_from(t.saturating_mul(1000)),
                     None => self.schedule.clear(&mut self.out),
                 }
             }
-            "stream/end" if concerns(p, "player") => self.end_stream(),
+            "stream/end" => {
+                if concerns(p, "player") {
+                    self.end_stream();
+                }
+                if concerns(p, "artwork") {
+                    self.covers.end();
+                }
+            }
             "server/command" if self.roles.player && p["player"].is_object() => {
                 self.on_command(&p["player"])?;
             }
@@ -755,12 +784,16 @@ impl Session<'_> {
         let mut roles = self.roles;
         if !p["active_roles"].is_null() {
             let named = strings(&p["active_roles"]).ok_or_else(|| protocol("bad active_roles"))?;
-            if named.iter().any(|r| r != PLAYER && r != METADATA) {
+            if named
+                .iter()
+                .any(|r| ![PLAYER, METADATA, ARTWORK].contains(&r.as_str()))
+            {
                 return Ok(Next::Goodbye("unauthorized"));
             }
             roles = Roles {
                 player: named.iter().any(|r| r == PLAYER),
                 metadata: named.iter().any(|r| r == METADATA),
+                artwork: named.iter().any(|r| r == ARTWORK),
             };
         }
         if activities.iter().any(|a| a == "pairing") {
@@ -793,8 +826,12 @@ impl Session<'_> {
             self.next_track = None;
             self.track = None;
         }
-        self.state_due |=
-            (roles.player && !self.roles.player) || (roles.metadata && !self.roles.metadata);
+        if !roles.artwork {
+            self.covers.end();
+        }
+        self.state_due |= (roles.player && !self.roles.player)
+            || (roles.metadata && !self.roles.metadata)
+            || (roles.artwork && !self.roles.artwork);
         self.roles = roles;
         self.playback = playback;
         self.activated = true;
@@ -898,6 +935,12 @@ impl Session<'_> {
 pub fn fuzz(message: &[u8]) {
     if let Ok(v) = serde_json::from_slice::<Value>(message) {
         let _ = (stream_format(&v), track_info(&v), concerns(&v, "player"));
+    }
+    let mut covers = Covers::default();
+    covers.start(&covers::state());
+    for part in message.split_inclusive(|b| *b == 0) {
+        let _ = covers.on_message(*covers::TYPES.start(), part);
+        let _ = covers.due(|_| false);
     }
 }
 

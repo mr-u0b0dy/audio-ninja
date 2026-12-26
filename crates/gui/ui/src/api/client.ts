@@ -121,7 +121,15 @@ export class ApiClient {
     path: P,
     ...[options]: Args<Operation<P, 'get'>>
   ): Promise<string> {
-    return this.call('GET', path, options, (_, text) => text);
+    return this.call('GET', path, options, (response) => response.text());
+  }
+
+  /** For an answer that is a picture. */
+  getBlob<P extends PathsWith<'get'>>(
+    path: P,
+    ...[options]: Args<Operation<P, 'get'>>
+  ): Promise<Blob> {
+    return this.call('GET', path, options, (response) => response.blob());
   }
 
   post<P extends PathsWith<'post'>>(
@@ -153,7 +161,7 @@ export class ApiClient {
     method: string,
     path: string,
     options: RawOptions = {},
-    parse: (response: Response, text: string) => unknown = parseAnswer,
+    read: (response: Response) => Promise<unknown> = readAnswer,
   ): Promise<T> {
     const { body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
     const abort = new AbortController();
@@ -176,9 +184,8 @@ export class ApiClient {
         signal: abort.signal,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      const text = await response.text();
-      if (!response.ok) throw refusal(response.status, text);
-      return parse(response, text) as T;
+      if (!response.ok) throw refusal(response.status, await response.text());
+      return (await read(response)) as T;
     } catch (cause) {
       if (signal?.aborted) throw signal.reason;
       const error = this.explain(cause, timedOut);
@@ -243,7 +250,8 @@ export function refusal(status: number, text: string): ApiError {
   return new ApiError('http', message || `The daemon refused this (HTTP ${status})`, status);
 }
 
-function parseAnswer(response: Response, text: string): unknown {
+async function readAnswer(response: Response): Promise<unknown> {
+  const text = await response.text();
   if (text === '') return undefined;
   if (response.headers.get('content-type')?.includes('json')) {
     try {

@@ -34,6 +34,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tracing::{debug, info, warn};
 
+use audio_ninja::artwork::Artwork;
 use audio_ninja::clock::{Clock, MonotonicClock};
 use audio_ninja::live::{self, LiveWriter};
 use audio_ninja::receiver::announce::Announcement;
@@ -363,6 +364,8 @@ struct Connection {
     recorded: bool,
     volume_db: Option<f32>,
     track: TrackInfo,
+    /// The cover, and the RTP time it came with.
+    cover: (Option<Artwork>, Option<u32>),
 }
 
 struct Session {
@@ -391,6 +394,7 @@ impl Connection {
             recorded: false,
             volume_db: None,
             track: TrackInfo::default(),
+            cover: (None, None),
         };
         debug!("AirPlay receiver: {peer} connected");
         let mut buf = Vec::new();
@@ -448,6 +452,11 @@ impl Connection {
         drop(tx);
         // It ends by itself; not waiting for ever is for a stuck engine.
         let _ = tokio::time::timeout(END_WAIT, task).await;
+    }
+
+    async fn set_cover(&mut self, cover: Option<Artwork>, at: Option<u32>) {
+        self.cover = (cover.clone(), at);
+        self.tell(Command::Cover(cover)).await;
     }
 
     async fn tell(&self, command: Command) {
@@ -588,6 +597,7 @@ impl Connection {
             theirs,
             self.volume_db,
             self.track.clone(),
+            self.cover.0.clone(),
         );
         session.player = Some((tx, tokio::spawn(player.run(sockets, rx))));
         Response::ok()
@@ -648,10 +658,22 @@ impl Connection {
                 }
             }
             "application/x-dmap-tagged" => {
-                self.track = dmap::read_track(&req.body);
+                let last = std::mem::replace(&mut self.track, dmap::read_track(&req.body));
                 self.tell(Command::Track(self.track.clone())).await;
+                // The cover may come before the titles, at the same RTP
+                // time. One from earlier belongs to the last track.
+                let same = (&last.title, &last.album) == (&self.track.title, &self.track.album);
+                let at = req.rtp_info().1;
+                if !same && (at.is_none() || at != self.cover.1) {
+                    self.set_cover(None, None).await;
+                }
             }
-            // Cover pictures and the like.
+            // `image/none` takes the cover away, and so does one that
+            // cannot be shown.
+            kind if kind.starts_with("image/") => {
+                self.set_cover(Artwork::new(&req.body), req.rtp_info().1)
+                    .await;
+            }
             _ => {}
         }
         Response::ok()
@@ -661,6 +683,7 @@ impl Connection {
 // ===== Audio =====
 
 enum Command {
+    Cover(Option<Artwork>),
     /// Start, start again or pause: drop what is queued. Audio carries on
     /// from the packet with this number.
     Flush(Option<u16>),
@@ -740,6 +763,7 @@ struct Player {
     muted_from: Option<(f32, Instant)>,
     unsaved_volume: Option<(f32, Instant)>,
     track: TrackInfo,
+    cover: Option<Artwork>,
     lost: u64,
 }
 
@@ -751,6 +775,7 @@ impl Player {
         ports: Transport,
         volume_db: Option<f32>,
         track: TrackInfo,
+        cover: Option<Artwork>,
     ) -> Self {
         let clock = shared.audio.clock();
         let now = Instant::now();
@@ -774,6 +799,7 @@ impl Player {
             muted_from: None,
             unsaved_volume: None,
             track,
+            cover,
             lost: 0,
             shared,
         }
@@ -802,6 +828,12 @@ impl Player {
                         self.track = track.clone();
                         if let Output::Loaded(l) = &self.output {
                             self.shared.state.receivers.update_track(&self.shared.state, l, track);
+                        }
+                    }
+                    Some(Command::Cover(cover)) => {
+                        self.cover = cover.clone();
+                        if let Output::Loaded(l) = &self.output {
+                            self.shared.state.receivers.update_artwork(&self.shared.state, l, cover);
                         }
                     }
                 },
@@ -1010,6 +1042,8 @@ impl Player {
                     self.apply_volume();
                     let state = &self.shared.state;
                     state.receivers.update_track(state, &l, self.track.clone());
+                    let cover = self.cover.clone();
+                    state.receivers.update_artwork(state, &l, cover);
                 }
                 Err(e) => {
                     info!("AirPlay receiver: {} is not played: {e}", self.peer);
