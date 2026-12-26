@@ -12,10 +12,10 @@ audio-ninja layout list                    # * marks the active one
 audio-ninja layout use "Living room"
 ```
 
-In the [browser GUI](gui-quick-reference.md) the same is under **Speakers → Saved
-layouts**. The layout editor in the new app follows with roadmap item J6; until then,
-change a saved layout's speakers through the
-[API](../api/reference.md#put-layouts-id) or in an exported file.
+In the new app, **Room → Edit layout** does the same and lets you
+[drag the speakers](gui-quick-reference.md#the-layout-editor) to where they stand. The
+previous GUI has it under **Speakers → Saved layouts**, without the dragging. Over the API,
+[`PUT /layouts/{id}`](../api/reference.md#put-layouts-id) changes a saved layout.
 
 - Each saved layout has an **id** made from its first name (`living-room`). It stays when
   you rename the layout.

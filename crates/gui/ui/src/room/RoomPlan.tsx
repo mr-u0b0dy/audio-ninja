@@ -1,8 +1,17 @@
 import { useMemo, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 
-import { HEIGHT_RING, MARK, RING, layoutFormat, planOf, spotAt } from './geometry';
-import type { Layer, Mark, Speaker, Spot } from './geometry';
+import {
+  HEIGHT_RING,
+  MARK,
+  RING,
+  canDrag,
+  layoutFormat,
+  placementAt,
+  planOf,
+  spotAt,
+} from './geometry';
+import type { Layer, Mark, Placement, Plan, Speaker, Spot } from './geometry';
 import type { SpeakerLevel, SpeakerLevels } from './levels';
 import { useReducedMotion } from './useReducedMotion';
 import './room-plan.css';
@@ -28,7 +37,33 @@ export interface RoomPlanProps {
   listener?: Spot | undefined;
   /** "I'm sitting here" (L9): called with the place that was pressed. */
   onPickSpot?: ((spot: Spot) => void) | undefined;
+  /** The speaker that stands out, with `tag` beside it. */
+  selected?: string | null | undefined;
+  /** A few words about the selected speaker, such as "SL · 110° · 2.6 m". */
+  tag?: string | undefined;
+  /** Makes each speaker a button. */
+  onSelect?: ((id: string) => void) | undefined;
+  /** Makes speakers draggable: called on every step with where it is now. */
+  onMove?: ((id: string, to: Placement) => void) | undefined;
 }
+
+/** A press on a speaker; a drag once it has gone a few pixels. */
+interface Drag {
+  /** As it stood when pressed. */
+  speaker: Speaker;
+  /** The scale it started with. */
+  plan: Plan;
+  /** Where the drawing was: it may move on the page when a drag changes what is around it. */
+  on: DOMRect;
+  /** Where in the room it was pressed, and its mark's middle. */
+  pressed: Spot;
+  middle: Spot;
+  from: { x: number; y: number };
+  moving: boolean;
+}
+const DRAG_FROM_PX = 4;
+/** How far around a mark's middle a press still means that speaker, in drawing units. */
+const REACH = 34;
 
 /**
  * The room from above: speakers where the layout has them, lit by their level. It draws only
@@ -43,9 +78,15 @@ export function RoomPlan({
   batteries = {},
   listener = { x: 0, y: 0 },
   onPickSpot,
+  selected = null,
+  tag,
+  onSelect,
+  onMove,
 }: RoomPlanProps) {
   const still = useReducedMotion();
-  const plan = useMemo(() => planOf(speakers), [speakers]);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const held = drag?.plan;
+  const plan = useMemo(() => planOf(speakers, held), [speakers, held]);
   const [current, setCurrent] = useState<string | null>(null);
   const { marks, viewBox, unitsPerMetre } = plan;
   const names = new Map(speakers.map((s) => [s.id, s.name]));
@@ -71,6 +112,46 @@ export function RoomPlan({
     event.currentTarget.querySelector<SVGGElement>(`[data-speaker="${next.id}"]`)?.focus();
   }
 
+  /** Pointers and not HTML drag and drop, which touch screens don't have. */
+  function press(event: PointerEvent<SVGSVGElement>) {
+    if (!onMove || !event.isPrimary || event.button !== 0) return;
+    const id = speakerAt(event.target);
+    const speaker = speakers.find((s) => s.id === id);
+    const mark = marks.find((m) => m.id === id);
+    if (!speaker || !mark || !canDrag(speaker)) return;
+    const from = { x: event.clientX, y: event.clientY };
+    const on = event.currentTarget.getBoundingClientRect();
+    setDrag({
+      speaker,
+      plan,
+      on,
+      pressed: spotAt(from, on, plan),
+      middle: { x: mark.x / unitsPerMetre, y: -mark.y / unitsPerMetre },
+      from,
+      moving: false,
+    });
+  }
+
+  function dragTo(event: PointerEvent<SVGSVGElement>) {
+    if (!drag || !onMove) return;
+    const at = { x: event.clientX, y: event.clientY };
+    if (!drag.moving) {
+      if (Math.hypot(at.x - drag.from.x, at.y - drag.from.y) < DRAG_FROM_PX) return;
+      // Only now: a captured pointer's click goes to the plan, not to the speaker.
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDrag({ ...drag, moving: true });
+      onSelect?.(drag.speaker.id);
+    }
+    const spot = spotAt(at, drag.on, drag.plan);
+    const { pressed, middle } = drag;
+    const to = { x: middle.x + spot.x - pressed.x, y: middle.y + spot.y - pressed.y };
+    onMove(drag.speaker.id, placementAt(drag.speaker, to, drag.plan));
+  }
+
+  const letGo = () => {
+    setDrag(null);
+  };
+
   return (
     <section className="room-plan" aria-label="Room">
       <header className="room-plan__header">
@@ -91,7 +172,12 @@ export function RoomPlan({
         role="group"
         aria-label="Speakers"
         data-picking={onPickSpot ? '' : undefined}
+        data-dragging={drag?.moving ? '' : undefined}
         onKeyDown={move}
+        onPointerDown={press}
+        onPointerMove={dragTo}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
         onClick={
           onPickSpot
             ? (event) => {
@@ -114,6 +200,23 @@ export function RoomPlan({
             You
           </text>
         </g>
+        {/* A finger is wider than a mark. Under all marks, so that none is in another's way. */}
+        {onSelect
+          ? marks.map((mark) => (
+              <circle
+                key={mark.id}
+                className="room-plan__reach"
+                cx={mark.x}
+                cy={mark.y}
+                r={REACH}
+                data-reach={mark.id}
+                data-draggable={onMove ? '' : undefined}
+                onClick={() => {
+                  onSelect(mark.id);
+                }}
+              />
+            ))
+          : null}
         {marks.map((mark) => (
           <SpeakerMark
             key={mark.id}
@@ -123,9 +226,17 @@ export function RoomPlan({
             battery={batteries[mark.id]}
             still={still}
             tabStop={mark.id === stop}
+            selected={mark.id === selected}
+            draggable={onMove !== undefined}
             onFocus={setCurrent}
+            onSelect={onSelect}
           />
         ))}
+        {marks
+          .filter((mark) => tag && mark.id === selected)
+          .map((mark) => (
+            <Tag key={mark.id} mark={mark} text={tag ?? ''} plan={plan} />
+          ))}
       </svg>
       <ul className="room-plan__legend" aria-hidden="true">
         {LEGEND.filter(([layer]) => layers.has(layer)).map(([layer, text]) => (
@@ -161,7 +272,10 @@ function SpeakerMark({
   battery,
   still,
   tabStop,
+  selected,
+  draggable,
   onFocus,
+  onSelect,
 }: {
   mark: Mark;
   name: string;
@@ -169,7 +283,10 @@ function SpeakerMark({
   battery: number | undefined;
   still: boolean;
   tabStop: boolean;
+  selected: boolean;
+  draggable: boolean;
   onFocus: (id: string) => void;
+  onSelect: ((id: string) => void) | undefined;
 }) {
   const state = level ? (level.playing ? 'playing' : 'quiet') : 'rest';
   const low = battery !== undefined && battery <= LOW_BATTERY;
@@ -184,13 +301,31 @@ function SpeakerMark({
     <g
       className={`speaker speaker--${layer} speaker--${state}`}
       transform={`translate(${x} ${y})`}
-      role="img"
+      role={onSelect ? 'button' : 'img'}
       aria-label={spoken}
+      aria-pressed={onSelect ? selected : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-speaker={id}
+      data-draggable={draggable ? '' : undefined}
       onFocus={() => {
         onFocus(id);
       }}
+      onClick={
+        onSelect
+          ? () => {
+              onSelect(id);
+            }
+          : undefined
+      }
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              onSelect(id);
+            }
+          : undefined
+      }
     >
       <title>{name}</title>
       {glow > 0 ? (
@@ -200,7 +335,8 @@ function SpeakerMark({
         </>
       ) : null}
       <Shape layer={layer} className="speaker__mark" />
-      <Shape layer={layer} className="speaker__focus" grow={5} />
+      {selected ? <Shape layer={layer} className="speaker__selected" grow={5} /> : null}
+      <Shape layer={layer} className="speaker__focus" grow={selected ? 9 : 5} />
       <text
         className="room-plan__label speaker__label"
         x={label.dx}
@@ -221,6 +357,53 @@ function SpeakerMark({
       ) : null}
     </g>
   );
+}
+
+const TAG = { height: 24, padding: 8, character: 6.6, gap: 14 };
+
+/** On top of everything: above, below or beside its speaker, wherever it hides no other. */
+function Tag({ mark, text, plan }: { mark: Mark; text: string; plan: Plan }) {
+  const { marks, viewBox } = plan;
+  const { w, h } = MARK[mark.layer];
+  const { height, gap } = TAG;
+  const width = text.length * TAG.character + 2 * TAG.padding;
+  const inside = (x: number) =>
+    Math.max(viewBox.x + 4, Math.min(viewBox.x + viewBox.width - width - 4, x));
+  const beside = mark.x > 0 ? mark.x + w + gap : mark.x - w - gap - width;
+  const places = [
+    { x: inside(mark.x - width / 2), y: mark.y - h - gap - height },
+    { x: inside(mark.x - width / 2), y: mark.y + h + gap + 8 },
+    { x: beside, y: mark.y - height / 2 },
+  ].filter(
+    (at) =>
+      at.x === inside(at.x) && at.y >= viewBox.y && at.y + height <= viewBox.y + viewBox.height,
+  );
+  const hides = (at: { x: number; y: number }) =>
+    marks.some((m) => {
+      const size = MARK[m.layer];
+      return (
+        m.x + size.w > at.x &&
+        m.x - size.w < at.x + width &&
+        m.y + size.h > at.y &&
+        m.y - size.h < at.y + height
+      );
+    });
+  const { x, y } = places.find((at) => !hides(at)) ??
+    places[0] ?? { x: inside(mark.x - width / 2), y: viewBox.y };
+  return (
+    <g className="room-plan__tag" transform={`translate(${x} ${y})`} aria-hidden="true">
+      <rect width={width} height={TAG.height} rx="4" />
+      <text x={width / 2} y="16" textAnchor="middle">
+        {text}
+      </text>
+    </g>
+  );
+}
+
+function speakerAt(target: EventTarget): string | null {
+  if (!(target instanceof Element)) return null;
+  const mark = target.closest<SVGElement>('[data-speaker], [data-reach]');
+  return mark?.dataset.speaker ?? mark?.dataset.reach ?? null;
 }
 
 function Shape({ layer, className, grow = 0 }: { layer: Layer; className: string; grow?: number }) {
