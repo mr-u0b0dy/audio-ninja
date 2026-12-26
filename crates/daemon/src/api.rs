@@ -21,6 +21,7 @@ use audio_ninja::calibration::SpeakerCorrection;
 use audio_ninja::meter::DBFS_FLOOR;
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkCodec;
+use audio_ninja::spatial::auto_channels;
 use audio_ninja::{Position3, SpeakerDescriptor, SpeakerKind, SpeakerLayout, SpeakerRole};
 use tracing::warn;
 
@@ -461,10 +462,11 @@ pub async fn calibration_cancel(
 }
 
 /// The routes with the last calibration's corrections written in. With
-/// auto routing, each layout speaker is first wired to the same channel of
-/// the output it plays on now.
+/// auto routing, each speaker of `room` (the layout) is first wired to the
+/// channel of the output it plays on now; those without one get no route.
 fn corrected_routes(
     snap: &EngineSnapshot,
+    room: &[SpeakerDescriptor],
     results: &[SpeakerCorrection],
 ) -> Result<Vec<Route>, ApiError> {
     let mut routes = snap.routes.clone();
@@ -475,21 +477,21 @@ fn corrected_routes(
                 snap.default_sink.clone().ok_or_else(|| {
                     error_response(StatusCode::CONFLICT, "no output to route the speakers to")
                 })?,
-                snap.layout_speakers.len(),
+                room.len(),
             ),
         };
-        routes = snap
-            .layout_speakers
+        routes = room
             .iter()
-            .take(channels)
-            .enumerate()
-            .map(|(channel, id)| Route {
-                speaker_id: id.clone(),
-                sink_id: sink_id.clone(),
-                channel,
-                trim_db: 0.0,
-                delay_ms: 0.0,
-                peq: Vec::new(),
+            .zip(auto_channels(room, channels))
+            .filter_map(|(speaker, channel)| {
+                Some(Route {
+                    speaker_id: speaker.id.clone(),
+                    sink_id: sink_id.clone(),
+                    channel: channel?,
+                    trim_db: 0.0,
+                    delay_ms: 0.0,
+                    peq: Vec::new(),
+                })
             })
             .collect();
     }
@@ -513,6 +515,13 @@ fn corrected_routes(
     Ok(routes)
 }
 
+/// What plays now, and the layout's speakers.
+async fn snapshot_and_room(state: &AppState) -> (EngineSnapshot, Vec<SpeakerDescriptor>) {
+    let engine = state.engine.read().await;
+    let room = engine.layout.as_ref().map(|l| l.speakers.clone());
+    (engine.audio().snapshot(), room.unwrap_or_default())
+}
+
 fn finished_calibration(state: &AppState) -> Result<Vec<SpeakerCorrection>, ApiError> {
     state.calibration.results().ok_or_else(|| {
         error_response(
@@ -527,7 +536,8 @@ pub async fn calibration_apply(
     State(state): State<AppState>,
 ) -> Result<Json<RoutingView>, ApiError> {
     let results = finished_calibration(&state)?;
-    let routes = corrected_routes(&snapshot(&state).await, &results)?;
+    let (snap, room) = snapshot_and_room(&state).await;
+    let routes = corrected_routes(&snap, &room, &results)?;
     let audio = state.engine.read().await.audio();
     let to_set = routes.clone();
     blocking(move || audio.set_routing(to_set)).await?;
@@ -550,8 +560,8 @@ pub async fn calibration_export(
     Query(q): Query<ExportQuery>,
 ) -> Result<([(header::HeaderName, &'static str); 1], String), ApiError> {
     let results = finished_calibration(&state)?;
-    let snap = snapshot(&state).await;
-    let routes = corrected_routes(&snap, &results)?;
+    let (snap, room) = snapshot_and_room(&state).await;
+    let routes = corrected_routes(&snap, &room, &results)?;
     let sink = match q.sink {
         Some(s) => s,
         None => {
