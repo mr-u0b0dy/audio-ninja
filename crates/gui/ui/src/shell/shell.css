@@ -193,10 +193,17 @@
 }
 
 .mini-player__now {
+  display: flex;
   flex: 0 1 260px;
+  gap: var(--space-3);
+  align-items: center;
   min-width: 0;
   color: var(--ink);
   text-decoration: none;
+}
+
+.mini-player__words {
+  min-width: 0;
 }
 
 .mini-player__title,

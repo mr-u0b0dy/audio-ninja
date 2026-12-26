@@ -713,6 +713,47 @@ that speaker in every layout. A change while audio plays does not click.
 **Response:** `200 OK` as `GET /bass`, or `400 Bad Request` with `{"error": "..."}` for a value out of
 range, an unknown speaker, or a subwoofer among `speakers`.
 
+### Now Playing
+
+#### `GET /now-playing`
+What is loaded, whatever it comes from:
+
+```json
+{
+  "kind": "file",
+  "title": "Low Water",
+  "artist": "The Lowlands",
+  "album": "Tidal Lines",
+  "artwork": {
+    "id": "5f1d7a84db61f2c0",
+    "url": "/api/v1/now-playing/artwork?id=5f1d7a84db61f2c0",
+    "content_type": "image/jpeg"
+  }
+}
+```
+
+`kind` is `file`, `stream`, `input` or `receiver` (a phone, an app or a music server). `title` is always
+there while something is loaded: when nothing gives the track a name, it is the file's name, the
+station's or the input's. A name given in the [play queue](#play-queue) goes before a file's own title.
+What is not known is `null`, and so is everything when nothing is loaded. The `now_playing`
+[live event](events.md) carries the same.
+
+| Source | Title, artist, album | Cover |
+|---|---|---|
+| Files | tags (not IAMF) | in the file: FLAC, MP3, MP4/M4A, Ogg |
+| Internet radio | the station's titles, or the tags in the audio | no |
+| DLNA | from the app, or the tags in the audio | from the address the app gives, or in the audio |
+| AirPlay | from the sender | from the sender |
+| Sendspin (Music Assistant) | from the server | from the server |
+| Snapcast | no | no |
+| Live inputs | no | no |
+
+#### `GET /now-playing/artwork`
+The cover itself: a JPEG, PNG or WebP picture of at most 8 MiB and 5000 pixels a side. It needs the
+API token like the rest, so a web page has to fetch it with the `Authorization` header and not name it in
+an `<img>`. `?id=` asks for one picture: the answer never changes and can be kept. `404` when there
+is no cover, or once another one plays.
+
 ### Calibration
 
 Put a measurement microphone at the listening position, at ear height, pointing up. Calibration
@@ -1139,7 +1180,8 @@ when the speaker's index has no channel on the default sink.
 
 Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
 `transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
-`speakers`, `calibration`, `config`, `queue` and `receivers`. Each topic's current state is sent on subscribe.
+`speakers`, `calibration`, `config`, `queue`, `receivers` and `now_playing`. Each topic's
+current state is sent on subscribe.
 
 **Query Parameters:**
 - `topics` (optional): comma-separated topics; default is all but `meters`

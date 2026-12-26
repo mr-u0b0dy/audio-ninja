@@ -88,6 +88,10 @@ Each view lists what it must contain and the states it must handle, with its moc
   ring, subs, zones; format line (for example "IAMF 7.1.4 → your 5.1.2") and render mode;
   "I'm sitting here" (L9); battery badge on a speaker at 20 % or less (C12). Empty state:
   "Nothing playing" with a button to Sources.
+  The cover, when the daemon has one, is a square with 4 px corners: 176 px above the title, 96 px
+  beside it on the phone, 44 px in the mini player. The artist is under the title. Without a cover
+  nothing stands in for it, and the title takes the room. Without a title, the name of the file,
+  station or sender is the title. The title is never left empty.
 - **Sources** (`sources.html`): files and library (D7: upload from this device, browse the
   daemon's folders), radio, streams and queue (D2), system capture (D1), receivers (D3–D6:
   UPnP, AirPlay, Spotify, Snapcast/Sendspin), each with its status. Unavailable items say why

@@ -19,7 +19,8 @@ export function Queue({ act, hint }: { act: Action; hint: string }) {
   const queue = useDaemonState((s) => s.queue);
   const transport = useDaemonState((s) => s.transport);
   const receivers = useDaemonState((s) => s.receivers);
-  const now = describeNowPlaying(transport, queue, receivers);
+  const playing = useDaemonState((s) => s.now_playing);
+  const now = describeNowPlaying(transport, queue, receivers, playing);
   const { played, next } = splitQueue(queue, transport, receivers);
   const [showPlayed, setShowPlayed] = useState(false);
   const state = transport?.transport_state ?? 'Stopped';

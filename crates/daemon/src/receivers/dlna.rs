@@ -47,6 +47,7 @@ use audio_ninja::sink::dlna::http::{self, Url};
 use super::{lock, Audio, LoadError, Loaded, Receiver, ReceiverConfig, Running};
 use crate::audio_engine::{AudioEngineHandle, EngineSnapshot, PlayState};
 use crate::netstream::{check_url, may_fetch_url, open_for_sender};
+use crate::now_playing::fetch_cover;
 use crate::processing::VOLUME_RANGE_DB;
 use crate::AppState;
 
@@ -272,6 +273,8 @@ struct Track {
     url: String,
     metadata: String,
     info: TrackInfo,
+    /// Where the sender says the cover is.
+    cover: Option<String>,
     /// A radio station: no end, no seeking.
     live: bool,
 }
@@ -477,6 +480,7 @@ impl Renderer {
             let (info, live) = proto::read_metadata(&metadata);
             t.track = Some(Track {
                 url,
+                cover: proto::album_art_uri(&metadata),
                 metadata,
                 info,
                 live,
@@ -569,24 +573,28 @@ impl Renderer {
             !me.stopped.load(Ordering::Acquire) && lock(&me.transport).generation == generation
         };
         let rt = Handle::current();
-        let (url, address, live) = (track.url, sender.address, track.live);
+        let (url, address, live) = (track.url.clone(), sender.address, track.live);
         let stream = tokio::task::spawn_blocking(move || {
             open_for_sender(&url, address, !live, start_ms, rt)
         })
         .await
         .map_err(|e| LoadError::Failed(e.to_string()))?
         .map_err(LoadError::Failed)?;
-        self.state
-            .receivers
-            .load(
-                &self.state,
-                ID,
-                sender,
-                track.info,
-                Audio::Stream(stream),
-                wanted,
-            )
-            .await
+        let audio = Audio::Stream(stream);
+        let hub = &self.state.receivers;
+        let loaded = hub
+            .load(&self.state, ID, sender, track.info, audio, wanted)
+            .await?;
+        // The music does not wait for the cover.
+        if let Some(cover) = track.cover.filter(|c| c.len() <= MAX_URL) {
+            let state = self.state.clone();
+            tokio::spawn(async move {
+                if let Ok(a) = fetch_cover(&cover, address, &track.url).await {
+                    state.receivers.update_artwork(&state, &loaded, Some(a));
+                }
+            });
+        }
+        Ok(loaded)
     }
 
     async fn play(self: &Arc<Self>, sender: SenderInfo) -> Result<(), Fault> {
@@ -1296,6 +1304,7 @@ mod tests {
                 url: "http://h/1.mp3".into(),
                 metadata: String::new(),
                 info: TrackInfo::default(),
+                cover: None,
                 live: false,
             }),
             ..Default::default()

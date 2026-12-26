@@ -29,11 +29,12 @@ export function usePlayer(): Player {
   const transport = useDaemonState((s) => s.transport);
   const queue = useDaemonState((s) => s.queue);
   const receivers = useDaemonState((s) => s.receivers);
+  const nowPlaying = useDaemonState((s) => s.now_playing);
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const [problem, setProblem] = useState<string | null>(null);
   const volume = useVolume(setProblem);
 
-  const now = describeNowPlaying(transport, queue, receivers);
+  const now = describeNowPlaying(transport, queue, receivers, nowPlaying);
   const playing = transport?.transport_state === 'Playing';
   const queued = (queue?.items.length ?? 0) > 0;
 

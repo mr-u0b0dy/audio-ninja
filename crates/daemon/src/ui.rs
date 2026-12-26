@@ -30,7 +30,7 @@ Run <code>make ui</code> in the source folder, then build the daemon again.</p><
 /// the daemon itself, never inside another page's frame, and requests to any
 /// daemon on the network.
 const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-img-src 'self' data:; connect-src 'self' http: https: ws: wss:; object-src 'none'; \
+img-src 'self' data: blob:; connect-src 'self' http: https: ws: wss:; object-src 'none'; \
 base-uri 'self'; frame-ancestors 'none'; form-action 'none'";
 
 /// Whether the app was compiled in.

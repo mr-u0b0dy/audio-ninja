@@ -34,7 +34,8 @@ takes stereo at 48 kHz, as FLAC, PCM or Opus.
   pairing can't use it.
 - When two servers want to play, the one that plays goes first, and after that the one that
   played last. The daemon remembers which that was.
-- The title, artist and album show in the app when the server sends them.
+- The title, artist, album and cover show in the app when the server sends them. The server sends the
+  cover itself, so the daemon fetches nothing.
 
 ## Snapcast
 

@@ -78,6 +78,7 @@ The Audio Ninja REST API provides complete control over the audio engine:
 | `/api/v1/transport/pause` | POST | Pause playback |
 | `/api/v1/transport/stop` | POST | Stop and reset playback |
 | `/api/v1/transport/status` | GET | Current playback state |
+| `/api/v1/now-playing` | GET | Title, artist, album and cover of what plays |
 
 ### Music library
 | Endpoint | Method | Purpose |

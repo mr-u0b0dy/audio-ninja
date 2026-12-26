@@ -15,7 +15,7 @@ it('the desktop app may talk to any daemon, and load code only from itself', () 
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "connect-src 'self' ipc: http://ipc.localhost http: https: ws: wss:",
     "object-src 'none'",
     "base-uri 'self'",

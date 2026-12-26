@@ -4,8 +4,7 @@
 
 /// Largest request line and headers.
 pub const MAX_HEAD: usize = 16 * 1024;
-/// Largest body. Titles and SDP are small; cover pictures, which some
-/// senders send anyway, are not.
+/// Largest body. Titles and SDP are small; cover pictures are not.
 pub const MAX_BODY: usize = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

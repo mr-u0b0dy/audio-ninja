@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 /// Topics the TUI shows. Meters are left out: the TUI has no meter view.
-pub const TOPICS: &str = "transport,position,sinks,speakers,calibration,config";
+pub const TOPICS: &str = "transport,position,sinks,speakers,calibration,config,now_playing";
 
 /// The daemon sends a heartbeat every 15 s; this long without any message
 /// means the connection is dead even if it hasn't closed.
@@ -121,6 +121,7 @@ pub fn apply(app: &mut super::App, event: &Value) -> Refetch {
                 }
             }
         }
+        Some("now_playing") => app.now_playing = Some(data.clone()),
         Some("calibration") => app.calibration_status = Some(data.clone()),
         Some("speakers") => refetch.speakers = true,
         Some("sinks") | Some("config") => refetch.outputs = true,

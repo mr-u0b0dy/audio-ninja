@@ -11,8 +11,9 @@
 //! - libiamf for IAMF: standalone `.iamf` streams and IAMF in MP4
 //!   (cargo feature `iamf`, on by default).
 
+use crate::artwork::Artwork;
 use crate::layout::{Label, Layer};
-use crate::tags::Tags;
+use crate::tags::{self, Tags};
 use crate::{AudioBlock, SpeakerDescriptor};
 use serde::Serialize;
 use std::fs::File;
@@ -244,6 +245,15 @@ impl FileDecoder {
         }
     }
 
+    /// The cover read when the file was opened; none for IAMF.
+    pub fn cover(&self) -> Option<Artwork> {
+        match &self.backend {
+            Backend::Symphonia(s) => s.cover.clone(),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(_) => None,
+        }
+    }
+
     /// Frames delivered since open or the last seek target.
     pub fn position(&self) -> u64 {
         match &self.backend {
@@ -281,6 +291,7 @@ struct SymphoniaSource {
     track_id: u32,
     info: MediaInfo,
     tags: Tags,
+    cover: Option<Artwork>,
     /// Decoded frames not yet delivered, channel-major.
     pending: Vec<Vec<f32>>,
     sample_buf: Option<SampleBuffer<f32>>,
@@ -315,12 +326,15 @@ impl SymphoniaSource {
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
         // Tags before the container (ID3v2), then its own.
         let mut tags = Tags::default();
+        let mut cover = None;
         if let Some(revision) = probed.metadata.get().as_ref().and_then(|m| m.current()) {
             tags.fill(revision);
+            cover = tags::cover(revision);
         }
         let mut format = probed.format;
         if let Some(revision) = format.metadata().current() {
             tags.fill(revision);
+            cover = cover.or_else(|| tags::cover(revision));
         }
 
         let track = format
@@ -367,6 +381,7 @@ impl SymphoniaSource {
             pending: vec![Vec::new(); channels],
             info,
             tags,
+            cover,
             sample_buf: None,
             skip_frames: 0,
             position: 0,
