@@ -6,7 +6,7 @@ This guide provides practical examples for interacting with the Audio Ninja daem
 
 ```mermaid
 flowchart TD
-    A["Client Applications<br/>(GUI / CLI / HTTP)"] -->|HTTP Request| B["Audio Ninja Daemon<br/>(port 8080)"]
+    A["Client Applications<br/>(app / CLI / HTTP)"] -->|HTTP Request| B["Audio Ninja Daemon<br/>(port 8080)"]
     B -->|JSON Response| A
     B --> C["Speaker Management<br/>(discovery, config)"]
     B --> D["Audio Rendering<br/>(VBAP, HOA, HRTF)"]

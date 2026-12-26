@@ -10,7 +10,7 @@
 Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-first engine, thin clients, and a full calibration + DSP pipeline.
 
 ## Highlights
-- Daemon exposes a REST API on port 8080; GUI (Tauri) and CLI are thin clients
+- Daemon exposes a REST API on port 8080; the app (on the desktop and in the browser) and the CLI are thin clients
 - Real-time playback engine: WAV/FLAC files or a live input (line-in, loopback), played to
   local audio devices (cpal) and network speakers at the same time, kept in sync by one
   clock with per-output drift following
@@ -26,27 +26,27 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
 ## Architecture
 ```mermaid
 flowchart LR
-  Clients[GUI / CLI / HTTP] --> Daemon[audio-ninja-daemon<br/>REST 8080]
+  Clients[App / CLI / HTTP] --> Daemon[audio-ninja-daemon<br/>REST 8080]
   Daemon --> Core[audio-ninja core<br/>decode, render, DSP]
   Core --> Transport[UDP/RTP transport<br/>clock sync]
   Transport --> Speakers[Speakers /<br/>Headphones]
 ```
 
 ## Quick Start
-- Prerequisites: Rust 1.88+, CMake 3.16+ and a C compiler (for the bundled IAMF decoder), Linux GUI deps (`webkit2gtk-4.1`, `gtk3`, `openssl`)
+- Prerequisites: Rust 1.88+, CMake 3.16+ and a C compiler (for the bundled IAMF decoder), Node.js 22.12+ for the app, and on Linux `webkit2gtk-4.1`, `gtk3` and `openssl` for the desktop app
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
 cd audio-ninja
 ./scripts/dev-setup.sh    # installs deps, builds workspace
-cargo run -p audio-ninja-daemon --release
+make run-daemon           # then open http://localhost:8080 for the app
 cargo run -p audio-ninja-cli --release -- status
 ```
 
 ## Workspace Commands
 - make dev - fmt + clippy + tests
-- make run-daemon - launch daemon
-- make run-gui - launch Tauri GUI
+- make run-daemon - build the app and launch the daemon, which serves it on port 8080
+- make run-gui - launch the desktop app
 
 ## Documentation
 
@@ -55,7 +55,8 @@ cargo run -p audio-ninja-cli --release -- status
 - 🚀 **[Quick Start Guide](docs-site/src/guide/quick-start.md)** - Get up and running in 5 minutes
 - 🎯 **[Installation Guide](docs-site/src/guide/installation.md)** - Platform-specific setup
 - 🔌 **[REST API Reference](docs-site/src/api/reference.md)** - Complete API documentation
-- 🎨 **[GUI Design System](docs-site/src/design/design-system.md)** - Design guidelines and CSS components
+- 🖥️ **[The App](docs-site/src/guide/gui-quick-reference.md)** - How to open and use it
+- 🎨 **[UI Spec](docs-site/src/design/ui-spec.md)** - Design of the app
 
 ### Component Documentation
 - **Daemon**: [crates/daemon/README.md](crates/daemon/README.md) - REST API service
@@ -64,10 +65,10 @@ cargo run -p audio-ninja-cli --release -- status
 
 ## Status
 - Completed: VBAP/HOA, real-time engine with device and network-speaker
-  outputs, live input, calibration + DSP, CLI/GUI clients
+  outputs, live input, calibration + DSP, the app and the CLI
 - Tested against loopback and simulated devices only so far: real-hardware validation of
   network speakers, AES67, Sendspin, live capture and calibration is still to do
-- In progress: libiamf/AOM integration, more codecs, expanded GUI features
+- In progress: libiamf/AOM integration, more codecs
 
 ## Roadmap
 - Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)

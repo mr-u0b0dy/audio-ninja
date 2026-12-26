@@ -1,7 +1,7 @@
 # Live Events (WebSocket)
 
 The daemon pushes changes to clients over one WebSocket, so they don't have to
-poll. The GUI and the TUI use it; anything else can too, such as a dashboard or
+poll. The app and the TUI use it; anything else can too, such as a dashboard or
 a home-automation bridge.
 
 ```
@@ -107,7 +107,7 @@ request in one of three ways:
 - `Authorization: Bearer <token>`, from clients that can set headers (the TUI does)
 - a `bearer.<token>` entry in `Sec-WebSocket-Protocol`, which browsers can send:
   `new WebSocket(url, ['bearer.' + token])`. The daemon picks that entry as the
-  connection's protocol (the GUI does this)
+  connection's protocol (the app does this)
 - `?access_token=<token>` in the URL. This works too, but the token can end up in
   logs, so prefer the other two
 
@@ -124,12 +124,7 @@ ws.onmessage = (msg) => {
 
 ## Clients
 
-- **GUI**: while the stream is open, it stops polling transport, meters,
-  calibration and the connection, and subscribes to meters only while
-  something plays. The engine stats on Monitor still refresh every 3 seconds
-  while Monitor is shown. If the stream closes, the GUI polls again and keeps
-  trying to reconnect.
-- **New app UI** (`crates/gui/ui/`, being built): follows the stream only and never polls. It
+- **The app** (`crates/gui/ui/`): follows the stream only and never polls. It
   reads the layout, the sinks and the zones again when an event says they may have changed,
   takes meters only while a screen shows them, and reconnects after 1 to 30 seconds.
 - **TUI**: shows `live` in the footer while the stream is open and `polling`

@@ -187,7 +187,7 @@ audio-ninja transport --help
 ## Future Plans
 
 ### Phase 2: Enhanced TUI/Commands (5 weeks)
-Expanding CLI capabilities to match GUI feature set:
+Expanding CLI capabilities to match the app:
 
 - **I/O Management**: `audio-ninja input list/select`, `audio-ninja output list/select`
 - **Advanced Transport**: File loading, streaming mode selection, progress tracking

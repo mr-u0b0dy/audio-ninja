@@ -18,7 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
-- **Sound and Calibrate views (roadmap J7)**: the new app sets how everything sounds and measures the
+- **The app in a browser (roadmap J9)**: the daemon serves the app at its own address, such as
+  `http://localhost:8080`, or `http://192.168.1.20:8080` from a phone once remote access is on. It is
+  the same app as on the desktop and asks for the same code. The page itself holds no token, and the
+  API behind it is as closed as before; the daemon accepts its own page only at an IP address or a
+  local name, so a public site can't pass for it. Space plays and pauses. Building the daemon with the
+  app needs Node.js 22.12 or newer (`make run-daemon`, `make release` and `make install` do it);
+  without it the daemon works, and its page says how to add the app. Tested in simulation only.
+- **Sound and Calibrate views (roadmap J7)**: the app sets how everything sounds and measures the
   room. **Sound** has a listening mode (Music, Movie, Night, Clear dialogue) and the steps behind it:
   the mix of an IAMF file, compression and loudness, how stereo spreads, headroom, headphones, and
   what the room correction does, with the live peak. **Calibrate** goes from the microphone to the
@@ -35,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `audio-ninja sinks use`, `[[outputs]]` in the setup file, and the choice and its warning in the Room
   view. **If you had speakers wired to a Bluetooth output, wire them again**: that wiring is left out,
   with a warning, until the output is used as one speaker. Tested with simulated outputs only.
-- **Health, Settings and the first setup (roadmap J8)**: the new app's Health view says in one line
+- **Health, Settings and the first setup (roadmap J8)**: the app's Health view says in one line
   whether anything needs attention, then shows latency, sync error, dropouts and status for each
   output, with the way to fix it, and saves a diagnostics report without codes or file names. What
   isn't measured shows "—": network speakers don't report their sync, and the daemon measures its CPU
@@ -52,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while audio plays. Headphones, stereo mixes and stereo zones keep the whole sound; a network speaker
   with `--mode channel:LFE` is a subwoofer like any other. Every speaker starts as large. New
   guide: "Bass management". Tested with simulated outputs only.
-- **Sources view (roadmap J5)**: the new app can choose what plays. Browse the music library and
+- **Sources view (roadmap J5)**: the app can choose what plays. Browse the music library and
   play or queue a track or a whole folder; send files from a phone, a browser or another computer,
   with their progress; keep a list of internet radio stations (on the device) and play them; play
   an input of the daemon's computer; turn the receivers for phones and apps on and off; and see,
@@ -69,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file states, so the gain is right from the start. On headphones a mix made for them plays as
   it is. The load response and the playback status have a new `iamf` field. Tested in
   simulation only.
-- **Room view and layout editor (roadmap J6)**: the new app's Room view has a row for every speaker
+- **Room view and layout editor (roadmap J6)**: the app's Room view has a row for every speaker
   with its output, trim, delay and live level. Press the output to change them, or the codec sent to
   a Snapcast client or network speaker; test one speaker at a time; turn stereo zones on and off and
   see how far behind they are. Headphone listeners have a list of their own. **Edit layout** opens
@@ -87,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where they are deleted after 30 days or, oldest first, past 5 GB, unless they are in the queue;
   all of that can be changed. Queue items can name a library track (`library`). No screen in the
   app yet (J5, J8). See the new guide "Music library and uploads". Tested in simulation only.
-- **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
+- **Now playing with the room plan (roadmap J4)**: the app's home view shows your speakers
   from above, each lit by its real level, with height speakers on a ring of their own, subs and
   stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
   "Stereo → your 7.1.4 room", previous and next, a position slider you can drag, the volume and
@@ -100,8 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   BS.2051 sound systems A to J up to 22.2. They are data (`crates/core/presets/layouts.toml`),
   and a test checks every angle against the BS.2051-3 tables, as read from the EBU's and AOM's
   reference renderers. `GET /api/v1/layouts/presets`
-  and `audio-ninja layout presets` list them, and the browser GUI's preset list shows them all
-  by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
+  and `audio-ninja layout presets` list them, by group. The standard's names (`4+5+0`) work as well. See the new guide "Preset speaker layouts".
 - **Headphone and stereo mixes for network speakers (roadmap C11)**: `audio-ninja-speaker
   --mode binaural` plays the whole layout on headphones, `--mode stereo_zone` a stereo mix of
   it, and `--mode channel:SL` one speaker's channel, all in time with the room and without
@@ -110,7 +116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /api/v1/sinks`, the `sinks` event and `audio-ninja sinks list` show them apart from the
   room's outputs. The protocol stays at version 1: speakers from before this keep playing the
   channel they are wired to. Tested in simulation and loopback only.
-- **App shell (roadmap J3)**: the new app has its navigation (a rail, icons only in a narrow
+- **App shell (roadmap J3)**: the app has its navigation (a rail, icons only in a narrow
   window, tabs at phone width), a mini player with play, progress and volume on every view, Light,
   Dark and System themes, and a status dot that opens the daemon picker. **Settings → Add a
   daemon** connects to a daemon on another computer with its address and token, tried before the
@@ -123,14 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while audio plays, and share them as files. `/api/v1/layouts` lists, adds (a copy of a
   preset, your own speakers, or the layout in use), changes, deletes, activates, exports
   and imports them; `audio-ninja layout list|save|new|use|rename|delete|export|import` does
-  the same, and the browser GUI has a Saved layouts panel. A switch keeps the wiring of
+  the same. A switch keeps the wiring of
   speakers whose ids match, brings back what each layout had before, and lists the speakers
   left to wire. While playing it is a 20 ms fade out and in instead of a click; when the
   outputs change, the old ones play out first. Files are versioned JSON without the wiring.
   Kept in the setup file (`active_layout`, `[[saved_layouts]]`; older files load with none).
   The `speakers` event gains `active_layout`, and layout requests take a speaker `latency`.
   Tested with simulated outputs only.
-- **Typed API client and live state for the new app (roadmap J2)**: `crates/gui/ui/src/api/`
+- **Typed API client and live state for the app (roadmap J2)**: `crates/gui/ui/src/api/`
   has TypeScript types generated from `crates/daemon/openapi.yaml` (CI fails when they are
   stale; `make ui-types` updates them), a small client with token support and clear errors,
   and one store that follows the daemon's live events: it reconnects with back-off, stops at
@@ -183,9 +189,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **App UI scaffold (roadmap J1)**: the new React + Vite + TypeScript frontend in
   `crates/gui/ui/`, with the Daylight design tokens (light and dark themes, following the
   system unless one is chosen), Schibsted Grotesk bundled under the SIL OFL, and tests that
-  check the tokens against the UI spec and every colour pair's contrast. The desktop app now
-  opens this starting page; the screens follow in J3 to J8, and the old page in
-  `crates/gui/public/` still runs in a browser until J9 retires it. `make ui` builds it,
+  check the tokens against the UI spec and every colour pair's contrast. `make ui` builds it,
   `make run-gui-dev` runs it with live reload, and CI builds and tests it on Linux, macOS
   and Windows. Needs Node.js 22.12 or newer.
 - **Layout model v2 (roadmap L1)**: every layout speaker has a stable `id` you choose, a `name`,
@@ -219,12 +223,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setup file version 2, version 1 files load unchanged
 - **CLI**: `--token` / `AUDIO_NINJA_TOKEN`, `audio-ninja token show` and `token rotate`;
   the TUI sends the token too
-- **GUI**: API token field under Sources, sent with every daemon request
 - **Daemon**: live events over a WebSocket at `GET /api/v1/events`: transport, position (up to 4 Hz),
   meters (1–20 Hz, opt-in), sinks, speakers, calibration and config, each with a daemon-wide `seq`.
   Clients pick topics with `?topics=` or a subscribe message and get each topic's current state first
-- **GUI**: transport, meters, calibration, routing and config update from the event stream; polling
-  only runs while the stream is down
 - **TUI**: live transport and calibration from the event stream (footer shows `live`/`polling`); polls
   every 2 s while the stream is down
 - **HTTP audio streams (roadmap A5)**: the stereo-zone sink `http:<name>` serves the whole
@@ -242,31 +243,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New `GET /api/v1/dlna`, `POST /api/v1/dlna/search`, `GET|POST /api/v1/dlna/{udn}`,
   `GET|POST /api/v1/dlna/{udn}/volume`, `--no-dlna-search`, `audio-ninja dlna` commands, a
   `[[dlna]]` setup section (older files load unchanged), and `warnings` in the zones answer
-  when a renderer cannot reach a daemon that listens on loopback only. GUI and CLI label zone
+  when a renderer cannot reach a daemon that listens on loopback only. The app and the CLI label zone
   sinks "Stereo zone". Tested against a simulated renderer only.
 - **Stereo zones**: `GET/POST /api/v1/zones`; sinks with `capabilities.stereo_zone` play a
   downmix of the whole layout next to the routed speakers. Streams and zones are saved in
   the setup (older setup files load unchanged).
-- **GUI Phase 2**: 7-tab desktop interface (Status, Config, I/O, Transport, Layout, Calibration, Stats)
-  - Magma/dark orange theme with CSS custom properties and smooth transitions
-  - Audio level meters (input L/R, output L/R) with dBFS display
-  - Canvas-based speaker layout visualization with drag-to-reposition
-  - Latency history, bandwidth, and sync error canvas graphs
-  - Speaker stats table with per-speaker metrics
-  - Calibration panel with sweep settings, IR visualization, and filter design
-  - Transport controls: file loading, play/pause/stop, seek slider, mode selector (File/Stream/Mixed)
-  - I/O device management: input/output device dropdowns with real-time status
-  - Toast notification system for user feedback
-  - Keyboard shortcuts (1-7 for tabs, Space play/pause, Ctrl+O file picker)
-  - Drag-and-drop file loading on transport panel
-  - Responsive CSS with breakpoints at 640px, 768px, 1024px
-  - Daemon connection status indicator with exponential backoff retry
-  - localStorage persistence for user preferences (tab, devices, mode, layout)
-  - ARIA attributes and focus-visible styles for accessibility
 - **Daemon**: `POST /api/v1/transport/seek` endpoint for sample-accurate seeking
 - **Daemon**: Real CPU/memory monitoring from `/proc/self` on Linux
 - **Daemon**: Per-speaker sync status classification (locked/drift/unlocked)
-- **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
 - **The LFE channel plays 10 dB louder when a layout is set (roadmap L4)**, as films are mixed for. If
@@ -294,8 +278,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you set the preset again. The library's `mapping::PRESET_NAMES` is now `presets::preset_names()`.
 - **CI**: pull requests run only what they need: Lint on Linux and Test on Linux, macOS and Windows,
   nothing for docs-only changes, and one required check, `CI passed`. Release builds and coverage run nightly
-- Stats tab element IDs normalized to camelCase (`statCpu`, `statMemory`, etc.)
-- Logo path uses `public/` directory for correct Tauri production builds
 - `audio-ninja speaker discover` and the TUI's Speakers screen say that network speakers join
   by themselves (`audio-ninja sinks list` shows them); they used to claim a search that never ran
 
@@ -303,6 +285,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /api/v1/speakers/discover`: it never searched for anything. It still answers 202
 
 ### Removed
+- **The separate browser page (`crates/gui/public/`)** and its design docs: there is one app, on the desktop
+  and in the browser. Not carried over: a Stop button (Pause stays), the keys 1 to 5, Esc and
+  Ctrl+O, the estimated network traffic, and the file/live/mixed switch, which changed nothing you
+  could hear. Also removed: commands of the desktop shell that nothing called.
 - **Legacy scaffolding in the `audio-ninja` crate (roadmap A2)**: modules `ble`, `control`,
   `fec`, `ffmpeg`, `iamf`, `jitter`, `network`, `pipeline`, `sync` and `transport`, and the
   speaker buffers and compensator in `latency`. Nothing in the engine used them. For IAMF
@@ -325,9 +311,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
   the speakers to get the fix.
 - **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
-- Stats dashboard not updating: HTML element IDs mismatched JS queries (e.g. `statsCPU` vs `statCpu`)
-- Logo not loading in production Tauri builds due to `../icons/` path escaping distDir
-- GUI build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
+- Desktop app build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
 - Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes

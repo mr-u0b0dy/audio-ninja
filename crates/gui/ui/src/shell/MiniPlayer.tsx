@@ -2,12 +2,14 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { PlayButton } from '../player/PlayButton';
 import { Progress } from '../player/Progress';
 import { VolumeSlider } from '../player/VolumeSlider';
+import { usePlayKey } from '../player/usePlayKey';
 import { usePlayer } from '../player/usePlayer';
 import { href } from './router';
 
 /** What is playing, on every view but Now playing. The phone's has no room for the rest. */
 export function MiniPlayer({ phone }: { phone: boolean }) {
   const player = usePlayer();
+  usePlayKey(player);
   const { now, volume, problem, dismiss } = player;
   return (
     <section className="mini-player" aria-label="Player">

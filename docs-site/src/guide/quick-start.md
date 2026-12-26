@@ -29,7 +29,8 @@ code .
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
 cd audio-ninja
 
-# Build release binaries
+# Build the app (needs Node.js 22.12 or newer) and the release binaries
+make ui
 cargo build --workspace --release
 
 # Binaries are now in target/release/
@@ -71,6 +72,11 @@ Expected response:
   "uptime_seconds": 42
 }
 ```
+
+## Open the App
+
+Go to `http://localhost:8080` in a browser on the same computer. The app helps you choose your
+speakers the first time. [The App](gui-quick-reference.md) says how to open it on a phone.
 
 ## Next Steps
 

@@ -428,7 +428,7 @@ audio-ninja calibrate start --method sweep --auto-apply
 # 4. Start Atmos content playback
 audio-ninja transport start atmos-movie.mp4 --format iamf --transport rtp
 
-# 5. Monitor via GUI
+# 5. Monitor in the app (or open http://localhost:8080 in a browser)
 audio-ninja-gui
 ```
 

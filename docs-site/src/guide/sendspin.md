@@ -49,7 +49,7 @@ audio-ninja routing set FL=cpal:default@0 FR=sendspin:<player id>@0
 
 The player id is long (it is the player's public key): copy it from `sinks list`.
 
-Or open **Speakers → Wiring** in the GUI and pick the player as the output. Routes to a
+Or open **Room** in the app, press what a speaker plays on and pick the player. Routes to a
 player are kept while it is away; it plays again when it reconnects.
 
 ## What is supported

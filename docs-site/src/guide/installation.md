@@ -52,7 +52,11 @@ cd audio-ninja
 
 ### Release Build (Optimized)
 
+The daemon also serves [the app](gui-quick-reference.md) to browsers, if the app is built first. That
+needs Node.js 22.12 or newer.
+
 ```bash
+make ui                             # the app; skip it if you only use the command line
 cargo build --workspace --release
 
 # Binaries in target/release/

@@ -59,8 +59,6 @@ Open **Calibrate**:
 If the speakers were wired automatically, Apply writes the wiring down as it is and adds the
 corrections. **Room → Wire automatically** goes back, and forgets them.
 
-The previous GUI has the same under **Calibration** (key <kbd>5</kbd>).
-
 ## From the command line
 
 ```bash
