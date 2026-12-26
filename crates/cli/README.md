@@ -161,6 +161,14 @@ audio-ninja receivers policy keep-playing                # or last-wins (default
 audio-ninja receivers disable dlna
 ```
 
+### Home Assistant
+
+```bash
+audio-ninja mqtt connect homeassistant.local --username audio-ninja   # asks for the password
+audio-ninja mqtt status
+audio-ninja mqtt off                                     # also takes it out of Home Assistant
+```
+
 ### Scripting
 
 The CLI outputs JSON for easy parsing:

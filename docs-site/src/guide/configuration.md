@@ -246,6 +246,13 @@ server = "192.168.1.5"
 [receivers.sendspin]
 enabled = false
 
+# The MQTT broker for Home Assistant (see Home Assistant). Off without
+# `broker`. The password is not here but in `mqtt-password` next to this file:
+# set it with `audio-ninja mqtt connect`.
+[mqtt]
+broker = "homeassistant.local"
+username = "audio-ninja"
+
 # Network speakers and Snapcast clients that get FLAC or Opus; the others
 # get PCM.
 [[codecs]]

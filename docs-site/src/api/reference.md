@@ -1657,6 +1657,41 @@ Returns the receiver. `400` for a name that is empty or over 64 characters, port
 that is not a host, or one for another receiver; `409` if it cannot start (it cannot listen on
 the port, for example), and everything stays as it was.
 
+### Home Assistant (MQTT)
+
+The connection to the MQTT broker that Home Assistant uses. Off until a broker is set. See
+[Home Assistant](../guide/home-assistant.md).
+
+#### `GET /mqtt`
+```json
+{
+  "state": "connected",
+  "broker": "homeassistant.local",
+  "username": "audio-ninja",
+  "password_set": true,
+  "base_topic": "audio-ninja",
+  "discovery_prefix": "homeassistant",
+  "last_error": null
+}
+```
+
+`state` is `off`, `connecting` (it keeps trying; `last_error` says why it failed last) or `connected`.
+The password is never shown, only whether there is one.
+
+#### `POST /mqtt`
+Set the broker and the login; saved in the setup, the password in a file of its own. What is left out
+stays as it is, and an empty text sets a value back to its default. Returns the same as `GET /mqtt`, at
+first `connecting`.
+
+```json
+{ "broker": "homeassistant.local:1883", "username": "audio-ninja", "password": "…" }
+```
+
+`"broker": ""` turns it off and takes the device out of Home Assistant. When the broker or the user name
+changes, the stored password is forgotten unless a new one is given. `400` for an address, topic or
+login that cannot be used, and for a password without a user name; `500` if the password could not be
+saved.
+
 ## Audio Output
 
 The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).

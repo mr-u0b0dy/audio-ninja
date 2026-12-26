@@ -22,7 +22,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, cast, dlna, events, layouts, library, netstream, now_playing,
+    bass, cast, dlna, events, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
@@ -679,6 +679,8 @@ async fn main() -> Result<()> {
             "/api/v1/receivers/{id}",
             get(receivers::get_one).post(receivers::update),
         )
+        // Home Assistant through an MQTT broker (mqtt/)
+        .route("/api/v1/mqtt", get(mqtt::get_mqtt).post(mqtt::set_mqtt))
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
         // API token

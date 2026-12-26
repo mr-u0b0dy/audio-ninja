@@ -34,7 +34,7 @@ All tracks run in parallel.
 | J. The app | One app with a room-plan look, light and dark themes, the same on desktop and in the browser ([UI spec](../design/ui-spec.md)). Accessibility checks and end-to-end tests are next; Android is track K | Mostly done |
 | K. Android app | Control the daemon from your phone, and use the phone as a speaker: personal headphones in sync with the TV, an extra room speaker, or a stereo zone; turn a spare phone into a permanent speaker. Play Store and F-Droid | Planned |
 | N. Noise | Stay audible over room noise (fan, dishwasher) without touching the volume; clean background noise from mic and line-in sources; calibration that copes with noisy rooms; experimental anti-noise for low hums at your seat | Planned |
-| E. Integration | Home Assistant via MQTT | Planned |
+| E. Integration | [Home Assistant](../guide/home-assistant.md) via MQTT | Done |
 | F. Packaging | .deb/.rpm + systemd, AUR, Flatpak, Homebrew, .dmg, MSI, winget | Planned |
 | G. Validation | Sync, interop and calibration measured on real hardware; a timed first-install walkthrough | Planned |
 | H. Docs | README and roadmap rewrite; full docs and API reference audit; a docs site rebuilt on new tech (Astro + Starlight) with the app's look, an honest homepage, sections by task, every page rewritten in one plain voice, and link checks | Planned |

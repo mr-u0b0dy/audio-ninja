@@ -20,8 +20,9 @@ Audio Ninja is a wireless immersive audio platform that plays IAMF, the open for
 - Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
   Assistant, and Snapcast servers (tested in simulation)
 - [IAMF](docs-site/src/processing/iamf.md) files with Opus, FLAC or LPCM audio, rendered for your layout by AOM's
-  reference decoder: all 298 official test streams with a speaker reference we can decode match it.
+  reference decoder. The 298 official test streams that can be compared on speakers all match.
   AAC audio in IAMF is not supported
+- Shows up in Home Assistant through an MQTT broker, off until you set one
 - 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
 - Measured room calibration: per-speaker sweeps give trims, delays and EQ
 - Processing: DRC, BS.1770 loudness normalisation, limiter and volume
