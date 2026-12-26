@@ -21,6 +21,8 @@ use crate::receivers::ReceiversView;
 pub const QUEUE_SOURCE: &str = "Play queue";
 /// What Home Assistant takes as "unknown".
 const UNKNOWN: &str = "None";
+/// Home Assistant refuses the whole message if this is not a URL.
+const PROJECT_URL: &str = "https://github.com/mr-u0b0dy/audio-ninja";
 /// Longest state Home Assistant accepts, in characters.
 const MAX_STATE: usize = 255;
 /// Most live inputs offered as sources.
@@ -155,7 +157,7 @@ impl Now<'_> {
         // Names are those of a media player's attributes. Titles and artwork
         // belong here too, once the daemon has them for every source.
         let attributes = json!({
-            "volume_level": f32::from(volume) / 100.0,
+            "volume_level": f64::from(volume) / 100.0,
             "source": source,
             "source_list": self.sources,
         });
@@ -308,7 +310,7 @@ pub fn discovery(t: &Topics, id: &str, sources: &[String], receivers: &Receivers
         "origin": {
             "name": "Audio Ninja",
             "sw_version": version,
-            "support_url": env!("CARGO_PKG_REPOSITORY"),
+            "support_url": PROJECT_URL,
         },
         "availability_topic": t.availability(),
         "qos": 1,
@@ -442,6 +444,8 @@ mod tests {
         let d = discovery(&t, "audio_ninja_1234", &sources, &receivers);
         assert_eq!(d["device"]["identifiers"][0], "audio_ninja_1234");
         assert_eq!(d["origin"]["name"], "Audio Ninja");
+        let url = d["origin"]["support_url"].as_str().unwrap();
+        assert!(url.starts_with("https://"), "{url:?}");
         assert_eq!(d["availability_topic"], "audio-ninja/availability");
         // What Home Assistant's documentation lists for MQTT discovery.
         // `media_player` is not in that list.

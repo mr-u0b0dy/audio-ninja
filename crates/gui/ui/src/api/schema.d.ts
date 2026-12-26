@@ -3664,6 +3664,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mqtt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The MQTT broker for Home Assistant, and whether the daemon is connected */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The connection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Mqtt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Set the broker and the login, or turn it off (saved)
+         * @description What is left out stays as it is; an empty text sets a value back to its default, and an empty `broker` turns it off. The stored password is forgotten when the broker or the user name changes, unless a new one is given.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description `host` or `host:port` (default port 1883)
+                         * @example homeassistant.local
+                         */
+                        broker?: string;
+                        username?: string;
+                        /**
+                         * Format: password
+                         * @description Never shown again
+                         */
+                        password?: string;
+                        /**
+                         * @description What every topic starts with
+                         * @example audio-ninja
+                         */
+                        base_topic?: string;
+                        /**
+                         * @description Home Assistant's discovery prefix
+                         * @example homeassistant
+                         */
+                        discovery_prefix?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The connection, usually still `connecting` */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Mqtt"];
+                    };
+                };
+                /** @description An address, topic or login that cannot be used */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The password could not be saved */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/receivers": {
         parameters: {
             query?: never;
@@ -5516,6 +5619,8 @@ export interface components {
                 library?: Record<string, never>;
                 /** @description The takeover policy and each receiver's settings; absent until one is set up */
                 receivers?: Record<string, never>;
+                /** @description The MQTT broker for Home Assistant, without its password; absent until one is set */
+                mqtt?: Record<string, never>;
                 /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */
                 codecs?: {
                     /** @example rtp:living-left */
@@ -5880,6 +5985,24 @@ export interface components {
          * @enum {string}
          */
         TakeoverPolicy: "last_wins" | "keep_playing";
+        Mqtt: {
+            /**
+             * @description connecting: not connected; it keeps trying
+             * @enum {string}
+             */
+            state: "off" | "connecting" | "connected";
+            /** @example homeassistant.local */
+            broker: string | null;
+            username: string | null;
+            /** @description Whether a password is kept. It is never shown */
+            password_set: boolean;
+            /** @example audio-ninja */
+            base_topic: string;
+            /** @example homeassistant */
+            discovery_prefix: string;
+            /** @description Why it is not connected */
+            last_error: string | null;
+        };
         Receiver: {
             /** @example dlna */
             id: string;

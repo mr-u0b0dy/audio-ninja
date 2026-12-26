@@ -89,6 +89,20 @@ See [Play from your phone](docs-site/src/guide/receivers.md),
 [Play from Music Assistant or Snapcast](docs-site/src/guide/music-servers.md) and
 [Remote access and the API token](docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
 
+### Home Assistant (MQTT)
+
+- Off until a broker is set. The daemon connects out to the broker; it opens no port for it.
+- Whoever may publish on the broker can play, pause and stop, set the volume, start a live input and
+  turn receivers on, without the API token. Protect the broker with logins.
+- MQTT over TLS is not built yet: the login crosses the network readable. Use it on a network you trust.
+- The password is kept in `mqtt-password` next to the setup file, readable by its owner only. The API can
+  set it but never shows it, and it is not logged, not in the setup file and not in events. It is forgotten
+  when the broker or the user name changes, so that someone who can only use the API cannot have it sent
+  elsewhere.
+- Commands that a broker kept (retained) are ignored, and no command names a file or a URL.
+
+See [Home Assistant](docs-site/src/guide/home-assistant.md).
+
 ### Security Best Practices
 
 When using Audio Ninja:

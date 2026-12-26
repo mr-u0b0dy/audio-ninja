@@ -19,6 +19,7 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
   SAP announcement)
 - Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
   Assistant, and Snapcast servers (tested in simulation)
+- Shows up in Home Assistant through an MQTT broker, off until you set one
 - 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
 - Measured room calibration: per-speaker sweeps give trims, delays and EQ
 - Processing: DRC, BS.1770 loudness normalisation, limiter and volume
