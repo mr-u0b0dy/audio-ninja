@@ -43,3 +43,149 @@
   margin: 0;
   accent-color: var(--live);
 }
+
+.settings__section .error-banner {
+  width: 100%;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.settings__hint,
+.settings__section .settings__hint {
+  font-size: var(--text-13);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.settings__section a:not(.button) {
+  color: var(--live);
+}
+
+.settings__problem {
+  font-weight: var(--weight-semibold);
+  color: var(--error);
+}
+
+.settings__name {
+  font-weight: var(--weight-semibold);
+}
+
+.settings__path,
+.settings__code {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.settings__code {
+  padding: var(--space-3);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.settings__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.settings__rows {
+  width: 100%;
+}
+
+.settings__list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.settings-switch,
+.settings__list li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.settings-switch__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-switch label {
+  font-weight: var(--weight-semibold);
+}
+
+.settings-switch input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--live);
+}
+
+.settings__choice {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.settings__choice legend {
+  padding: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.settings__choice .choices__item {
+  margin-right: var(--space-5);
+}
+
+.settings__choice input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--live);
+}
+
+.settings__field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+}
+
+.settings__field label {
+  font-weight: var(--weight-semibold);
+}
+
+.settings__field select,
+.settings__field input {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.settings__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+  width: 100%;
+}
+
+.settings__add .settings__field {
+  flex: 1 1 200px;
+}

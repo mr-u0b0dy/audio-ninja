@@ -7,6 +7,7 @@ import { CONNECTION_STORAGE_KEY, LOCAL_DAEMON } from './api/connection';
 import { DaemonProvider } from './api';
 import type { DaemonConnection } from './api';
 import { KNOWN_STORAGE_KEY } from './daemons/known';
+import { FIRST_RUN_STORAGE_KEY } from './first-run/seen';
 import { MockDaemon } from './test/mockDaemon';
 import { setWidth } from './test/viewport';
 import { ThemeProvider } from './theme/ThemeProvider';
@@ -230,12 +231,18 @@ describe('the keyboard', () => {
   it('reaches everything in visual order on a computer', async () => {
     play();
     await open('#/settings');
-    expect(await walk(14)).toEqual([
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(await walk(18)).toEqual([
       'Skip to content',
       ...VIEWS,
       'This computer, connected. Choose a daemon',
       'Add a daemon',
+      'New code',
       'system',
+      'Look again',
+      // This daemon has no music library to show.
+      'Try again',
+      'Set up the speakers again',
       'Pause',
       'Tidal LinesFLAC file',
       '0',
@@ -426,6 +433,63 @@ describe('Settings', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     await user.click(screen.getByRole('radio', { name: 'System' }));
     expect(document.documentElement).not.toHaveAttribute('data-theme');
+  });
+});
+
+describe('the first setup', () => {
+  const skipped = { connected: true, skipped: ['http://127.0.0.1:8080'] };
+
+  it('opens by itself when the daemon has no speakers yet', async () => {
+    daemon.layout = null;
+    await open();
+    expect(
+      await screen.findByRole('heading', { name: 'Where should the sound come out?' }),
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/first-run/speakers');
+    await user.click(screen.getByRole('link', { name: 'Skip setup' }));
+    expect(await screen.findByRole('navigation', { name: 'Views' })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(FIRST_RUN_STORAGE_KEY) ?? '')).toEqual(skipped);
+  });
+
+  it('stays away once skipped, and from other views', async () => {
+    daemon.layout = null;
+    window.localStorage.setItem(FIRST_RUN_STORAGE_KEY, JSON.stringify(skipped));
+    const store = await open();
+    await waitFor(() => {
+      expect(store.getState().layout).toBeNull();
+    });
+    expect(nav()).toBeInTheDocument();
+    window.localStorage.clear();
+    act(() => {
+      window.location.hash = '#/room';
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Room' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No speakers yet' })).toBeInTheDocument();
+  });
+
+  it('starts with finding a daemon where none has ever answered', async () => {
+    daemon.up = false;
+    const store = await open();
+    expect(
+      await screen.findByRole('heading', { name: 'Connect to your speakers' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 Connect')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText(/Nothing answers on this computer/)).toBeInTheDocument();
+    // Someone starts it, and has set it up before: straight into the app.
+    daemon.up = true;
+    act(() => {
+      store.retryNow();
+    });
+    expect(await screen.findByRole('navigation', { name: 'Views' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/now-playing');
+  });
+
+  it('is not for a daemon that is only off now', async () => {
+    window.localStorage.setItem(FIRST_RUN_STORAGE_KEY, JSON.stringify({ connected: true }));
+    daemon.up = false;
+    await open();
+    expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the daemon");
+    expect(nav()).toBeInTheDocument();
   });
 });
 

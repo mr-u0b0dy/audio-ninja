@@ -1,8 +1,8 @@
 import type { IconName } from '../components/Icon';
 import type { ViewId } from './router';
 
-/** Every view that opens inside the shell; the pairing screen replaces the shell. */
-export type ShellViewId = Exclude<ViewId, 'connect'>;
+/** Every view that opens inside the shell; the pairing screen and the first setup replace it. */
+export type ShellViewId = Exclude<ViewId, 'connect' | 'first-run'>;
 
 export const ENTRIES: Record<ShellViewId, { label: string; icon: IconName }> = {
   'now-playing': { label: 'Now playing', icon: 'play' },
