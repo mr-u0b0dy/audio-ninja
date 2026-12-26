@@ -1,10 +1,6 @@
-import { ComingScreen } from './ComingScreen';
+import { HealthView } from './health/HealthView';
 
-/** Placeholder: J8 builds this view here. */
+/** Whether every output works, how far each is behind, and what the daemon itself uses. */
 export function Health() {
-  return (
-    <ComingScreen title="Health">
-      Sync, dropouts and the state of each speaker will be here.
-    </ComingScreen>
-  );
+  return <HealthView />;
 }

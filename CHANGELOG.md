@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Health, Settings and the first setup (roadmap J8)**: the new app's Health view says in one line
+  whether anything needs attention, then shows latency, sync error, dropouts and status for each
+  output, with the way to fix it, and saves a diagnostics report without codes or file names. What
+  isn't measured shows "—": network speakers don't report their sync, and the daemon measures its CPU
+  use only on Linux. Settings has the code for other devices and a button for a new one, the default
+  output, receivers on and off, the music folders and what becomes of files sent from other devices.
+  The first setup opens by itself while the daemon has no speakers: connect, pick an output and a
+  layout that fits it, hear a tone on each speaker, play something. `GET /api/v1/sinks/active` gives the
+  open outputs with their counters without looking for devices. Tested with simulated outputs only.
 - **Bass management (roadmap L4)**: make a speaker *small* and its bass below a crossover (80 Hz, or 40
   to 250) goes to the subwoofers, with a 4th-order Linkwitz-Riley crossover that sums flat. Up to four
   subwoofers share the bass, each with its own level and delay from its wiring, which calibration
