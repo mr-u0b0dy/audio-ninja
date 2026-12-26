@@ -1,4 +1,4 @@
-import { useDaemonState } from '../api';
+import { homeDaemon, useDaemonState } from '../api';
 import { StatusDot } from './StatusDot';
 import { daemonName, hostOf, isThisComputer } from './known';
 import { connectionWords } from './status';
@@ -15,6 +15,8 @@ export function DaemonList({ daemons, onUse }: { daemons: Daemons; onUse?: () =>
         const { address } = daemon;
         const name = daemonName(address);
         const inUse = address === current.address;
+        // Always in the list, so there is nothing to forget.
+        const stays = isThisComputer(address) || address === homeDaemon().address;
         return (
           <li key={address} className="daemon-list__row">
             {inUse ? <StatusDot tone={status.tone} /> : null}
@@ -37,7 +39,7 @@ export function DaemonList({ daemons, onUse }: { daemons: Daemons; onUse?: () =>
                 Use
               </button>
             )}
-            {inUse || isThisComputer(address) ? null : (
+            {inUse || stays ? null : (
               <button
                 type="button"
                 className="button"

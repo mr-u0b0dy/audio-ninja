@@ -7,6 +7,7 @@ import { SkipButton } from '../player/SkipButton';
 import { UpNext } from '../player/UpNext';
 import { VolumeSlider } from '../player/VolumeSlider';
 import { describeFormat } from '../player/format';
+import { usePlayKey } from '../player/usePlayKey';
 import { usePlayer } from '../player/usePlayer';
 import { LiveRoomPlan } from '../room/LiveRoomPlan';
 import { href } from '../shell/router';
@@ -16,6 +17,7 @@ import './now-playing.css';
 /** What is playing and the room lit up by it. */
 export function NowPlaying() {
   const player = usePlayer();
+  usePlayKey(player);
   const { now, volume, problem, dismiss } = player;
   const format = useDaemonState((s) =>
     describeFormat(s.transport, s.layout?.speakers, s.config?.processing.binaural ?? false),

@@ -118,7 +118,7 @@ Feature requests are welcome! Please:
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
 - The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
-- The desktop app's Rust code (`crates/gui`) isn't compiled in CI, only checked for formatting. Its UI (`crates/gui/ui/`) has the UI job. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
+- The desktop app's Rust code (`crates/gui`) isn't compiled in CI, only checked for formatting. Its UI (`crates/gui/ui/`) has the UI job. The Test job compiles the daemon without the UI, so it checks how the daemon serves files but not the real ones; the nightly release build includes them. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
 
 `main` is protected by the `protected` ruleset:
 
@@ -161,7 +161,7 @@ This needs `clang-cl` and `llvm-lib` for the few C build scripts (set `CC_x86_64
 **Workspace Structure**
 - Core library code goes in `crates/core/src/`
 - Daemon service code in `crates/daemon/src/`
-- GUI client code in `crates/gui/src/`
+- The app's UI in `crates/gui/ui/src/`, its desktop window in `crates/gui/src/`
 - Shared dependencies defined in workspace root `Cargo.toml`
 - Examples in `crates/core/examples/`
 - Tests in `crates/core/tests/` (integration) or alongside code (unit)
@@ -367,9 +367,9 @@ audio-ninja/
 │   │   │   ├── api.rs     # REST API handlers
 │   │   │   └── engine.rs  # State management
 │   │   └── tests/         # API tests
-│   ├── gui/               # Desktop GUI
-│   │   ├── src/           # Tauri backend
-│   │   └── public/        # HTML/JS/CSS
+│   ├── gui/               # The app
+│   │   ├── src/           # Desktop window (Tauri)
+│   │   └── ui/            # The UI, for the desktop and browsers (React, TypeScript)
 │   └── cli/               # Command-line interface
 │       ├── src/
 │       │   └── main.rs    # CLI implementation
@@ -402,14 +402,14 @@ cargo test --workspace
 # Lint and fix
 cargo clippy --workspace --fix
 
-# Run daemon
-cargo run -p audio-ninja-daemon --release
+# Build the app, and run the daemon that serves it on http://localhost:8080
+make run-daemon
 
 # Run CLI
 cargo run -p audio-ninja-cli --release -- status
 
-# Run GUI
-cargo run -p audio-ninja-gui --release
+# Run the desktop app
+make run-gui
 ```
 
 ## Review Process

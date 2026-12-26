@@ -86,7 +86,7 @@
 <!-- Any additional context or concerns -->
 
 ## Screenshots/Videos (if applicable)
-<!-- For GUI changes, include screenshots -->
+<!-- For changes to the app, include screenshots -->
 
 ---
 

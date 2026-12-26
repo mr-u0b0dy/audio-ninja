@@ -68,11 +68,10 @@ docs-site/src/
 │   ├── configuration.md      # Daemon configuration guide
 │   ├── cli-tui.md            # CLI and TUI usage guide
 │   ├── tui.md                # Terminal UI detailed guide
-│   └── gui-quick-reference.md # GUI quick reference
-├── design/                   # GUI design and implementation
+│   └── gui-quick-reference.md # The app
+├── design/                   # Design of the app
 │   ├── README.md             # Design overview
-│   ├── design-system.md      # Magma Orange design system
-│   └── phase2-tasks.md       # 43 Phase 2 implementation tasks
+│   └── ui-spec.md            # Colours, views, components, accessibility
 ├── spatial/                  # Spatial audio processing
 │   ├── overview.md           # 3D spatial audio overview
 │   ├── vbap.md               # VBAP (Vector Base Amplitude Panning)
