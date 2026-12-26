@@ -164,3 +164,70 @@ fn test_clock_estimator_takes_any_sample() {
         }
     }
 }
+
+/// Everything an AirPlay sender can send, through the state it reaches.
+#[test]
+fn test_airplay_parsers_never_panic() {
+    use audio_ninja::receiver::raop::buffer::PacketBuffer;
+    use audio_ninja::receiver::raop::packets::{self, sender, Control, Sync};
+    use audio_ninja::receiver::raop::timeline::Timeline;
+    use audio_ninja::receiver::raop::{dmap, rtsp, sdp};
+
+    let sdp_text = b"v=0\r\ni=x\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\n\
+        a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n";
+    run("airplay sdp", &[sdp_text.to_vec()], 300, |b| {
+        let _ = sdp::parse(b);
+    });
+    let mut request = b"SETUP rtsp://a/1 RTSP/1.0\r\nCSeq: 1\r\nRTP-Info: seq=1;rtptime=2\r\n\
+        Transport: RTP/AVP/UDP;control_port=1;timing_port=2\r\nContent-Length: 9\r\n\r\n"
+        .to_vec();
+    request.extend(b"volume: 1");
+    run("airplay rtsp", &[request], 400, |b| {
+        if let Ok(Some((r, used))) = rtsp::parse(b) {
+            assert!(used <= b.len());
+            let _ = (r.rtp_info(), r.content_type(), rtsp::parameters(&r.body));
+            let _ = r.header("Transport").and_then(rtsp::parse_transport);
+        }
+    });
+    let track = dmap::item(b"mlit", &dmap::item(b"minm", b"Song"));
+    run("airplay dmap", &[track], 200, |b| {
+        let _ = dmap::read_track(b);
+    });
+
+    let sync = Sync {
+        heard: 1,
+        ntp: 2 << 32,
+        next: 3,
+    };
+    let audio = sender::audio(1, 352, true, &[1; 8]);
+    let valid = [
+        audio.clone(),
+        sender::resent(&audio),
+        sender::sync(sync, false),
+        sender::timing_reply(&packets::timing_request(5), 6).unwrap(),
+    ];
+    let mut buffer = PacketBuffer::new(352);
+    let mut timeline = Timeline::new(44_100);
+    let mut now = 0i64;
+    run("airplay packets", &valid, 64, |b| {
+        now += 1_000_000;
+        let audio = match packets::parse_control(b) {
+            Some(Control::Resent(a)) => Some(a),
+            Some(Control::Sync(s)) => {
+                timeline.on_sync(&s, now);
+                None
+            }
+            None => packets::parse_audio(b),
+        };
+        if let Some(a) = audio {
+            buffer.insert(a.seq, a.rtp_time, a.payload, now / 1_000_000);
+            timeline.on_audio(a.rtp_time, now);
+        }
+        timeline.request(now);
+        if let Some(r) = packets::parse_timing(b) {
+            timeline.on_reply(&r, now);
+        }
+        let _ = buffer.ask(now / 1_000_000);
+        let _ = buffer.pop(|t| timeline.heard_at(t).is_some_and(|at| at <= now));
+    });
+}
