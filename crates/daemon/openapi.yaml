@@ -1871,7 +1871,8 @@ paths:
       description: >
         Receivers are off until turned on. Each listens on a port of its own
         for devices on the local network, without the API token; the API is
-        not on that port.
+        not on that port. `snapcast` does not listen: it connects to a
+        Snapcast server.
       tags: [Receivers]
       responses:
         '200':
@@ -1903,7 +1904,7 @@ paths:
       - name: id
         in: path
         required: true
-        description: "`dlna` or `airplay`"
+        description: "`dlna`, `airplay`, `snapcast` or `sendspin`"
         schema:
           type: string
     get:
@@ -1921,8 +1922,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
     post:
-      summary: Turn a receiver on or off, or change its name or port (saved)
-      description: A new name or port restarts it, which stops what it plays.
+      summary: Turn a receiver on or off, or change its name, port or server (saved)
+      description: A new name, port or server restarts it, which stops what it plays.
       tags: [Receivers]
       requestBody:
         required: true
@@ -1941,6 +1942,13 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 65535
+                  description: The port it listens on; for `snapcast` the server's
+                server:
+                  type: string
+                  description: >
+                    Only for `snapcast`: the server to play from, `host` or
+                    `host:port`. Empty looks for one on the network.
+                  example: 192.168.1.5
       responses:
         '200':
           description: The receiver
@@ -1948,7 +1956,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Receiver' }
         '400':
-          description: Bad name or port
+          description: Bad name, port or server
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -3944,11 +3952,21 @@ components:
           type: string
           description: Where it listens, while it runs
           example: 0.0.0.0:49210
+        server:
+          type: string
+          description: >
+            The server `snapcast` is set to play from; absent when it looks
+            for one on the network
+          example: 192.168.1.5
+        connected_to:
+          type: string
+          description: The server that `snapcast` is connected to now
+          example: 192.168.1.5:1704
         warning:
           type: string
           description: >
-            Why apps may not find it, though it runs, or why the last sender
-            could not play
+            Why apps may not find it, though it runs, why the last sender
+            could not play, or why it is not connected to its server
         last_error:
           type: string
           description: Why it could not start

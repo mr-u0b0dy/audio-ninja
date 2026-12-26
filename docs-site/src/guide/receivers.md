@@ -1,8 +1,9 @@
 # Play from your phone (DLNA and AirPlay)
 
 Music apps and computers can play to Audio Ninja like to any other speaker on the network,
-and the music plays on your whole layout. Audio Ninja is then a **receiver**. There are two so
-far; Spotify Connect and Snapcast input are planned.
+and the music plays on your whole layout. Audio Ninja is then a **receiver**. This page is
+about the two for phones and computers. For Music Assistant and Snapcast, see
+[Play from Music Assistant or Snapcast](music-servers.md). Spotify Connect is planned.
 
 | Receiver | For |
 |----------|-----|

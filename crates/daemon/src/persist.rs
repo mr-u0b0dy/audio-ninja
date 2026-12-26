@@ -417,6 +417,23 @@ mod tests {
                 ..Default::default()
             },
         );
+        // Before the Snapcast and Sendspin receivers, there was no `server`.
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("server"), "{text}");
+        for (id, server, last_server) in [
+            ("snapcast", Some("music.local:1704"), None),
+            ("sendspin", None, Some("uYfD")),
+        ] {
+            cfg.receivers.each.insert(
+                id.into(),
+                ReceiverConfig {
+                    server: server.map(Into::into),
+                    last_server: last_server.map(Into::into),
+                    ..Default::default()
+                },
+            );
+        }
         store.save(&cfg).unwrap();
         assert_eq!(store.load().unwrap().unwrap().receivers, cfg.receivers);
         let text = std::fs::read_to_string(store.path()).unwrap();

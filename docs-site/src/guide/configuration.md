@@ -31,7 +31,7 @@ audio-ninja-daemon [OPTIONS]
       --aes67-ptp-domain <N>   PTP domain [default: 0]
       --aes67-ttl <N>          Multicast TTL of the stream [default: 32]
       --no-sap                 Don't announce the AES67 stream with SAP
-      --no-mdns                No mDNS: no announcements (AirPlay senders can't find it), no search for Sendspin players
+      --no-mdns                No mDNS: no announcements (AirPlay senders and Sendspin servers can't find it), no search for Sendspin players or a Snapcast server
       --config <FILE>          Where the setup is kept [default: see below]
       --no-config              Neither read nor save the setup
 ```
@@ -225,6 +225,17 @@ name = "Living room"
 identity = "119da4f2-d32d-46d7-b87a-1654e88e3f2d"
 
 [receivers.airplay]
+enabled = false
+
+# See Play from Music Assistant or Snapcast. Without `server`, the first
+# Snapcast server on the network is used.
+[receivers.snapcast]
+enabled = true
+server = "192.168.1.5"
+
+# The daemon keeps `last_server`: the Sendspin server that played last goes
+# first when two want to play.
+[receivers.sendspin]
 enabled = false
 
 # Network speakers and Snapcast clients that get FLAC or Opus; the others

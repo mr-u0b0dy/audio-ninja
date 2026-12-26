@@ -89,7 +89,8 @@ enum Commands {
     #[command(subcommand)]
     Dlna(dlna::DlnaCommands),
 
-    /// Let phones and apps play to Audio Ninja (DLNA/UPnP)
+    /// Let phones, apps and music servers play to Audio Ninja (DLNA/UPnP,
+    /// AirPlay 1, Snapcast, Sendspin)
     #[command(subcommand)]
     Receivers(receivers::ReceiverCommands),
 

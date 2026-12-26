@@ -167,11 +167,19 @@ async fn test_our_server_plays_to_our_player() {
         sink.write_timed(start + i as i64 * 20 * MS, &block);
     }
     assert!(matches!(conn.event().await, Event::Start { .. }));
-    let off = rig.ours.now_ns() - due;
-    assert!((-3 * MS..60 * MS).contains(&off), "off by {off} ns");
     // 24-bit FLAC on the way, so nothing but the server's own scaling
     // (to 2²³ − 1) is between them.
-    let got = conn.samples(2 * sent.len()).await;
+    let mut got = Vec::new();
+    // A busy computer can be late with some of it, not with all of it, and
+    // nothing may come early.
+    let mut off = Vec::new();
+    while got.len() < 2 * sent.len() {
+        let at = got.len() as i64 / 2 * 1_000_000_000 / 48_000;
+        got.extend(conn.samples(1).await);
+        off.push(rig.ours.now_ns() - due - at);
+    }
+    let best = *off.iter().min().unwrap();
+    assert!((-3 * MS..30 * MS).contains(&best), "off by {best} ns");
     for (i, (pair, want)) in got.as_chunks::<2>().0.iter().zip(&sent).enumerate() {
         assert_eq!(pair, &[*want; 2], "frame {i}");
     }

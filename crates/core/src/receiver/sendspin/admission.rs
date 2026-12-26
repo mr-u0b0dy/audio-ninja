@@ -17,7 +17,7 @@ struct Admitted {
     ended: watch::Receiver<()>,
 }
 
-/// A connection's own ends of [`Admitted`].
+/// A connection's own ends of what was admitted.
 pub struct Ticket {
     pub conn: u64,
     pub server_id: String,

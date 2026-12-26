@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `audio-ninja receivers`: let phones and apps play to Audio Ninja.
+//! `audio-ninja receivers`: let phones, apps and music servers play to Audio
+//! Ninja.
 
 use anyhow::Result;
 use clap::{Subcommand, ValueEnum};
@@ -35,18 +36,24 @@ pub enum ReceiverCommands {
     },
     /// Turn a receiver on: apps on the local network can then play to it
     Enable {
-        /// Receiver: `dlna` or `airplay`
+        /// Receiver: `dlna`, `airplay`, `snapcast` or `sendspin` (Music
+        /// Assistant)
         receiver: String,
         /// Name the apps show
         #[arg(long)]
         name: Option<String>,
-        /// Port it listens on
+        /// Port it listens on; for `snapcast`, the server's port
         #[arg(long)]
         port: Option<u16>,
+        /// For `snapcast`: the server to play from, HOST or HOST:PORT
+        /// [default: the first one found on the network]. "" looks for one
+        /// again
+        #[arg(long)]
+        server: Option<String>,
     },
     /// Turn a receiver off
     Disable {
-        /// Receiver: `dlna` or `airplay`
+        /// Receiver: `dlna`, `airplay`, `snapcast` or `sendspin`
         receiver: String,
     },
     /// What happens when a sender starts while something is playing
@@ -62,12 +69,37 @@ fn state_label(r: &Value) -> String {
         "error" => "not running".to_string(),
         other => other.to_string(),
     };
+    if let Some(to) = r["connected_to"].as_str() {
+        s.push_str(&format!(", connected to {to}"));
+    }
     for k in ["last_error", "warning"] {
         if let Some(e) = r[k].as_str() {
             s.push_str(&format!(" ({e})"));
         }
     }
     s
+}
+
+/// What to say once a receiver is on.
+fn on_message(r: &Value) -> String {
+    let label = r["label"].as_str().unwrap_or("The receiver");
+    let name = r["name"].as_str().unwrap_or("?");
+    if r["id"] == "snapcast" {
+        let from = match r["server"].as_str() {
+            Some(s) => format!("the server at {s}"),
+            None => "the first Snapcast server found on your network".to_string(),
+        };
+        return format!(
+            "{label} is on. It plays what {from} sends, and is called \"{name}\" there.\n\
+             `audio-ninja receivers list` shows whether it is connected."
+        );
+    }
+    format!(
+        "{label} is on. Apps on your network show it as \"{name}\" (port {}).\n\
+         Any device on the local network can play to it, without a password. \
+         The API stays as it was.",
+        r["port"]
+    )
 }
 
 fn print_list(v: &Value) {
@@ -111,6 +143,7 @@ pub async fn receivers(client: &ApiClient, cmd: ReceiverCommands) -> Result<()> 
             receiver,
             name,
             port,
+            server,
         } => {
             let mut body = json!({ "enabled": true });
             if let Some(n) = name {
@@ -119,20 +152,15 @@ pub async fn receivers(client: &ApiClient, cmd: ReceiverCommands) -> Result<()> 
             if let Some(p) = port {
                 body["port"] = json!(p);
             }
+            if let Some(s) = server {
+                body["server"] = json!(s);
+            }
             let r = client
                 .post(&format!("/receivers/{receiver}"), Some(body))
                 .await?;
-            println!(
-                "{} is on. Apps on your network show it as \"{}\" (port {}).",
-                r["label"].as_str().unwrap_or("The receiver"),
-                r["name"].as_str().unwrap_or("?"),
-                r["port"]
-            );
-            println!(
-                "Any device on the local network can play to it, without a password. \
-                 The API stays as it was."
-            );
-            if let Some(w) = r["warning"].as_str() {
+            println!("{}", on_message(&r));
+            // Just turned on, a Snapcast client is still connecting.
+            if let Some(w) = r["warning"].as_str().filter(|_| r["id"] != "snapcast") {
                 println!("Warning: {w}");
             }
         }
@@ -177,6 +205,22 @@ mod tests {
             label(json!({"state": "waiting", "warning": "not announced"})),
             "on, nobody is sending (not announced)"
         );
+        assert_eq!(
+            label(json!({"state": "active", "connected_to": "192.168.1.5:1704"})),
+            "playing, connected to 192.168.1.5:1704"
+        );
+    }
+
+    #[test]
+    fn test_what_turning_on_says() {
+        let r = json!({"id": "sendspin", "label": "Sendspin", "name": "Den", "port": 8928});
+        assert!(on_message(&r).contains("show it as \"Den\" (port 8928)"));
+        assert!(on_message(&r).contains("without a password"));
+        let r = json!({"id": "snapcast", "label": "Snapcast", "name": "Den", "port": 1704});
+        assert!(on_message(&r).contains("first Snapcast server found"));
+        let mut r = r;
+        r["server"] = json!("music.local");
+        assert!(on_message(&r).contains("the server at music.local"));
     }
 
     #[test]

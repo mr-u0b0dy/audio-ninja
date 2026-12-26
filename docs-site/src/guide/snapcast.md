@@ -4,6 +4,9 @@ Audio Ninja can act as a Snapcast server. Each speaker running a Snapcast client
 (`snapclient` on a Raspberry Pi or a Linux box, or one of the ESP32 ports) plays one
 channel of your layout, next to whatever is wired to the computer itself.
 
+To play *from* a Snapcast server instead, see
+[Play from Music Assistant or Snapcast](music-servers.md).
+
 ## Start the server
 
 ```bash

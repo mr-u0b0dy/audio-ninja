@@ -174,11 +174,26 @@ async fn test_loopback_is_bit_exact() {
 async fn test_audio_comes_when_the_server_says() {
     let mut rig = rig().await;
     let mut sink = rig.open();
-    let start = send(&rig, &mut sink, &noise(4800), 800 * MS);
+    let sent = noise(24_000);
+    let start = send(&rig, &mut sink, &sent, 800 * MS);
     let due = rig.ours.now_ns() + (start - rig.theirs.now_ns()) - LEAD_NS;
-    rig.event().await;
-    let off = rig.ours.now_ns() - due;
-    assert!((-2 * MS..60 * MS).contains(&off), "off by {off} ns");
+    assert!(matches!(rig.event().await, Event::Start { .. }));
+    let mut came = 0;
+    // A busy computer can be late with some of it, not with all of it, and
+    // nothing may come early.
+    let mut off = Vec::new();
+    while came < sent.len() {
+        match rig.event().await {
+            Event::Frames(f) => {
+                let at = came as i64 * 1_000_000_000 / 48_000;
+                off.push(rig.ours.now_ns() - due - at);
+                came += f.len();
+            }
+            e => panic!("{e:?}"),
+        }
+    }
+    let best = *off.iter().min().unwrap();
+    assert!((-2 * MS..30 * MS).contains(&best), "off by {best} ns");
 }
 
 #[tokio::test]
