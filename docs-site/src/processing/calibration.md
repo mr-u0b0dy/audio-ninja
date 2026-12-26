@@ -109,9 +109,12 @@ placeholders (stdin and stdout): set them to your own devices before running it.
   microphone moved, during the run. Measure again.
 - **Delays are relative.** The farthest speaker gets 0 ms. Network speakers (Snapcast) have
   their own buffering; the measurement includes it, so the delays already compensate for it.
-- **Automatic wiring on 7.1.** From the command line, `apply` and `export`
-  wire the speakers in the order of the layout. With an 8-channel output and a 7.1 layout that swaps
-  sides and backs. Use the app, or wire the speakers yourself first.
+- **Automatic wiring.** `apply` writes down the wiring that plays now, with every speaker on the
+  channel it was measured on, and adds the corrections. Speakers the output has no channel for get
+  no route: they stay silent, and the others stop playing their part.
+- **Calibrated a 7.1 layout from the command line before this was fixed?** `apply` and `export`
+  could swap the sides and backs. If you hadn't wired the speakers yourself, run
+  `audio-ninja routing auto`, then calibrate and apply again.
 - **One listening position.** Averaging several microphone positions, target curves, and
   subwoofer crossover or phase tuning are not built yet.
 - The engine runs the PEQ as biquads in the router: about 5 multiplications per band per sample.

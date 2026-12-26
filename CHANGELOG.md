@@ -309,6 +309,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Calibrating a 7.1 room could swap the side and rear speakers**: with automatic wiring,
+  `audio-ninja calibration apply` and `export` (and `POST /calibration/apply`,
+  `GET /calibration/export`) put the speakers on the output's channels in the order of the layout,
+  not on the ones they play on. The same moved the subwoofer of a 2.1 layout on a 5.1 output. **If
+  you applied such a calibration, run `audio-ninja routing auto`, then calibrate and apply again**; an
+  exported CamillaDSP file needs exporting again. Tested with simulated outputs only.
 - **IAMF files with a binaural track** played the right channel on the left and nothing on the
   right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:
