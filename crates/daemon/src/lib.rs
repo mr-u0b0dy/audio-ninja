@@ -9,6 +9,7 @@ pub mod audio_engine;
 pub mod auth;
 pub mod bass;
 pub mod calibrate;
+pub mod cast;
 pub mod dlna;
 pub mod engine;
 pub mod events;
@@ -230,6 +231,9 @@ impl AppState {
             handle.warn(w);
         }
         for w in dlna::restore(&cfg.dlna) {
+            handle.warn(w);
+        }
+        for w in cast::restore(&cfg.cast) {
             handle.warn(w);
         }
         if !cfg.zones.is_empty() {

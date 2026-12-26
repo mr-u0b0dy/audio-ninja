@@ -187,7 +187,7 @@ pub async fn delete_stream(
 pub struct ZonesBody {
     pub zones: Vec<String>,
     /// Zones that may not play, and why (a DLNA renderer that cannot reach
-    /// the daemon, or has not been seen lately).
+    /// the daemon, or a Cast device that has not been seen lately).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
@@ -196,10 +196,9 @@ pub struct ZonesBody {
 pub async fn get_zones(State(state): State<AppState>) -> Json<ZonesBody> {
     let audio = state.engine.read().await.audio();
     let zones = audio.snapshot().zones;
-    Json(ZonesBody {
-        warnings: crate::dlna::zone_warnings(&zones),
-        zones,
-    })
+    let mut warnings = crate::dlna::zone_warnings(&zones);
+    warnings.extend(crate::cast::zone_warnings(&zones));
+    Json(ZonesBody { zones, warnings })
 }
 
 /// POST /api/v1/zones - Replace the stereo-zone sinks
@@ -209,15 +208,33 @@ pub async fn set_zones(
 ) -> Result<Json<ZonesBody>, ApiError> {
     hub(&state).await;
     let audio = state.engine.read().await.audio();
+    let before = audio.snapshot().zones;
     let zones = req.zones.clone();
     run(move || audio.set_zones(zones)).await?;
+    crate::cast::zones_added(&before, &req.zones);
     state
         .remember(move |cfg| {
             crate::dlna::remember_zones(cfg, &req.zones);
+            crate::cast::remember_zones(cfg, &req.zones);
             cfg.zones = req.zones;
         })
         .await;
     Ok(get_zones(State(state)).await)
+}
+
+/// Close and open the zone `id`, which gives its sink a new buffering.
+pub(crate) async fn reopen_zone(state: &AppState, id: &str) -> Result<(), ApiError> {
+    let audio = state.engine.read().await.audio();
+    let zones = audio.snapshot().zones;
+    if !zones.iter().any(|z| z == id) {
+        return Ok(());
+    }
+    let without: Vec<String> = zones.iter().filter(|z| *z != id).cloned().collect();
+    run(move || {
+        audio.set_zones(without)?;
+        audio.set_zones(zones)
+    })
+    .await
 }
 
 async fn run(
