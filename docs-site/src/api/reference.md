@@ -785,6 +785,11 @@ auto routing, each layout speaker is first routed to the same channel of the out
 **Response:** `200 OK` with the routing (as `GET /routing`). `409` if no calibration has finished
 or a measured speaker has no route.
 
+#### `GET /calibration/export`
+The last result as a CamillaDSP configuration (`application/yaml`), for the speakers that play on
+one output: `?sink=<id>`, or the one most measured speakers play on. `404` if no speaker plays on
+that output, `409` as for `apply`.
+
 #### `POST /calibration/cancel`
 Stops a running calibration and silences the speakers. **Response:** `200 OK` with the status,
 `409` if none is running.

@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Sound and Calibrate views (roadmap J7)**: the new app sets how everything sounds and measures the
+  room. **Sound** has a listening mode (Music, Movie, Night, Clear dialogue) and the steps behind it:
+  the mix of an IAMF file, compression and loudness, how stereo spreads, headroom, headphones, and
+  what the room correction does, with the live peak. **Calibrate** goes from the microphone to the
+  result: which speaker plays now, each one's delay, level, EQ and response before and after, then
+  apply it or export it for CamillaDSP. With automatic wiring it keeps every speaker on the channel
+  it plays on. The live loudness, the microphone's level and the noise floor are not shown, because
+  the daemon doesn't measure them yet. Tested with a simulated microphone and outputs only.
 - **Bass management (roadmap L4)**: make a speaker *small* and its bass below a crossover (80 Hz, or 40
   to 250) goes to the subwoofers, with a 4th-order Linkwitz-Riley crossover that sums flat. Up to four
   subwoofers share the bass, each with its own level and delay from its wiring, which calibration

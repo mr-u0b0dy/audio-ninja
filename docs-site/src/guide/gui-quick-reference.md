@@ -22,6 +22,9 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 - **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
 - **Room**: your speakers, what each one plays on, the stereo zones, and the
   [layout editor](#the-layout-editor).
+- **Sound**: a listening mode, and each step the sound goes through. See
+  [The Sound view](#the-sound-view).
+- **Calibrate**: measure the room with a microphone and correct it.
 - **Theme**: Light, Dark or System, in Settings.
 - **Daemons**: the dot at the bottom of the rail (top of **More** in a narrow window) says whether
   the app is connected. Click it to choose another daemon or add one.

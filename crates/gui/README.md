@@ -27,7 +27,7 @@ The app is being rebuilt as one React + Vite + TypeScript frontend for the deskt
 daemon-served web UI and Android (roadmap track J, design in
 `docs-site/src/design/ui-spec.md`). It lives in `ui/` and is built into `ui/dist/`, which the
 desktop app embeds. It has the shell (navigation, mini player, themes, daemon picker, pairing),
-Now playing, Sources and Room; the other screens follow in J7 and J8. The old page in `public/`
+Now playing, Sources, Room, Sound and Calibrate; the other screens follow in J8. The old page in `public/`
 still runs in a browser (`docs-site/src/guide/gui-quick-reference.md`) until J9 retires it.
 
 It needs Node.js 22.12 or newer. From the repository root:
@@ -77,6 +77,10 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
 - **Sources** (`ui/src/views/sources/`): one file per section. What the live state doesn't carry
   (the library, the inputs) is read with `useRead`. Uploads belong to an `Uploader` outside React,
   so they go on when another view opens. `desktop.ts` is the only place that knows about Tauri.
+- **Sound and Calibrate**: `ui/src/sound/` and `ui/src/calibration/` have the rules (modes, targets,
+  whose turn it is, the EQ curve) in plain TypeScript, `ui/src/views/sound/` and
+  `ui/src/views/calibrate/` the screens. A listening mode is only a name for a loudness target and a
+  compression preset: nothing stores it. `useProcessing` is how to change any sound setting.
 - **The shell** (`ui/src/shell/`): the frame around every screen.
   - Each screen is one file in `ui/src/views/`, wrapped in `<View title="...">`. Build it there,
     with its own folder and CSS file beside it if it grows; the shell needs no change.
