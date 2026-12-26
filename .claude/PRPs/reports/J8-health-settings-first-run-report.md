@@ -52,6 +52,8 @@ the report saved and searched for private data.
 - **Theme** keeps J3's "Light, Dark, System" (spec) and not "Match system" (mockup).
 - **Outputs, receivers and the music library** have no mockup in Settings: the spec and D7 ask for
   them. Folders are typed; a folder dialog on the desktop could come later.
+- **Receivers have a switch in Sources (J5) too**, with the same words. Name, port and the takeover
+  rule are only in Settings.
 - **The first setup opens only from the home view**, so a link to another view still works, and it can
   be skipped, which the mockup doesn't show.
 - **8 channels suggest 5.1**, as in the mockup: such an output is most often a receiver.
@@ -70,6 +72,9 @@ the report saved and searched for private data.
 - **E1, A6**: a file each in `views/settings/`.
 - **J9**: in the web UI "Nothing answers on this computer" must not show: the page came from a daemon.
 - **J10**: the first setup needs a daemon without a layout (`--config` with a new file).
+
+- **Deleting one sent file** (from J5's list) isn't in Settings: they are deleted by themselves, and
+  `audio-ninja library delete` removes one now.
 
 ## Licences of new dependencies
 

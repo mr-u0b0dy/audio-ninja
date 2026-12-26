@@ -200,3 +200,36 @@
 .settings__add .settings__field {
   flex: 1 1 200px;
 }
+
+.settings__add .settings__field--short {
+  flex: 0 1 90px;
+}
+
+.settings__more {
+  width: 100%;
+  padding: var(--space-2) 0 var(--space-3);
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.settings__more summary {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--text-13);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.settings__more .settings__hint {
+  padding-top: var(--space-2);
+}
+
+.settings__limits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}

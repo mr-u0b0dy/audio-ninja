@@ -9,6 +9,7 @@ import type { DaemonConnection } from './api';
 import { KNOWN_STORAGE_KEY } from './daemons/known';
 import { FIRST_RUN_STORAGE_KEY } from './first-run/seen';
 import { MockDaemon } from './test/mockDaemon';
+import { addSources } from './test/sources';
 import { setWidth } from './test/viewport';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -19,7 +20,7 @@ let daemon: MockDaemon;
 const user = userEvent.setup();
 
 beforeEach(() => {
-  daemon = new MockDaemon();
+  daemon = addSources(new MockDaemon());
   window.localStorage.clear();
   window.location.hash = '';
 });
@@ -231,16 +232,20 @@ describe('the keyboard', () => {
   it('reaches everything in visual order on a computer', async () => {
     play();
     await open('#/settings');
-    await screen.findByRole('button', { name: 'Try again' });
-    expect(await walk(17)).toEqual([
+    await screen.findByRole('textbox', { name: 'Largest file' });
+    expect(await walk(21)).toEqual([
       'Skip to content',
       ...VIEWS,
       'This computer, connected. Choose a daemon',
       'Add a daemon',
       'system',
       'Look again',
-      // This daemon has no music library to show.
-      'Try again',
+      // The music library: a folder to add, whether files may be sent, for how long, how large.
+      '',
+      'on',
+      'After 7 daysAfter 30 daysAfter 90 daysOnly when space runs out',
+      '500 MB',
+      '5000 MB',
       'Set up the speakers again',
       'Pause',
       'Tidal LinesFLAC file',

@@ -28,7 +28,7 @@ model of Brown and Duda, 1998):
   +6 dB for sound arriving straight into the ear and cuts them down to −20 dB from the
   far side.
 
-Virtual speaker directions, by the file's channel count:
+Virtual speaker directions of the usual channel orders:
 
 | Channels | Virtual speakers |
 |---|---|
@@ -40,8 +40,12 @@ Virtual speaker directions, by the file's channel count:
 | 6 (5.1) | L, R, C, LFE, surrounds at ±110° |
 | 8 (7.1) | L, R, C, LFE, backs at ±150°, sides at ±90° |
 
-The LFE goes to both ears at −6 dB. Other channel counts play from the centre. The
-limiter (`--headroom`) runs after the binaural mix.
+The channels of any other mix play from the place their label gives, such as 7.1.4 and the
+layouts IAMF files are rendered to. Channels with no known place play from the centre. The
+LFE goes to both ears at −6 dB. The limiter (`--headroom`) runs after the binaural mix.
+
+An IAMF mix made for headphones plays as it is
+(see [IAMF on headphones](../processing/iamf_decoder.md#headphones)).
 
 ## Limits
 

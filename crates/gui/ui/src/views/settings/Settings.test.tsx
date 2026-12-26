@@ -208,12 +208,12 @@ describe('Play from a phone', () => {
     expect(receivers.getByText(/any device on this network can play/)).toBeInTheDocument();
     const control = receivers.getByRole('switch', { name: 'DLNA / UPnP' });
     expect(control).not.toBeChecked();
-    expect(control).toHaveAccessibleDescription('Off. Apps would see it as “Living room”');
+    expect(control).toHaveAccessibleDescription('Off');
     await user.click(control);
     await waitFor(() => {
       expect(control).toBeChecked();
     });
-    expect(control).toHaveAccessibleDescription('On. Apps see it as “Living room”');
+    expect(control).toHaveAccessibleDescription('Ready');
     expect(room.sent).toEqual([['POST /receivers/dlna', { enabled: true }]]);
   });
 
@@ -222,14 +222,41 @@ describe('Play from a phone', () => {
       policy: 'last_wins',
       active: { receiver: 'dlna', sender: { address: '192.168.1.9', name: 'Pixel' }, track: {} },
       receivers: [
-        { ...dlna, enabled: true, state: 'active', warning: 'Port 1900 is taken' },
+        { ...dlna, enabled: true, state: 'active' },
         { ...dlna, id: 'x', label: 'Other', enabled: true, state: 'error', last_error: 'no port' },
       ],
     };
     open();
     const receivers = await section(title);
-    expect(receivers.getByText(/Playing from Pixel/)).toHaveTextContent('Port 1900 is taken');
-    expect(receivers.getByText('Can’t start: no port')).toBeInTheDocument();
+    expect(receivers.getByText('Playing now, from Pixel')).toBeInTheDocument();
+    expect(receivers.getByText('Couldn’t start: no port')).toBeInTheDocument();
+    // What this build doesn't have is in Sources, not here.
+    expect(receivers.queryByText(/isn’t in this build/)).not.toBeInTheDocument();
+  });
+
+  it('changes the name and the port, only when saved', async () => {
+    room.change('POST /receivers/dlna', (body) => {
+      const next: Schemas['Receiver'] = { ...dlna, ...(body as object) };
+      daemon.change('receivers', { receivers: [next] });
+      return { body: next };
+    });
+    open();
+    const receivers = await section(title);
+    await user.click(receivers.getByText('Name and port'));
+    const name = receivers.getByRole('textbox', { name: 'Name that apps show' });
+    const port = receivers.getByRole('textbox', { name: 'Port' });
+    const save = receivers.getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await user.clear(port);
+    await user.type(port, 'many');
+    expect(save).toBeDisabled();
+    await user.clear(port);
+    await user.type(port, '49210');
+    await user.clear(name);
+    await user.type(name, 'Den{Enter}');
+    await waitFor(() => {
+      expect(room.sent).toEqual([['POST /receivers/dlna', { name: 'Den' }]]);
+    });
   });
 
   it('sets who wins', async () => {
@@ -303,20 +330,30 @@ describe('Music library', () => {
     open();
     const music = await section(title);
     const uploads = music.getByRole('switch', { name: 'Take files sent from other devices' });
-    expect(uploads).toHaveAccessibleDescription('Up to 500 MB each. 3 kept now, 1.2 GB');
+    expect(uploads).toHaveAccessibleDescription('3 kept now, 1.2 GB');
     const keep = music.getByRole('combobox', { name: 'Delete sent files' });
     expect(keep).toHaveDisplayValue('After 30 days');
-    expect(keep).toHaveAccessibleDescription(/Past 5 GB together, the oldest go first/);
+    expect(keep).toHaveAccessibleDescription(/the oldest go first/);
     await user.selectOptions(keep, 'Only when space runs out');
     await waitFor(() => {
       expect(keep).toHaveDisplayValue('Only when space runs out');
+    });
+    const largest = music.getByRole('textbox', { name: 'Largest file' });
+    await user.clear(largest);
+    await user.type(largest, '900{Enter}');
+    await waitFor(() => {
+      expect(largest).toHaveValue('900 MB');
     });
     await user.click(uploads);
     await waitFor(() => {
       expect(uploads).not.toBeChecked();
     });
     expect(music.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(room.sent.map(([, body]) => body)).toEqual([{ keep_days: 0 }, { enabled: false }]);
+    expect(room.sent.map(([, body]) => body)).toEqual([
+      { keep_days: 0 },
+      { max_file_mb: 900 },
+      { enabled: false },
+    ]);
   });
 
   it('starts empty, and says why it cannot be read', async () => {

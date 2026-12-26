@@ -4,9 +4,10 @@ Browse the music that is on the daemon's computer from anywhere, play a track or
 folder, and send it a file from another computer, a phone or a web page.
 
 ::: warning Experimental
-The library is tested in simulation only. It has no screen in the app yet: that comes with
-the Sources and Settings screens. Until then, use the commands below or the
-[API](../api/reference.md#music-library).
+The library is tested in simulation only. The new app browses, plays and queues it and sends
+files, under [Sources](gui-quick-reference.md#sources). Its folders and the upload limits are in
+[Settings](gui-quick-reference.md#settings). The commands below and the
+[API](../api/reference.md#music-library) do the same.
 :::
 
 ## Add your music folders
@@ -50,6 +51,8 @@ A folder on a drive that isn't plugged in shows as not available and comes back 
 drive.
 
 ## Send a file to the daemon
+
+In the app, click **Open file** in **Sources**. From a terminal:
 
 ```bash
 audio-ninja library upload "Low Water.flac" --play

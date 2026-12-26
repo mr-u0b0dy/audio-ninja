@@ -19,8 +19,8 @@ audio-ninja transport play
 ```
 
 Without `--device`, the input chosen with `audio-ninja input select` is used, or else
-the system's default input. In the GUI, choose the device under **Sources → Input** and
-click **Play this input**.
+the system's default input. In the app, choose the device under **Sources → This computer** and
+click **Play this input**. (In the previous GUI it is under **Sources → Input**.)
 
 Loading a file afterwards replaces the input, and loading an input replaces the file.
 

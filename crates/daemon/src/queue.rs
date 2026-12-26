@@ -223,7 +223,7 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
         let a = audio.clone();
         tokio::task::spawn_blocking(move || match (source.library, source.file) {
             (Some(path), _) => a.load(library.track(&path).map_err(|e| e.to_string())?),
-            (None, file) => crate::engine::load_audio_file(&a, &file.unwrap_or_default()),
+            (None, file) => crate::engine::load_audio_file(&a, &file.unwrap_or_default(), None),
         })
         .await
         .map_err(|e| e.to_string())??;

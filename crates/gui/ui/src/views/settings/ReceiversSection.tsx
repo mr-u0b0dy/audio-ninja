@@ -1,6 +1,11 @@
+import { useId, useState } from 'react';
+import type { SubmitEvent } from 'react';
+
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
 import { useAction } from '../room/useAction';
+import type { Action } from '../room/useAction';
+import { receiverRows } from '../sources/receiverRows';
 import { Section, Switch } from './parts';
 
 const POLICIES: readonly { value: Schemas['TakeoverPolicy']; label: string }[] = [
@@ -8,7 +13,7 @@ const POLICIES: readonly { value: Schemas['TakeoverPolicy']; label: string }[] =
   { value: 'keep_playing', label: 'What plays goes on' },
 ];
 
-/** What phones and apps can play to. Off until turned on here (D3). */
+/** What phones and apps can play to: Sources has the switches too, the rest is only here. */
 export function ReceiversSection() {
   const store = useDaemonStore();
   const live = useDaemonState((s) => s.connection.phase === 'live');
@@ -24,23 +29,34 @@ export function ReceiversSection() {
         network can play to Audio Ninja and change the volume, without the code.
       </p>
       <div className="settings__rows">
-        {view.receivers.map((receiver) => (
-          <Switch
-            key={receiver.id}
-            label={receiver.label}
-            detail={<Detail receiver={receiver} sender={senderOf(view, receiver.id)} />}
-            checked={receiver.enabled}
-            disabled={!enabled}
-            onChange={(on) =>
-              void action.run(`turn ${receiver.label} ${on ? 'on' : 'off'}`, () =>
-                store.api.post('/receivers/{id}', {
-                  path: { id: receiver.id },
-                  body: { enabled: on },
-                }),
-              )
-            }
-          />
-        ))}
+        {receiverRows(view).map(({ id, label, on, detail, tone }) => {
+          const receiver = view.receivers.find((r) => r.id === id);
+          // The ways this build doesn't have are in Sources.
+          if (on === null || !receiver) return null;
+          return (
+            <div key={id}>
+              <Switch
+                label={label}
+                detail={
+                  tone === 'problem' ? <span className="settings__problem">{detail}</span> : detail
+                }
+                checked={on}
+                disabled={!enabled}
+                onChange={(next) =>
+                  void action.run(`turn ${label} ${next ? 'on' : 'off'}`, () =>
+                    store.api.post('/receivers/{id}', { path: { id }, body: { enabled: next } }),
+                  )
+                }
+              />
+              <NameAndPort
+                key={`${receiver.name} ${receiver.port}`}
+                receiver={receiver}
+                action={action}
+                enabled={enabled}
+              />
+            </div>
+          );
+        })}
       </div>
       <fieldset className="settings__choice">
         <legend>When something plays and someone else starts</legend>
@@ -65,21 +81,72 @@ export function ReceiversSection() {
   );
 }
 
-const senderOf = ({ active }: Schemas['ReceiversView'], id: string) =>
-  active?.receiver === id ? (active.sender.name ?? active.sender.address) : null;
+/** Changing them restarts the receiver, so nothing changes until they are saved. */
+function NameAndPort({
+  receiver,
+  action,
+  enabled,
+}: {
+  receiver: Schemas['Receiver'];
+  action: Action;
+  enabled: boolean;
+}) {
+  const store = useDaemonStore();
+  const id = useId();
+  const [name, setName] = useState(receiver.name);
+  const [port, setPort] = useState(String(receiver.port));
+  const changed = {
+    ...(name.trim() !== receiver.name ? { name: name.trim() } : {}),
+    ...(port.trim() !== String(receiver.port) ? { port: Number(port) } : {}),
+  };
+  const valid = name.trim() !== '' && /^\d+$/.test(port.trim()) && Number(port) <= 65_535;
 
-function Detail({ receiver, sender }: { receiver: Schemas['Receiver']; sender: string | null }) {
-  const { state, name, last_error, warning } = receiver;
-  if (state === 'error') {
-    return (
-      <span className="settings__problem">Can’t start: {last_error ?? 'no reason given'}</span>
+  function save(event: SubmitEvent) {
+    event.preventDefault();
+    void action.run(`change ${receiver.label}`, () =>
+      store.api.post('/receivers/{id}', { path: { id: receiver.id }, body: changed }),
     );
   }
-  if (state === 'off') return `Off. Apps would see it as “${name}”`;
+
   return (
-    <>
-      {state === 'active' && sender ? `Playing from ${sender}` : `On. Apps see it as “${name}”`}
-      {warning ? <span className="settings__problem">. {warning}</span> : null}
-    </>
+    <details className="settings__more">
+      <summary>
+        Name and port<span className="visually-hidden"> of {receiver.label}</span>
+      </summary>
+      <form className="settings__add" onSubmit={save}>
+        <div className="settings__field">
+          <label htmlFor={`${id}-name`}>Name that apps show</label>
+          <input
+            id={`${id}-name`}
+            value={name}
+            maxLength={64}
+            autoComplete="off"
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+          />
+        </div>
+        <div className="settings__field settings__field--short">
+          <label htmlFor={`${id}-port`}>Port</label>
+          <input
+            id={`${id}-port`}
+            value={port}
+            inputMode="numeric"
+            autoComplete="off"
+            onChange={(event) => {
+              setPort(event.target.value);
+            }}
+          />
+        </div>
+        <button
+          type="submit"
+          className="button"
+          disabled={!enabled || !valid || Object.keys(changed).length === 0}
+        >
+          Save
+        </button>
+      </form>
+      <p className="settings__hint">Saving restarts it, which stops what it plays.</p>
+    </details>
   );
 }
