@@ -5,6 +5,7 @@
 //! This module implements ITU-R BS.1770 loudness measurement and normalization,
 //! along with headroom management and Dynamic Range Control (DRC).
 
+use crate::layout::{Label, Layer};
 use crate::AudioBlock;
 
 /// Target loudness levels for different content types
@@ -415,6 +416,19 @@ fn channel_weights(channels: usize) -> Vec<f64> {
         .collect()
 }
 
+/// BS.1770-4 channel weight by position: 1.41 at ear level between 60° and
+/// 120° to a side, 0 for an LFE, 1 anywhere else.
+fn position_weight(label: &Label) -> f64 {
+    match label {
+        Label::Lfe(_) => 0.0,
+        Label::Position {
+            layer: Layer::Middle,
+            angle,
+        } if (60..=120).contains(&angle.abs()) => 1.41,
+        Label::Position { .. } => 1.0,
+    }
+}
+
 const ABSOLUTE_GATE_LUFS: f64 = -70.0;
 const RELATIVE_GATE_LU: f64 = -10.0;
 /// Histogram of block loudness for the integrated measurement: 0.1 LU bins
@@ -435,6 +449,7 @@ pub struct GatedLoudness {
     sample_rate: u32,
     filters: Vec<KWeighting>,
     weights: Vec<f64>,
+    labels: Vec<Label>,
     /// Weighted mean-square sums of the last four 100 ms steps.
     steps: [f64; 4],
     steps_seen: usize,
@@ -452,6 +467,7 @@ impl GatedLoudness {
             sample_rate,
             filters: Vec::new(),
             weights: Vec::new(),
+            labels: Vec::new(),
             steps: [0.0; 4],
             steps_seen: 0,
             acc: 0.0,
@@ -462,7 +478,27 @@ impl GatedLoudness {
     }
 
     pub fn reset(&mut self) {
-        *self = Self::new(self.sample_rate);
+        *self = Self {
+            labels: std::mem::take(&mut self.labels),
+            ..Self::new(self.sample_rate)
+        };
+    }
+
+    /// Weigh the channels by what they are. Without labels, or with a
+    /// different number of them, the channel count decides.
+    pub fn set_labels(&mut self, labels: &[Label]) {
+        if self.labels != labels {
+            self.labels = labels.to_vec();
+            self.weights = self.weights_for(self.filters.len());
+        }
+    }
+
+    fn weights_for(&self, channels: usize) -> Vec<f64> {
+        if self.labels.len() == channels {
+            self.labels.iter().map(position_weight).collect()
+        } else {
+            channel_weights(channels)
+        }
     }
 
     pub fn add(&mut self, block: &AudioBlock) {
@@ -471,7 +507,7 @@ impl GatedLoudness {
             self.filters = (0..channels)
                 .map(|_| KWeighting::new(self.sample_rate))
                 .collect();
-            self.weights = channel_weights(channels);
+            self.weights = self.weights_for(channels);
         }
         let frames = block.channels.iter().map(Vec::len).min().unwrap_or(0);
         for i in 0..frames {
@@ -559,6 +595,9 @@ pub struct LoudnessNormalizer {
     target: LoudnessTarget,
     sample_rate: u32,
     gain_db: f64,
+    /// The programme's integrated loudness, when its metadata says.
+    known: Option<f64>,
+    started: bool,
 }
 
 impl LoudnessNormalizer {
@@ -569,6 +608,24 @@ impl LoudnessNormalizer {
             target,
             sample_rate,
             gain_db: 0.0,
+            known: None,
+            started: false,
+        }
+    }
+
+    /// What the channels are, for the measurement's weights.
+    pub fn set_labels(&mut self, labels: &[Label]) {
+        self.meter.set_labels(labels);
+    }
+
+    /// Use the loudness the programme was measured at (LKFS) instead of
+    /// measuring it: the gain is right from the first sample. `None`
+    /// measures.
+    pub fn set_programme_loudness(&mut self, lkfs: Option<f32>) {
+        self.known = lkfs.map(f64::from);
+        if !self.started {
+            self.gain_db = 0.0;
+            self.gain_db = self.desired_db();
         }
     }
 
@@ -580,7 +637,7 @@ impl LoudnessNormalizer {
     }
 
     fn desired_db(&self) -> f64 {
-        match self.meter.integrated() {
+        match self.known.or_else(|| self.meter.integrated()) {
             Some(l) => (self.target.as_lufs() as f64 - l).clamp(-MAX_CUT_DB, MAX_BOOST_DB),
             None => self.gain_db,
         }
@@ -602,6 +659,7 @@ impl LoudnessNormalizer {
         if frames == 0 {
             return;
         }
+        self.started = true;
         self.meter.add(block);
         let desired = self.desired_db();
         let tau = if self.meter.gated_seconds() < SETTLE_SECONDS {
