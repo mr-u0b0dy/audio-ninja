@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Sound and Calibrate views (roadmap J7)**: the new app sets how everything sounds and measures the
+  room. **Sound** has a listening mode (Music, Movie, Night, Clear dialogue) and the steps behind it:
+  the mix of an IAMF file, compression and loudness, how stereo spreads, headroom, headphones, and
+  what the room correction does, with the live peak. **Calibrate** goes from the microphone to the
+  result: which speaker plays now, each one's delay, level, EQ and response before and after, then
+  apply it or export it for CamillaDSP. With automatic wiring it keeps every speaker on the channel
+  it plays on. The live loudness, the microphone's level and the noise floor are not shown, because
+  the daemon doesn't measure them yet. Tested with a simulated microphone and outputs only.
 - **Bluetooth speakers (roadmap C3)**: a Bluetooth output is now labelled as one and plays a stereo
   mix of the whole layout (a stereo zone), about 0.2 s behind the room. It can be one speaker of the
   layout instead, if you agree to the cost: everything else then plays about 200 ms later to stay in

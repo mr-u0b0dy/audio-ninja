@@ -9,7 +9,8 @@ import type { DaemonConnection } from '../api/connection';
 import type { TopicData } from '../api/events';
 import { DaemonStore } from '../api/store';
 
-type Reply = { status?: number; body?: unknown } | undefined;
+/** `text` is an answer that isn't JSON. */
+type Reply = { status?: number; body?: unknown; text?: string } | undefined;
 type Handler = (body: unknown, url?: URL) => Reply;
 
 export const ADDRESS = 'http://127.0.0.1:8080';
@@ -221,6 +222,7 @@ export class MockDaemon {
     }
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     const answer = this.answer(route, method, path, body, url) ?? { status: 404 };
+    if (answer.text !== undefined) return new Response(answer.text);
     return answer.body === undefined
       ? new Response(null, { status: answer.status ?? 200 })
       : Response.json(answer.body, { status: answer.status ?? 200 });

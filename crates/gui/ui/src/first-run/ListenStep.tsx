@@ -126,8 +126,8 @@ export function ListenStep() {
       </p>
       <h2>Fine-tune it later</h2>
       <p className="first-run__detail">
-        With a microphone, Audio Ninja can measure the level and delay of each speaker. That isn’t
-        part of this app yet; it will be under Calibrate. Until then, set them by ear in Room.
+        With a microphone, Audio Ninja can measure the level and delay of each speaker.{' '}
+        <a href={href('calibrate')}>Calibrate now</a>, or skip it: Calibrate is always there.
       </p>
       <div className="first-run__buttons">
         <a className="button button--main" href={href('first-run', 'play')}>

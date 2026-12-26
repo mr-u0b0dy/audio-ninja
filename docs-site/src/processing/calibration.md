@@ -44,14 +44,22 @@ A full 5.1 measurement with the default 3-second sweeps takes about 30 seconds.
 
 ## In the app
 
-Open **Calibration** (key <kbd>5</kbd>):
+Open **Calibrate**:
 
-1. Choose the microphone, or leave the system default. Turn the volume down for the first run.
-2. Press **Start measurement** and keep quiet. The progress line shows which speaker is playing.
-3. Check the **Corrections** table and each speaker's **Frequency response**. The second line in
-   the plot shows the response with the room EQ added.
-4. Press **Apply to routes**. **Show CamillaDSP config** gives the same corrections for
-   CamillaDSP.
+1. Choose the microphone, or leave the computer's usual input. It has to be plugged into the
+   daemon's computer. Untick speakers you don't want to measure; they keep their delay and level,
+   so they may not line up with the rest. **Tone length and level** has the two settings of the
+   sweep. Pause the music first.
+2. Press **Start measuring** and keep quiet. The view names the speaker that plays; the first one
+   plays again at the end. **Cancel** stops at once and changes nothing.
+3. Review the delay, level and EQ of each speaker. Press one to see its frequency response: dashed
+   as measured, solid with the EQ. Warnings stand on top.
+4. Press **Apply**. **Export for CamillaDSP** saves the same corrections as a file.
+
+If the speakers were wired automatically, Apply writes the wiring down as it is and adds the
+corrections. **Room → Wire automatically** goes back, and forgets them.
+
+The previous GUI has the same under **Calibration** (key <kbd>5</kbd>).
 
 ## From the command line
 
@@ -103,6 +111,9 @@ placeholders (stdin and stdout): set them to your own devices before running it.
   microphone moved, during the run. Measure again.
 - **Delays are relative.** The farthest speaker gets 0 ms. Network speakers (Snapcast) have
   their own buffering; the measurement includes it, so the delays already compensate for it.
+- **Automatic wiring on 7.1.** From the command line and the previous GUI, `apply` and `export`
+  wire the speakers in the order of the layout. With an 8-channel output and a 7.1 layout that swaps
+  sides and backs. Use the app, or wire the speakers yourself first.
 - **One listening position.** Averaging several microphone positions, target curves, and
   subwoofer crossover or phase tuning are not built yet.
 - The engine runs the PEQ as biquads in the router: about 5 multiplications per band per sample.

@@ -71,8 +71,10 @@ describe('the first setup', () => {
       ['POST /routing/test-tone', { speaker_id: 'FL' }],
       ['POST /routing/test-tone', { speaker_id: null }],
     ]);
-    // Calibrate isn't built yet, so nothing here leads to it.
-    expect(screen.queryByRole('link', { name: /Calibrate/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Calibrate now' })).toHaveAttribute(
+      'href',
+      '#/calibrate',
+    );
 
     await user.click(screen.getByRole('link', { name: 'Continue' }));
     await heading('Your speakers are ready');

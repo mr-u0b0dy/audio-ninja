@@ -1166,6 +1166,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calibration/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The corrections as a CamillaDSP configuration
+         * @description One filter per EQ band, trim and delay for the speakers that play on one output. The capture and playback devices in it are placeholders.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The output to export; the one most measured speakers play on by default */
+                    sink?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/yaml": string;
+                    };
+                };
+                /** @description No speaker is routed to this output */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No finished calibration, or a measured speaker has no route */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calibration/cancel": {
         parameters: {
             query?: never;

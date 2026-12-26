@@ -2,8 +2,7 @@
 
 ::: warning The app is being rebuilt
 On `main`, the desktop app opens the new app ([UI spec](../design/ui-spec.md)). It has
-[the parts below](#the-new-app); its last screens arrive over the next roadmap phases. The
-rest of this page describes the previous GUI, which still runs in a browser: see
+[the parts below](#the-new-app). The rest of this page describes the previous GUI, which still runs in a browser: see
 [Previewing in a browser](#previewing-in-a-browser).
 :::
 
@@ -11,8 +10,7 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 
 - **Views**: Now playing, Sources, Room, Sound, Calibrate, Health and Settings, in the rail on
   the left. In a narrow window the rail shrinks to icons, and under 600 px it becomes tabs at the
-  bottom, with Sound, Calibrate, Health and Settings under **More**. Views that aren't ready yet
-  say so.
+  bottom, with Sound, Calibrate, Health and Settings under **More**.
 - **Player**: play or pause, what is playing, how far along it is, and the volume. It sits at the
   bottom of every view but Now playing. In a phone-sized window the bar has only play and the
   title.
@@ -22,6 +20,9 @@ rest of this page describes the previous GUI, which still runs in a browser: see
 - **Sources**: everything that can play, and the queue. See [Sources](#sources) below.
 - **Room**: your speakers, what each one plays on, the stereo zones, and the
   [layout editor](#the-layout-editor).
+- **Sound**: a listening mode, and each step the sound goes through. See
+  [The Sound view](#the-sound-view).
+- **Calibrate**: measure the room with a microphone and correct it.
 - **Health**: whether every output works and is in time. See [Health](#health).
 - **Settings**: other daemons, phones, the theme, outputs, receivers and music folders. See
   [Settings](#settings).
@@ -99,6 +100,39 @@ below. Neither needs wiring, and a speaker that plays a mix can't be wired until
 
 **Layout** switches between your [saved layouts](saved-layouts.md), also while music plays.
 
+### The Sound view
+
+**Listening mode** sets loudness and compression together. It changes nothing else.
+
+| Mode | Loudness target | Compression |
+|---|---|---|
+| Music | Off | Off |
+| Movie | −23 LUFS | Cinema, 2:1 |
+| Night | −23 LUFS | Music, 4:1 |
+| Clear dialogue | −23 LUFS | Speech, 3:1 |
+| Custom | Whatever you set below | Whatever you set below |
+
+Below it are the steps in the order the engine takes them:
+
+1. **Mix**: for an IAMF file with several mixes, which one plays. The file goes on from the same
+   place. If it came from the queue, press Next when you want the queue to go on.
+2. **Loudness**: [compression](../processing/drc.md), and one [loudness](../processing/loudness.md)
+   for every title.
+3. **Spread**: whether stereo and mono play on the front speakers or
+   [fill the room](../spatial/position.md#stereo-in-a-surround-room).
+4. **Output**: the headroom the limiter keeps, and **Headphones mode**, which turns everything the
+   daemon plays into a headphone mix.
+5. **Room correction**: what the [calibration](../processing/calibration.md), or your own trims and
+   delays, do now.
+
+**Peak** is the loudest sample of the last second, over all channels, after the volume. **Reset to
+defaults** puts every step back but leaves the volume.
+
+### The Calibrate view
+
+Four steps: choose the microphone, measure, review, apply or export. See
+[Room Calibration](../processing/calibration.md#in-the-app).
+
 ### The layout editor
 
 **Room → Edit layout** opens the layout in use.
@@ -135,12 +169,12 @@ opens it again.
    together. This replaces the layout and wiring in use; [saved layouts](saved-layouts.md) stay.
 3. **Hear it**: play a tone on each speaker. If two are the wrong way round, choose where one of them
    should play and they swap places. For speakers on one output that was wired automatically, swap the
-   cables or change the channel in Room.
+   cables or change the channel in Room. **Calibrate now** measures the speakers with a microphone;
+   you can skip it.
 4. **Play something**: on to Sources.
 
 An output that is stereo until asked for more, as most HDMI outputs are, is opened with the channels
-the layout needs. Measuring the speakers with a microphone isn't in the app yet:
-[Room Calibration](/processing/calibration.md) has the command.
+the layout needs.
 
 ### Health
 

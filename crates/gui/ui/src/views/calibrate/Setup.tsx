@@ -1,0 +1,228 @@
+import { useId, useState } from 'react';
+
+import { useDaemonState, useDaemonStore } from '../../api';
+import type { ApiClient, Schemas } from '../../api';
+import { TONE, microphones, runSeconds, sentence } from '../../calibration/run';
+import type { RunStatus } from '../../calibration/run';
+import { Slider } from '../../components/Slider';
+import { canCarrySpeakers, outputName, wiringOf } from '../../room/wiring';
+import type { Action } from '../room/useAction';
+import { useRead } from '../room/useRead';
+import { formatNumber } from '../room/words';
+import { useWiringSource } from './useWiringSource';
+
+const readInputs = (api: ApiClient) => api.get('/input/devices');
+
+/** The microphone, the speakers and the tone. Nothing sounds before Start. */
+export function Setup({
+  status,
+  layout,
+  disabled,
+  action,
+}: {
+  status: RunStatus;
+  layout: Pick<Schemas['SpeakerLayout'], 'speakers'>;
+  disabled: boolean;
+  action: Action;
+}) {
+  const id = useId();
+  const store = useDaemonStore();
+  const playing = useDaemonState((s) => s.transport?.transport_state === 'Playing');
+  const source = useWiringSource(layout);
+  const inputs = useRead(readInputs);
+  const [chosen, setChosen] = useState('');
+  const [skipped, setSkipped] = useState<readonly string[]>([]);
+  const [seconds, setSeconds] = useState<number>(TONE.seconds.usual);
+  const [level, setLevel] = useState<number>(TONE.level.usual);
+
+  const names = inputs.data && microphones(inputs.data);
+  // One that was unplugged meanwhile can't be used.
+  const microphone = names?.includes(chosen) ? chosen : '';
+  const wired = source ? wiringOf(source).speakers : [];
+  // Wired automatically to a stereo mix (Bluetooth), no speaker has a channel to correct.
+  const shared =
+    source?.speakers.routing_mode === 'auto'
+      ? source.sinks.find((s) => s.id === source.defaultSink)
+      : undefined;
+  const mix = shared && !canCarrySpeakers(shared) ? outputName(shared).text : null;
+  const canPlay = mix === null ? wired.filter((s) => s.state === 'ok') : [];
+  const measured = canPlay.filter((s) => !skipped.includes(s.id)).map((s) => s.id);
+  const some = measured.length > 0 && measured.length < wired.length;
+
+  const start = () =>
+    void action.run('start measuring', () =>
+      store.api.post('/calibration/start', {
+        body: {
+          speakers: measured,
+          ...(microphone ? { input_device: microphone } : {}),
+          sweep_seconds: seconds,
+          level_db: level,
+        },
+      }),
+    );
+
+  return (
+    <>
+      {status.state === 'failed' && status.error ? (
+        <div className="calibrate-note" role="alert">
+          <strong>The measurement stopped.</strong> {sentence(status.error, layout.speakers)}{' '}
+          Nothing was changed.
+        </div>
+      ) : (
+        <p className="calibrate-said" role="status">
+          {status.state === 'cancelled' ? 'Stopped. Nothing was changed.' : null}
+        </p>
+      )}
+      <div className="calibrate-columns">
+        <section className="calibrate-part" aria-labelledby={`${id}-mic-title`}>
+          <h2 id={`${id}-mic-title`}>Microphone</h2>
+          {names?.length === 0 ? (
+            <>
+              <p>No microphone found. Plug one into the daemon’s computer, then look again.</p>
+              <button
+                type="button"
+                className="button"
+                disabled={disabled}
+                onClick={() => void inputs.reload()}
+              >
+                Look again
+              </button>
+            </>
+          ) : inputs.problem && !names ? (
+            <>
+              <p>Can’t list the microphones: {inputs.problem.message}.</p>
+              <button type="button" className="button" onClick={() => void inputs.reload()}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="calibrate-field">
+                <label htmlFor={`${id}-mic`}>On the daemon’s computer</label>
+                <select
+                  id={`${id}-mic`}
+                  value={microphone}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    setChosen(event.target.value);
+                  }}
+                >
+                  <option value="">The computer’s usual input</option>
+                  {names?.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p>
+                Put it at your listening seat, at ear height, pointing up. Any microphone finds
+                delays and levels; a measurement microphone also gets the EQ right.
+              </p>
+            </>
+          )}
+          <details>
+            <summary>Tone length and level</summary>
+            <div className="calibrate-tone">
+              <Slider
+                label="Length"
+                text={`${seconds} s`}
+                value={seconds}
+                min={TONE.seconds.min}
+                max={TONE.seconds.max}
+                onChange={setSeconds}
+              />
+              <Slider
+                label="Level"
+                text={`${formatNumber(level, 0)} dBFS`}
+                value={level}
+                min={TONE.level.min}
+                max={TONE.level.max}
+                onChange={setLevel}
+              />
+              <p className="calibrate-hint">
+                Longer and louder tones stand out better from the noise of the room.
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <fieldset className="calibrate-part">
+          <legend>Speakers to measure</legend>
+          <ul className="calibrate-speakers">
+            {wired.map((speaker) => (
+              <li key={speaker.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={measured.includes(speaker.id)}
+                    disabled={disabled || !canPlay.includes(speaker)}
+                    onChange={(event) => {
+                      setSkipped(
+                        event.target.checked
+                          ? skipped.filter((s) => s !== speaker.id)
+                          : [...skipped, speaker.id],
+                      );
+                    }}
+                  />
+                  <span>{speaker.name}</span>
+                </label>
+                <span className="calibrate-hint">
+                  {speaker.state === 'ok' ? null : speaker.problem}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {some ? (
+            <p className="calibrate-hint">
+              The ones you leave out keep their delay and level, so they may not line up with the
+              rest.
+            </p>
+          ) : null}
+        </fieldset>
+      </div>
+
+      <div className="calibrate-end">
+        {playing ? (
+          <>
+            <p>Something is playing. Pause it first.</p>
+            <button
+              type="button"
+              className="button"
+              disabled={disabled || action.busy}
+              onClick={() => void action.run('pause', () => store.api.post('/transport/pause'))}
+            >
+              Pause
+            </button>
+          </>
+        ) : source && measured.length === 0 ? (
+          <p>
+            {mix !== null
+              ? `All speakers share ${mix}, which plays one stereo mix. Choose another output in Room to measure them one by one.`
+              : canPlay.length === 0
+                ? 'None of the speakers can play now.'
+                : 'Pick a speaker.'}
+          </p>
+        ) : (
+          <p>
+            A rising tone plays from each speaker, and once more from the first. It is loud, and
+            your volume setting doesn’t change it.
+            {measured.length > 0
+              ? ` It takes about ${runSeconds(measured.length, seconds)} seconds.`
+              : null}
+          </p>
+        )}
+        <button
+          type="button"
+          className="button button--main"
+          disabled={
+            disabled || action.busy || playing || measured.length === 0 || names?.length === 0
+          }
+          onClick={start}
+        >
+          Start measuring
+        </button>
+      </div>
+    </>
+  );
+}
