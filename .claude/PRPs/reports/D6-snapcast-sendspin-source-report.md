@@ -42,6 +42,9 @@
 - **Ogg** Snapcast streams are refused with the reason: they would need a page-by-page decoder.
 - **The app** shows both with its existing rows. The Snapcast server's address can be set only from
   the command line or the API for now.
+- **One older test changed**: `test_live_input_plays_through_the_engine` failed on some macOS CI
+  runners, on `main` too, because sleeps there run tens of ms late. It now allows for the time its
+  threads overslept; on a computer that keeps up it is as strict as before.
 - No setup-file version bump: the new fields are optional and fit D3's section.
 
 ## Tests

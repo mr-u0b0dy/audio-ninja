@@ -488,19 +488,29 @@ fn test_outputs_follow_a_drifting_device() {
 #[test]
 fn test_live_input_plays_through_the_engine() {
     use audio_ninja::live;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::Arc;
 
     // A fake capture: a 440 Hz stereo tone pushed in real time.
     let (mut writer, input) = live::channel("test input", 48_000, 2, 30);
     let alive = Arc::new(AtomicBool::new(true));
+    // How long threads slept past their time, µs, by tens of ms at a time on
+    // some shared CI runners (macOS above all). The outputs can run dry
+    // meanwhile, and what they then lack waits in the input from there on.
+    let paused = Arc::new(AtomicU64::new(0));
     let feeding = {
-        let alive = alive.clone();
+        let (alive, paused) = (alive.clone(), paused.clone());
         std::thread::spawn(move || {
             let start = std::time::Instant::now();
+            let mut woke = start;
             let mut sent = 0usize;
             while alive.load(Ordering::Acquire) {
                 std::thread::sleep(Duration::from_millis(5));
+                let gap = woke.elapsed();
+                woke += gap;
+                if gap > Duration::from_millis(20) {
+                    paused.fetch_add(gap.as_micros() as u64, Ordering::AcqRel);
+                }
                 let due = (start.elapsed().as_secs_f64() * 48_000.0) as usize;
                 let chunk: Vec<f32> = (sent..due)
                     .flat_map(|i| {
@@ -523,6 +533,13 @@ fn test_live_input_plays_through_the_engine() {
     assert_eq!(snap.file, None);
     assert_eq!(snap.live.as_ref().unwrap().device, "test input");
 
+    // Time overslept since then, ms: 0 on a computer that keeps up.
+    let overslept_ms = |since: u64| {
+        // A sleep that just ended is noted when the feeder wakes.
+        std::thread::sleep(Duration::from_millis(20));
+        (paused.load(Ordering::Acquire) - since) as f64 / 1000.0
+    };
+    let before = paused.load(Ordering::Acquire);
     h.play().unwrap();
     assert!(
         wait_for(Duration::from_secs(2), || h
@@ -534,13 +551,24 @@ fn test_live_input_plays_through_the_engine() {
     );
     let p1 = h.snapshot().position;
     std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        wait_for(Duration::from_secs(2), || h.snapshot().position
+            > p1 + 9_600),
+        "{p1} → {}",
+        h.snapshot().position
+    );
     let snap = h.snapshot();
-    assert!(snap.position > p1 + 9_600, "{} → {}", p1, snap.position);
     assert_eq!(snap.state, PlayState::Playing);
     let live = snap.live.unwrap();
-    assert!(live.stats.backlog_ms < 100.0, "{live:?}");
-    assert_eq!(live.stats.underflows, 0, "{live:?}");
-    assert_eq!(snap.underruns, 0, "the outputs never ran dry");
+    let overslept = overslept_ms(before);
+    assert!(
+        live.stats.backlog_ms < 100.0 + overslept,
+        "{live:?}, overslept {overslept} ms"
+    );
+    if overslept == 0.0 {
+        assert_eq!(live.stats.underflows, 0, "{live:?}");
+        assert_eq!(snap.underruns, 0, "the outputs never ran dry");
+    }
     assert_eq!(live.stats.error, None);
 
     // Seeking a live input is refused; playback carries on.
@@ -554,13 +582,14 @@ fn test_live_input_plays_through_the_engine() {
     // Stop and play again: it picks up at the target latency.
     h.stop();
     std::thread::sleep(Duration::from_millis(200));
+    let before = paused.load(Ordering::Acquire);
     h.play().unwrap();
     assert!(wait_for(Duration::from_secs(2), || h
         .snapshot()
         .live
-        .is_some_and(
-            |l| l.stats.backlog_ms < 100.0 && l.stats.overruns == 0
-        )));
+        .is_some_and(|l| l.stats.backlog_ms
+            < 100.0 + overslept_ms(before)
+            && l.stats.overruns == 0)));
 
     alive.store(false, Ordering::Release);
     feeding.join().unwrap();
