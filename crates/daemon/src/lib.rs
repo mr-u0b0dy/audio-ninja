@@ -7,6 +7,7 @@
 pub mod api;
 pub mod audio_engine;
 pub mod auth;
+pub mod bass;
 pub mod calibrate;
 pub mod dlna;
 pub mod engine;
@@ -154,6 +155,16 @@ impl AppState {
         match cfg.processing.validate() {
             Ok(()) => audio.set_processing(cfg.processing.clone()),
             Err(e) => handle.warn(format!("stored processing settings ignored: {e}")),
+        }
+
+        match cfg.bass.validate() {
+            Ok(()) => {
+                let (a, bass) = (audio.clone(), cfg.bass.clone());
+                if let Err(e) = run_blocking(move || a.set_bass(bass)).await {
+                    handle.warn(format!("stored bass management not applied: {e}"));
+                }
+            }
+            Err(e) => handle.warn(format!("stored bass management ignored: {e}")),
         }
 
         self.layouts.restore(&cfg);

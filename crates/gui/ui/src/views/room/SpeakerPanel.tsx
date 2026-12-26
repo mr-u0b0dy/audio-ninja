@@ -3,6 +3,7 @@ import { useId } from 'react';
 import type { Layer } from '../../room/geometry';
 import { LIMITS } from '../../room/layoutDraft';
 import type { LayoutSpeaker, Position } from '../../room/layoutDraft';
+import { BassPanel } from './BassPanel';
 import { NumberField } from './NumberField';
 
 const LAYERS: [Layer, string][] = [
@@ -15,6 +16,8 @@ const LAYERS: [Layer, string][] = [
 /** Everything about the selected speaker that the plan can't show or set exactly. */
 export function SpeakerPanel({
   speaker,
+  subwoofers,
+  known,
   positions,
   taken,
   nameField,
@@ -23,6 +26,10 @@ export function SpeakerPanel({
   onRemove,
 }: {
   speaker: LayoutSpeaker;
+  /** The layout's. */
+  subwoofers: readonly LayoutSpeaker[];
+  /** The daemon has this speaker already. */
+  known: boolean;
   positions: readonly Position[];
   /** Labels of the other speakers: each place is for one. */
   taken: ReadonlySet<string>;
@@ -34,7 +41,7 @@ export function SpeakerPanel({
 }) {
   const id = useId();
   const { label } = speaker;
-  const known = positions.some((p) => p.label === label);
+  const standard = positions.some((p) => p.label === label);
   return (
     <>
       <div className="room-field">
@@ -61,7 +68,7 @@ export function SpeakerPanel({
           }}
         >
           <option value="">None, a place of its own</option>
-          {label !== undefined && !known ? <option value={label}>{label}</option> : null}
+          {label !== undefined && !standard ? <option value={label}>{label}</option> : null}
           {LAYERS.map(([layer, title]) => (
             <optgroup key={layer} label={title}>
               {positions
@@ -130,6 +137,7 @@ export function SpeakerPanel({
         />
         Subwoofer
       </label>
+      <BassPanel speaker={speaker} subwoofers={subwoofers} known={known} />
       {onRemove ? (
         <button type="button" className="button button--danger editor__last" onClick={onRemove}>
           Remove speaker

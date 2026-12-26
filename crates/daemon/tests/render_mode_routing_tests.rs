@@ -17,6 +17,7 @@ use axum::{
 use serde_json::{json, Value};
 use tower::util::ServiceExt;
 
+use audio_ninja::bass::{BassSettings, SpeakerBass, SpeakerSize};
 use audio_ninja::listener::{ListenerRequest, RenderMode};
 use audio_ninja::sink::rtp::{self, RtpServer};
 use audio_ninja::sink::SinkCodec;
@@ -200,6 +201,22 @@ async fn test_speakers_hear_what_they_ask_for() {
     .await;
     assert_eq!(code, StatusCode::OK);
 
+    // The front left is small, with a high crossover so that the tone feels
+    // it. Its filter has to run on when listeners come and go.
+    let small = BassSettings {
+        speakers: vec![SpeakerBass {
+            speaker_id: "FL".into(),
+            size: SpeakerSize::Small,
+            crossover_hz: 200.0,
+        }],
+        ..Default::default()
+    };
+    let a = audio.clone();
+    tokio::task::spawn_blocking(move || a.set_bass(small))
+        .await
+        .unwrap()
+        .unwrap();
+
     // The room plays on its own.
     let tap = OutputTap::default();
     audio.set_tap(Some(tap.clone()));
@@ -237,6 +254,17 @@ async fn test_speakers_hear_what_they_ask_for() {
     let l = c.levels().await;
     assert!(l.len() == 1 && (l[0] - 0.2).abs() < 0.01, "{l:?}");
     assert_eq!(none.levels().await, [0.0]);
+
+    // A subwoofer on the network gets what bass management has for it: the
+    // tone 32 dB down. The stereo mix keeps the whole tone.
+    assert_eq!(audio.snapshot().bass.plays_on, ["FR"]);
+    let sub = Client::start(addr, "sub", r#","mode":"channel:LFE""#).await;
+    let l = sub.levels().await;
+    assert!(l.len() == 1 && (l[0] - 0.005).abs() < 0.001, "{l:?}");
+    assert_eq!(audio.snapshot().bass.plays_on, ["LFE"]);
+    let l = den.levels().await;
+    assert!((l[0] - 0.2).abs() < 0.001 && l[1] == 0.0, "{l:?}");
+    sub.leave().await;
 
     // The API lists them apart from the room's outputs.
     let (_, v) = send(&app, "GET", "/api/v1/sinks", None).await;

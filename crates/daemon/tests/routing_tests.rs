@@ -247,7 +247,11 @@ async fn test_51_renders_onto_8_channel_sink_in_configured_order() {
     assert_eq!(peak(0), -120.0);
     assert_eq!(peak(1), -120.0);
     for ch in 2..=7 {
-        let expect = if ch == 3 { -26.0 } else { -20.0 }; // SL is on channel 3
+        let expect = match ch {
+            3 => -26.0, // SL, trimmed
+            4 => -10.0, // The LFE, 10 dB up
+            _ => -20.0,
+        };
         assert!(
             (peak(ch) - expect).abs() < 0.5,
             "channel {ch}: {}",

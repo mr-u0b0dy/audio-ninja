@@ -15,8 +15,9 @@
 //! - a height layer the room lacks folds to ear level at the same azimuth.
 //!
 //! Every main channel keeps its energy (the squares of its gains sum to 1).
-//! LFE channels are placed by [`lfe_gains`] alone, which is where bass
-//! management plugs in.
+//! LFE channels go to the subwoofers as they are ([`lfe_gains`]); their gain,
+//! the crossovers and rooms without a subwoofer are bass management's
+//! ([`crate::bass`]), which works on what the map puts out.
 
 use serde::{Deserialize, Serialize};
 
@@ -372,11 +373,11 @@ fn pan_ring(azimuth: f32, speakers: &[&Main], near: f32) -> Gains {
 /// Which subwoofers play LFE channel `channel` of content that has `lfes`
 /// LFE channels.
 ///
-/// Until bass management (roadmap phase L4) this is a plain hand-over: a
-/// single LFE plays on every subwoofer with its energy shared, one of
-/// several goes to the subwoofer with its label (or, without one, to all of
-/// them), and a room without a subwoofer drops it, as the ITU-R BS.775
-/// fold-down does. There is no in-band gain and no crossover here.
+/// A single LFE plays on every subwoofer, `1/n` each: the same signal from
+/// all of them adds up in amplitude. One of several goes to the subwoofer
+/// with its label (or, without one, to all of them). There are no gains for a
+/// room without a subwoofer. [`crate::bass`] applies the LFE gain and finds
+/// the bass a place there.
 pub fn lfe_gains(channel: Label, lfes: usize, room: &[SpeakerDescriptor]) -> Vec<(usize, f32)> {
     let subs: Vec<(usize, Option<Label>)> = room
         .iter()
@@ -389,7 +390,7 @@ pub fn lfe_gains(channel: Label, lfes: usize, room: &[SpeakerDescriptor]) -> Vec
             return vec![(*i, 1.0)];
         }
     }
-    let g = 1.0 / (subs.len().max(1) as f32).sqrt();
+    let g = 1.0 / subs.len().max(1) as f32;
     subs.into_iter().map(|(i, _)| (i, g)).collect()
 }
 
@@ -546,6 +547,14 @@ impl PositionMap {
             }
         }
         self.rows = rows;
+        self
+    }
+
+    /// The same map with `input` also played at full level on `output`, where
+    /// it was not heard before.
+    pub fn with_direct(mut self, input: usize, output: usize) -> Self {
+        self.inputs = self.inputs.max(input + 1);
+        self.rows[output].push((input, 1.0));
         self
     }
 
