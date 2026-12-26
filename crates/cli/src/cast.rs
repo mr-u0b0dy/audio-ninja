@@ -169,7 +169,7 @@ pub async fn cast(client: &ApiClient, cmd: CastCommands) -> Result<()> {
         CastCommands::List { .. } | CastCommands::Search => {}
         CastCommands::Add { .. } => {
             set_zone(client, &id, true).await?;
-            println!("cast:{id} plays the layout as a stereo zone, a few seconds behind the rest.");
+            println!("cast:{id} plays the layout as a stereo zone, a few seconds behind the rest; it starts when audio plays.");
         }
         CastCommands::Remove { .. } => {
             set_zone(client, &id, false).await?;

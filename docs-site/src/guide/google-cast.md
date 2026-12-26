@@ -53,8 +53,8 @@ Turn its switch on under **Room → Stereo zones** in the app, or:
 audio-ninja cast add Den
 ```
 
-This adds `cast:<device id>` to the stereo zones (the same as `POST /api/v1/zones`). The daemon
-starts the media player on the device and gives it its stream. When you take it out of the zones
+This adds `cast:<device id>` to the stereo zones (the same as `POST /api/v1/zones`). When audio
+plays, the daemon starts the media player on the device and gives it its stream. When you take it out of the zones
 (`audio-ninja cast remove Den`), the player is stopped a few seconds later. While the transport is
 stopped but the zone stays, the device plays silence, so it keeps the connection.
 

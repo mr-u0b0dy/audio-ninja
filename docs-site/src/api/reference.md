@@ -1528,7 +1528,7 @@ or loads the stream again in the new format.
 #### `POST /cast/{device_id}/start`
 Play on a device in the zones again, in place of whatever runs on it now. This is the way back
 from `taken_over`; taking the device out of the zones and putting it back does the same. `409` if
-it is not in the zones.
+it is not in the zones, or nothing has played yet.
 
 #### `GET /cast/{device_id}/volume`, `POST /cast/{device_id}/volume`
 The device's own volume, 0–100: `{ "volume": 40 }`. `400` above 100, `502` if the device does not

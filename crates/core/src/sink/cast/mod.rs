@@ -480,7 +480,10 @@ impl CastServer {
             .ok_or_else(|| format!("no Cast device {id}"))?;
         let mut st = lock(&e.state);
         if st.opens == 0 {
-            return Err(format!("{} is not in a stereo zone", st.name));
+            return Err(format!(
+                "{} is not in use: put it in a stereo zone and play something",
+                st.name
+            ));
         }
         st.claim = true;
         st.reload = true;

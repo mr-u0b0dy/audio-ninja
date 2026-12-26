@@ -4338,7 +4338,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description The device is not in a stereo zone */
+                /** @description The device is not in a stereo zone, or nothing has played yet */
                 409: {
                     headers: {
                         [name: string]: unknown;
