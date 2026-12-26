@@ -19,10 +19,12 @@
 //! | `aes67` | the AES67 stream, one channel per stream channel ([`aes67`]) |
 //! | `http:<name>` | an HTTP audio stream, a stereo zone ([`http_stream`]) |
 //! | `dlna:<udn>` | a DLNA/UPnP renderer (Sonos included), a stereo zone ([`dlna`]) |
+//! | `cast:<id>` | a Google Cast device or speaker group, a stereo zone ([`cast`]) |
 
 pub mod aes67;
 #[cfg(feature = "audio-backends")]
 mod bluetooth;
+pub mod cast;
 pub mod codec;
 #[cfg(feature = "audio-backends")]
 mod cpal_sink;
@@ -80,6 +82,8 @@ pub enum SinkKind {
     HttpStream,
     /// A DLNA/UPnP renderer playing its HTTP stream.
     Dlna,
+    /// A Google Cast device or speaker group playing its HTTP stream.
+    Cast,
 }
 
 /// What a sink can honestly carry.
@@ -459,6 +463,9 @@ pub fn list_sinks() -> Vec<SinkInfo> {
     if let Some(server) = dlna::installed() {
         sinks.extend(server.renderers());
     }
+    if let Some(server) = cast::installed() {
+        sinks.extend(server.devices());
+    }
     sinks
 }
 
@@ -470,6 +477,18 @@ fn dlna_renderer(id: &str) -> Option<Result<(&'static Arc<dlna::DlnaServer>, &st
         Some(server) => Ok((server, udn)),
         None => Err(SinkError::NotFound(format!(
             "{id} (DLNA renderers are off in this process)"
+        ))),
+    })
+}
+
+/// The device in a `cast:<id>` sink id, with the server it belongs to.
+fn cast_device(id: &str) -> Option<Result<(&'static Arc<cast::CastServer>, &str), SinkError>> {
+    let device = id.strip_prefix(cast::PREFIX)?;
+    Some(match cast::installed() {
+        _ if !cast::valid_id(device) => Err(SinkError::NotFound(id.to_string())),
+        Some(server) => Ok((server, device)),
+        None => Err(SinkError::NotFound(format!(
+            "{id} (Google Cast is off in this process)"
         ))),
     })
 }
@@ -626,6 +645,10 @@ pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
         let (server, udn) = renderer?;
         return server.probe(udn);
     }
+    if let Some(device) = cast_device(id) {
+        let (server, device) = device?;
+        return server.probe(device);
+    }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::list()
@@ -723,6 +746,16 @@ pub fn open_sink_with_channels(
         }
         return Ok(Box::new(server.open(udn, sample_rate)?));
     }
+    if let Some(device) = cast_device(id) {
+        let (server, device) = device?;
+        if min_channels > http_stream::CHANNELS {
+            return Err(SinkError::Open {
+                id: id.to_string(),
+                reason: format!("Cast devices play stereo, {min_channels} channels needed"),
+            });
+        }
+        return Ok(Box::new(server.open(device, sample_rate)?));
+    }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::open(id, sample_rate, min_channels);
@@ -778,6 +811,9 @@ mod tests {
         let err = probe_sink("dlna:RINCON_1").unwrap_err();
         assert!(err.to_string().contains("DLNA"), "{err}");
         assert!(probe_sink("dlna:a/b").is_err());
+        let err = probe_sink("cast:abc").unwrap_err();
+        assert!(err.to_string().contains("Google Cast"), "{err}");
+        assert!(probe_sink("cast:a/b").is_err());
     }
 
     #[test]

@@ -26,10 +26,11 @@ const KINDS: Record<Sink['kind'], string> = {
   aes67: 'AES67',
   http_stream: 'Network stream',
   dlna: 'DLNA',
+  cast: 'Google Cast',
 };
 /** The daemon ends these names with the kind and any trouble: "den-pi (Snapcast, not connected)". */
 const NAMED =
-  /^(.*) \((?:network speaker|headphones|stereo zone|Snapcast|Sendspin|DLNA, stereo zone)(?:, (.*))?\)$/;
+  /^(.*) \((?:network speaker|headphones|stereo zone|Snapcast|Sendspin|DLNA, stereo zone|Google Cast, stereo zone)(?:, (.*))?\)$/;
 
 export function outputName({
   kind,
@@ -43,6 +44,19 @@ export function outputName({
   if (quoted !== undefined) return { text: `${KINDS[kind]} · ${quoted}`, trouble: null };
   const [, who = name, trouble = null] = NAMED.exec(name) ?? [];
   return { text: `${KINDS[kind]} · ${who}`, trouble };
+}
+
+/** What the daemon says about a zone it plays on over the network: DLNA and Google Cast. */
+export type ZoneDevice = Pick<
+  Schemas['DlnaRenderer'] | Schemas['CastDevice'],
+  'id' | 'name' | 'latency_ms' | 'state' | 'last_error'
+>;
+
+export function whyNotPlaying(device: ZoneDevice | undefined): string | null {
+  if (device?.state === 'taken_over') {
+    return 'Something else plays on it. Switch its zone off and on to take it back.';
+  }
+  return device?.state === 'error' ? (device.last_error ?? 'Not playing') : null;
 }
 
 /** Outputs a single speaker can be wired to. Stereo zones play a mix of everything instead. */

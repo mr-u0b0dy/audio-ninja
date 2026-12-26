@@ -45,7 +45,7 @@ export function sink(
   channels: number,
   part: Partial<Sink> = {},
 ): Sink {
-  const zone = kind === 'dlna' || kind === 'http_stream';
+  const zone = kind === 'dlna' || kind === 'cast' || kind === 'http_stream';
   return {
     id,
     kind,
@@ -121,6 +121,7 @@ export class MockRoom {
       body: { sinks: this.sinks, ...daemon.topics.sinks, active: [] },
     }));
     daemon.on('GET /dlna', () => ({ body: { enabled: true, renderers: [] } }));
+    daemon.on('GET /cast', () => ({ body: { enabled: true, devices: [] } }));
     daemon.on('GET /streams', () => ({ body: { streams: [] } }));
     daemon.on('GET /layouts/presets', () => ({ body: presets() }));
     daemon.on('GET /layouts', () => ({

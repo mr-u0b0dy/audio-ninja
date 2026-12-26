@@ -31,6 +31,7 @@ const readDaemon = async (api: ApiClient) => {
   return api.get('/stats/daemon');
 };
 const readRenderers = (api: ApiClient) => api.get('/dlna');
+const readCast = (api: ApiClient) => api.get('/cast');
 const readStreams = (api: ApiClient) => api.get('/streams');
 
 const COUNTERS_MS = 2_000;
@@ -51,6 +52,7 @@ export function HealthView() {
   const config = useDaemonState((s) => s.config);
   const counters = usePolled(readCounters, COUNTERS_MS);
   const renderers = useRead(readRenderers, [zones, speakers?.discovered]).data;
+  const cast = useRead(readCast, [zones, speakers?.discovered]).data;
   const streams = useRead(readStreams, [zones, config?.stored?.config?.http_streams]).data;
   const { problem, run, dismiss } = useAction();
 
@@ -100,7 +102,7 @@ export function HealthView() {
     defaultSink,
     counters: counters.data,
     zones: zones ?? [],
-    renderers: renderers?.renderers ?? [],
+    renderers: [...(renderers?.renderers ?? []), ...(cast?.devices ?? [])],
     streams: streams?.streams ?? [],
     playing,
   });

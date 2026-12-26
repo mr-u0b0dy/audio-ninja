@@ -402,6 +402,16 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         );
     }
 
+    // So do Cast devices.
+    if let Some(server) = audio_ninja::sink::cast::installed() {
+        discovered.extend(
+            server
+                .statuses()
+                .into_iter()
+                .map(|d| json!({ "id": d.id, "name": d.name, "online": d.online, "kind": "cast" })),
+        );
+    }
+
     // Speakers.
     discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     let speakers = json!({

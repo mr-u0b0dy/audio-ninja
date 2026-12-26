@@ -22,7 +22,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, dlna, events, layouts, library, netstream,
+    bass, cast, dlna, events, layouts, library, netstream,
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
@@ -163,6 +163,11 @@ struct Args {
     /// Renderers saved in the setup are still known
     #[arg(long)]
     no_dlna_search: bool,
+
+    /// Don't look for Google Cast devices and speaker groups with mDNS.
+    /// Devices saved in the setup are still known
+    #[arg(long)]
+    no_cast_search: bool,
 }
 
 /// Start the Snapcast server and, unless turned off, announce it.
@@ -440,6 +445,13 @@ async fn main() -> Result<()> {
         dlna_server.start_discovery();
         info!("Looking for DLNA/UPnP renderers (SSDP)");
     }
+    let cast_server = cast::install(&app_state, !auth::is_loopback(bind_ip)).await;
+    if !args.no_cast_search {
+        match cast_server.start_discovery() {
+            Ok(()) => info!("Looking for Google Cast devices (mDNS)"),
+            Err(e) => tracing::warn!("not looking for Google Cast devices: {e}"),
+        }
+    }
     if saved {
         app_state.restore().await;
     }
@@ -632,6 +644,17 @@ async fn main() -> Result<()> {
         .route(
             "/api/v1/dlna/{udn}/volume",
             get(dlna::get_volume).post(dlna::set_volume),
+        )
+        .route("/api/v1/cast", get(cast::list_devices))
+        .route("/api/v1/cast/search", post(cast::search))
+        .route(
+            "/api/v1/cast/{id}",
+            get(cast::get_device).post(cast::update_device),
+        )
+        .route("/api/v1/cast/{id}/start", post(cast::start_device))
+        .route(
+            "/api/v1/cast/{id}/volume",
+            get(cast::get_volume).post(cast::set_volume),
         )
         // Receivers: what phones and apps send audio to (receivers/). Each
         // listens on a port of its own; these routes only manage them.

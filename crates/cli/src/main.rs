@@ -4,6 +4,7 @@
 
 mod bass;
 mod calibrate;
+mod cast;
 mod dlna;
 mod layouts;
 mod library;
@@ -88,6 +89,10 @@ enum Commands {
     /// DLNA/UPnP renderers (Sonos included) as stereo zones
     #[command(subcommand)]
     Dlna(dlna::DlnaCommands),
+
+    /// Google Cast speakers and speaker groups as stereo zones
+    #[command(subcommand)]
+    Cast(cast::CastCommands),
 
     /// Let phones, apps and music servers play to Audio Ninja (DLNA/UPnP,
     /// AirPlay 1, Snapcast, Sendspin)
@@ -616,6 +621,7 @@ async fn main() -> Result<()> {
         Commands::Sinks(cmd) => setup::sinks(&client, cmd).await?,
         Commands::Routing(cmd) => setup::routing(&client, cmd).await?,
         Commands::Dlna(cmd) => dlna::dlna(&client, cmd).await?,
+        Commands::Cast(cmd) => cast::cast(&client, cmd).await?,
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
         Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,

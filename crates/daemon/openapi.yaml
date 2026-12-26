@@ -2128,6 +2128,202 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /cast:
+    get:
+      summary: The Google Cast devices and speaker groups found or saved
+      description: >
+        Each device is the stereo-zone sink cast:<id>; put it in the zones to
+        play the layout on it. Devices can only fetch their streams when the
+        daemon listens beyond loopback (--bind 0.0.0.0).
+      tags: [Streams]
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastView'
+
+  /cast/search:
+    post:
+      summary: Listen for devices now (mDNS; takes about 3 s)
+      tags: [Streams]
+      responses:
+        '200':
+          description: Devices after the search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastView'
+        '409':
+          description: Google Cast is off in this daemon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cast/{id}:
+    get:
+      summary: One device
+      tags: [Streams]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'The `device_id`'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastDevice'
+        '404':
+          description: No such device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Set a device's buffering (its delay) or stream format (saved)
+      tags: [Streams]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'The `device_id`'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                buffer_ms:
+                  type: integer
+                  description: 0-30000
+                format:
+                  type: string
+                  enum: [wav, flac, auto]
+      responses:
+        '200':
+          description: The device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastDevice'
+        '400':
+          description: Bad buffer_ms or format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cast/{id}/start:
+    post:
+      summary: Play on a device again, in place of whatever runs on it now
+      description: >
+        Someone may cast something else to a device in the zones, or stop it
+        from their phone. The daemon then leaves it alone (state taken_over)
+        until this call, or until the device is put in the zones again.
+      tags: [Streams]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'The `device_id`'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastDevice'
+        '404':
+          description: No such device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The device is not in a stereo zone, or nothing has played yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cast/{id}/volume:
+    get:
+      summary: The device's own volume
+      tags: [Streams]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'The `device_id`'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Volume
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastVolume'
+        '502':
+          description: The device did not answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Set the device's own volume
+      tags: [Streams]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'The `device_id`'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CastVolume'
+      responses:
+        '200':
+          description: Volume set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CastVolume'
+        '400':
+          description: Volume above 100
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: The device did not answer, or its volume is fixed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /processing:
     get:
       summary: Get processing chain settings
@@ -2713,7 +2909,7 @@ components:
               id: { type: string }
               name: { type: string }
               online: { type: boolean }
-              kind: { type: string, description: '`dlna` for a DLNA renderer' }
+              kind: { type: string, description: '`dlna` for a DLNA renderer, `cast` for a Google Cast device' }
     ConfigEvent:
       type: object
       required: [processing, stored]
@@ -3800,7 +3996,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream, dlna]
+          enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream, dlna, cast]
         channels:
           type: integer
           description: Default channel count; routes may use up to max_channels
@@ -3922,7 +4118,8 @@ components:
           type: array
           description: >
             Zones that may not play, and why (a DLNA renderer that cannot
-            reach the daemon, or has not been seen lately). Absent when empty.
+            reach the daemon, or a Cast device that has not been seen lately).
+            Absent when empty.
           items:
             type: string
 
@@ -4079,6 +4276,84 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DlnaRenderer'
+
+    CastDevice:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The sink id, cast:<device_id>
+          example: cast:5f9ec1b3ed5979bb4530745bdbe1f4a0
+        device_id:
+          type: string
+        name:
+          type: string
+          example: Kitchen
+        model:
+          type: string
+          example: Nest Mini
+        group:
+          type: boolean
+          description: A speaker group or stereo pair
+        address:
+          type: string
+          example: 192.168.1.30:8009
+        online:
+          type: boolean
+          description: Announced on the network now
+        buffer_ms:
+          type: integer
+          description: How much the device buffers (default 3000)
+        latency_ms:
+          type: integer
+          description: buffer_ms less the 200 ms sent early; how long after the other outputs it is heard
+        format:
+          type: string
+          enum: [wav, flac]
+          nullable: true
+          description: The chosen format; null is WAV
+        playing_format:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [idle, starting, playing, paused, taken_over, error]
+          description: >
+            paused: from another app. taken_over: something else plays on it,
+            or it was stopped from another app.
+        last_error:
+          type: string
+          nullable: true
+        in_use:
+          type: boolean
+        clients:
+          type: integer
+
+    CastVolume:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    CastView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        discovering:
+          type: boolean
+        network_reachable:
+          type: boolean
+          description: Devices on the network can reach the daemon (it listens beyond loopback)
+        warning:
+          type: string
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/CastDevice'
 
     HttpStream:
       type: object

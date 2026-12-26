@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use audio_ninja::bass::BassSettings;
 use audio_ninja::router::Route;
+use audio_ninja::sink::cast::{DeviceSettings, RememberedDevice};
 use audio_ninja::sink::dlna::{RememberedRenderer, RendererSettings};
 use audio_ninja::sink::http_stream::StreamFormat;
 use audio_ninja::sink::SinkCodec;
@@ -92,6 +93,10 @@ pub struct DaemonConfig {
     /// before they are found again; files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dlna: Vec<DlnaRendererConfig>,
+    /// Google Cast devices in use or with settings, likewise; files without
+    /// it load as none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cast: Vec<CastDeviceConfig>,
     /// What phones and apps can send audio to; files without it load with
     /// every receiver off.
     #[serde(skip_serializing_if = "ReceiversConfig::is_default")]
@@ -183,6 +188,61 @@ impl From<RememberedRenderer> for DlnaRendererConfig {
     }
 }
 
+/// One remembered Google Cast device or speaker group (`cast:<id>` sink).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CastDeviceConfig {
+    pub id: String,
+    pub name: String,
+    /// Where it was last found, `192.168.1.20:8009`. Kept as text, so that a
+    /// bad one costs this device, not the whole file.
+    pub address: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub group: bool,
+    /// How much the device buffers.
+    #[serde(default = "default_cast_buffer_ms")]
+    pub buffer_ms: u32,
+    /// `wav` or `flac`; absent is WAV.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<StreamFormat>,
+}
+
+fn default_cast_buffer_ms() -> u32 {
+    audio_ninja::sink::cast::DEFAULT_BUFFER_MS
+}
+
+impl TryFrom<&CastDeviceConfig> for RememberedDevice {
+    type Error = String;
+
+    fn try_from(c: &CastDeviceConfig) -> Result<Self, String> {
+        Ok(RememberedDevice {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            address: c
+                .address
+                .parse()
+                .map_err(|_| format!("bad address {:?}", c.address))?,
+            group: c.group,
+            settings: DeviceSettings {
+                buffer_ms: c.buffer_ms,
+                format: c.format,
+            },
+        })
+    }
+}
+
+impl From<RememberedDevice> for CastDeviceConfig {
+    fn from(d: RememberedDevice) -> Self {
+        CastDeviceConfig {
+            id: d.id,
+            name: d.name,
+            address: d.address.to_string(),
+            group: d.group,
+            buffer_ms: d.settings.buffer_ms,
+            format: d.settings.format,
+        }
+    }
+}
+
 /// One saved HTTP audio stream.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HttpStreamConfig {
@@ -210,6 +270,7 @@ impl Default for DaemonConfig {
             zones: Vec::new(),
             queue: QueueConfig::default(),
             dlna: Vec::new(),
+            cast: Vec::new(),
             receivers: ReceiversConfig::default(),
             codecs: Vec::new(),
             outputs: Vec::new(),
@@ -576,6 +637,72 @@ mod tests {
         assert_eq!(store.load().unwrap().unwrap(), cfg);
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("[[bass.speakers]]"), "{text}");
+    }
+
+    #[test]
+    fn test_loads_a_config_from_before_cast() {
+        // Written by the daemon with DLNA renderers, before Google Cast.
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        std::fs::write(
+            store.path(),
+            "version = 3\nzones = [\"dlna:x\"]\n\n[[dlna]]\nudn = \"x\"\nname = \"X\"\n\
+location = \"http://h/d.xml\"\nbuffer_ms = 1500\n",
+        )
+        .unwrap();
+        let cfg = store.load().unwrap().unwrap();
+        assert_eq!(cfg.zones, ["dlna:x"]);
+        assert_eq!(cfg.dlna.len(), 1);
+        assert!(cfg.cast.is_empty());
+    }
+
+    #[test]
+    fn test_cast_devices_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.toml"));
+        let cfg = DaemonConfig {
+            zones: vec!["cast:g".into()],
+            cast: vec![
+                CastDeviceConfig {
+                    id: "g".into(),
+                    name: "Downstairs".into(),
+                    address: "192.168.1.20:42123".into(),
+                    group: true,
+                    buffer_ms: 5000,
+                    format: Some(StreamFormat::Flac),
+                },
+                CastDeviceConfig {
+                    id: "d".into(),
+                    name: "Den".into(),
+                    address: "[2001:db8::5]:8009".into(),
+                    group: false,
+                    buffer_ms: 0,
+                    format: None,
+                },
+            ],
+            ..DaemonConfig::default()
+        };
+        store.save(&cfg).unwrap();
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(loaded.cast, cfg.cast);
+        let d = RememberedDevice::try_from(&loaded.cast[0]).unwrap();
+        assert_eq!(CastDeviceConfig::from(d), loaded.cast[0]);
+
+        // Only what is needed to reach it has to be there.
+        std::fs::write(
+            store.path(),
+            "[[cast]]\nid = \"d\"\nname = \"Den\"\naddress = \"192.168.1.20:8009\"\n",
+        )
+        .unwrap();
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(
+            loaded.cast[0].buffer_ms,
+            audio_ninja::sink::cast::DEFAULT_BUFFER_MS
+        );
+        assert_eq!((loaded.cast[0].group, loaded.cast[0].format), (false, None));
+        let mut bad = loaded.cast[0].clone();
+        bad.address = "kitchen".into();
+        assert!(RememberedDevice::try_from(&bad).is_err());
     }
 
     #[test]

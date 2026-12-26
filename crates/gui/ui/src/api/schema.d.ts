@@ -4119,6 +4119,341 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Google Cast devices and speaker groups found or saved
+         * @description Each device is the stereo-zone sink cast:<id>; put it in the zones to play the layout on it. Devices can only fetch their streams when the daemon listens beyond loopback (--bind 0.0.0.0).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Devices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cast/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Listen for devices now (mDNS; takes about 3 s) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Devices after the search */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastView"];
+                    };
+                };
+                /** @description Google Cast is off in this daemon */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cast/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One device */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `device_id` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The device */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastDevice"];
+                    };
+                };
+                /** @description No such device */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Set a device's buffering (its delay) or stream format (saved) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `device_id` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description 0-30000 */
+                        buffer_ms?: number;
+                        /** @enum {string} */
+                        format?: "wav" | "flac" | "auto";
+                    };
+                };
+            };
+            responses: {
+                /** @description The device */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastDevice"];
+                    };
+                };
+                /** @description Bad buffer_ms or format */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such device */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cast/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play on a device again, in place of whatever runs on it now
+         * @description Someone may cast something else to a device in the zones, or stop it from their phone. The daemon then leaves it alone (state taken_over) until this call, or until the device is put in the zones again.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `device_id` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The device */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastDevice"];
+                    };
+                };
+                /** @description No such device */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The device is not in a stereo zone, or nothing has played yet */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cast/{id}/volume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The device's own volume */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `device_id` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Volume */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastVolume"];
+                    };
+                };
+                /** @description The device did not answer */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Set the device's own volume */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The `device_id` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CastVolume"];
+                };
+            };
+            responses: {
+                /** @description Volume set */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastVolume"];
+                    };
+                };
+                /** @description Volume above 100 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The device did not answer, or its volume is fixed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/processing": {
         parameters: {
             query?: never;
@@ -4691,7 +5026,7 @@ export interface components {
                 id: string;
                 name: string;
                 online: boolean;
-                /** @description `dlna` for a DLNA renderer */
+                /** @description `dlna` for a DLNA renderer, `cast` for a Google Cast device */
                 kind?: string;
             }[];
         };
@@ -5468,7 +5803,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            kind: "local_device" | "null" | "snapcast" | "network_speaker" | "sendspin" | "aes67" | "http_stream" | "dlna";
+            kind: "local_device" | "null" | "snapcast" | "network_speaker" | "sendspin" | "aes67" | "http_stream" | "dlna" | "cast";
             /**
              * @description Default channel count; routes may use up to max_channels
              * @example 2
@@ -5537,7 +5872,7 @@ export interface components {
              *     ]
              */
             zones: string[];
-            /** @description Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or has not been seen lately). Absent when empty. */
+            /** @description Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or a Cast device that has not been seen lately). Absent when empty. */
             warnings?: string[];
         };
         /**
@@ -5644,6 +5979,53 @@ export interface components {
             network_reachable?: boolean;
             warning?: string;
             renderers?: components["schemas"]["DlnaRenderer"][];
+        };
+        CastDevice: {
+            /**
+             * @description The sink id, cast:<device_id>
+             * @example cast:5f9ec1b3ed5979bb4530745bdbe1f4a0
+             */
+            id?: string;
+            device_id?: string;
+            /** @example Kitchen */
+            name?: string;
+            /** @example Nest Mini */
+            model?: string;
+            /** @description A speaker group or stereo pair */
+            group?: boolean;
+            /** @example 192.168.1.30:8009 */
+            address?: string;
+            /** @description Announced on the network now */
+            online?: boolean;
+            /** @description How much the device buffers (default 3000) */
+            buffer_ms?: number;
+            /** @description buffer_ms less the 200 ms sent early; how long after the other outputs it is heard */
+            latency_ms?: number;
+            /**
+             * @description The chosen format; null is WAV
+             * @enum {string|null}
+             */
+            format?: "wav" | "flac" | null;
+            playing_format?: string | null;
+            /**
+             * @description paused: from another app. taken_over: something else plays on it, or it was stopped from another app.
+             * @enum {string}
+             */
+            state?: "idle" | "starting" | "playing" | "paused" | "taken_over" | "error";
+            last_error?: string | null;
+            in_use?: boolean;
+            clients?: number;
+        };
+        CastVolume: {
+            volume: number;
+        };
+        CastView: {
+            enabled?: boolean;
+            discovering?: boolean;
+            /** @description Devices on the network can reach the daemon (it listens beyond loopback) */
+            network_reachable?: boolean;
+            warning?: string;
+            devices?: components["schemas"]["CastDevice"][];
         };
         HttpStream: {
             /** @example kitchen */

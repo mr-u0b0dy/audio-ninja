@@ -214,6 +214,14 @@ location = "http://192.168.1.20:1400/xml/device_description.xml"
 buffer_ms = 2000
 format = "flac"
 
+# Google Cast devices you have used (see Google Cast speakers), likewise.
+[[cast]]
+id = "5f9ec1b3ed5979bb4530745bdbe1f4a0"
+name = "Den"
+address = "192.168.1.30:8009"
+buffer_ms = 3000
+format = "wav"
+
 # What phones and apps can play to (see Play from your phone). All are off
 # unless turned on; `identity` is made by the daemon.
 [receivers]

@@ -113,7 +113,7 @@ Until you wire a speaker yourself, all of them share the default output. Wiring 
 others as they are now; the form says when that changes what you hear. **Wire automatically** goes
 back, and forgets trims, delays and room correction.
 
-**Stereo zones** play a stereo mix of everything: DLNA speakers, network streams and Bluetooth speakers. Each has a switch and says how far behind the room
+**Stereo zones** play a stereo mix of everything: DLNA and Google Cast speakers, network streams and Bluetooth speakers. Each has a switch and says how far behind the room
 it is.
 
 **Headphones** lists the listeners that [ask for a headphone mix](network-speakers.md#headphones-and-stereo-mixes)
