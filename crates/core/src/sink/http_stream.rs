@@ -479,6 +479,7 @@ impl Stream {
             clock_domain: self.id.clone(),
             is_default: false,
             codec: None,
+            local: None,
         }
     }
 

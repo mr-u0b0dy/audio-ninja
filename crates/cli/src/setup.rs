@@ -35,6 +35,30 @@ pub enum SinkCommands {
         /// pcm, flac or opus
         codec: String,
     },
+    /// Choose how an output of this computer is used
+    ///
+    /// A Bluetooth speaker plays a stereo mix of everything (a stereo zone),
+    /// a little behind the room. As one speaker it can be wired to a single
+    /// speaker of the layout instead: everything else then plays later to
+    /// stay in time with it (about 200 ms), and its sync can wander. Any
+    /// other output with two channels can be made a stereo zone too.
+    Use {
+        /// Sink id, e.g. `cpal:JBL Flip 5`
+        sink_id: String,
+        /// speakers, stereo-zone, one-speaker, or auto
+        #[arg(value_parser = ["speakers", "stereo-zone", "one-speaker", "auto"])]
+        use_as: Option<String>,
+        /// Whether it is a Bluetooth output: yes, no, or auto (on Linux this
+        /// cannot always be told)
+        #[arg(long, value_parser = ["yes", "no", "auto"])]
+        bluetooth: Option<String>,
+        /// Time in ms from sending it audio until it is heard, 0-350, or auto
+        #[arg(long)]
+        latency: Option<String>,
+        /// Don't ask before everything else is made to wait for it
+        #[arg(long, short)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -95,9 +119,16 @@ pub enum ProcessingCommands {
 }
 
 /// A sink's kind, with "Stereo zone" for sinks that play a downmix of the
-/// whole layout, and the codec of sinks where it was chosen.
+/// whole layout, "One speaker" for a Bluetooth output that is one, and the codec of sinks where it was chosen.
 pub(crate) fn kind_label(sink: &Value) -> String {
-    let kind = sink["kind"].as_str().unwrap_or("").to_string();
+    let local = &sink["local"];
+    let kind = match local["bluetooth"].as_bool() {
+        Some(true) => "bluetooth".to_string(),
+        _ => sink["kind"].as_str().unwrap_or("").to_string(),
+    };
+    if local["use_as"] == "one_speaker" {
+        return format!("{kind} (One speaker)");
+    }
     if sink["capabilities"]["stereo_zone"] == true {
         return format!("{kind} (Stereo zone)");
     }
@@ -171,6 +202,11 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                 );
             }
             println!("\n* default sink   > open now");
+            if let Some(ms) = v["added_delay_ms"].as_f64().filter(|ms| *ms >= 1.0) {
+                println!(
+                    "Everything plays {ms:.0} ms later to stay in time with a Bluetooth speaker."
+                );
+            }
             print!("{}", listeners_text(&v["listeners"]));
         }
         SinkCommands::Default { sink_id } => {
@@ -193,8 +229,102 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                 println!("It cannot play {chosen} yet (update audio-ninja-speaker on it), so it gets {sent}.");
             }
         }
+        SinkCommands::Use {
+            sink_id,
+            use_as,
+            bluetooth,
+            latency,
+            yes,
+        } => {
+            let body = use_request(
+                &sink_id,
+                use_as.as_deref(),
+                bluetooth.as_deref(),
+                latency.as_deref(),
+            )?;
+            if use_as.as_deref() == Some("one-speaker") && !yes {
+                let v = client.get("/sinks").await?;
+                let known = v["sinks"].as_array().into_iter().flatten();
+                let expected = known
+                    .filter(|s| s["id"] == sink_id.as_str())
+                    .find_map(|s| s["local"]["expected_latency_ms"].as_u64())
+                    .filter(|ms| *ms > 0)
+                    .unwrap_or(200);
+                let ms = body["latency_ms"].as_u64().unwrap_or(expected);
+                if !confirm_one_speaker(&sink_id, ms)? {
+                    println!("Nothing changed.");
+                    return Ok(());
+                }
+            }
+            let v = client.post("/sinks/use", Some(body)).await?;
+            println!("{sink_id}: {}", kind_label(&v["sink"]));
+            if v["sink"]["local"]["bluetooth"] == true {
+                let local = &v["sink"]["local"];
+                let ms = &local["expected_latency_ms"];
+                let guess = match local["latency_ms"].is_null() {
+                    true => ", unless it reports 100 ms or more itself",
+                    false => "",
+                };
+                println!("Bluetooth delay: {ms} ms{guess}");
+            }
+            if let Some(warning) = v["warning"].as_str() {
+                println!("{warning}");
+            }
+        }
     }
     Ok(())
+}
+
+/// The body of `POST /sinks/use`: what was given, `null` for `auto`.
+fn use_request(
+    sink_id: &str,
+    use_as: Option<&str>,
+    bluetooth: Option<&str>,
+    latency: Option<&str>,
+) -> Result<Value> {
+    let mut body = json!({ "sink_id": sink_id });
+    if let Some(u) = use_as {
+        body["use_as"] = match u {
+            "auto" => Value::Null,
+            u => json!(u.replace('-', "_")),
+        };
+    }
+    if let Some(b) = bluetooth {
+        body["bluetooth"] = match b {
+            "auto" => Value::Null,
+            b => json!(b == "yes"),
+        };
+    }
+    if let Some(l) = latency {
+        body["latency_ms"] = match l {
+            "auto" => Value::Null,
+            l => json!(l
+                .parse::<u32>()
+                .with_context(|| format!("--latency {l}: expected a number of ms, or auto"))?),
+        };
+    }
+    if body.as_object().is_some_and(|b| b.len() == 1) {
+        bail!("say what to change: speakers, stereo-zone, one-speaker or auto, --bluetooth or --latency");
+    }
+    Ok(body)
+}
+
+/// Warn about what one Bluetooth speaker does to the rest, and ask. Without a
+/// terminal to ask on it needs `--yes`.
+fn confirm_one_speaker(sink_id: &str, latency_ms: u64) -> Result<bool> {
+    use std::io::{BufRead, IsTerminal, Write};
+    println!(
+        "Everything else will play about {latency_ms} ms later to stay in time with {sink_id}, \
+         and its sync can wander."
+    );
+    if !std::io::stdin().is_terminal() {
+        bail!("add --yes to use it as one speaker");
+    }
+    print!("Use it as one speaker? [y/N] ");
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    std::io::stdin().lock().read_line(&mut answer)?;
+    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }
 
 pub async fn routing(client: &ApiClient, cmd: RoutingCommands) -> Result<()> {
@@ -733,6 +863,36 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn test_bluetooth_outputs_are_labelled() {
+        let mut sink = json!({
+            "kind": "local_device",
+            "capabilities": { "stereo_zone": true },
+            "local": { "bluetooth": true, "use_as": "stereo_zone" },
+        });
+        assert_eq!(kind_label(&sink), "bluetooth (Stereo zone)");
+        sink["local"]["use_as"] = json!("one_speaker");
+        sink["capabilities"]["stereo_zone"] = json!(false);
+        assert_eq!(kind_label(&sink), "bluetooth (One speaker)");
+        sink["local"] = json!({ "bluetooth": false, "use_as": "speakers" });
+        assert_eq!(kind_label(&sink), "local_device");
+    }
+
+    #[test]
+    fn test_use_request() {
+        assert_eq!(
+            use_request("cpal:x", Some("one-speaker"), Some("yes"), Some("180")).unwrap(),
+            json!({"sink_id": "cpal:x", "use_as": "one_speaker", "bluetooth": true, "latency_ms": 180})
+        );
+        // `auto` clears a choice; what is not given is not touched.
+        assert_eq!(
+            use_request("cpal:x", Some("auto"), None, Some("auto")).unwrap(),
+            json!({"sink_id": "cpal:x", "use_as": null, "latency_ms": null})
+        );
+        assert!(use_request("cpal:x", None, None, None).is_err());
+        assert!(use_request("cpal:x", None, None, Some("soon")).is_err());
+    }
 
     #[test]
     fn test_listeners_are_told_apart() {

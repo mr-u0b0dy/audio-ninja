@@ -12,7 +12,7 @@ readme = "README.md"
 
 [features]
 default = ["iamf"]
-audio-backends = ["cpal"]
+audio-backends = ["cpal", "dep:windows"]
 # IAMF file playback through libiamf (built from vendored C source; needs
 # CMake and a C compiler).
 iamf = ["dep:audio-ninja-iamf"]
@@ -50,3 +50,15 @@ tokio-tungstenite = "0.30.0"
 base64 = "0.22"
 sha2 = "0.10"
 futures-util = "0.3"
+
+# C3: which outputs are Bluetooth. The version cpal uses.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.54", optional = true, features = [
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }

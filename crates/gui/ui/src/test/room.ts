@@ -63,6 +63,24 @@ export function sink(
   };
 }
 
+/** A Bluetooth output: a stereo zone, or one speaker of the room. */
+export function bluetooth(id: string, name: string, oneSpeaker = false): Sink {
+  const plain = sink(id, 'local_device', name, oneSpeaker ? 1 : 2);
+  return {
+    ...plain,
+    capabilities: {
+      ...plain.capabilities,
+      discrete_channels: oneSpeaker,
+      stereo_zone: !oneSpeaker,
+    },
+    local: {
+      bluetooth: true,
+      use_as: oneSpeaker ? 'one_speaker' : 'stereo_zone',
+      expected_latency_ms: 200,
+    },
+  };
+}
+
 export const hdmi = sink('cpal:HDMI', 'local_device', 'HDMI', 8);
 
 export function presets(): Schemas['LayoutPresetList'] {
@@ -121,6 +139,15 @@ export class MockRoom {
       const { routes } = body as { routes: Schemas['Route'][] };
       daemon.change('speakers', { routing_mode: routes.length ? 'manual' : 'auto', routes });
       return { body: {} };
+    });
+    this.change('POST /sinks/use', (body) => {
+      const { sink_id, use_as } = body as { sink_id: string; use_as?: string | null };
+      const old = this.sinks.find((s) => s.id === sink_id);
+      if (!old) return { status: 404 };
+      const next = bluetooth(old.id, old.name, use_as === 'one_speaker');
+      this.sinks = this.sinks.map((s) => (s === old ? next : s));
+      if (use_as === 'one_speaker') daemon.zones = daemon.zones.filter((z) => z !== sink_id);
+      return { body: { sink: next } };
     });
     this.change('POST /routing/test-tone', (body) => {
       const { speaker_id } = body as { speaker_id: string | null };

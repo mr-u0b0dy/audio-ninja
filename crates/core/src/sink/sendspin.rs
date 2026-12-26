@@ -515,6 +515,7 @@ fn sink_info(id: &str, name: &str, connected: bool, problem: Option<&str>) -> Si
         clock_domain: "sendspin".to_string(),
         is_default: false,
         codec: None,
+        local: None,
     }
 }
 

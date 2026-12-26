@@ -1283,6 +1283,7 @@ pub async fn list_sinks(
         "sinks": sinks,
         "default_sink": snap.default_sink,
         "active": snap.sinks,
+        "added_delay_ms": snap.added_delay_ms,
         "listeners": snap.listeners,
     })))
 }
@@ -1293,6 +1294,7 @@ pub async fn active_sinks(State(state): State<AppState>) -> Json<serde_json::Val
     let snap = snapshot(&state).await;
     Json(serde_json::json!({
         "active": snap.sinks,
+        "added_delay_ms": snap.added_delay_ms,
         "listeners": snap.listeners,
     }))
 }

@@ -482,6 +482,7 @@ impl DlnaServer {
             clock_domain: e.sink_id(),
             is_default: false,
             codec: None,
+            local: None,
         }
     }
 

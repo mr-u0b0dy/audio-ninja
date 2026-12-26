@@ -2898,6 +2898,8 @@ export interface paths {
                             /** @example cpal:default */
                             default_sink: string | null;
                             active: components["schemas"]["SinkStatus"][];
+                            /** @description How much later everything plays to stay in time with a Bluetooth output that is one speaker; 0 without one */
+                            added_delay_ms?: number;
                             /** @description Connected network speakers that ask for what they hear; not outputs of the room */
                             listeners?: (components["schemas"]["Listener"] & {
                                 underruns: number;
@@ -2944,6 +2946,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             active: components["schemas"]["SinkStatus"][];
+                            /** @description As in `GET /sinks` */
+                            added_delay_ms?: number;
                             /** @description Connected network speakers that ask for what they hear; not outputs of the room */
                             listeners: (components["schemas"]["Listener"] & {
                                 underruns: number;
@@ -3075,6 +3079,89 @@ export interface paths {
                 };
                 /** @description Unknown sink, or that kind of speaker is off in this daemon */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sinks/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose how an output of this computer is used
+         * @description A Bluetooth output is a stereo zone unless it is made one speaker; then everything else plays later to stay in time with it, which `warning` says. Any other output with two channels can be made a stereo zone. Fields that are left out stay as they are; null leaves them to the daemon. An output that becomes one speaker leaves the zones. The choice is saved.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example cpal:JBL Flip 5 */
+                        sink_id: string;
+                        /** @enum {string|null} */
+                        use_as?: "speakers" | "stereo_zone" | "one_speaker" | null;
+                        /** @description Whether it is a Bluetooth output, where the daemon cannot tell */
+                        bluetooth?: boolean | null;
+                        /** @description Time from sending it audio until it is heard */
+                        latency_ms?: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The output as it is used now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sink: components["schemas"]["SinkInfo"];
+                            /** @description What one Bluetooth speaker does to the rest; only for one */
+                            warning?: string;
+                        };
+                    };
+                };
+                /** @description The output cannot be used like this */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unknown output */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Speakers are wired to it, or it cannot be opened again */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5039,6 +5126,15 @@ export interface components {
                     /** @example opus */
                     codec: string;
                 }[];
+                /** @description How outputs of this computer are used, where that was chosen; absent when there are none */
+                outputs?: {
+                    /** @example cpal:JBL Flip 5 */
+                    sink_id: string;
+                    bluetooth?: boolean;
+                    /** @example one_speaker */
+                    use_as?: string;
+                    latency_ms?: number;
+                }[];
                 /** @description Id of the saved layout in use; absent when there is none */
                 active_layout?: string;
                 /** @description Saved layouts with the wiring they had when last in use; absent when there are none */
@@ -5327,6 +5423,20 @@ export interface components {
             clock_domain: string;
             is_default: boolean;
             codec?: components["schemas"]["SinkCodecStatus"];
+            local?: components["schemas"]["LocalOutput"];
+        };
+        /** @description How an output of this computer is used; only on those */
+        LocalOutput: {
+            bluetooth: boolean;
+            /** @enum {string} */
+            use_as: "speakers" | "stereo_zone" | "one_speaker";
+            /** @description The latency that was set, if any */
+            latency_ms?: number;
+            /**
+             * @description The latency assumed until the device reports a plausible one; 0 for a wired output
+             * @example 200
+             */
+            expected_latency_ms: number;
         };
         /** @enum {string} */
         SinkCodec: "pcm" | "flac" | "opus";
@@ -5347,11 +5457,13 @@ export interface components {
             overruns: number;
             device_errors: number;
             master: boolean;
-            /** @description How far this sink is behind (+) or ahead (-) of schedule; null unless playing */
+            /** @description How far this sink is behind (+) or ahead (-) of schedule; null unless playing. For a Bluetooth zone the schedule is `behind_ms` later than the room's */
             timeline_error_ms: number | null;
             /** @description Single frames skipped (+) or repeated (-) this run to follow the schedule as the device clock drifts */
             slipped_frames: number;
-            /** @description Latency the device reports for its own buffer (0 if unknown) */
+            /** @description How far a Bluetooth stereo zone plays behind the room on purpose */
+            behind_ms: number;
+            /** @description Latency the device reports for its own buffer (0 if unknown); for a Bluetooth output the one it is taken to have or was set to */
             device_latency_ms: number;
             total_latency_ms: number;
             latency: components["schemas"]["LatencyStage"][];

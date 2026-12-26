@@ -32,6 +32,7 @@ explains each one.
 | `library folders`, `add <folder> [--name N]`, `remove <id>`, `rescan`, `uploads [--accept on\|off] [--max-file MB] [--max-total MB] [--keep-days N]` | The library's folders, and how uploads are kept |
 | `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
 | `sinks default <sink>` | The sink auto routing plays to |
+| `sinks use <sink> <speakers\|stereo-zone\|one-speaker\|auto>` | How an output of this computer is used, with `--bluetooth yes\|no\|auto` and `--latency <ms\|auto>`; see [Bluetooth speakers](bluetooth.md) |
 | `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |
 | `routing show` | Which speaker plays on which sink channel |
 | `routing set SPEAKER=SINK@CHANNEL[,trim=DB][,delay=MS] ...` | Wire speakers by hand, replacing the current routes |

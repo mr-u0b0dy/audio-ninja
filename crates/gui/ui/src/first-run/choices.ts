@@ -3,7 +3,7 @@
  * nobody has to know about channels.
  */
 import type { Schemas } from '../api';
-import { autoChannels, canCarrySpeakers, isMix, outputName } from '../room/wiring';
+import { autoChannels, canPlayRoom, isMix, outputName } from '../room/wiring';
 
 type Sink = Schemas['SinkInfo'];
 type Preset = Schemas['LayoutPreset'];
@@ -39,7 +39,7 @@ export function outputChoices(
 ): OutputChoice[] {
   const able = sinks.filter(
     (s) =>
-      canCarrySpeakers(s) &&
+      canPlayRoom(s) &&
       outputName(s).trouble === null &&
       !listeners.some((l) => l.id === s.id && isMix(l.mode)),
   );

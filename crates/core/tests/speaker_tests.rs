@@ -43,6 +43,7 @@ fn recorder(channels: usize) -> (Box<dyn SpeakerSink>, Arc<SinkShared>, Recorded
             clock_domain: "test".into(),
             is_default: false,
             codec: None,
+            local: None,
         },
         shared: shared.clone(),
         data: data.clone(),

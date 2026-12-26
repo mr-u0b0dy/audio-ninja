@@ -229,6 +229,15 @@ enabled = false
 sink_id = "rtp:living-left"
 codec = "opus"
 
+# How outputs of this computer are used, where you chose it (see Bluetooth
+# speakers). `use_as` is speakers, stereo_zone or one_speaker; what is left
+# out is up to the daemon.
+[[outputs]]
+sink_id = "cpal:JBL Flip 5"
+bluetooth = true
+use_as = "one_speaker"
+latency_ms = 240
+
 # Saved layouts; `active_layout` at the top of the file names the one in use.
 # `routes` is its wiring when it was last in use.
 [[saved_layouts]]

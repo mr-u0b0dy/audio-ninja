@@ -36,7 +36,9 @@ export function Zones({ action }: { action: Action }) {
         id: sink.id,
         name: stream?.name ?? renderer?.name ?? name.join(' · '),
         kind,
-        delay: describeDelay(renderer?.latency_ms ?? stream?.latency_ms),
+        delay: describeDelay(
+          renderer?.latency_ms ?? stream?.latency_ms ?? sink.local?.expected_latency_ms,
+        ),
         problem:
           renderer?.state === 'error' ? (renderer.last_error ?? 'Not playing') : (trouble ?? null),
       };
@@ -64,7 +66,7 @@ export function Zones({ action }: { action: Action }) {
       <p className="room-hint">
         {rows.length
           ? 'These can only play stereo. They get a stereo mix of everything, a little behind the room.'
-          : 'None found. DLNA speakers on your network, Sonos included, show up here.'}
+          : 'None found. Bluetooth speakers and DLNA speakers on your network, Sonos included, show up here.'}
       </p>
       {rows.map(({ id, name, kind, delay, problem }) => (
         <label key={id} className="room-zone">

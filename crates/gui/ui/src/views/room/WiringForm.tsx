@@ -5,8 +5,10 @@ import { useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
 import {
   autoChannels,
+  canBeOneSpeaker,
   canCarrySpeakers,
   changeRoutes,
+  isOneSpeaker,
   outputName,
   playsMix,
 } from '../../room/wiring';
@@ -45,7 +47,14 @@ export function WiringForm({
   const [chosenCodec, setCodec] = useState<Schemas['SinkCodec'] | null>(null);
 
   const sink = source.sinks.find((s) => s.id === sinkId);
-  const channels = sink?.capabilities.max_channels ?? 0;
+  const [agreed, setAgreed] = useState(false);
+  const [chosenLatency, setLatency] = useState<number | null>(null);
+
+  const bluetooth = sink && canBeOneSpeaker(sink) ? sink : null;
+  const latencyMs = chosenLatency ?? bluetooth?.local?.expected_latency_ms ?? 0;
+  /** Everything will wait for it from now on, which has to be agreed to. */
+  const becomesOne = bluetooth !== null && !isOneSpeaker(bluetooth);
+  const channels = bluetooth ? 1 : (sink?.capabilities.max_channels ?? 0);
   const next = changeRoutes(source, speaker.id, {
     sinkId: sinkId || null,
     channel,
@@ -75,7 +84,32 @@ export function WiringForm({
     }
     void action
       .run(`wire ${speaker.name}`, async () => {
-        await store.api.post('/routing', { body: { routes: next.routes } });
+        if (bluetooth && (becomesOne || chosenLatency !== null)) {
+          await store.api.post('/sinks/use', {
+            body: {
+              sink_id: bluetooth.id,
+              use_as: 'one_speaker',
+              ...(chosenLatency === null ? {} : { latency_ms: Math.round(chosenLatency) }),
+            },
+          });
+        }
+        try {
+          await store.api.post('/routing', { body: { routes: next.routes } });
+        } catch (reason) {
+          if (bluetooth && becomesOne) {
+            await store.api.post('/sinks/use', { body: { sink_id: bluetooth.id, use_as: null } });
+          }
+          throw reason;
+        }
+        // A Bluetooth output that nothing is wired to any more is a stereo zone again.
+        const left = source.sinks.find((s) => s.id === speaker.route?.sink_id && isOneSpeaker(s));
+        const unused = left && !next.routes.some((r) => r.sink_id === left.id) ? left : null;
+        if (unused) {
+          await store.api.post('/sinks/use', { body: { sink_id: unused.id, use_as: null } });
+        }
+        if (bluetooth ?? unused) {
+          await Promise.all([store.refresh('sinkList'), store.refresh('zones')]);
+        }
         if (sink?.codec && codec && codec !== sink.codec.selected) {
           await store.api.post('/sinks/codec', { body: { sink_id: sink.id, codec } });
           await store.refresh('sinkList');
@@ -97,6 +131,8 @@ export function WiringForm({
             setSinkId(event.target.value);
             setChannel(firstFree(event.target.value));
             setCodec(null);
+            setAgreed(false);
+            setLatency(null);
           }}
         >
           <option value="">Not wired, silent</option>
@@ -104,10 +140,18 @@ export function WiringForm({
             <option value={speaker.route.sink_id}>{speaker.output}, not found</option>
           ) : null}
           {source.sinks
-            .filter((s) => canCarrySpeakers(s) || playsMix(source, s.id))
+            .filter((s) => canCarrySpeakers(s) || canBeOneSpeaker(s) || playsMix(source, s.id))
             .map((s) => {
               const { text, trouble } = outputName(s);
               const busy = playsMix(source, s.id);
+              const taken = canBeOneSpeaker(s) ? usedBy(0, s.id) : [];
+              if (taken.length) {
+                return (
+                  <option key={s.id} value={s.id} disabled>
+                    {`${text}, plays ${listNames(taken.map(nameOf))}`}
+                  </option>
+                );
+              }
               return (
                 <option key={s.id} value={s.id} disabled={busy && s.id !== speaker.route?.sink_id}>
                   {busy ? `${text}, plays its own mix` : trouble ? `${text}, ${trouble}` : text}
@@ -176,7 +220,39 @@ export function WiringForm({
           </select>
         </div>
       ) : null}
+      {bluetooth ? (
+        <NumberField
+          label="Bluetooth delay"
+          value={latencyMs}
+          unit=" ms"
+          min={0}
+          max={350}
+          step={10}
+          digits={0}
+          onChange={setLatency}
+        />
+      ) : null}
       <div className="wiring-form__end">
+        {bluetooth ? (
+          <p className="room-hint" id={`${id}-bluetooth`}>
+            As one speaker, this adds about {latencyMs} ms to everything: the whole room waits for
+            it. Its sync can wander.
+            {becomesOne ? ' Otherwise it plays a stereo mix of everything, as a stereo zone.' : ''}
+          </p>
+        ) : null}
+        {becomesOne ? (
+          <label className="wiring-form__agree">
+            <input
+              type="checkbox"
+              checked={agreed}
+              aria-describedby={`${id}-bluetooth`}
+              onChange={(event) => {
+                setAgreed(event.target.checked);
+              }}
+            />
+            Use it as one speaker
+          </label>
+        ) : null}
         {next.silenced.length ? (
           <p className="room-hint">
             This ends the automatic wiring. What {listNames(next.silenced.map(nameOf))} should play
@@ -185,8 +261,8 @@ export function WiringForm({
         ) : null}
         {next.dropped.length ? (
           <p className="room-hint">
-            The outputs of {listNames(next.dropped.map(nameOf))} aren’t found now. Saving forgets
-            their wiring.
+            The outputs of {listNames(next.dropped.map(nameOf))} aren’t found now, or play a stereo
+            mix. Saving forgets their wiring.
           </p>
         ) : null}
         {nothingLeft ? (
@@ -195,7 +271,9 @@ export function WiringForm({
         <button
           type="submit"
           className="button button--main"
-          disabled={!enabled || nothingLeft || (Boolean(sinkId) && !sink)}
+          disabled={
+            !enabled || nothingLeft || (Boolean(sinkId) && !sink) || (becomesOne && !agreed)
+          }
         >
           Save wiring
         </button>

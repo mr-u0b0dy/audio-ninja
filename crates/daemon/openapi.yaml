@@ -1387,6 +1387,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SinkStatus'
+                  added_delay_ms:
+                    type: number
+                    description: How much later everything plays to stay in time with a Bluetooth output that is one speaker; 0 without one
                   listeners:
                     type: array
                     description: Connected network speakers that ask for what they hear; not outputs of the room
@@ -1417,6 +1420,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SinkStatus'
+                  added_delay_ms:
+                    type: number
+                    description: As in `GET /sinks`
                   listeners:
                     type: array
                     description: Connected network speakers that ask for what they hear; not outputs of the room
@@ -1505,6 +1511,75 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Unknown sink, or that kind of speaker is off in this daemon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /sinks/use:
+    post:
+      summary: Choose how an output of this computer is used
+      description: >
+        A Bluetooth output is a stereo zone unless it is made one speaker; then
+        everything else plays later to stay in time with it, which `warning`
+        says. Any other output with two channels can be made a stereo zone.
+        Fields that are left out stay as they are; null leaves them to the
+        daemon. An output that becomes one speaker leaves the zones. The
+        choice is saved.
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sink_id]
+              properties:
+                sink_id:
+                  type: string
+                  example: cpal:JBL Flip 5
+                use_as:
+                  type: string
+                  nullable: true
+                  enum: [speakers, stereo_zone, one_speaker, null]
+                bluetooth:
+                  type: boolean
+                  nullable: true
+                  description: Whether it is a Bluetooth output, where the daemon cannot tell
+                latency_ms:
+                  type: integer
+                  nullable: true
+                  minimum: 0
+                  maximum: 350
+                  description: Time from sending it audio until it is heard
+      responses:
+        '200':
+          description: The output as it is used now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sink]
+                properties:
+                  sink:
+                    $ref: '#/components/schemas/SinkInfo'
+                  warning:
+                    type: string
+                    description: What one Bluetooth speaker does to the rest; only for one
+        '400':
+          description: The output cannot be used like this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Speakers are wired to it, or it cannot be opened again
           content:
             application/json:
               schema:
@@ -3281,6 +3356,23 @@ components:
                   codec:
                     type: string
                     example: opus
+            outputs:
+              type: array
+              description: How outputs of this computer are used, where that was chosen; absent when there are none
+              items:
+                type: object
+                required: [sink_id]
+                properties:
+                  sink_id:
+                    type: string
+                    example: cpal:JBL Flip 5
+                  bluetooth:
+                    type: boolean
+                  use_as:
+                    type: string
+                    example: one_speaker
+                  latency_ms:
+                    type: integer
             active_layout:
               type: string
               description: Id of the saved layout in use; absent when there is none
@@ -3700,6 +3792,26 @@ components:
           type: boolean
         codec:
           $ref: '#/components/schemas/SinkCodecStatus'
+        local:
+          $ref: '#/components/schemas/LocalOutput'
+
+    LocalOutput:
+      type: object
+      description: How an output of this computer is used; only on those
+      required: [bluetooth, use_as, expected_latency_ms]
+      properties:
+        bluetooth:
+          type: boolean
+        use_as:
+          type: string
+          enum: [speakers, stereo_zone, one_speaker]
+        latency_ms:
+          type: integer
+          description: The latency that was set, if any
+        expected_latency_ms:
+          type: integer
+          description: The latency assumed until the device reports a plausible one; 0 for a wired output
+          example: 200
 
     SinkCodec:
       type: string
@@ -3723,7 +3835,7 @@ components:
 
     SinkStatus:
       type: object
-      required: [id, channels, sample_rate, queued_frames, underruns, overruns, device_errors, master, timeline_error_ms, slipped_frames, device_latency_ms, total_latency_ms, latency]
+      required: [id, channels, sample_rate, queued_frames, underruns, overruns, device_errors, master, timeline_error_ms, slipped_frames, device_latency_ms, total_latency_ms, latency, behind_ms]
       properties:
         id:
           type: string
@@ -3745,13 +3857,16 @@ components:
         timeline_error_ms:
           type: number
           nullable: true
-          description: How far this sink is behind (+) or ahead (-) of schedule; null unless playing
+          description: How far this sink is behind (+) or ahead (-) of schedule; null unless playing. For a Bluetooth zone the schedule is `behind_ms` later than the room's
         slipped_frames:
           type: integer
           description: Single frames skipped (+) or repeated (-) this run to follow the schedule as the device clock drifts
+        behind_ms:
+          type: number
+          description: How far a Bluetooth stereo zone plays behind the room on purpose
         device_latency_ms:
           type: number
-          description: Latency the device reports for its own buffer (0 if unknown)
+          description: Latency the device reports for its own buffer (0 if unknown); for a Bluetooth output the one it is taken to have or was set to
         total_latency_ms:
           type: number
         latency:

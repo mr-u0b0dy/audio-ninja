@@ -12,7 +12,7 @@
 //! |---|---|
 //! | `null` | discards 2 channels at real-time pace |
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
-//! | `cpal:<device name>` | a local audio device (`audio-backends` feature) |
+//! | `cpal:<device name>` | a local audio device (`audio-backends` feature); a Bluetooth one is a stereo zone ([`OutputUse`]) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
 //! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
@@ -21,11 +21,14 @@
 //! | `dlna:<udn>` | a DLNA/UPnP renderer (Sonos included), a stereo zone ([`dlna`]) |
 
 pub mod aes67;
+#[cfg(feature = "audio-backends")]
+mod bluetooth;
 pub mod codec;
 #[cfg(feature = "audio-backends")]
 mod cpal_sink;
 pub mod dlna;
 pub mod http_stream;
+mod local;
 mod net;
 mod null;
 pub mod rtp;
@@ -40,6 +43,10 @@ use serde::Serialize;
 use thiserror::Error;
 
 pub use codec::{CodecStatus, SinkCodec};
+pub use local::{
+    output_settings, set_output_settings, LocalOutput, OutputSettings, OutputUse,
+    DEFAULT_BLUETOOTH_LATENCY_MS, MAX_LATENCY_MS,
+};
 
 /// Largest channel count a `null:<n>` sink accepts.
 pub const MAX_NULL_CHANNELS: usize = 64;
@@ -52,6 +59,8 @@ pub enum SinkError {
     Open { id: String, reason: String },
     #[error("cannot use this codec on {id}: {reason}")]
     Codec { id: String, reason: String },
+    #[error("cannot use {id} like this: {reason}")]
+    Settings { id: String, reason: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -100,6 +109,10 @@ pub struct SinkInfo {
     /// The codec it is sent, for sinks where that can be chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codec: Option<CodecStatus>,
+    /// How an output of this computer is used: Bluetooth or wired, speakers,
+    /// a stereo zone or one speaker.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local: Option<LocalOutput>,
 }
 
 /// State shared between the engine thread and a sink's consumer.
@@ -374,6 +387,54 @@ fn null_channels(id: &str) -> Option<Result<usize, SinkError>> {
     })
 }
 
+/// An output of this computer, whether or not it is there.
+fn is_local(id: &str) -> bool {
+    id.starts_with("cpal:") || matches!(null_channels(id), Some(Ok(_)))
+}
+
+/// A local output as it would be used with `chosen`, if that is possible.
+/// The device has to be there.
+pub fn check_output_settings(id: &str, chosen: OutputSettings) -> Result<SinkInfo, SinkError> {
+    let (device, bluetooth) = local_device(id)?;
+    let wide = device.channels;
+    let info = local::used_with(device, bluetooth, chosen);
+    let refuse = |reason: String| {
+        Err(SinkError::Settings {
+            id: id.to_string(),
+            reason,
+        })
+    };
+    match info.local {
+        Some(l) if l.use_as == OutputUse::StereoZone && !l.bluetooth && wide > 2 => refuse(
+            format!("it has {wide} channels; a stereo zone is for outputs with two"),
+        ),
+        Some(l) if l.use_as == OutputUse::OneSpeaker && !l.bluetooth => refuse(
+            "only a Bluetooth output can be one speaker; wire a speaker to a channel of it instead"
+                .into(),
+        ),
+        _ => Ok(info),
+    }
+}
+
+/// A local device as it is, whatever was chosen for it, and whether it was
+/// recognised as Bluetooth.
+fn local_device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
+    if let Some(ch) = null_channels(id) {
+        return Ok((null::device(ch?), false));
+    }
+    #[cfg(feature = "audio-backends")]
+    if id.starts_with(cpal_sink::PREFIX) {
+        return cpal_sink::device(id);
+    }
+    if is_local(id) {
+        return Err(SinkError::NotFound(id.to_string()));
+    }
+    Err(SinkError::Settings {
+        id: id.to_string(),
+        reason: "only outputs of this computer have these".into(),
+    })
+}
+
 /// All sinks that can be opened now. Device sinks need `audio-backends`.
 pub fn list_sinks() -> Vec<SinkInfo> {
     #[allow(unused_mut)] // extended only with `audio-backends`
@@ -591,13 +652,9 @@ pub fn open_sink_with_channels(
 ) -> Result<Box<dyn SpeakerSink>, SinkError> {
     if let Some(ch) = null_channels(id) {
         let ch = ch?;
-        if min_channels > ch {
-            return Err(SinkError::Open {
-                id: id.to_string(),
-                reason: format!("has {ch} channels, {min_channels} needed"),
-            });
-        }
-        return Ok(Box::new(null::open(ch, sample_rate)));
+        let info = null::info(ch);
+        too_few_channels(&info, min_channels)?;
+        return Ok(local::fit(null::open(ch, sample_rate), info));
     }
     if let Some(client) = snapcast_client(id) {
         let (server, client) = client?;
@@ -668,9 +725,21 @@ pub fn open_sink_with_channels(
     }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
-        return Ok(Box::new(cpal_sink::open(id, sample_rate, min_channels)?));
+        return cpal_sink::open(id, sample_rate, min_channels);
     }
     Err(SinkError::NotFound(id.to_string()))
+}
+
+/// An error if a local output has fewer than `needed` channels.
+fn too_few_channels(info: &SinkInfo, needed: usize) -> Result<(), SinkError> {
+    let have = info.capabilities.max_channels;
+    if needed <= have {
+        return Ok(());
+    }
+    Err(SinkError::Open {
+        id: info.id.clone(),
+        reason: format!("has {have} channels, {needed} needed"),
+    })
 }
 
 #[cfg(test)]

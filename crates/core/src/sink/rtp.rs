@@ -168,6 +168,7 @@ fn sink_info(
         clock_domain: "audio-ninja".to_string(),
         is_default: false,
         codec: Some(codec),
+        local: None,
     }
 }
 

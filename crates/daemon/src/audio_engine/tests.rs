@@ -450,6 +450,8 @@ fn test_outputs_follow_a_drifting_device() {
         drift_ms: Vec::new(),
         slipped: Vec::new(),
         next_drift_ns: 0,
+        start: StartPlan::default(),
+        emptied_ns: None,
     };
     o.begin_run();
     shared.running.store(true, Ordering::Release);
@@ -1435,4 +1437,262 @@ fn test_iamf_loudness_metadata_sets_the_gain_at_once() {
     let later = level_of(&out[0][8_640..9_600]);
     assert!((first - 0.501).abs() < 0.01, "first block: {first}");
     assert!((later - first).abs() < 0.001, "{first} then {later}");
+}
+
+// ===== Bluetooth outputs =====
+
+use audio_ninja::sink::{set_output_settings, OutputSettings};
+
+fn use_output(id: &str, use_as: OutputUse, latency_ms: Option<u32>) {
+    let chosen = OutputSettings {
+        bluetooth: Some(true),
+        use_as: Some(use_as),
+        latency_ms,
+    };
+    set_output_settings(id, chosen).unwrap();
+}
+
+/// An engine with a stereo layout, `FL` and `FR` wired to the given sinks.
+fn wired(left: &str, right: &str) -> (AudioEngine, AudioEngineHandle) {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&layout_of(&["FL", "FR"])).unwrap();
+    h.set_routing(vec![route("FL", left, 0), route("FR", right, 0)])
+        .unwrap();
+    (engine, h)
+}
+
+/// Frames a sink has played in this run, from what the engine shows.
+fn sink<'a>(snap: &'a EngineSnapshot, id: &str) -> &'a SinkStatus {
+    let found = snap.sinks.iter().find(|s| s.id == id);
+    found.unwrap_or_else(|| panic!("{id} is not open"))
+}
+
+/// The card's case: a Bluetooth output as one speaker makes the others wait.
+#[test]
+fn test_the_room_waits_for_a_bluetooth_speaker() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("a.wav");
+    write_sine(&wav, 2, 4.0, 0.5);
+    use_output("null:51", OutputUse::OneSpeaker, None);
+    let (_engine, h) = wired("null:51", "null:4");
+    h.load(wav).unwrap();
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(900));
+
+    let snap = h.snapshot();
+    assert!(snap.sinks[0].id == "null:4", "a wired output is the master");
+    assert_eq!(snap.added_delay_ms, 200.0);
+    let (bt, wired) = (sink(&snap, "null:51"), sink(&snap, "null:4"));
+    assert_eq!((bt.channels, bt.device_latency_ms), (1, 200.0));
+    // The wired output has 200 ms more in its queue: that much later it plays.
+    let ahead = (wired.queued_frames as f64 - bt.queued_frames as f64) / 48.0;
+    assert!((ahead - 200.0).abs() < 60.0, "{ahead} ms");
+    let stage = |s: &SinkStatus, n: &str| s.latency.iter().find(|l| l.name == n).map(|l| l.ms);
+    assert_eq!(stage(wired, "wait"), Some(200.0));
+    assert_eq!(stage(bt, "wait"), None);
+    assert!(wired.total_latency_ms > 250.0, "{wired:?}");
+    let spread = (wired.total_latency_ms - bt.total_latency_ms).abs();
+    assert!(spread < 60.0, "both budgets are the same: {spread} ms");
+    // Both are heard when the timeline says.
+    for s in [bt, wired] {
+        let err = s.timeline_error_ms.expect("running");
+        assert!(err.abs() < 25.0, "{} is {err} ms off", s.id);
+        assert_eq!((s.overruns, s.behind_ms), (0, 0.0), "{}", s.id);
+    }
+
+    // They line up again after a pause and a seek.
+    h.pause();
+    assert!(wait_for(Duration::from_secs(2), || h.snapshot().state
+        == PlayState::Paused));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    h.seek(96_000);
+    std::thread::sleep(Duration::from_millis(500));
+    let snap = h.snapshot();
+    let lead =
+        sink(&snap, "null:4").queued_frames as f64 - sink(&snap, "null:51").queued_frames as f64;
+    assert!(
+        (lead / 48.0 - 200.0).abs() < 60.0,
+        "after a seek: {lead} frames"
+    );
+}
+
+#[test]
+fn test_the_end_is_played_on_the_outputs_that_waited() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("a.wav");
+    write_sine(&wav, 2, 0.6, 0.5);
+    use_output("null:52", OutputUse::OneSpeaker, Some(300));
+    let (_engine, h) = wired("null:4", "null:52");
+    h.load(wav).unwrap();
+    h.play().unwrap();
+    assert!(wait_for(Duration::from_secs(4), || h.snapshot().state
+        == PlayState::Stopped));
+    let snap = h.snapshot();
+    assert_eq!(snap.position, 28_800);
+    assert!(snap.sinks.iter().all(|s| s.queued_frames == 0));
+}
+
+/// A Bluetooth zone gets the whole layout and is late on its own: the room
+/// does not wait for it.
+#[test]
+fn test_a_bluetooth_zone_plays_everything_a_little_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("a.wav");
+    // FL, FR, C, LFE, RL and RR each at a level of its own.
+    write_levels(&wav, 6, |c| [0.1, 0.05, 0.02, 0.9, 0.2, 0.04][c]);
+    let chosen = OutputSettings {
+        bluetooth: Some(true),
+        ..Default::default()
+    };
+    set_output_settings("null:53", chosen).unwrap();
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let layout = SpeakerLayout::from_preset("5.1").unwrap();
+    h.apply_layout(&layout).unwrap();
+    let all = layout.ids().into_iter().enumerate();
+    h.set_routing(all.map(|(i, s)| route(&s, "null:8", i)).collect())
+        .unwrap();
+    h.set_zones(ids(&["null:53"])).unwrap();
+    h.load(wav).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+
+    let snap = h.snapshot();
+    assert_eq!(snap.added_delay_ms, 0.0, "the room does not wait");
+    let zone = sink(&snap, "null:53");
+    assert_eq!((zone.channels, zone.behind_ms), (2, 200.0));
+    let err = zone.timeline_error_ms.expect("running");
+    assert!(err.abs() < 25.0, "{err} ms");
+    h.set_tap(None);
+    let side = std::f32::consts::FRAC_1_SQRT_2;
+    let left = 0.1 + side * (0.02 + 0.2);
+    let right = 0.05 + side * (0.02 + 0.04);
+    let got = tapped(&tap, "null:53");
+    assert!(
+        (got[0][4000] - left).abs() < 1e-3,
+        "{} not {left}",
+        got[0][4000]
+    );
+    assert!(
+        (got[1][4000] - right).abs() < 1e-3,
+        "{} not {right}",
+        got[1][4000]
+    );
+}
+
+#[test]
+fn test_a_bluetooth_output_is_wired_only_as_one_speaker() {
+    use_output("null:54", OutputUse::StereoZone, None);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&layout_of(&["FL", "FR"])).unwrap();
+    let err = h.set_routing(vec![route("FL", "null:54", 0)]).unwrap_err();
+    assert!(err.to_string().contains("as one speaker"), "{err}");
+
+    use_output("null:54", OutputUse::OneSpeaker, None);
+    assert!(h.set_zones(ids(&["null:54"])).is_err());
+    let both = vec![route("FL", "null:54", 0), route("FR", "null:54", 0)];
+    let err = h.set_routing(both).unwrap_err();
+    assert!(err.to_string().contains("both FL and FR"), "{err}");
+    h.set_routing(vec![route("FL", "null:54", 0)]).unwrap();
+}
+
+/// A live input cannot be read ahead: what waits comes in while it plays.
+#[test]
+fn test_a_live_input_waits_for_a_bluetooth_speaker_too() {
+    use audio_ninja::live;
+    use std::sync::mpsc;
+
+    let (mut writer, input) = live::channel("test input", 48_000, 2, 30);
+    let (stop, stopped) = mpsc::channel::<()>();
+    let feeding = std::thread::spawn(move || {
+        let start = Instant::now();
+        let mut sent = 0;
+        while stopped.recv_timeout(Duration::from_millis(5)) == Err(mpsc::RecvTimeoutError::Timeout)
+        {
+            let due = (start.elapsed().as_secs_f64() * 48_000.0) as usize;
+            writer.push(&vec![0.25f32; (due - sent) * 2], 2, |x| x);
+            sent = due;
+        }
+    });
+    use_output("null:59", OutputUse::OneSpeaker, None);
+    let (_engine, h) = wired("null:4", "null:59");
+    h.load_live(input).unwrap();
+    h.play().unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let snap = h.snapshot();
+    assert_eq!(snap.added_delay_ms, 200.0);
+    for s in &snap.sinks {
+        let err = s.timeline_error_ms.expect("running");
+        assert!(err.abs() < 25.0, "{} is {err} ms off", s.id);
+        assert_eq!(s.underruns, 0, "{} never ran dry", s.id);
+    }
+    drop(stop);
+    feeding.join().unwrap();
+}
+
+/// Changing the latency of an open output takes effect at once.
+#[test]
+fn test_reopening_a_sink_keeps_the_position() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("a.wav");
+    write_sine(&wav, 2, 4.0, 0.5);
+    use_output("null:55", OutputUse::OneSpeaker, None);
+    let (_engine, h) = wired("null:4", "null:55");
+    h.load(wav).unwrap();
+    h.play().unwrap();
+    assert!(wait_for(Duration::from_secs(3), || h.snapshot().position > 24_000));
+    use_output("null:55", OutputUse::OneSpeaker, Some(120));
+    let before = h.snapshot().position;
+    h.reopen_sink("null:55".into()).unwrap();
+    h.reopen_sink("null:9".into()).unwrap(); // not open: nothing to do
+    std::thread::sleep(Duration::from_millis(400));
+    let snap = h.snapshot();
+    assert_eq!(snap.state, PlayState::Playing);
+    assert_eq!(snap.added_delay_ms, 120.0);
+    assert!(snap.position > before && snap.position < before + 48_000);
+}
+
+#[test]
+fn test_start_plan() {
+    let info = |id: &str, latency_ms, use_as| {
+        use_output(id, use_as, latency_ms);
+        audio_ninja::sink::probe_sink(id).unwrap()
+    };
+    let ms = |n: i64| n * 1_000_000;
+    let plain = audio_ninja::sink::probe_sink("null").unwrap();
+    let slow = info("null:56", None, OutputUse::OneSpeaker);
+    let slower = info("null:57", Some(300), OutputUse::OneSpeaker);
+    let zone = info("null:58", None, OutputUse::StereoZone);
+
+    // Wired only: the master's latency, and nobody waits.
+    let p = StartPlan::new(&[(&plain, 20_000_000, false), (&plain, 0, false)], 2);
+    assert_eq!((p.budget_ns, p.waits), (ms(20), false));
+    assert!(p.sinks.iter().all(|s| *s == Default::default()));
+
+    // Two Bluetooth speakers: everything waits for the slower one, but for
+    // the network sink, which is sent its audio with the time to play it.
+    let sinks = [
+        (&plain, 20_000_000, false),
+        (&slow, 10_000_000, false),
+        (&slower, 0, false),
+        (&plain, 5_000_000, true),
+    ];
+    let p = StartPlan::new(&sinks, 4);
+    assert_eq!((p.budget_ns, p.waits), (ms(300), true));
+    let holds: Vec<i64> = p.sinks.iter().map(|s| s.hold_ns).collect();
+    assert_eq!(holds, [ms(280), ms(100), 0, 0]);
+    assert_eq!(p.sinks[1].unreported_ns, ms(190));
+
+    // A zone is late by what it is slower than the room.
+    let p = StartPlan::new(&[(&plain, 20_000_000, false), (&zone, 0, false)], 1);
+    assert_eq!((p.budget_ns, p.waits), (ms(20), false));
+    assert_eq!(p.sinks[1].behind_ns, ms(180));
+    // On its own it has nothing to be behind.
+    let p = StartPlan::new(&[(&zone, 0, false)], 0);
+    assert_eq!((p.budget_ns, p.sinks[0].behind_ns), (ms(200), 0));
 }
