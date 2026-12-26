@@ -373,6 +373,8 @@ pub(crate) struct IamfSource {
     mixes: Vec<Mix>,
     /// The mix asked for, if any.
     wanted_mix: Option<u32>,
+    /// The room, or headphones, last rendered for.
+    playing_for: Option<(Vec<SpeakerDescriptor>, bool)>,
     decoder: Decoder<i32>,
     /// Index of the next unit to read into `input`.
     next_unit: usize,
@@ -469,6 +471,7 @@ impl IamfSource {
             stream: StreamInfo::default(),
             mixes: Vec::new(),
             wanted_mix: None,
+            playing_for: None,
             units: layout.units,
             next_unit: 0,
             input: Vec::new(),
@@ -520,6 +523,7 @@ impl IamfSource {
                 "the file has no mix presentation {id}"
             )));
         }
+        self.playing_for = None;
         let before = self.wanted_mix.replace(id);
         self.retarget(&[], false).map(|_| ()).inspect_err(|_| {
             self.wanted_mix = before;
@@ -534,7 +538,14 @@ impl IamfSource {
         room: &[SpeakerDescriptor],
         headphones: bool,
     ) -> Result<bool, DecodeError> {
-        self.retarget(room, headphones)
+        // Asked again whenever a setting changes, a volume for one.
+        let asked = Some((room.to_vec(), headphones));
+        if self.playing_for == asked {
+            return Ok(false);
+        }
+        let changed = self.retarget(room, headphones)?;
+        self.playing_for = asked;
+        Ok(changed)
     }
 
     fn retarget(

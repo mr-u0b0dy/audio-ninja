@@ -1695,7 +1695,7 @@ export interface paths {
                         "application/json": components["schemas"]["LoadFileResponse"];
                     };
                 };
-                /** @description File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC, IAMF; IAMF with AAC-LC audio is refused) */
+                /** @description File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC, IAMF; IAMF with AAC-LC audio is refused), or no such mix presentation */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4429,6 +4429,45 @@ export interface components {
         LoadFileRequest: {
             /** @example /home/user/music/song.wav */
             file_path: string;
+            /**
+             * Format: int64
+             * @description IAMF: the mix to play, instead of the one that fits the speakers best
+             * @example 12
+             */
+            mix_presentation_id?: number | null;
+        };
+        /** @description How an IAMF file is rendered */
+        IamfInfo: {
+            /**
+             * @description The standard layout rendered to; `binaural` for a mix made for headphones
+             * @example 7.1.4
+             */
+            layout: string;
+            /**
+             * Format: int64
+             * @description The mix playing
+             * @example 11
+             */
+            mix_presentation_id: number | null;
+            /**
+             * @description Its integrated loudness, if the file says
+             * @example -17
+             */
+            loudness_lkfs: number | null;
+            /** @description Every mix in the file */
+            mix_presentations: {
+                /**
+                 * Format: int64
+                 * @example 11
+                 */
+                id: number;
+                names: {
+                    /** @example en-us */
+                    language: string;
+                    /** @example Commentary */
+                    name: string;
+                }[];
+            }[];
         };
         LoadFileResponse: {
             /** @example true */
@@ -4449,6 +4488,8 @@ export interface components {
             total_frames?: number | null;
             /** @example pcm_s16le */
             codec?: string;
+            /** @description How an IAMF file is rendered; null for any other file */
+            iamf?: components["schemas"]["IamfInfo"] | null;
         };
         ChannelLevels: {
             /** @example -20 */
@@ -4741,6 +4782,8 @@ export interface components {
             sample_rate: number;
             /** @example 2 */
             channels: number;
+            /** @description How an IAMF file is rendered; null for anything else */
+            iamf?: components["schemas"]["IamfInfo"] | null;
             /**
              * @example Playing
              * @enum {string}

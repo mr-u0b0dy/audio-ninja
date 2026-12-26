@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **IAMF rendered for your speakers (roadmap B3)**: an IAMF file's beds, objects and ambisonics
+  are rendered for the layout you have set, by the reference decoder: exactly for a standard
+  layout, and through the nearest one, then by position, for any other room. Switching the
+  layout while it plays renders it anew from the same place. A file with several mixes plays
+  the one that fits best; `mix_presentation_id` in `POST /transport/load-file` and
+  `transport load-file --mix` choose another. Loudness normalisation uses the loudness the
+  file states, so the gain is right from the start. On headphones a mix made for them plays as
+  it is. The load response and the playback status have a new `iamf` field. Tested in
+  simulation only.
 - **Now playing with the room plan (roadmap J4)**: the new app's home view shows your speakers
   from above, each lit by its real level, with height speakers on a ring of their own, subs and
   stereo zones. Next to it: title and artist, the phone or app that sends the music, a line such as
@@ -192,6 +201,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Logo**: Professional Audio Ninja logo integrated in GUI header
 
 ### Changed
+- **Loudness and headphones go by channel position (roadmap B3)**: loudness measurement counts
+  the back channels of 7.1 as ITU-R BS.1770-4 has them, 1.5 dB lower than before, and leaves the
+  LFE of 5.1.4 and 7.1.4 out. On headphones the channels of those layouts no longer play from
+  the front centre.
 - **Fold-downs keep each channel's energy (roadmap L3)**: on a stereo output, surrounds are no
   longer 3 dB down and a mono file plays 3 dB lower on each of the two speakers (it used to play
   at full level on both). In a room with a centre speaker, mono plays there. Sides and backs of a
@@ -221,6 +234,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **IAMF files with a binaural track** played the right channel on the left and nothing on the
+  right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:
   `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
   the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
