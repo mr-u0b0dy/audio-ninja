@@ -81,7 +81,7 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
                 change({ spread: event.target.value === 'fill' ? 'fill' : 'front' });
               }}
             >
-              <option value="front">Front speakers only</option>
+              <option value="front">Front speakers</option>
               <option value="fill">Fill the room</option>
             </select>
           </div>

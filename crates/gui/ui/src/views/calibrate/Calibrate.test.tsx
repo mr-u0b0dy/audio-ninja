@@ -225,7 +225,7 @@ describe('the results', () => {
       screen.getByRole('img', { name: /response of Front left.*before and after/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Peaks taken down: 62 Hz by 7.5 dB. It stood 55 dB/),
+      screen.getByText(/Peaks taken down: 62 Hz by 7.5 dB. The tone stood 55 dB/),
     ).toBeInTheDocument();
     await user.click(button(/Front right/));
     expect(screen.getByRole('img', { name: /response of Front right/ })).toBeInTheDocument();

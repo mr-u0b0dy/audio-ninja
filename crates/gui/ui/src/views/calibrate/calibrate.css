@@ -275,8 +275,12 @@
 
 .calibrate-end > p,
 .calibrate-end > [role='status']:not(:empty) {
-  flex: 1 1 100%;
-  max-width: 720px;
+  flex: 1 0 100%;
+}
+
+/* It has to be there before its text for screen readers, but takes no room. */
+.calibrate-end > [role='status']:empty {
+  position: absolute;
 }
 
 /* The response of one speaker */
@@ -333,7 +337,7 @@
 
 .response__db {
   position: absolute;
-  left: 6px;
+  right: 6px;
   transform: translateY(-100%);
 }
 
@@ -391,8 +395,14 @@
     white-space: nowrap;
   }
 
-  .calibrate-steps__number {
+  .calibrate-steps__number,
+  .calibrate-steps__title {
     white-space: nowrap;
+  }
+
+  /* It is wider than its column; the last one goes the other way. */
+  .calibrate-steps li:last-child .calibrate-steps__title {
+    align-self: flex-end;
   }
 
   .calibrate .calibrate-now {

@@ -37,6 +37,10 @@ export function turnOf({ current_speaker: id, speakers, progress }: RunStatus): 
   return { index: again ? speakers.length : index, id, again };
 }
 
+/** All tones have played: it can't be cancelled any more, and noise does no harm. */
+export const allPlayed = ({ state, current_speaker, progress }: RunStatus): boolean =>
+  state === 'analyzing' || (current_speaker === null && progress > PLAYING - 0.01);
+
 type InputDevice = Schemas['InputDeviceInfo'];
 
 /**

@@ -1,10 +1,11 @@
 import { PLOT, pathOf, responseOf, xOf, yOf } from '../../calibration/response';
 import type { Result } from '../../calibration/run';
 
+/** The last one has no label: "20 kHz" is too near. */
 const HZ: readonly [number, string][] = [
   [100, '100 Hz'],
   [1_000, '1 kHz'],
-  [10_000, '10 kHz'],
+  [10_000, ''],
 ];
 const DB = [12, 6, 0, -6, -12, -18];
 

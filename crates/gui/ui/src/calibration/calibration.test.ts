@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunStatus } from './run';
-import { isStale, microphones, runSeconds, sentence, turnOf } from './run';
+import { allPlayed, isStale, microphones, runSeconds, sentence, turnOf } from './run';
 import { PLOT, bandGain, pathOf, responseOf, xOf, yOf } from './response';
 import { result } from '../test/calibration';
 
@@ -19,6 +19,13 @@ describe('whose turn it is', () => {
   it('knows a lone speaker’s two tones apart', () => {
     expect(turnOf(running('FL', 0.44, ['FL']))?.again).toBe(false);
     expect(turnOf(running('FL', 0.46, ['FL']))?.again).toBe(true);
+  });
+
+  it('is nobody’s once all have played, before the daemon says so', () => {
+    expect(allPlayed(running(null, 0))).toBe(false);
+    expect(allPlayed(running('FL', 0.89))).toBe(false);
+    expect(allPlayed(running(null, 0.9))).toBe(true);
+    expect(allPlayed({ ...running(null, 0), state: 'analyzing' })).toBe(true);
   });
 
   it('takes a tone more than there are speakers', () => {

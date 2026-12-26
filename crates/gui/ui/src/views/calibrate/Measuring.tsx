@@ -1,5 +1,5 @@
 import type { Schemas } from '../../api';
-import { turnOf } from '../../calibration/run';
+import { allPlayed, turnOf } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 
 /** Whose tone plays, how far along it is, and who has had their turn. */
@@ -11,7 +11,7 @@ export function Measuring({
   speakers: readonly Schemas['LayoutSpeaker'][];
 }) {
   const turn = turnOf(status);
-  const working = status.state === 'analyzing';
+  const working = allPlayed(status);
   const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
   const percent = Math.round(status.progress * 100);
   const count = status.speakers.length;

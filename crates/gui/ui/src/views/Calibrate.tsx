@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../api';
-import { isStale } from '../calibration/run';
+import { allPlayed, isStale } from '../calibration/run';
 import type { RunStatus } from '../calibration/run';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -91,7 +91,7 @@ export function Calibrate() {
             <button
               type="button"
               className="button"
-              disabled={!live || action.busy || status.state === 'analyzing'}
+              disabled={!live || action.busy || allPlayed(status)}
               onClick={() =>
                 void action.run('stop the measurement', () => store.api.post('/calibration/cancel'))
               }

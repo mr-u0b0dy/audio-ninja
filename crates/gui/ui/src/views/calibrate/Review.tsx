@@ -120,7 +120,7 @@ export function Review({
                 : 'No peaks to take down, so no EQ.'}
               {shown.snr_db === null
                 ? null
-                : ` It stood ${formatNumber(shown.snr_db, 0)} dB above the noise.`}
+                : ` The tone stood ${formatNumber(shown.snr_db, 0)} dB above the noise.`}
             </p>
           </section>
         ) : null}
