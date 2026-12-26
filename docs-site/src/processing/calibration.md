@@ -37,6 +37,9 @@ everything the engine plays. You can also export them as a CamillaDSP configurat
 5. Room peaks are found on a 1/6-octave smoothed response, and cut one band at a time, up to 5
    bands and at most 12 dB each.
 
+Each subwoofer is measured too, and its trim and delay are its level and delay in
+[bass management](./bass_management.md). The sweeps go to the bare speakers, without crossovers.
+
 A full 5.1 measurement with the default 3-second sweeps takes about 30 seconds.
 
 ## In the app

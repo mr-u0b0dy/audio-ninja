@@ -104,6 +104,7 @@ function initialTopics(): TopicData {
         volume_db: 0,
         spread: 'front',
       },
+      bass: { settings: { lfe_gain_db: 10 }, plays_on: [], crossed_over: [] },
       stored: { path: '/setup.toml', persistent: true, config: { version: 3 }, warnings: [] },
     },
     queue: { items: [], current: null, current_index: null },

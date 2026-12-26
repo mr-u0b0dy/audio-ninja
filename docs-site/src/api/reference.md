@@ -616,7 +616,7 @@ else.
 ### Processing
 
 #### `GET /processing`
-Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → placing the channels on the speakers → limiter (headroom) → volume.
+Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → placing the channels on the speakers → limiter (headroom) → volume → [bass management](#bass-management) for the room's own speakers.
 
 **Response:**
 ```json
@@ -655,6 +655,63 @@ Replace the settings. Omitted fields take their defaults (shown above), so send 
 | `spread` | `"front"` plays stereo and mono on the front speakers only, `"fill"` on every speaker at the same total energy (see [Any mix on any room](../spatial/position.md#stereo-in-a-surround-room)) |
 
 **Response:** `200 OK` with the applied settings, or `400 Bad Request` with `{"error": "..."}`.
+
+### Bass Management
+
+Which speakers are small, their crossovers, and the gain of the LFE channel. What it does and how to
+choose is in [Bass management](../processing/bass_management.md).
+
+#### `GET /bass`
+
+**Response:**
+```json
+{
+  "lfe_gain_db": 10.0,
+  "speakers": [
+    {"id": "FL", "name": "Front left", "size": "large", "crossover_hz": 80.0, "crossed_over": false},
+    {"id": "SL", "name": "Side left", "size": "small", "crossover_hz": 100.0, "crossed_over": true}
+  ],
+  "subwoofers": [
+    {"id": "LFE", "name": "Subwoofer", "level_db": -3.0, "delay_ms": 4.5,
+     "levels": {"peak_db": -18.2, "rms_db": -24.1, "clipped": false}}
+  ],
+  "plays_on": ["LFE"],
+  "other_speakers": []
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `speakers` | The main speakers of the layout in use. `crossed_over` is true while the bass of a small one goes elsewhere |
+| `subwoofers` | `level_db` and `delay_ms` are its route's `trim_db` and `delay_ms` (set them with [`POST /routing`](#post-routing) or calibration); `null` while it is not wired by hand. `levels` is `null` while nothing is metered |
+| `plays_on` | The speakers that play the LFE and the small speakers' bass right now: the subwoofers with an output, or without one the large front speakers. Empty when nothing is loaded, without a layout, with the headphone render, or when no speaker can take the bass |
+| `other_speakers` | Settings of speakers that are only in other layouts |
+
+#### `POST /bass`
+
+Change some settings; what you leave out stays. They are saved, and go by speaker id, so they hold for
+that speaker in every layout. A change while audio plays does not click.
+
+**Request:**
+```json
+{
+  "lfe_gain_db": 10,
+  "speakers": [
+    {"id": "SL", "size": "small", "crossover_hz": 100},
+    {"id": "SR", "size": "small"}
+  ]
+}
+```
+
+| Field | Values |
+|---|---|
+| `lfe_gain_db` | −20…15, default 10. Use 0 when an AV receiver after Audio Ninja adds the 10 dB |
+| `speakers[].id` | A main speaker of the layout in use or of a saved one |
+| `speakers[].size` | `"large"` (default) or `"small"` |
+| `speakers[].crossover_hz` | 40…250, default 80 |
+
+**Response:** `200 OK` as `GET /bass`, or `400 Bad Request` with `{"error": "..."}` for a value out of
+range, an unknown speaker, or a subwoofer among `speakers`.
 
 ### Calibration
 
@@ -1521,7 +1578,6 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
 - When a sink cannot run at the file's sample rate (AES67 runs only at 48 or 96 kHz, Sendspin at 44.1 or 48 kHz), the file is resampled to the first of 48, 44.1 and 96 kHz that every routed sink accepts. The open sinks' `sample_rate` shows the rate in use. Files play at their own rate whenever the sinks allow it.
 - Sinks on different devices run on different clocks and drift apart over long playback; the master sink paces playback and the others drop audio when full (counted as `overruns`). Each sink follows the schedule by skipping or repeating single frames (`slipped_frames`), at most 4 every 100 ms; a slip is a one-sample discontinuity, much quieter than a dropout but not the seamless correction resampling at a varying ratio would give.
 - Files with a channel count that has no usual meaning (9 channels, say) have no positions: channel 1 plays on the layout's first speaker, and so on. Without a layout, the same goes for sinks with more than 8 channels, as long as the file fits.
-- There is no bass management yet: the LFE channel plays on the subwoofers as it is, and is dropped when the layout has none.
 - Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
 - Loudness normalization measures each file as it plays: the gain settles within a few seconds of the start of a track (see [Loudness](../processing/loudness.md)).
 - A live input is captured from a device, not from one application: for the computer's
