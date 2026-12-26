@@ -110,5 +110,10 @@ cp -R "$fsrc/src/libFLAC" "$fout/src/"
 cp "$fsrc/src/share/win_utf8_io/win_utf8_io.c" "$fout/src/share/win_utf8_io/"
 find "$fout" \( -name 'Makefile*' -o -name 'CMakeLists.txt' -o -name '*.m4' -o -name '*.pc.in' \) -delete
 
+# --- Our changes (see VENDORED.md) ------------------------------------------
+for p in "$here"/patches/*.patch; do
+  patch -d "$dest" -p1 --no-backup-if-mismatch < "$p"
+done
+
 echo "Vendored into $dest"
 du -sh "$dest"/*

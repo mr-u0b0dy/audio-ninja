@@ -7,7 +7,7 @@
 [![CI](https://github.com/mr-u0b0dy/audio-ninja/workflows/CI/badge.svg)](https://github.com/mr-u0b0dy/audio-ninja/actions)
 [![codecov](https://codecov.io/gh/mr-u0b0dy/audio-ninja/branch/main/graph/badge.svg)](https://codecov.io/gh/mr-u0b0dy/audio-ninja)
 
-Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-first engine, thin clients, and a full calibration + DSP pipeline.
+Audio Ninja is a wireless immersive audio platform that plays IAMF, the open format for 3D audio, on the speakers you have, with a daemon-first engine, thin clients, and a full calibration + DSP pipeline.
 
 ## Highlights
 - Daemon exposes a REST API on port 8080; the app (on the desktop and in the browser) and the CLI are thin clients
@@ -19,6 +19,9 @@ Audio Ninja is an IAMF-first wireless immersive audio platform with a daemon-fir
   SAP announcement)
 - Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
   Assistant, and Snapcast servers (tested in simulation)
+- [IAMF](docs-site/src/processing/iamf.md) files with Opus, FLAC or LPCM audio, rendered for your layout by AOM's
+  reference decoder. The 298 official test streams that can be compared on speakers all match.
+  AAC audio in IAMF is not supported
 - Shows up in Home Assistant through an MQTT broker, off until you set one
 - 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
 - Measured room calibration: per-speaker sweeps give trims, delays and EQ
@@ -67,18 +70,15 @@ cargo run -p audio-ninja-cli --release -- status
 - **Core**: [crates/core/](crates/core/) - Audio processing library
 
 ## Status
-- Completed: VBAP/HOA, real-time engine with device and network-speaker
+- Completed: IAMF playback, VBAP/HOA, real-time engine with device and network-speaker
   outputs, live input, calibration + DSP, the app and the CLI
 - Tested against loopback and simulated devices only so far: real-hardware validation of
   network speakers, AES67, Sendspin, live capture and calibration is still to do
-- In progress: libiamf/AOM integration, more codecs
 
 ## Roadmap
 - Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
-- Detailed task cards (v0.2: IAMF decode, stereo zones for Cast/DLNA/Bluetooth, receivers,
+- Detailed task cards (v0.2: IAMF, stereo zones for Cast/DLNA/Bluetooth, receivers,
   packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
-- Note: IAMF files play, rendered for your speaker layout with the vendored AOM libiamf decoder
-  (tested in simulation only; streams with AAC-LC audio are refused). Conformance tests are phase B4.
 
 ## License
 

@@ -1,7 +1,7 @@
 # Vendored C sources
 
-`vendor/` holds third-party C code, copied unmodified from the upstream
-repositories below by `scripts/vendor.sh`. Only the files the build uses are
+`vendor/` holds third-party C code, copied from the upstream repositories below
+by `scripts/vendor.sh`, unmodified except for [our patch](#our-patch). Only the files the build uses are
 copied (no test data, programs or build files we don't use). Our own build file
 is `native/CMakeLists.txt`.
 
@@ -23,6 +23,18 @@ All of these are on the project's licence allow-list (Apache-2.0, BSD-2/3-Clause
 BSD-3-Clause-Clear, MIT, ISC, Zlib). Nothing GPL or LGPL is vendored: the FLAC
 command-line tools, `src/share/{getopt,grabbag,utf8,replaygain_*}` and their
 headers are not copied.
+
+## Our patch
+
+`patches/oar-decoders-share-state.patch` (applied by `vendor.sh`) makes
+decoders independent of each other. As published, oar keeps pointers into the
+newest downmixer in tables that all of them use. So with two decoders open, one
+mixes with the other's factors, and once that one is closed it reads freed
+memory. The app opens a second decoder whenever it reads an IAMF file's
+details during playback. The patch gives each downmixer its own tables, and each
+thread its own copy of a global that sorting uses when an object renderer is
+set up. `crates/iamf/tests/render.rs` has a test that fails without it. Not
+reported upstream yet.
 
 ## What is left out, and why
 
@@ -47,10 +59,12 @@ headers are not copied.
 
 1. Change the tag and commit pairs at the top of `scripts/vendor.sh`.
 2. Run `crates/iamf-sys/scripts/vendor.sh` (needs `git` and network access to
-   GitHub).
+   GitHub). If the patch no longer applies, see whether upstream fixed it.
 3. If the public header changed, run `crates/iamf-sys/scripts/regen-bindings.sh`
    (needs `bindgen-cli` 0.72 and libclang).
 4. If libiamf added or renamed source files, update `native/CMakeLists.txt`
    (libiamf's own sources are globbed; oar and FLAC sources are listed).
-5. `cargo test -p audio-ninja-iamf-sys -p audio-ninja-iamf`, then update this
-   file, `NOTICE` and the changelog.
+5. `cargo test -p audio-ninja-iamf-sys -p audio-ninja-iamf`, then the
+   conformance vectors of the new version (`scripts/fetch-vectors.sh`, and
+   the figures in `docs-site/src/processing/iamf.md`), then update this file,
+   `NOTICE` and the changelog.

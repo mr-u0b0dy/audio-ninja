@@ -45,7 +45,7 @@ layouts IAMF files are rendered to. Channels with no known place play from the c
 LFE goes to both ears at −6 dB. The limiter (`--headroom`) runs after the binaural mix.
 
 An IAMF mix made for headphones plays as it is
-(see [IAMF on headphones](../processing/iamf_decoder.md#headphones)).
+(see [IAMF on headphones](../processing/iamf.md#headphones)).
 
 ## Limits
 

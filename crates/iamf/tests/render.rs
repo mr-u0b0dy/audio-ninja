@@ -4,7 +4,7 @@
 #[path = "common/iamf_writer.rs"]
 mod iamf_writer;
 
-use audio_ninja_iamf::{decode_all, DecoderConfig, Sample, SoundSystem};
+use audio_ninja_iamf::{decode_all, Configure, Decoder, DecoderConfig, Sample, SoundSystem};
 use iamf_writer as w;
 
 /// Gain of each output channel for one object.
@@ -63,4 +63,55 @@ fn an_object_between_speakers_keeps_its_energy() {
             assert!((e - 1.0).abs() < 0.05, "{layout:?} {az} {el}: {e}");
         }
     }
+}
+
+/// Decoders are independent: one that is set up, used and closed while
+/// another plays leaves the other alone. (libiamf 2.0.1 as published shares
+/// its downmix factors between them; see `crates/iamf-sys/patches`.)
+#[test]
+fn a_second_decoder_does_not_change_the_first() {
+    let bed = |dmixp_mode| {
+        w::write(
+            &[w::Element {
+                id: 1,
+                kind: w::Kind::Mixable {
+                    layout: w::L7_1_4,
+                    coupled: 5,
+                    dmixp_mode,
+                },
+                channels: vec![w::sine(500.0, 9_600); 12],
+            }],
+            &[w::Mix {
+                id: 1,
+                label: None,
+                elements: vec![1],
+                loudness: vec![w::Measured::Speakers(0, -20.0)],
+            }],
+        )
+    };
+    let config = DecoderConfig {
+        layout: SoundSystem::Surround3_1_2,
+        peak_limiter_db: None,
+        ..DecoderConfig::default()
+    };
+    let (first, second) = (bed(1), bed(2));
+    let alone = decode_all::<i32>(&first, &config).unwrap().samples;
+    assert_ne!(alone, decode_all::<i32>(&second, &config).unwrap().samples);
+
+    let mut decoder = Decoder::<i32>::new(&config).unwrap();
+    let Configure::Ready { consumed } = decoder.configure(&first).unwrap() else {
+        panic!("descriptors are complete");
+    };
+    decode_all::<i32>(&second, &config).unwrap();
+    let mut pcm = vec![0; decoder.frame_buffer_len().unwrap()];
+    let mut rest = &first[consumed..];
+    let mut got = Vec::new();
+    while !rest.is_empty() {
+        let d = decoder.decode(rest, &mut pcm).unwrap();
+        got.extend_from_slice(&pcm[..d.frames * decoder.channels()]);
+        rest = &rest[d.consumed..];
+    }
+    let frames = decoder.flush(&mut pcm).unwrap();
+    got.extend_from_slice(&pcm[..frames * decoder.channels()]);
+    assert!(got == alone, "the second decoder changed the first");
 }

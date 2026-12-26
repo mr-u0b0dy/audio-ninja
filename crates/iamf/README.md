@@ -21,8 +21,8 @@ println!("{} frames, {} channels, {} Hz", stream.frames(), stream.channels, stre
   default.
 - Opus, FLAC and LPCM streams decode; AAC-LC streams return
   `Error::UnsupportedCodec`.
-- IAMF in MP4 needs a demuxer first (phase B2).
+- IAMF in MP4 needs a demuxer first; `audio-ninja`'s `FileDecoder` has one.
 
-Tested against AOM conformance vectors from libiamf v2.0.1 (`tests/data`): LPCM
-and FLAC bit-exact, Opus within the AOM harness's PSNR threshold. Not for the
+Tested against AOM's conformance vectors from libiamf v2.0.1: a few of them here
+(`tests/data`), all 333 in `crates/core/tests/iamf_conformance_tests.rs`. Not for the
 real-time audio thread: libiamf allocates while decoding.

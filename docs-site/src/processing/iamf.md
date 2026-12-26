@@ -1,8 +1,16 @@
-# IAMF Decoder (libiamf)
+---
+redirectFrom: /processing/iamf_decoder.html
+---
+
+# IAMF
 
 Audio Ninja decodes IAMF with [AOM libiamf](https://github.com/AOMediaCodec/libiamf),
 the reference decoder published by the Alliance for Open Media. It is vendored in
 the repository and built from source by `cargo build` on Linux, macOS and Windows.
+
+Every official test stream that can be compared on speakers plays like its reference;
+streams with AAC audio are refused. [What was compared](#checked-against-the-official-test-files)
+says exactly what that covers. Nobody has listened to it on real speakers yet.
 
 ## What it decodes
 
@@ -22,9 +30,41 @@ the repository and built from source by `cargo build` on Linux, macOS and Window
 AAC-LC is missing because libiamf decodes it with the Fraunhofer FDK AAC library,
 whose licence is not compatible with the project's licence policy.
 
-Checked against AOM conformance vectors in CI (`crates/iamf/tests`): the LPCM and
-FLAC vectors decode bit-exact; the Opus vector is within the AOM test harness's
-PSNR threshold. The full conformance suite is phase B4.
+## Checked against the official test files
+
+AOM publishes 333 test streams with libiamf, most with a recording of how they should sound
+on one or more speaker layouts. We play all of them (libiamf v2.0.1's set) and compare:
+
+| Test streams | Count | Result |
+|---|---|---|
+| Play, and match the reference on every speaker layout it has | 298 | 524 recordings, mono to 22.2 |
+| Play, but AOM only recorded them for headphones | 11 | Not compared: AOM's headphone sound comes from a renderer we don't build |
+| Have AAC audio | 6 | Refused, with an error that says so |
+| Broken on purpose, so a player may refuse them | 18 | 8 play, 10 are refused; none does harm |
+
+- **What "match" means**: AOM's own rule. Same length, rate and channels, and a signal-to-error
+  ratio (PSNR) of 80 dB or better, 30 dB with Opus, which decodes a little differently in each
+  version. AOM averages it over the channels; we also want 60 dB (30 dB with Opus) from
+  each channel.
+- **What is compared**: the decoder by itself, and the player as it runs in Audio Ninja: the
+  file opened, the mix chosen, rendered for a room of that layout and placed on its speakers.
+- **Also checked, without a recording**: both MP4 versions of each stream play exactly like the
+  plain one, and playback goes on correctly after a seek.
+- **What it covers**: beds up to 22.2, ambisonics up to fourth order, fixed and moving objects,
+  several mixes, scalable layers, LPCM, FLAC and Opus, and all six IAMF profiles. In two streams
+  one mix has more elements than its profile allows; it is left out, as IAMF asks.
+- **What it doesn't**: rooms that are not a standard layout, headphones, loudness normalisation,
+  real speakers, and streams made by other encoders.
+
+The files take 5 GB, so this doesn't run with the normal tests. It runs in its own job when
+the IAMF code changes. To run it yourself (about two minutes plus the download):
+
+```bash
+crates/iamf-sys/scripts/fetch-vectors.sh /tmp/iamf-vectors
+IAMF_VECTORS=/tmp/iamf-vectors \
+CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=2 \
+  cargo test -p audio-ninja --test iamf_conformance_tests -- --nocapture
+```
 
 ## Playing IAMF files
 
@@ -47,10 +87,8 @@ audio-ninja transport play
 - **Peaks**: libiamf's own peak limiter is off; the engine's headroom setting applies
   as for other files.
 - **Not played**: streams with AAC-LC audio are refused with an error that names
-  AAC. A file cut off part way plays up to the cut.
-
-Tested with AOM conformance vectors and generated beds, objects and ambisonics through
-the engine's null output (simulation only; nobody has listened to it yet).
+  AAC. A file cut off part way plays up to the cut, and one with several sequences one after
+  another plays the first.
 
 ## Fitted to your speakers
 
@@ -148,7 +186,7 @@ let frame = &pcm[..got.frames * decoder.channels()];
 - `decode_all` decodes a whole stream held in memory.
 - The decoder allocates, so keep it off the real-time audio thread.
 
-Vendored versions, licences and how to update them are in
+Vendored versions, our one patch, licences and how to update them are in
 `crates/iamf-sys/VENDORED.md`. Licence notices for binary packages are in the
 repository's `NOTICE` file.
 

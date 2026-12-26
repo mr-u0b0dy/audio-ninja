@@ -432,7 +432,7 @@ empty when the file's channel count has no usual meaning.
 For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`. `channels` and
 `channel_labels` are what the stream is rendered to for your speakers, and change with the
 layout and with binaural processing (see
-[Fitted to your speakers](/processing/iamf_decoder.md#fitted-to-your-speakers)). `iamf` says
+[Fitted to your speakers](/processing/iamf.md#fitted-to-your-speakers)). `iamf` says
 how it is rendered:
 ```json
 {

@@ -6,7 +6,7 @@ Welcome to Audio Ninja! This guide will help you get up and running with the wir
 
 Audio Ninja is an open-source wireless immersive audio platform with:
 
-- **IAMF**: Beds, objects and ambisonics rendered for your speakers (tested in simulation; no AAC-LC)
+- **IAMF**: Beds, objects and ambisonics rendered for your speakers ([checked against the official test files](../processing/iamf.md#checked-against-the-official-test-files); no AAC-LC)
 - **3D Spatial Audio**: Multiple rendering algorithms (VBAP, HOA, HRTF)
 - **Network Transport**: Wireless speaker delivery with sync and error correction
 - **Room Calibration**: Automatic acoustic measurement and optimization

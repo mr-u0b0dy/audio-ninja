@@ -137,6 +137,17 @@ fn opus_file_length_counts_the_trimmed_samples() {
 }
 
 #[test]
+fn obus_from_later_versions_are_skipped() {
+    // The Opus stream again, with reserved OBUs between the descriptors and
+    // in the first temporal unit.
+    let name = "test_000116.iamf";
+    let mut dec = FileDecoder::open(&vector(name)).unwrap();
+    assert_eq!(dec.info().total_frames, Some(24_000));
+    assert_eq!(dec.info().codec, "iamf/opus");
+    assert!(read_all(&mut dec, 1000) == library_decode(name));
+}
+
+#[test]
 fn flac_file_plays_its_whole_length() {
     let mut dec = FileDecoder::open(&vector("test_000072.iamf")).unwrap();
     assert_eq!(dec.info().total_frames, Some(24_000));

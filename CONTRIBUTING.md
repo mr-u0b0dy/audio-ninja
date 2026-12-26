@@ -115,6 +115,8 @@ Feature requests are welcome! Please:
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
 
+`.github/workflows/iamf-conformance.yml` compares IAMF playback with AOM's 333 test streams, a 5 GB download. It runs only on PRs that change the IAMF code (`crates/iamf`, `crates/iamf-sys`, `crates/core/src/decode`) and by hand. It isn't a required check, so look at it before merging such a PR.
+
 - A PR that changes only Markdown, `docs-site/`, `.claude/` or `assets/` skips Lint and Test.
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.

@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   5000 pixels a side are kept, by their contents, and a DLNA app can only have one fetched from its own
   device, the server the music comes from or the internet. Snapcast and internet radio give no
   covers. Tested in simulation and loopback only.
+- **IAMF playback checked against AOM's test files (roadmap B4)**: of the 315 official streams a
+  player should play, 298 match every speaker reference they have (524 recordings, mono to 22.2),
+  11 play but only have headphone references, and 6 with AAC audio are refused. The comparison
+  runs in its own CI job when the IAMF code changes. The IAMF page moved to `processing/iamf.md`
+  and says what was and wasn't compared. Not yet heard on real speakers.
 - **Play from Music Assistant and Snapcast servers (roadmap D6)**: Audio Ninja can be a player
   of a music server and render its music to your whole layout. `audio-ninja receivers enable
   sendspin` makes it a Sendspin player that servers such as Music Assistant find over mDNS (TCP
@@ -350,6 +355,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not on the ones they play on. The same moved the subwoofer of a 2.1 layout on a 5.1 output. **If
   you applied such a calibration, run `audio-ninja routing auto`, then calibrate and apply again**; an
   exported CamillaDSP file needs exporting again. Tested with simulated outputs only.
+- **Reading an IAMF file's details while another IAMF file played** (a library scan, or the next
+  file in the queue) could change how the first was mixed down, or crash: libiamf's decoders
+  shared data. The bundled copy is patched.
+- **Some IAMF files** were refused (those with metadata between the descriptors, or parts from
+  later versions of IAMF) or stopped after the first moment (those whose settings last several
+  frames). After a seek in the latter, playback now starts from a point that has the settings.
 - **IAMF files with a binaural track** played the right channel on the left and nothing on the
   right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:
