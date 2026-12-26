@@ -158,6 +158,47 @@
   fill: var(--error);
 }
 
+.speaker[role='button'] {
+  cursor: pointer;
+}
+
+.room-plan__reach {
+  fill: transparent;
+  cursor: pointer;
+}
+
+/* A finger that lands on a speaker drags it; anywhere else it scrolls the page. */
+.speaker[data-draggable],
+.room-plan__reach[data-draggable] {
+  touch-action: none;
+  cursor: grab;
+}
+
+.room-plan__drawing[data-dragging],
+.room-plan__drawing[data-dragging] :is(.speaker, .room-plan__reach) {
+  cursor: grabbing;
+}
+
+.speaker__selected {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.room-plan__tag {
+  pointer-events: none;
+}
+
+.room-plan__tag rect {
+  fill: var(--ink);
+}
+
+.room-plan__tag text {
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  fill: var(--ground);
+}
+
 /* Without a height to fill, the drawing needs its own, large enough to read its labels. */
 @media (max-width: 1023px) {
   .room-plan__drawing {
@@ -185,6 +226,7 @@
   }
 
   .room-plan__label,
+  .room-plan__tag,
   .room-plan__legend {
     display: none;
   }

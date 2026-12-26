@@ -41,6 +41,8 @@ const OVERHEAD_ELEVATION = 80;
 const OVERHEAD_AT: Point = { x: 0, y: -38 };
 /** Close speakers stay clear of the seat. */
 const NEAREST = 0.5;
+/** While it is dragged, an ear-level speaker may go this far past the ring. */
+const FARTHEST = 1.2;
 
 /** Half the size of each layer's mark. */
 export const MARK: Record<Layer, { w: number; h: number }> = {
@@ -83,19 +85,27 @@ export interface Plan {
   unitsPerMetre: number;
 }
 
-export function planOf(speakers: readonly Speaker[]): Plan {
-  const reach = ringDistance(speakers);
+/**
+ * With `held`, the drawing keeps that plan's scale and box: if it followed the farthest speaker
+ * while that one is dragged, the room would grow and shrink under the pointer.
+ */
+export function planOf(speakers: readonly Speaker[], held?: Plan): Plan {
+  const reach = held ? RING / held.unitsPerMetre : ringDistance(speakers);
+  const farthest = held ? FARTHEST : 1;
   const placed = speakers
-    .map((s) => ({ id: s.id, name: s.name, layer: layerOf(s), ...place(s, reach) }))
+    .map((s) => ({ id: s.id, name: s.name, layer: layerOf(s), ...place(s, reach, farthest) }))
     .sort((a, b) => Math.round(a.y) - Math.round(b.y) || a.x - b.x);
   const marks = label(placed);
-  return { marks, viewBox: boundsOf(marks), unitsPerMetre: RING / reach };
+  return { marks, viewBox: held?.viewBox ?? boundsOf(marks), unitsPerMetre: RING / reach };
 }
 
-function place(speaker: Speaker, reach: number): Point {
+function place(speaker: Speaker, reach: number, farthest: number): Point {
   const layer = layerOf(speaker);
   if (layer === 'height' && speaker.elevation >= OVERHEAD_ELEVATION) return OVERHEAD_AT;
-  const far = Math.min(1, Math.max(NEAREST, speaker.distance / reach || 1));
+  const far = Math.min(
+    layer === 'ear' ? farthest : 1,
+    Math.max(NEAREST, speaker.distance / reach || 1),
+  );
   const angle = (speaker.azimuth * Math.PI) / 180;
   const radius = LAYER_RADIUS[layer] * far;
   return { x: round(radius * Math.sin(angle)), y: round(-radius * Math.cos(angle)) };
@@ -170,6 +180,37 @@ export function spotAt(
   const x = (press.x - on.left - on.width / 2) / scale + viewBox.x + viewBox.width / 2;
   const y = (press.y - on.top - on.height / 2) / scale + viewBox.y + viewBox.height / 2;
   return { x: x / unitsPerMetre, y: -y / unitsPerMetre };
+}
+
+/** What a drag can set. Height stays: the plan looks straight down. */
+export type Placement = Pick<Speaker, 'azimuth' | 'distance'>;
+
+/** One drawn straight above has no angle to drag. */
+export const canDrag = (speaker: Speaker): boolean =>
+  layerOf(speaker) !== 'height' || speaker.elevation < OVERHEAD_ELEVATION;
+
+/** This close to where it started, in drawing units, a dragged speaker keeps its distance. */
+const SAME_RADIUS = 9;
+
+/**
+ * Where `speaker` stands when its mark is dragged to `spot`: whole degrees and steps of 5 cm,
+ * within what the plan can draw. Going round the seat doesn't change the distance by accident.
+ */
+export function placementAt(speaker: Speaker, spot: Spot, { unitsPerMetre }: Plan): Placement {
+  const layer = layerOf(speaker);
+  const reach = RING / unitsPerMetre;
+  const from = place(speaker, reach, FARTHEST);
+  const radius = Math.hypot(spot.x, spot.y) * unitsPerMetre;
+  const degrees = Math.round((Math.atan2(spot.x, spot.y) * 180) / Math.PI);
+  const azimuth = degrees === -180 ? 180 : degrees + 0;
+  if (Math.abs(radius - Math.hypot(from.x, from.y)) <= SAME_RADIUS) {
+    return { azimuth, distance: speaker.distance };
+  }
+  const far = Math.min(
+    layer === 'ear' ? FARTHEST : 1,
+    Math.max(NEAREST, radius / LAYER_RADIUS[layer]),
+  );
+  return { azimuth, distance: Math.max(0.1, Math.round(far * reach * 20) / 20) };
 }
 
 /** One decimal, and never `-0`. */

@@ -1,0 +1,388 @@
+/* The Room view, and the pieces the layout editor shares with it. */
+.room {
+  min-height: 100%;
+}
+
+/* The editor's columns fill the window and scroll by themselves (useWide.ts). */
+@media (min-width: 1200px) {
+  .room--editing {
+    height: 100%;
+  }
+}
+
+.room:focus {
+  outline: none;
+}
+
+.room-hint,
+.room-muted {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.room-hint a {
+  color: var(--live);
+}
+
+.room-problem {
+  font-weight: var(--weight-semibold);
+  color: var(--error);
+}
+
+.room-notice {
+  margin: 0;
+}
+
+.room-notice:empty {
+  display: none;
+}
+
+.room-choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.room-choice label {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.room select,
+.room-field input,
+.editor-search {
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.room-choice select {
+  max-width: 240px;
+}
+
+.room-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.room-field label {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.room-field input,
+.room-field select {
+  width: 100%;
+}
+
+.room-field input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.room-field__problem {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--error);
+}
+
+.button--small {
+  min-height: 32px;
+  padding: 0 10px;
+  font-weight: var(--weight-regular);
+}
+
+.button--danger {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.room-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background: var(--warn-bg);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.room-confirm p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* Two columns: the plan and zones, the speakers. */
+.room-overview {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.room-overview__room,
+.room-overview__plan,
+.room-overview__speakers,
+.room-zones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.room-overview__room {
+  gap: var(--space-5);
+}
+
+.room-overview h2 {
+  font-size: var(--text-17);
+}
+
+/* The speakers */
+
+.room-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.room-table th,
+.room-table td {
+  height: 44px;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.room-table thead th {
+  height: 32px;
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.room-table .room-table__number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.room-table tr[data-selected] {
+  background: var(--panel);
+  box-shadow: inset 3px 0 var(--ink);
+}
+
+.room-table__output {
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.room-table__output:hover {
+  text-decoration-color: currentcolor;
+}
+
+.room-table .room-table__form td {
+  height: auto;
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  background: var(--panel);
+}
+
+.room-level {
+  --colour: var(--live);
+
+  display: block;
+  min-width: 56px;
+  height: 6px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 3px;
+}
+
+.room-level--height {
+  --colour: var(--height);
+}
+
+.room-level--sub {
+  --colour: var(--lfe);
+}
+
+.room-level span {
+  display: block;
+  height: 100%;
+  background: var(--colour);
+}
+
+.room-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.room-list li {
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.room-list__row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.room-list__id {
+  flex: none;
+  width: 44px;
+  font-weight: var(--weight-semibold);
+}
+
+.room-list__where {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-15);
+  overflow-wrap: anywhere;
+}
+
+.room-list__trim {
+  flex: none;
+  width: 60px;
+  font-size: var(--text-13);
+  color: var(--muted);
+  text-align: right;
+}
+
+.room-list__more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) 0 var(--space-4);
+}
+
+.wiring-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.wiring-form__output {
+  grid-column: 1 / -1;
+}
+
+.wiring-form__codec {
+  grid-column: span 2;
+}
+
+.wiring-form__end {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2) var(--space-3);
+}
+
+.wiring-form__end .room-hint {
+  flex: 1 1 100%;
+}
+
+/* Stereo zones: always dashed. */
+
+.room-zone {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: var(--zone-border-width) dashed var(--zone);
+  border-radius: var(--radius-row);
+}
+
+.room-listeners {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.room-listener {
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.room-zone__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.room-zone__name {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+
+.room-zone__detail {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.room-zone input,
+.editor-check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--live);
+}
+
+@media (max-width: 1023px) {
+  .room-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .room .view__header h1 {
+    flex: 1 1 100%;
+  }
+
+  .room-choice {
+    flex: 1;
+  }
+
+  .room-choice select {
+    flex: 1;
+    max-width: none;
+  }
+
+  .button--small {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+  }
+}

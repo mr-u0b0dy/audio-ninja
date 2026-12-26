@@ -1,10 +1,26 @@
-import { ComingScreen } from './ComingScreen';
+import { useEffect, useRef } from 'react';
 
-/** Placeholder: J6 builds this view here. */
+import { useRoute } from '../shell/router';
+import { LayoutEditor } from './room/LayoutEditor';
+import { RoomOverview } from './room/RoomOverview';
+
+/** The room as it is, and the layout editor at `#/room/edit`. */
 export function Room() {
+  const editing = useRoute().rest[0] === 'edit';
+  const content = useRef<HTMLDivElement>(null);
+  const shown = useRef(editing);
+
+  useEffect(() => {
+    // The link that led here went with the other screen, and the keyboard's place with it.
+    if (shown.current !== editing && document.activeElement === document.body) {
+      content.current?.focus();
+    }
+    shown.current = editing;
+  }, [editing]);
+
   return (
-    <ComingScreen title="Room">
-      Your speakers on a plan of the room, and the outputs they are wired to, will be here.
-    </ComingScreen>
+    <div ref={content} className={editing ? 'room room--editing' : 'room'} tabIndex={-1}>
+      {editing ? <LayoutEditor /> : <RoomOverview />}
+    </div>
   );
 }

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { readPresets } from '../test/presets';
-import { HEIGHT_RING, MARK, RING, layerOf, layoutFormat, planOf, spotAt } from './geometry';
+import {
+  HEIGHT_RING,
+  MARK,
+  RING,
+  canDrag,
+  layerOf,
+  layoutFormat,
+  placementAt,
+  planOf,
+  spotAt,
+} from './geometry';
 import type { Mark, Speaker } from './geometry';
 
 const speaker = (id: string, part: Partial<Speaker> = {}): Speaker => ({
@@ -150,4 +160,41 @@ it('names layouts the usual way', () => {
   expect(format(['ear', 10], ['sub', 2], ['height', 9], ['low', 3])).toBe('10.2.9.3');
   expect(format(['ear', 5], ['sub', 1], ['low', 1])).toBe('5.1.0.1');
   expect(layerOf({ kind: 'subwoofer', elevation: 45 })).toBe('sub');
+});
+
+describe('placementAt', () => {
+  const room = [speaker('L', { azimuth: -30 }), speaker('R', { azimuth: 30, distance: 1.5 })];
+  const plan = planOf(room);
+  const [left, right] = room as [Speaker, Speaker];
+  const at = (azimuth: number, distance: number) => ({
+    x: distance * Math.sin((azimuth * Math.PI) / 180),
+    y: distance * Math.cos((azimuth * Math.PI) / 180),
+  });
+
+  it('turns a place on the plan into an angle and a distance', () => {
+    expect(placementAt(right, at(110, 1.2), plan)).toEqual({ azimuth: 110, distance: 1.2 });
+    expect(placementAt(right, at(180, 1.2), plan).azimuth).toBe(180);
+  });
+
+  it('keeps the distance while it goes round the seat', () => {
+    expect(placementAt(right, at(80, 1.55), plan)).toEqual({ azimuth: 80, distance: 1.5 });
+  });
+
+  it('stays where the plan can draw it', () => {
+    expect(placementAt(left, at(0, 0.1), plan).distance).toBe(1);
+    expect(placementAt(left, at(0, 9), plan).distance).toBe(2.4);
+    const height = speaker('T', { elevation: 45 });
+    expect(placementAt(height, at(0, 9), plan).distance).toBe(2);
+    expect(canDrag(height)).toBe(true);
+    expect(canDrag(speaker('TC', { elevation: 90 }))).toBe(false);
+  });
+
+  it('puts the mark under the pointer, at the scale the drag started with', () => {
+    const moved = { ...left, ...placementAt(left, at(-90, 2.3), plan) };
+    const held = planOf([moved, right], plan);
+    expect(held.viewBox).toEqual(plan.viewBox);
+    expect(held.marks.find((m) => m.id === 'L')?.x).toBeCloseTo((-2.3 * RING) / 2, 0);
+    // Let go: the farthest speaker is on the ring again.
+    expect(planOf([moved, right]).marks.find((m) => m.id === 'L')?.x).toBe(-RING);
+  });
 });
