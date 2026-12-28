@@ -243,8 +243,10 @@ server = "192.168.1.5"
 
 # The daemon keeps `last_server`: the Sendspin server that played last goes
 # first when two want to play.
+# With `unpaired_access = false` only paired servers may play.
 [receivers.sendspin]
 enabled = false
+unpaired_access = false
 
 # The MQTT broker for Home Assistant (see Home Assistant). Off without
 # `broker`. The password is not here but in `mqtt-password` next to this file:

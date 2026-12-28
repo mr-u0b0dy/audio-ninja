@@ -247,6 +247,19 @@
   padding: var(--space-3) 0;
 }
 
+/* Always there, so that what appears in it is read out, but no gap for nothing. */
+.settings__steps:empty {
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.settings__player .settings__steps:empty {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.settings__pairing .settings__list {
+  width: 100%;
+}
+
 .settings__section .settings__digits {
   font-size: var(--text-28);
   font-weight: var(--weight-heavy);

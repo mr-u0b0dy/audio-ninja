@@ -1657,6 +1657,37 @@ Returns the receiver. `400` for a name that is empty or over 64 characters, port
 that is not a host, or one for another receiver; `409` if it cannot start (it cannot listen on
 the port, for example), and everything stays as it was.
 
+#### `POST /receivers/{id}/pairing`
+Pair a server with `sendspin`, or choose whether servers that are not paired may play (saved).
+Both fields are optional. `404` for a receiver without pairing, `409` while it is off.
+
+```json
+{ "open": true, "unpaired_access": false }
+```
+
+Returns the receiver, which has `pairing` (also in the `receivers` event):
+
+```json
+{
+  "unpaired_access": false,
+  "open": true,
+  "code": "123456",
+  "wrong_codes": 0,
+  "servers": [{ "id": "…", "name": "Music Assistant", "connected": true }]
+}
+```
+
+`open` lasts five minutes, or until a server is paired; `false` stops it. `code` is there once a
+server asks for it: type it into the server. After a wrong one it changes and `wrong_codes` goes
+up. `waiting` names a server that asked while pairing was not open, and `just_paired` the one
+paired last. `servers` is empty while the receiver is off.
+
+#### `GET /receivers/{id}/pairing/token`
+`{ "token": "SP:0…" }`: a server that is given it pairs without a code, at any time.
+
+#### `DELETE /receivers/{id}/pairing/{server}`
+Forget a paired server, by the `id` in `servers`. Returns the receiver.
+
 ### Home Assistant (MQTT)
 
 The connection to the MQTT broker that Home Assistant uses. Off until a broker is set. See
@@ -1741,6 +1772,42 @@ audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 `--sendspin-port <port>` makes the daemon a Sendspin server on that TCP port (on
 `--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
 See [Sendspin players](../guide/sendspin.md).
+
+#### `GET /sendspin/players`
+The players, and how pairing them goes. `enabled` is `false` without `--sendspin-port`.
+
+```json
+{
+  "enabled": true,
+  "players": [
+    {
+      "id": "…",
+      "name": "Kitchen",
+      "connected": true,
+      "paired": false,
+      "forgot": false,
+      "unpaired_access": false,
+      "takes_code": true,
+      "takes_token": false,
+      "pairing": { "state": "enter_code", "digits": 6, "dynamic": true, "wrong_codes": 0 }
+    }
+  ]
+}
+```
+
+`forgot`: the player no longer knows its pairing. `pairing` is there while it is being paired:
+`waiting` (perhaps with a `message` from the player), `enter_code`, `checking` or `failed` with a
+`reason`. `dynamic` codes are shown or spoken by the player now, others are printed on it.
+
+#### `POST /sendspin/players/{id}/pairing`
+`{}` asks the player for a code; then send it as `{ "code": "123-456" }`. `{ "token": "SP:0…" }`
+needs no code. Returns the player. `409` when it can't be paired that way or not now.
+
+#### `DELETE /sendspin/players/{id}/pairing`
+Stop pairing it. `204`.
+
+#### `DELETE /sendspin/players/{id}`
+Give up its pairing. `204`, or `404` if it was not paired.
 
 ### HTTP audio streams
 

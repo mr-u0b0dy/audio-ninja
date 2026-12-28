@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data. New "Legal" page. The plans to decode Dolby formats are gone from the docs, the four `-height`
   layouts are now called "9.1 with heights" and so on (their ids stay), and the core library's
   `SpeakerLayout::atmos_7_1_4()` is `immersive_7_1_4()`; the old name works for one more release.
+- **Sendspin pairing (roadmap C6)**: Audio Ninja can pair with Sendspin servers such as Music Assistant,
+  and with the Sendspin players it plays on, so that each side knows it talks to the right one. As a
+  player it shows a six-digit code to type into the server, or gives a token; the new **Only paired
+  servers can play** keeps every other server out. Players that insist on pairing can now be used:
+  type the code they show or speak or that is printed on them, or their token. In the app's Settings,
+  in `audio-ninja receivers pair|only-paired|forget` and `audio-ninja sendspin list|pair|unpair`, and
+  in the API (`/receivers/{id}/pairing`, `/sendspin/players`). Without pairing everything works as
+  before. New optional `unpaired_access` under `[receivers.sendspin]` (older files load unchanged).
+  Follows the Sendspin specification at `ab78a8f`. Tested in loopback only, also with aiosendspin
+  14.0.2, the library Music Assistant uses; not with the Music Assistant app or real speakers.
 - **Home Assistant (roadmap E1)**: Audio Ninja shows up in Home Assistant as a device, through an MQTT
   broker: play, pause and stop buttons, volume, source, title, artist and cover, a switch for each
   receiver, and sensors for the playback state, the sync error and underruns. The guide has the
@@ -60,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   port 8928); `audio-ninja receivers enable snapcast [--server HOST[:PORT]]` makes it a client of
   a Snapcast server, the first one found on the network if none is given. PCM, FLAC and Opus, played
   at the time the server asks for, with volume and mute both ways, and titles from Sendspin. Off by
-  default. **Sendspin pairing is not built yet**, so any device on the local network can play to it
+  default. Unless Sendspin is limited to paired servers (C6), any device on the local network can play to it
   while it is on. New optional `server` and `last_server` under `[receivers.<id>]` in the setup file
   (older files load unchanged), and `server` and `connected_to` in `/api/v1/receivers`. Tested in
   loopback, bit for bit, and with the stock snapserver 0.27.0 on one computer; not with Music
