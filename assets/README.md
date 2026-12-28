@@ -10,7 +10,7 @@ This directory contains visual assets for the Audio Ninja project.
 - **File Size**: 3.8 MB
 - **Purpose**: Application logo/icon (square format)
 - **Usage**: 
-  - Documentation site hero image (`docs-site/public/logo.png`)
+  - Docs site logo and favicon (smaller copies: `docs-site/src/assets/logo.webp`, `docs-site/public/favicon.png`)
   - README.md header
   - Website branding
   - Source for the app icons in `crates/gui/icons/` (regenerate with `make icons`)
@@ -31,20 +31,20 @@ Every image, font and sound in the repository, and its licence. Add a line here 
 
 | Files | Where from | Licence |
 |-------|------------|---------|
-| `assets/logo.png` and its copies in `docs-site/` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
-| `assets/github/banner.png` and its copies in `docs-site/` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
+| `assets/logo.png` and its small copies in `docs-site/` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
+| `assets/github/banner.png` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
 | `crates/gui/icons/` | Made from `assets/logo.png` by `make icons` | as the logo |
 | Icons in the app (`crates/gui/ui/src/components/Icon.tsx`) | Drawn in code for this project | Apache-2.0 |
 | `crates/gui/ui/src/assets/fonts/` | Schibsted Grotesk, from the `@fontsource-variable/schibsted-grotesk` package | SIL Open Font License 1.1 (`OFL.txt` next to it) |
 | `crates/gui/ui/e2e/screenshots/` | Pictures of the app, taken by its tests | Apache-2.0 |
-| `docs-site/src/.vuepress/public/design/mockups/` | Made for this project. They load the font from Google Fonts | Apache-2.0 |
+| `docs-site/public/design/mockups/` | Made for this project. They load the font from Google Fonts | Apache-2.0 |
 | `crates/core/tests/fixtures/` | Test tones and a blue square, generated: see its README | Apache-2.0 |
 | `crates/iamf/tests/data/`, `crates/core/tests/data/iamf/` | AOM's IAMF test files, from libiamf v2.0.1 | BSD-3-Clause-Clear, in `NOTICE` |
 
 ## Deployment
 
 Images are deployed to:
-- **Doc Site**: `docs-site/public/` - Used for VuePress documentation
+- **Docs site**: `docs-site/src/assets/logo.webp` (96 px) and `docs-site/public/favicon.png` (64 px)
 - **Repository Assets**: `assets/` - Source directory
 - **README**: Referenced directly from `assets/`
 
@@ -62,10 +62,10 @@ Images are deployed to:
 ![Audio Ninja Logo](assets/logo.png)
 ```
 
-### In VuePress Config
-```typescript
-logo: "/logo.png"
-heroImage: "/logo.png"
+### In the docs site (`docs-site/astro.config.mjs`)
+```javascript
+logo: { src: './src/assets/logo.webp', alt: '' },
+favicon: '/favicon.png',
 ```
 
 ### In HTML

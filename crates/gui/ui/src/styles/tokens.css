@@ -1,4 +1,4 @@
-/* Audio Ninja design tokens: Daylight plan (docs-site/src/design/ui-spec.md).
+/* Audio Ninja design tokens: Daylight plan (docs-site/src/content/docs/design/ui-spec.md).
    The one place colours are written. Components use these custom properties and
    never raw hex values (src/theme/tokens.test.ts checks both, and that the values
    match the spec).

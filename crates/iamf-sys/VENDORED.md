@@ -66,5 +66,5 @@ reported upstream yet.
    (libiamf's own sources are globbed; oar and FLAC sources are listed).
 5. `cargo test -p audio-ninja-iamf-sys -p audio-ninja-iamf`, then the
    conformance vectors of the new version (`scripts/fetch-vectors.sh`, and
-   the figures in `docs-site/src/processing/iamf.md`), then update this file,
+   the figures in `docs-site/src/content/docs/processing/iamf.md`), then update this file,
    `NOTICE` and the changelog.

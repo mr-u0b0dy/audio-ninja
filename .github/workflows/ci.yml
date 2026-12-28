@@ -5,8 +5,9 @@ name: CI
 # - Pull request: Lint and Test on the code that changed, UI only when the
 #   app's UI (crates/gui/ui/) or the API description its types come from
 #   (crates/daemon/openapi.yaml) changed, App End to End when the app, the daemon
-#   or the core changed, Docs Site only when docs-site/ changed, Licences when
-#   a dependency, vendored code or a licence rule changed.
+#   or the core changed, Docs Site only when docs-site/, or the app's colours or
+#   font, which it uses, changed, Licences when a dependency, vendored code or a
+#   licence rule changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
@@ -112,7 +113,8 @@ jobs:
           # nothing to say about it.
           ui_dir='^crates/gui/ui/'
 
-          site=$(any '^docs-site/')
+          # The site has the app's colours and font.
+          site=$(any '^docs-site/|^crates/gui/ui/src/(styles/(tokens|fonts)\.css$|assets/fonts/)|^\.markdownlint\.json$|^\.github/workflows/ci\.yml$')
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')
@@ -378,32 +380,49 @@ jobs:
           npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
           scripts/third-party-licenses.sh
 
+  # Builds the site (docs-site/README.md) and checks it: links, Markdown, and the
+  # pages in a browser. A push to main publishes what this job built.
   docs-site:
     name: Docs Site
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs-site
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
 
       - name: Install dependencies
-        working-directory: docs-site
-        run: npm install
+        run: npm ci --no-audit --no-fund
 
-      - name: Build VuePress site
-        working-directory: docs-site
-        run: npm run docs:build
+      - name: Lint the Markdown
+        run: npm run lint
+
+      # Fails on a broken link or heading, and on an old address without a page.
+      - name: Build the site
+        if: ${{ !cancelled() }}
+        run: npm run build
+
+      - name: Install the browser
+        run: npx playwright install --only-shell chromium
+
+      # Accessibility in both themes, phone width, search, old addresses, Lighthouse.
+      - name: Test the pages
+        run: npm test
 
       - name: Upload artifact for GitHub Pages
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs-site/src/.vuepress/dist
+          path: docs-site/dist
 
   docs-deploy:
     name: Deploy to GitHub Pages

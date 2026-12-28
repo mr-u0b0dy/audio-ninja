@@ -1,5 +1,5 @@
 /**
- * The daemon's live events (`docs-site/src/api/events.md`): one WebSocket that sends each
+ * The daemon's live events (`docs-site/src/content/docs/api/events.md`): one WebSocket that sends each
  * topic's current state on connect, then every change. This keeps it open: it notices a dead
  * connection, reconnects with backoff, and stops when the daemon refuses the token.
  */

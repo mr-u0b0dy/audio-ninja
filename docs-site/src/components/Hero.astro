@@ -1,0 +1,56 @@
+---
+import { LinkButton } from '@astrojs/starlight/components';
+import RoomPlan from './RoomPlan.astro';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+---
+
+<div class="hero">
+  <div>
+    <h1 id="_top" data-page-title>{title}</h1>
+    {tagline && <p>{tagline}</p>}
+    <div class="actions">
+      {
+        actions.map(({ link, text, variant }) => (
+          <LinkButton href={link} variant={variant}>
+            {text}
+          </LinkButton>
+        ))
+      }
+    </div>
+  </div>
+  <RoomPlan />
+</div>
+
+<style>
+  .hero {
+    display: grid;
+    gap: var(--space-6);
+    align-items: center;
+    padding-block: var(--space-5) var(--space-6);
+  }
+  h1 {
+    font-size: var(--sl-text-h1);
+    line-height: 1.2;
+    color: var(--ink);
+  }
+  p {
+    margin-block: var(--space-3) var(--space-5);
+    font-size: var(--sl-text-xl);
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  @media (min-width: 50rem) {
+    .hero {
+      grid-template-columns: 1fr minmax(0, 27rem);
+      gap: var(--space-7);
+      padding-block: var(--space-7);
+    }
+  }
+</style>

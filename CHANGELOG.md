@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **The documentation site in the app's look (roadmap H4)**: rebuilt with Astro and Starlight, with the app's
+  colours and font, light and dark themes, search that runs in the browser, and a room plan on the homepage.
+  Every page is carried over with its text unchanged, and links to the addresses pages had before lead to
+  the same page and heading. A pull request that changes the site can't merge with a broken link, a
+  Markdown lint error or an accessibility problem.
 - **Calibration in noisy rooms (roadmap N3)**: before each speaker, calibration listens to the room for
   2 s, then plays its sweep 3 times (`repeats`, 1–5) and averages them. A sweep that a sudden noise
   spoils is left out. When a speaker doesn't stand 15 dB above the noise at the frequencies the
