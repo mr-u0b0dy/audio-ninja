@@ -23,9 +23,32 @@ jobs:
         id: get_version
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
 
+  # The licences of everything inside the programs: one file for all packages.
+  licences:
+    name: Third-party licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-about
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check, and write the list
+        run: |
+          cargo deny check licenses bans sources
+          npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
+          scripts/third-party-licenses.sh THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-licences
+          path: THIRD-PARTY-LICENSES.txt
+
   build-binaries:
     name: Build ${{ matrix.target }}
-    needs: create-release
+    needs: [create-release, licences]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -135,6 +158,15 @@ jobs:
           fi
         shell: bash
 
+      - name: Get the third-party licences
+        uses: actions/download-artifact@v4
+        with:
+          name: third-party-licences
+
+      - name: Add the licences
+        run: cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt target/${{ matrix.target }}/release/
+        shell: bash
+
       - name: Create archive (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
@@ -142,7 +174,8 @@ jobs:
           tar -czf ${{ matrix.asset_name }}.tar.gz \
             audio-ninja-daemon-${{ matrix.asset_name }} \
             audio-ninja-cli-${{ matrix.asset_name }} \
-            audio-ninja-speaker-${{ matrix.asset_name }}
+            audio-ninja-speaker-${{ matrix.asset_name }} \
+            LICENSE NOTICE THIRD-PARTY-LICENSES.txt
 
       - name: Create archive (Windows)
         if: runner.os == 'Windows'
@@ -150,7 +183,7 @@ jobs:
         run: |
           cd "target\${{ matrix.target }}\release"
           $compress = @{
-            Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe", "audio-ninja-speaker-${{ matrix.asset_name }}.exe"
+            Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe", "audio-ninja-speaker-${{ matrix.asset_name }}.exe", "LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt"
             DestinationPath = "${{ matrix.asset_name }}.zip"
           }
           Compress-Archive @compress
@@ -181,11 +214,17 @@ jobs:
 
   checksums:
     name: Generate Checksums
-    needs: [create-release, build-binaries]
+    needs: [create-release, licences, build-binaries]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+
+      # Next to the programs too, for whoever downloads a single one.
+      - name: Get the third-party licences
+        uses: actions/download-artifact@v4
+        with:
+          name: third-party-licences
 
       - name: Generate checksums from release
         run: |
@@ -201,4 +240,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ github.ref }}
-          files: artifacts/checksums.txt
+          files: |
+            artifacts/checksums.txt
+            LICENSE
+            NOTICE
+            THIRD-PARTY-LICENSES.txt

@@ -2,8 +2,11 @@
 
 //! HRTF (Head-Related Transfer Function) processing for binaural audio rendering.
 //!
-//! Provides spatial audio virtualization for headphones through convolution
-//! with measured or modeled HRTF filters.
+//! Provides spatial audio virtualization for headphones.
+//!
+//! No measured HRTF data is included. Playback uses a formula for a spherical
+//! head ([`SphericalHeadVirtualizer`]). The dataset names in [`HrtfDataset`] are
+//! only labels: what [`HrtfDatabase::load_default_kemar`] fills in is computed.
 
 use anyhow::{anyhow, Result};
 use std::collections::HashMap;

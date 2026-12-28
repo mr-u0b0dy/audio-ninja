@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Smoke tests: decode tiny AOM conformance vectors and compare with the
 //! reference renders shipped next to them in the libiamf repository.
 //!

@@ -83,5 +83,6 @@ cargo run -p audio-ninja-cli --release -- status
 
 ## License
 
-Apache License 2.0. See LICENSE for details. Bundled third-party code (libiamf, oar, Opus, libFLAC; all
-BSD-licensed) is listed in [NOTICE](NOTICE) and `crates/iamf-sys/VENDORED.md`.
+Apache License 2.0. See LICENSE for details. Third-party code and the
+app's font are listed in [NOTICE](NOTICE), images in [assets/README.md](assets/README.md). Protocols,
+formats and trademarks: [Legal](docs-site/src/legal.md).

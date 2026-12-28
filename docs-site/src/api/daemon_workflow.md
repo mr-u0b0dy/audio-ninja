@@ -402,34 +402,23 @@ curl -X POST http://127.0.0.1:8080/api/v1/transport/start \
   -d '{"source": "/path/to/movie.mp4", "format": "iamf", "transport": "rtp"}'
 ```
 
-### Workflow 3: Immersive 7.1.4 Atmos Setup
+### Workflow 3: IAMF on a 7.1.4 Room
 
 ```bash
-# 1. Use CLI for easier setup
-audio-ninja speaker add fl --address 192.168.1.101 --position 330,0,2.5
-audio-ninja speaker add fr --address 192.168.1.102 --position 30,0,2.5
-audio-ninja speaker add c --address 192.168.1.103 --position 0,0,2.5
-audio-ninja speaker add lfe --address 192.168.1.104 --position 0,-30,3.0
-audio-ninja speaker add sl --address 192.168.1.105 --position 250,0,2.5
-audio-ninja speaker add sr --address 192.168.1.106 --position 110,0,2.5
-audio-ninja speaker add bl --address 192.168.1.107 --position 210,0,2.5
-audio-ninja speaker add br --address 192.168.1.108 --position 150,0,2.5
-audio-ninja speaker add tfl --address 192.168.1.109 --position 330,45,2.5
-audio-ninja speaker add tfr --address 192.168.1.110 --position 30,45,2.5
-audio-ninja speaker add tbl --address 192.168.1.111 --position 210,45,2.5
-audio-ninja speaker add tbr --address 192.168.1.112 --position 150,45,2.5
+# 1. Save the 7.1.4 layout for your room and switch to it
+audio-ninja layout new 7.1.4 "Living room"
+audio-ninja layout use "Living room"
 
-# 2. Configure 7.1.4 layout
-audio-ninja layout set 7.1.4
+# 2. Calibrate, with a microphone where you sit
+audio-ninja calibration start
+audio-ninja calibration status    # until it says it is done
+audio-ninja calibration apply
 
-# 3. Calibrate system
-audio-ninja calibrate start --method sweep --auto-apply
+# 3. Play an IAMF file. The path is on the daemon's computer.
+audio-ninja transport load-file /path/to/movie.iamf
+audio-ninja transport play
 
-# 4. Start Atmos content playback
-audio-ninja transport start atmos-movie.mp4 --format iamf --transport rtp
-
-# 5. Monitor in the app (or open http://localhost:8080 in a browser)
-audio-ninja-gui
+# 4. Watch it in the app: http://localhost:8080 in a browser
 ```
 
 ### Workflow 4: Multi-Zone Audio

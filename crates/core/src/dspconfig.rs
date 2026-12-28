@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Calibration results as configuration files for CamillaDSP and BruteFIR.
+//!
+//! Only the file formats are used, as their documentation describes them. No code
+//! of either program is here, and neither is run or linked.
+
 use crate::calibration::CalibrationSolution;
 
 #[derive(Clone, Debug, PartialEq)]

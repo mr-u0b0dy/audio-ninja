@@ -1,4 +1,4 @@
-.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev ui-e2e ui-types
+.PHONY: help build test clean clippy fmt bench doc run-daemon run-gui run-cli install dev release check icons ui ui-check ui-dev ui-e2e ui-types licences
 
 # Default target
 help:
@@ -14,6 +14,7 @@ help:
 	@echo "  make ui-check     - Lint, format check, API types check, tests and licence check for the UI"
 	@echo "  make ui-e2e       - Test the app in a browser, on a daemon that plays to nowhere"
 	@echo "  make ui-types     - Regenerate the UI's API types after changing openapi.yaml"
+	@echo "  make licences     - Check the licences of all dependencies and write the list for packages"
 	@echo ""
 	@echo "Code quality:"
 	@echo "  make fmt          - Format code with rustfmt"
@@ -107,6 +108,12 @@ ui-e2e: ui
 # After any change to crates/daemon/openapi.yaml; CI fails on stale types.
 ui-types: ui-deps
 	cd $(UI_DIR) && npm run api:types
+
+# Needs cargo-deny and cargo-about (CONTRIBUTING.md, "Licences").
+licences: ui-deps
+	cargo deny check licenses bans sources
+	cd $(UI_DIR) && npm run licenses
+	scripts/third-party-licenses.sh
 
 ui-dev: ui-deps
 	cd $(UI_DIR) && npm run dev

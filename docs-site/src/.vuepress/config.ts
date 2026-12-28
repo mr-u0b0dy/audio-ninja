@@ -101,6 +101,7 @@ export default defineUserConfig({
         icon: "code",
         link: "/api/",
       },
+      "/legal.md",
     ],
 
     sidebar: {

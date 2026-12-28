@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Builds the vendored libiamf, oar, Opus and libFLAC with CMake and links
 //! them statically. See `native/CMakeLists.txt` and `VENDORED.md`.
 

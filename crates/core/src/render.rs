@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! The engine's renderer: volume processing, loudness, limiter, and the step
+//! from decoded channels to the room's speakers or headphones.
+
 use crate::hrtf::{HeadphoneProfile, SphericalHeadVirtualizer};
 use crate::layout::Label;
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};

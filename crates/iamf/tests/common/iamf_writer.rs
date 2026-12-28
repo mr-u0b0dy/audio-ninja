@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! A small IAMF writer for tests: 16-bit LPCM beds, objects and ambisonics
 //! as a standalone IA Sequence (IAMF v2.0 OBU syntax). Test files include it
 //! with `#[path]`; it is not part of the library.
