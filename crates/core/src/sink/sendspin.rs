@@ -1499,7 +1499,7 @@ impl SendspinServer {
         let Some(mut attempt) = s.attempt.take() else {
             return Ok(None);
         };
-        if !pairs::is_current(s.pairing_index, kind, p).map_err(protocol)? {
+        if !pairs::is_current(s.pairing_index, attempt.begun(), kind, p).map_err(protocol)? {
             s.attempt = Some(attempt);
             return Ok(None);
         }

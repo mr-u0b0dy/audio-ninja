@@ -7,6 +7,9 @@
 //! - `GET|POST /api/v1/receivers/{id}`: one receiver; turn it on or off,
 //!   name it, choose its port.
 //!
+//! Under `/receivers/{id}/pairing`, a receiver that pairs with its senders
+//! does so ([`pairing`]).
+//!
 //! A protocol is a [`Receiver`]: it starts, stops and says how it is doing.
 //! When a sender starts, the receiver hands its audio (a network stream or
 //! a live input) to [`ReceiverHub::load`], which applies the
@@ -20,6 +23,7 @@
 //! The settings are kept in the setup file (`[receivers]`).
 
 pub mod dlna;
+pub mod pairing;
 mod playout;
 pub mod raop;
 pub mod sendspin;
@@ -75,6 +79,10 @@ pub struct ReceiverConfig {
     /// For Sendspin, the id of the server that last played.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_server: Option<String>,
+    /// For Sendspin, whether servers that are not paired may play; they may
+    /// if absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpaired_access: Option<bool>,
     /// What senders recognise it by after a restart (for DLNA, its UDN; for
     /// AirPlay, its device id).
     /// Made once.
@@ -136,6 +144,10 @@ pub trait Receiver: Send + Sync {
     fn stop(&self) -> BoxFuture<'_, ()>;
     /// `None` while stopped.
     fn running(&self) -> Option<Running>;
+    /// How it pairs with senders, if it can.
+    fn pairs(&self) -> Option<&dyn pairing::Pairs> {
+        None
+    }
 }
 
 /// What a sender's audio arrives as.
@@ -472,6 +484,10 @@ impl ReceiverHub {
                     connected_to: running.connected_to.map(|a| a.to_string()),
                     warning: running.warning,
                     last_error: errors.get(id).cloned(),
+                    pairing: r.pairs().map(|p| pairing::PairingView {
+                        unpaired_access: c.unpaired_access != Some(false),
+                        ..p.view()
+                    }),
                 }
             })
             .collect();
@@ -524,6 +540,9 @@ pub struct ReceiverView {
     pub warning: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
+    /// How its pairing stands, if it pairs with senders.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<pairing::PairingView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -693,6 +712,7 @@ pub async fn update(
     // `start` may have made the identity, and `stop` kept the server.
     let now = hub.config().get(&id);
     (new.identity, new.last_server) = (now.identity, now.last_server);
+    new.unpaired_access = now.unpaired_access;
     lock(&hub.config).each.insert(id.clone(), new.clone());
     let key = id.clone();
     state

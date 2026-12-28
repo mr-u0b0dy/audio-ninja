@@ -26,7 +26,7 @@ use audio_ninja_daemon::{
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
-    queue, receivers, simulated_mic, streams, ui, AppState, OutputKind,
+    queue, receivers, sendspin_players, simulated_mic, streams, ui, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -244,6 +244,13 @@ async fn start_sendspin(
     port: u16,
     key_file: Option<std::path::PathBuf>,
 ) -> Result<Option<sendspin::Advertisement>> {
+    let pairings = key_file
+        .as_ref()
+        .map(|p| p.with_file_name("sendspin-pairings"));
+    let trust = sendspin::trust::TrustStore::open(pairings.clone()).map_err(|e| {
+        let file = pairings.unwrap_or_default();
+        anyhow::anyhow!("Sendspin pairings {}: {e}", file.display())
+    })?;
     let identity = match &key_file {
         Some(path) => sendspin::Identity::load_or_create(path)
             .map_err(|e| anyhow::anyhow!("Sendspin key {}: {e}", path.display()))?,
@@ -257,7 +264,7 @@ async fn start_sendspin(
     let addr: SocketAddr = format!("{}:{}", args.sendspin_bind, port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let name = format!("Audio Ninja on {}", host_name());
-    let server = sendspin::SendspinServer::new(clock, identity, &name);
+    let server = sendspin::SendspinServer::with_trust(clock, identity, &name, Arc::new(trust));
     if sendspin::install(server.clone()).is_err() {
         anyhow::bail!("the Sendspin server is already running");
     }
@@ -678,6 +685,28 @@ async fn main() -> Result<()> {
         .route(
             "/api/v1/receivers/{id}",
             get(receivers::get_one).post(receivers::update),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing",
+            post(receivers::pairing::update),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/token",
+            get(receivers::pairing::token),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/{server}",
+            delete(receivers::pairing::forget),
+        )
+        // Players of the Sendspin server, to pair them
+        .route("/api/v1/sendspin/players", get(sendspin_players::list))
+        .route(
+            "/api/v1/sendspin/players/{id}",
+            delete(sendspin_players::unpair),
+        )
+        .route(
+            "/api/v1/sendspin/players/{id}/pairing",
+            post(sendspin_players::pair).delete(sendspin_players::cancel),
         )
         // Home Assistant through an MQTT broker (mqtt/)
         .route("/api/v1/mqtt", get(mqtt::get_mqtt).post(mqtt::set_mqtt))

@@ -193,13 +193,24 @@ pub fn is_pairing(kind: &str) -> bool {
 }
 
 /// Whether a message is about the attempt that `index` counts, and not an
-/// earlier one. Those that carry no index always are.
-pub fn is_current(index: u32, kind: &str, p: &Value) -> Result<bool, &'static str> {
+/// earlier one. Those that carry no index always are. `begun` is whether
+/// the player has begun the attempt.
+pub fn is_current(index: u32, begun: bool, kind: &str, p: &Value) -> Result<bool, &'static str> {
     if !matches!(
         kind,
         "client/pair-pending" | "client/pair-init" | "pair/abort"
     ) {
         return Ok(true);
+    }
+    if kind == "pair/abort" && p["pairing_index"].is_null() {
+        // Required since December 2026, and players from before leave it
+        // out (aiosendspin 14 does). Theirs may be late, unless the reason
+        // is one that only the start of an attempt gives.
+        let at_start = matches!(
+            p["reason"].as_str(),
+            Some("method_not_supported" | "concurrent_attempt")
+        );
+        return Ok(index == 1 || begun || at_start);
     }
     match proto::integer(&p["pairing_index"]) {
         Some(i) if i == i64::from(index) => Ok(true),
@@ -215,6 +226,11 @@ impl Attempt {
             step: Step::Init,
             since: Instant::now(),
         }
+    }
+
+    /// Whether the player has begun it.
+    pub fn begun(&self) -> bool {
+        !matches!(self.step, Step::Init)
     }
 
     /// Whether it has gone on for longer than any player lets it.
@@ -401,10 +417,18 @@ mod tests {
     #[test]
     fn test_messages_of_an_earlier_attempt_are_told_apart() {
         let at = |i: Value| json!({ "pairing_index": i });
-        assert_eq!(is_current(2, "client/pair-init", &at(json!(2))), Ok(true));
-        assert_eq!(is_current(2, "pair/abort", &at(json!(1.0))), Ok(false));
-        assert!(is_current(2, "pair/abort", &at(json!(3))).is_err());
-        assert!(is_current(2, "client/pair-pending", &json!({})).is_err());
-        assert_eq!(is_current(2, "client/pair-auth", &json!({})), Ok(true));
+        let is = |begun, kind, p: Value| is_current(2, begun, kind, &p);
+        assert_eq!(is(false, "client/pair-init", at(json!(2))), Ok(true));
+        assert_eq!(is(true, "pair/abort", at(json!(1.0))), Ok(false));
+        assert!(is(true, "pair/abort", at(json!(3))).is_err());
+        assert!(is(false, "client/pair-pending", json!({})).is_err());
+        assert_eq!(is(true, "client/pair-auth", json!({})), Ok(true));
+        // Older players' aborts, which do not say.
+        let wrong = json!({ "reason": "pairing_code_mismatch" });
+        assert_eq!(is(true, "pair/abort", wrong.clone()), Ok(true));
+        assert_eq!(is(false, "pair/abort", wrong.clone()), Ok(false));
+        assert_eq!(is_current(1, false, "pair/abort", &wrong), Ok(true));
+        let not_offered = json!({ "reason": "method_not_supported" });
+        assert_eq!(is(false, "pair/abort", not_offered), Ok(true));
     }
 }
