@@ -6,6 +6,7 @@ import type { Schemas } from '../../api';
 import { useAction } from '../room/useAction';
 import type { Action } from '../room/useAction';
 import { receiverRows } from '../sources/receiverRows';
+import { ReceiverPairing } from './ReceiverPairing';
 import { Section, Switch } from './parts';
 
 const POLICIES: readonly { value: Schemas['TakeoverPolicy']; label: string }[] = [
@@ -27,6 +28,9 @@ export function ReceiversSection() {
       <p>
         Let phones and apps send their music here. While one of these is on, any device on this
         network can play to Audio Ninja and change the volume, without the code.
+        {view.receivers.some((r) => r.pairing)
+          ? ' Sendspin can be kept to servers that you have paired.'
+          : null}
       </p>
       <div className="settings__rows">
         {receiverRows(view).map(({ id, label, on, detail, tone }) => {
@@ -48,6 +52,14 @@ export function ReceiversSection() {
                   )
                 }
               />
+              {receiver.pairing && receiver.enabled && receiver.state !== 'error' ? (
+                <ReceiverPairing
+                  receiver={receiver}
+                  pairing={receiver.pairing}
+                  action={action}
+                  enabled={enabled}
+                />
+              ) : null}
               <NameAndPort
                 key={`${receiver.name} ${receiver.port}`}
                 receiver={receiver}
