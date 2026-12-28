@@ -1,0 +1,133 @@
+---
+// The app's room plan (crates/gui/ui/src/room/RoomPlan.tsx) as a still picture: a 5.1.4 layout
+// while it plays. Places, marks and glow are what the app draws for that preset.
+const glow = { left: 14, centre: 18, right: 14, side: 8, height: 10, sub: 16 };
+const speakers = [
+  { layer: 'sub', x: -185.3, y: -185.3, label: 'LFE', dy: 28, glow: glow.sub },
+  { layer: 'ear', x: 0, y: -170, label: 'C', dy: 30, glow: glow.centre },
+  { layer: 'ear', x: -85, y: -147.2, label: 'FL', dy: 30, glow: glow.left },
+  { layer: 'ear', x: 85, y: -147.2, label: 'FR', dy: 30, glow: glow.right },
+  { layer: 'height', x: -45, y: -77.9, label: 'TFL', dy: 30.5, glow: glow.height },
+  { layer: 'height', x: 45, y: -77.9, label: 'TFR', dy: 30.5, glow: glow.height },
+  { layer: 'height', x: -84.6, y: 30.8, label: 'TRL', dy: 30.5, glow: 0 },
+  { layer: 'height', x: 84.6, y: 30.8, label: 'TRR', dy: 30.5, glow: 0 },
+  { layer: 'ear', x: -159.7, y: 58.1, label: 'SL', dy: 30, glow: glow.side },
+  { layer: 'ear', x: 159.7, y: 58.1, label: 'SR', dy: 30, glow: glow.side },
+];
+
+const diamond = (r: number) => `M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z`;
+const box = (grow: number) => ({
+  x: -17 - grow,
+  y: -13 - grow,
+  width: 34 + 2 * grow,
+  height: 26 + 2 * grow,
+  rx: 4 + grow,
+});
+const rings = (reach: number) => [
+  ...(reach ? [{ grow: reach, class: 'glow far' }] : []),
+  ...(reach ? [{ grow: reach / 2, class: 'glow' }] : []),
+  { grow: 0, class: 'mark' },
+];
+---
+
+<figure class="plan not-content">
+  <figcaption>5.1.4</figcaption>
+  <svg
+    viewBox="-224 -224 448 432"
+    role="img"
+    aria-label="A room from above, as the app draws it: you in the middle, five speakers and a subwoofer around you, and four height speakers on an inner ring. Speakers light up with the sound."
+  >
+    <circle class="ring" r="170"></circle>
+    <circle class="ring ring-height" r="90"></circle>
+    <circle class="you" r="7"></circle>
+    <text class="you-label" y="22">You</text>
+    {
+      speakers.map((s) => (
+        <g class:list={['speaker', s.layer, { quiet: !s.glow }]} transform={`translate(${s.x} ${s.y})`}>
+          {rings(s.glow).map((shape) =>
+            s.layer === 'height' ? (
+              <path class={shape.class} d={diamond(15.5 + shape.grow)} />
+            ) : s.layer === 'sub' ? (
+              <rect class={shape.class} {...box(shape.grow)} />
+            ) : (
+              <circle class={shape.class} r={15 + shape.grow} />
+            ),
+          )}
+          <text y={s.dy}>{s.label}</text>
+        </g>
+      ))
+    }
+  </svg>
+</figure>
+
+<style>
+  /* As in the app's room-plan.css. */
+  .plan {
+    --square-line: color-mix(in srgb, var(--line) 45%, transparent);
+
+    padding: var(--space-3) var(--space-4) var(--space-5);
+    margin: 0;
+    background-color: var(--panel);
+    background-image:
+      linear-gradient(var(--square-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--square-line) 1px, transparent 1px);
+    background-size: 24px 24px;
+    border: var(--border-width) solid var(--line);
+    border-radius: var(--radius-row);
+  }
+  figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--muted);
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .ring {
+    fill: none;
+    stroke: color-mix(in srgb, var(--muted) 55%, transparent);
+    stroke-dasharray: 4 4;
+  }
+  .ring-height {
+    stroke: color-mix(in srgb, var(--height) 55%, transparent);
+  }
+  .you {
+    fill: var(--ink);
+  }
+  text {
+    font-size: 12px;
+    font-weight: var(--weight-semibold);
+    text-anchor: middle;
+    fill: var(--ink);
+  }
+  .you-label {
+    font-weight: var(--weight-regular);
+    fill: var(--muted);
+  }
+  .speaker {
+    --colour: var(--live);
+  }
+  .height {
+    --colour: var(--height);
+  }
+  .sub {
+    --colour: var(--lfe);
+  }
+  .mark {
+    fill: var(--colour);
+    stroke: var(--colour);
+    stroke-width: 2;
+  }
+  .quiet .mark {
+    fill: var(--panel);
+  }
+  .glow {
+    fill: var(--colour);
+    opacity: 0.22;
+  }
+  .far {
+    opacity: 0.12;
+  }
+</style>

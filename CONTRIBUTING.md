@@ -110,7 +110,7 @@ Feature requests are welcome! Please:
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
 | UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, the npm licence check, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
-| Docs Site | PRs that change `docs-site/` | Linux | The site builds |
+| Docs Site | PRs that change `docs-site/`, the app's colours or font, or the workflow | Linux | The site builds without a broken link, markdownlint, and the pages in a browser: accessibility in both themes, phone width, search, old addresses, Lighthouse. See [docs-site/README.md](docs-site/README.md) |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |

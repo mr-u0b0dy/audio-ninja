@@ -1,0 +1,156 @@
+/* The Daylight plan (design/ui-spec.md) for the docs site. Colours, font and shapes are the app's
+   own files, so there is one place to change them. Below, they are given to Starlight's variables
+   once for both themes: tokens.css switches on the same data-theme attribute as Starlight. */
+@import '../../../crates/gui/ui/src/styles/tokens.css';
+@import '../../../crates/gui/ui/src/styles/fonts.css';
+
+:root,
+:root[data-theme='light'],
+:root ::backdrop,
+:root[data-theme='light'] ::backdrop {
+  /* Greys, from the strongest text to the page. Starlight's names are for its dark theme. */
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: var(--muted);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--panel);
+  --sl-color-gray-7: var(--panel);
+  --sl-color-black: var(--ground);
+
+  /* Cobalt is the main action, and links here. */
+  --sl-color-accent-low: var(--panel);
+  --sl-color-accent: var(--live);
+  --sl-color-accent-high: var(--live);
+
+  /* Colour means state: notes and tips stay plain, a warning has the app's warning background. */
+  --sl-color-blue-low: var(--panel);
+  --sl-color-blue: var(--muted);
+  --sl-color-blue-high: var(--ink);
+  --sl-color-purple-low: var(--panel);
+  --sl-color-purple: var(--muted);
+  --sl-color-purple-high: var(--ink);
+  --sl-color-orange-low: var(--warn-bg);
+  --sl-color-orange: var(--ink);
+  --sl-color-orange-high: var(--ink);
+  --sl-color-red-low: var(--panel);
+  --sl-color-red: var(--error);
+  --sl-color-red-high: var(--error);
+  --sl-color-green-low: var(--panel);
+  --sl-color-green: var(--ok);
+  --sl-color-green-high: var(--ok);
+
+  --sl-color-text: var(--ink);
+  --sl-color-text-accent: var(--live);
+  --sl-color-text-invert: var(--ground);
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--panel);
+  --sl-color-bg-accent: var(--live);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: color-mix(in srgb, var(--ground) 80%, transparent);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+
+  /* The spec's scale, 13 / 15 / 17 / 20 / 28 / 40, in rem so that it follows the reader's own text
+     size. Body text is the 16 px the spec has for phones: these pages are for reading. */
+  --sl-font: var(--font-sans);
+  --sl-text-2xs: 0.8125rem;
+  --sl-text-xs: 0.8125rem;
+  --sl-text-sm: 0.9375rem;
+  --sl-text-base: 1rem;
+  --sl-text-lg: 1.0625rem;
+  --sl-text-xl: 1.25rem;
+  --sl-text-h1: 1.75rem;
+  --sl-text-h2: 1.25rem;
+  --sl-text-h3: 1.0625rem;
+  --sl-text-h4: 1rem;
+  --sl-text-h5: 1rem;
+  --sl-line-height: 1.6;
+}
+
+@media (min-width: 50em) {
+  :root,
+  :root[data-theme='light'] {
+    --sl-text-h1: 2.5rem;
+    --sl-text-h2: 1.75rem;
+    --sl-text-h3: 1.25rem;
+    --sl-text-h4: 1.0625rem;
+  }
+}
+
+:is(h1, h2),
+.sl-markdown-content :is(h1, h2) {
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.02em;
+}
+
+/* The one focus ring. */
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--live);
+  outline-offset: 2px;
+}
+
+/* The app's name as in its rail. */
+.site-title {
+  font-size: var(--sl-text-xl);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* Colour is for state and the main action, not for a link's icon. */
+header a[rel='me'] {
+  color: var(--ink);
+}
+
+/* The page you are on, as in the app's rail. */
+.sidebar-content a {
+  border-radius: var(--radius-control);
+}
+.sidebar-content [aria-current='page'],
+.sidebar-content [aria-current='page']:is(:hover, :focus) {
+  color: var(--ground);
+  background-color: var(--ink);
+}
+
+.sl-link-button {
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-semibold);
+}
+.sl-link-button.secondary {
+  border-color: var(--line);
+}
+
+.sl-markdown-content code:not(:where(pre *, .not-content *)) {
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The homepage's lists, side by side where there is room. */
+.home-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-5) var(--space-6);
+}
+.home-columns + .home-columns {
+  margin-top: var(--space-7);
+}
+.home-columns > * {
+  margin: 0 !important;
+}

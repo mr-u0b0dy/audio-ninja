@@ -1,7 +1,7 @@
 # Audio Ninja app
 
-One app for the desktop and the browser. [The App](../../docs-site/src/guide/gui-quick-reference.md) says
-how to open and use it; its design is in `docs-site/src/design/ui-spec.md`.
+One app for the desktop and the browser. [The App](../../docs-site/src/content/docs/guide/gui-quick-reference.md) says
+how to open and use it; its design is in `docs-site/src/content/docs/design/ui-spec.md`.
 
 - **`ui/`**: the UI, a React + Vite + TypeScript project built into `ui/dist/`. All of the app is here.
 - **`src/main.rs`**: the desktop window (Tauri 2), which embeds `ui/dist/` and adds the system's file dialog.

@@ -1,19 +1,30 @@
 {
   "name": "audio-ninja-docs",
+  "private": true,
   "version": "0.1.0",
-  "description": "Audio Ninja - Wireless Immersive Audio Platform Documentation",
+  "description": "The Audio Ninja documentation site",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
-    "docs:dev": "vuepress dev src",
-    "docs:build": "vuepress build src",
-    "docs:clean": "vuepress clean src"
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "lint": "markdownlint-cli2",
+    "test": "playwright test"
   },
   "dependencies": {
-    "vue": "^3.4.0"
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3"
   },
   "devDependencies": {
-    "@vuepress/bundler-vite": "2.0.0-rc.17",
-    "sass-embedded": "^1.97.1",
-    "vuepress": "2.0.0-rc.17",
-    "vuepress-theme-hope": "2.0.0-rc.58"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "lighthouse": "^13.9.1",
+    "markdownlint-cli2": "^0.25.0",
+    "starlight-links-validator": "^0.27.2"
   }
 }

@@ -10,7 +10,7 @@ This directory contains visual assets for the Audio Ninja project.
 - **File Size**: 3.8 MB
 - **Purpose**: Application logo/icon (square format)
 - **Usage**: 
-  - Documentation site hero image (`docs-site/public/logo.png`)
+  - Docs site logo and favicon (smaller copies: `docs-site/src/assets/logo.webp`, `docs-site/public/favicon.png`)
   - README.md header
   - Website branding
   - Source for the app icons in `crates/gui/icons/` (regenerate with `make icons`)
@@ -28,7 +28,7 @@ This directory contains visual assets for the Audio Ninja project.
 ## Deployment
 
 Images are deployed to:
-- **Doc Site**: `docs-site/public/` - Used for VuePress documentation
+- **Docs site**: `docs-site/src/assets/logo.webp` (96 px) and `docs-site/public/favicon.png` (64 px)
 - **Repository Assets**: `assets/` - Source directory
 - **README**: Referenced directly from `assets/`
 
@@ -46,10 +46,10 @@ Images are deployed to:
 ![Audio Ninja Logo](assets/logo.png)
 ```
 
-### In VuePress Config
-```typescript
-logo: "/logo.png"
-heroImage: "/logo.png"
+### In the docs site (`docs-site/astro.config.mjs`)
+```javascript
+logo: { src: './src/assets/logo.webp', alt: '' },
+favicon: '/favicon.png',
 ```
 
 ### In HTML

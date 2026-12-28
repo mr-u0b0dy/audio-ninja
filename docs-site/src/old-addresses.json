@@ -1,0 +1,249 @@
+{
+  "api/api_usage.html": {
+    "to": "api/api_usage/",
+    "headings": {
+      "status-info": "status--info",
+      "javascript-node-js-with-fetch": "javascriptnodejs-with-fetch"
+    }
+  },
+  "api/daemon_workflow.html": {
+    "to": "api/daemon_workflow/",
+    "headings": {
+      "_1-create-system-user": "1-create-system-user",
+      "_2-create-directories": "2-create-directories",
+      "_3-install-configuration": "3-install-configuration",
+      "_4-install-systemd-service": "4-install-systemd-service",
+      "_5-verify-installation": "5-verify-installation",
+      "workflow-2-5-1-surround-setup-with-calibration": "workflow-2-51-surround-setup-with-calibration",
+      "workflow-3-immersive-7-1-4-atmos-setup": "workflow-3-immersive-714-atmos-setup",
+      "daemon-won-t-start": "daemon-wont-start"
+    }
+  },
+  "api/events.html": {
+    "to": "api/events/"
+  },
+  "api/reference.html": {
+    "to": "api/reference/",
+    "headings": {
+      "post-auth-token-rotate": "post-authtokenrotate",
+      "status-info": "status--info",
+      "post-speakers-discover": "post-speakersdiscover",
+      "get-speakers-id": "get-speakersid",
+      "delete-speakers-id": "delete-speakersid",
+      "get-speakers-id-stats": "get-speakersidstats",
+      "get-layouts-presets": "get-layoutspresets",
+      "get-layouts-id": "get-layoutsid",
+      "put-layouts-id": "put-layoutsid",
+      "delete-layouts-id": "delete-layoutsid",
+      "post-layouts-id-activate": "post-layoutsidactivate",
+      "get-layouts-id-export": "get-layoutsidexport",
+      "post-layouts-import": "post-layoutsimport",
+      "post-transport-load-file": "post-transportload-file",
+      "post-transport-load-url": "post-transportload-url",
+      "post-transport-load-input": "post-transportload-input",
+      "post-transport-play": "post-transportplay",
+      "post-transport-pause": "post-transportpause",
+      "post-transport-stop": "post-transportstop",
+      "post-transport-seek": "post-transportseek",
+      "get-transport-status": "get-transportstatus",
+      "get-transport-playback-status": "get-transportplayback-status",
+      "get-now-playing-artwork": "get-now-playingartwork",
+      "post-calibration-start": "post-calibrationstart",
+      "get-calibration-status": "get-calibrationstatus",
+      "post-calibration-apply": "post-calibrationapply",
+      "get-calibration-export": "get-calibrationexport",
+      "post-calibration-cancel": "post-calibrationcancel",
+      "get-stats-audio-levels": "get-statsaudio-levels",
+      "get-stats-latency": "get-statslatency",
+      "sinks-routing": "sinks--routing",
+      "get-sinks-active": "get-sinksactive",
+      "post-sinks-use": "post-sinksuse",
+      "post-sinks-codec": "post-sinkscodec",
+      "post-sinks-default": "post-sinksdefault",
+      "post-routing-test-tone": "post-routingtest-tone",
+      "get-api-v1-events-websocket": "get-apiv1events-websocket",
+      "delete-queue-id": "delete-queueid",
+      "post-queue-move": "post-queuemove",
+      "post-queue-play-post-queue-next-post-queue-previous": "post-queueplay-post-queuenext-post-queueprevious",
+      "get-library-path-music-an-album": "get-librarypathmusican-album",
+      "post-library-queue": "post-libraryqueue",
+      "post-library-upload-name-song-flac": "post-libraryuploadnamesongflac",
+      "get-library-folders": "get-libraryfolders",
+      "post-library-folders": "post-libraryfolders",
+      "post-library-uploads": "post-libraryuploads",
+      "post-library-rescan": "post-libraryrescan",
+      "streams-stereo-zones": "streams--stereo-zones",
+      "delete-streams-name": "delete-streamsname",
+      "get-stream-sink-id-wav-l16-flac-t-token": "get-streamsink-idwavl16flacttoken",
+      "post-dlna-search": "post-dlnasearch",
+      "get-dlna-udn": "get-dlnaudn",
+      "post-dlna-udn": "post-dlnaudn",
+      "get-dlna-udn-volume-post-dlna-udn-volume": "get-dlnaudnvolume-post-dlnaudnvolume",
+      "post-cast-search": "post-castsearch",
+      "get-cast-device-id": "get-castdevice_id",
+      "post-cast-device-id": "post-castdevice_id",
+      "post-cast-device-id-start": "post-castdevice_idstart",
+      "get-cast-device-id-volume-post-cast-device-id-volume": "get-castdevice_idvolume-post-castdevice_idvolume",
+      "get-receivers-id": "get-receiversid",
+      "post-receivers-id": "post-receiversid",
+      "using-javascript-fetch": "using-javascriptfetch"
+    }
+  },
+  "api/release.html": {
+    "to": "api/release/",
+    "headings": {
+      "_1-update-version-numbers": "1-update-version-numbers",
+      "_2-update-changelog": "2-update-changelog",
+      "_3-commit-and-tag": "3-commit-and-tag",
+      "_4-automated-build": "4-automated-build",
+      "_5-release-notes": "5-release-notes"
+    }
+  },
+  "design/ui-spec.html": {
+    "to": "design/ui-spec/"
+  },
+  "guide/aes67.html": {
+    "to": "guide/aes67/"
+  },
+  "guide/bluetooth.html": {
+    "to": "guide/bluetooth/"
+  },
+  "guide/cli-tui.html": {
+    "to": "guide/cli-tui/",
+    "headings": {
+      "tui-won-t-start": "tui-wont-start",
+      "app-state-app-rs": "app-state-apprs",
+      "ui-rendering-ui-rs": "ui-rendering-uirs",
+      "input-handler-handler-rs": "input-handler-handlerrs"
+    }
+  },
+  "guide/configuration.html": {
+    "to": "guide/configuration/"
+  },
+  "guide/dlna.html": {
+    "to": "guide/dlna/"
+  },
+  "guide/google-cast.html": {
+    "to": "guide/google-cast/"
+  },
+  "guide/gui-quick-reference.html": {
+    "to": "guide/gui-quick-reference/"
+  },
+  "guide/home-assistant.html": {
+    "to": "guide/home-assistant/"
+  },
+  "guide/http-stream.html": {
+    "to": "guide/http-stream/"
+  },
+  "guide/installation.html": {
+    "to": "guide/installation/",
+    "headings": {
+      "linux-ubuntu-20-04-debian-11": "linux-ubuntu-2004-debian-11",
+      "macos-intel-apple-silicon": "macos-intel--apple-silicon"
+    }
+  },
+  "guide/live-input.html": {
+    "to": "guide/live-input/",
+    "headings": {
+      "the-computer-s-own-audio": "the-computers-own-audio"
+    }
+  },
+  "guide/music-library.html": {
+    "to": "guide/music-library/"
+  },
+  "guide/music-servers.html": {
+    "to": "guide/music-servers/"
+  },
+  "guide/network-speakers.html": {
+    "to": "guide/network-speakers/"
+  },
+  "guide/preset-layouts.html": {
+    "to": "guide/preset-layouts/"
+  },
+  "guide/quick-start.html": {
+    "to": "guide/quick-start/"
+  },
+  "guide/receivers.html": {
+    "to": "guide/receivers/"
+  },
+  "guide/saved-layouts.html": {
+    "to": "guide/saved-layouts/"
+  },
+  "guide/sendspin.html": {
+    "to": "guide/sendspin/"
+  },
+  "guide/snapcast.html": {
+    "to": "guide/snapcast/"
+  },
+  "guide/streams-and-queue.html": {
+    "to": "guide/streams-and-queue/"
+  },
+  "guide/tui.html": {
+    "to": "guide/tui/",
+    "headings": {
+      "_1-dashboard": "1-dashboard",
+      "_2-speakers": "2-speakers",
+      "_3-layout": "3-layout",
+      "_4-transport": "4-transport",
+      "_5-calibration": "5-calibration",
+      "tui-won-t-start": "tui-wont-start"
+    }
+  },
+  "processing/bass_management.html": {
+    "to": "processing/bass_management/",
+    "headings": {
+      "what-isn-t-changed": "what-isnt-changed"
+    }
+  },
+  "processing/calibration.html": {
+    "to": "processing/calibration/"
+  },
+  "processing/codecs.html": {
+    "to": "processing/codecs/"
+  },
+  "processing/drc.html": {
+    "to": "processing/drc/"
+  },
+  "processing/firmware_update.html": {
+    "to": "processing/firmware_update/",
+    "headings": {
+      "_1-update-manager-daemon": "1-update-manager-daemon",
+      "_2-update-agent-on-device": "2-update-agent-on-device",
+      "_3-rest-api-endpoints": "3-rest-api-endpoints",
+      "_4-update-transport-protocol": "4-update-transport-protocol",
+      "_1-cryptographic-verification": "1-cryptographic-verification",
+      "_2-secure-download": "2-secure-download",
+      "_3-update-policies": "3-update-policies"
+    }
+  },
+  "processing/iamf.html": {
+    "to": "processing/iamf/"
+  },
+  "processing/iamf_decoder.html": {
+    "to": "processing/iamf/"
+  },
+  "processing/loudness.html": {
+    "to": "processing/loudness/"
+  },
+  "processing/sync.html": {
+    "to": "processing/sync/"
+  },
+  "spatial/comparison.html": {
+    "to": "spatial/comparison/"
+  },
+  "spatial/hoa.html": {
+    "to": "spatial/hoa/"
+  },
+  "spatial/hrtf.html": {
+    "to": "spatial/hrtf/"
+  },
+  "spatial/overview.html": {
+    "to": "spatial/overview/"
+  },
+  "spatial/position.html": {
+    "to": "spatial/position/"
+  },
+  "spatial/vbap.html": {
+    "to": "spatial/vbap/"
+  }
+}

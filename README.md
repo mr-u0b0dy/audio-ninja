@@ -19,7 +19,7 @@ Audio Ninja is a wireless immersive audio platform that plays IAMF, the open for
   SAP announcement)
 - Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
   Assistant, and Snapcast servers (tested in simulation)
-- [IAMF](docs-site/src/processing/iamf.md) files with Opus, FLAC or LPCM audio, rendered for your layout by AOM's
+- [IAMF](docs-site/src/content/docs/processing/iamf.md) files with Opus, FLAC or LPCM audio, rendered for your layout by AOM's
   reference decoder. The 298 official test streams that can be compared on speakers all match.
   AAC audio in IAMF is not supported
 - Shows up in Home Assistant through an MQTT broker, off until you set one
@@ -57,12 +57,12 @@ cargo run -p audio-ninja-cli --release -- status
 ## Documentation
 
 ### Quick Links
-- 📖 **[Full Documentation Site](docs-site/)** - Complete VuePress site with guides and API reference
-- 🚀 **[Quick Start Guide](docs-site/src/guide/quick-start.md)** - Get up and running in 5 minutes
-- 🎯 **[Installation Guide](docs-site/src/guide/installation.md)** - Platform-specific setup
-- 🔌 **[REST API Reference](docs-site/src/api/reference.md)** - Complete API documentation
-- 🖥️ **[The App](docs-site/src/guide/gui-quick-reference.md)** - How to open and use it
-- 🎨 **[UI Spec](docs-site/src/design/ui-spec.md)** - Design of the app
+- 📖 **[Full Documentation Site](docs-site/)** - Guides and API reference, also at <https://mr-u0b0dy.github.io/audio-ninja/>
+- 🚀 **[Quick Start Guide](docs-site/src/content/docs/guide/quick-start.md)** - Get up and running in 5 minutes
+- 🎯 **[Installation Guide](docs-site/src/content/docs/guide/installation.md)** - Platform-specific setup
+- 🔌 **[REST API Reference](docs-site/src/content/docs/api/reference.md)** - Complete API documentation
+- 🖥️ **[The App](docs-site/src/content/docs/guide/gui-quick-reference.md)** - How to open and use it
+- 🎨 **[UI Spec](docs-site/src/content/docs/design/ui-spec.md)** - Design of the app
 
 ### Component Documentation
 - **Daemon**: [crates/daemon/README.md](crates/daemon/README.md) - REST API service
@@ -76,7 +76,7 @@ cargo run -p audio-ninja-cli --release -- status
   network speakers, AES67, Sendspin, live capture and calibration is still to do
 
 ## Roadmap
-- Summary: [docs-site/src/todo/README.md](docs-site/src/todo/README.md)
+- Summary: [docs-site/src/content/docs/todo/index.md](docs-site/src/content/docs/todo/index.md)
 - Detailed task cards (v0.2: IAMF, stereo zones for Cast/DLNA/Bluetooth, receivers,
   packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
 

@@ -85,89 +85,27 @@ Example GitHub Actions cache:
 - Keep new files small and purposeful; avoid large auto-generated blobs.
 - Document new public APIs with brief Rust doc comments.
 
-## Documentation Site (VuePress Theme Hope)
+## Documentation Site
 
-**Location**: `docs-site/` with VuePress Theme Hope 2.x
+**Location**: `docs-site/`, built with Astro and Starlight. [docs-site/README.md](../docs-site/README.md) says how
+to run it, write a page, link to files and keep old addresses working.
 
-**Docs & Roadmap Locations**
-- Primary roadmap: docs-site/src/todo/README.md
-- Design of the app: docs-site/src/design/ui-spec.md
-- Navbar/sidebar wiring: docs-site/src/.vuepress/config.ts
+- Pages: `docs-site/src/content/docs/`; the sidebar is in `docs-site/astro.config.mjs`
+- Primary roadmap: `docs-site/src/content/docs/todo/index.md`
+- Design of the app and the site: `docs-site/src/content/docs/design/ui-spec.md` (the "Daylight plan")
+- Colours and font come from the app (`crates/gui/ui/src/styles/tokens.css`, `fonts.css`) through
+  `docs-site/src/styles/theme.css`: never write a colour's value there
 
-**Theme Configuration**:
-- **Config file**: `src/.vuepress/config.ts` - Main VuePress and theme configuration
-- **Styles**: `src/.vuepress/styles/` - SCSS and CSS customizations
-  - `config.scss` - SCSS variable definitions for `$theme-color`
-  - `palette.scss` - Theme color variables (`$sidebar-active-color`, `$badge-*`)
-  - `index.scss` - Custom styles and CSS variables
-
-**Current Color Scheme** (Dark Orange/Magma Theme):
-- **Void Black** (#050203): Main page background
-- **Deep Bronze** (#26140D): Card backgrounds, footers, sidebars
-- **Magma Orange** (#E65100): Primary buttons, CTAs - Main theme color for links and interactive elements
-- **Neon Amber** (#FF8C00): Hover states, icons, gradients - Sidebar highlights, badges, secondary accents
-- **Blade Glow** (#FFD580): Text highlights, glowing borders - Accent highlights
-- **Mist White** (#F5F5F5): Primary body text and headings
-
-**Setting Theme Colors** (VuePress Theme Hope):
-
-The theme color is configured in `src/.vuepress/styles/config.scss` through the `$theme-color` variable. You can set it in various ways:
-
-**Single color (default):**
-```scss
-$theme-color: #E65100;
-```
-
-**Light and dark mode support:**
-You can set different colors for light mode and dark mode:
-```scss
-$theme-color: (
-  light: #E65100,
-  dark: #FF8C00,
-);
-```
-
-**Multiple colors (enables theme color picker):**
-If you set multiple theme colors, the first color becomes the default, and the theme provides a color picker:
-```scss
-$theme-color: #E65100, #FF8C00, #FFD580;
-```
-
-**Mixed multiple colors with light/dark modes:**
-You can explicitly specify colors for light and dark modes for one or more theme colors:
-```scss
-$theme-color: (
-  (
-    light: #E65100,
-    dark: #FFD580,
-  ),
-  #FF8C00,
-  #FFD580,
-);
-```
-
-**To change colors, update:**
-1. `src/.vuepress/styles/config.scss` - Set `$theme-color` variable (primary theme color, supports single, multiple, and light/dark modes)
-2. `src/.vuepress/styles/palette.scss` - Update `$sidebar-active-color`, `$badge-tip-color`, `$badge-warning-color`
-3. `src/.vuepress/styles/index.scss` - Update CSS custom properties `--accent-*`, `--bg-*`, `--text-*`
-4. `src/.vuepress/config.ts` - Update `themeColor` object labels for picker display
-
-**Building Documentation**:
 ```bash
 cd docs-site
-npm install
-npm run docs:build     # Production build
-npm run docs:dev       # Development server (localhost:8080)
-npm run docs:clean     # Clear cache
+npm ci
+npm run dev      # http://localhost:4321/audio-ninja/
+npm run build    # stops on a broken link
+npm run lint     # markdownlint
+npm test         # the built site in a browser
 ```
 
-**Features**:
-- Markdown-based content with theme support for callouts, code blocks, mermaid diagrams
-- Automatic deployment to GitHub Pages on main branch push
-- Theme color picker for visitor customization (when multiple colors defined)
-- Responsive design for mobile/tablet/desktop
-- Search functionality built-in
-- Reference: https://theme-hope.vuejs.press/guide/interface/theme-color.html
+A merge to `main` that changes the site publishes it to GitHub Pages.
 
 ## Backlog (working TODO)
 
@@ -309,7 +247,7 @@ npm run docs:clean     # Clear cache
 
 ### The App
 - Lives in `crates/gui/ui/` (React, TypeScript, Vite); `crates/gui/README.md` explains the code
-- Design: `docs-site/src/design/ui-spec.md`. Colours only in `ui/src/styles/tokens.css`
+- Design: `docs-site/src/content/docs/design/ui-spec.md`. Colours only in `ui/src/styles/tokens.css`
 - One build for the desktop app and the daemon's web page; no view is desktop-only
 - `make ui` builds it, `make ui-check` lints and tests it (Node.js 22.12+)
 - Still to do: accessibility checks and end-to-end tests (J10), Android (track K)

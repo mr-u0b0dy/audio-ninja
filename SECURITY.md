@@ -85,9 +85,9 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
   or link-local addresses, directly, by name or through a redirect. Event callbacks go only
   to the address that subscribed.
 
-See [Play from your phone](docs-site/src/guide/receivers.md),
-[Play from Music Assistant or Snapcast](docs-site/src/guide/music-servers.md) and
-[Remote access and the API token](docs-site/src/guide/configuration.md#remote-access-and-the-api-token).
+See [Play from your phone](docs-site/src/content/docs/guide/receivers.md),
+[Play from Music Assistant or Snapcast](docs-site/src/content/docs/guide/music-servers.md) and
+[Remote access and the API token](docs-site/src/content/docs/guide/configuration.md#remote-access-and-the-api-token).
 
 ### Home Assistant (MQTT)
 
@@ -102,7 +102,7 @@ See [Play from your phone](docs-site/src/guide/receivers.md),
   elsewhere.
 - Commands that a broker kept (retained) are ignored, and no command names a file or a URL.
 
-See [Home Assistant](docs-site/src/guide/home-assistant.md).
+See [Home Assistant](docs-site/src/content/docs/guide/home-assistant.md).
 
 ### Security Best Practices
 

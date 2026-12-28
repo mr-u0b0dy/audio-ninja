@@ -1,0 +1,10 @@
+{
+  // The rules of the whole repository, for the pages of the site.
+  "config": {
+    "extends": "../.markdownlint.json",
+    // How a table's source is padded doesn't show on the page.
+    "MD060": false
+  },
+  "globs": ["src/content/docs/**/*.{md,mdx}", "README.md"],
+  "gitignore": true
+}

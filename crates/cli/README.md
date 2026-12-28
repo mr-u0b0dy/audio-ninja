@@ -205,7 +205,7 @@ Expanding CLI capabilities to match the app:
 - **Layout Visualization**: ASCII art layout preview in TUI
 - **Calibration Control**: Sweep generation, IR analysis commands
 
-See [tui-guide.md](../../docs-site/tui-guide.md) for interactive terminal UI design.
+See [tui-guide.md](../../docs-site/src/content/docs/guide/tui.md) for interactive terminal UI design.
 
 ### Phase 3: Audio Backend Commands (3-4 months)
 Phase 3 backend work will add new commands for:

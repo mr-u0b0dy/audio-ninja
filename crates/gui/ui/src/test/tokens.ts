@@ -8,7 +8,7 @@ export type Palette = Record<Token, string>;
 export const TOKENS_CSS = resolve(import.meta.dirname, '../styles/tokens.css');
 export const UI_SPEC = resolve(
   import.meta.dirname,
-  '../../../../../docs-site/src/design/ui-spec.md',
+  '../../../../../docs-site/src/content/docs/design/ui-spec.md',
 );
 
 /** The body of the first `{ … }` block after `selector`, nested braces included. */

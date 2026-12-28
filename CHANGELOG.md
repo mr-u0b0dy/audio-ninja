@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **The documentation site in the app's look (roadmap H4)**: rebuilt with Astro and Starlight, with the app's
+  colours and font, light and dark themes, search that runs in the browser, and a room plan on the homepage.
+  Every page is carried over with its text unchanged, and links to the addresses pages had before lead to
+  the same page and heading. A pull request that changes the site can't merge with a broken link, a
+  Markdown lint error or an accessibility problem.
 - **Home Assistant (roadmap E1)**: Audio Ninja shows up in Home Assistant as a device, through an MQTT
   broker: play, pause and stop buttons, volume, source, title, artist and cover, a switch for each
   receiver, and sensors for the playback state, the sync error and underruns. The guide has the
