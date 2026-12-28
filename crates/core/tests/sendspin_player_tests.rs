@@ -19,11 +19,16 @@ use tokio_tungstenite::WebSocketStream;
 
 use audio_ninja::artwork::Artwork;
 use audio_ninja::clock::{Clock, MonotonicClock, SkewedClock};
+use audio_ninja::receiver::sendspin::pairing::Status;
 use audio_ninja::receiver::sendspin::Player;
 use audio_ninja::receiver::synced::schedule::LEAD_NS;
 use audio_ninja::receiver::synced::{Command, Event, Volume};
 use audio_ninja::receiver::TrackInfo;
-use audio_ninja::sink::sendspin::{proto, Identity, SendspinServer, PATH};
+use audio_ninja::sink::sendspin::cpace::{Keys, Role};
+use audio_ninja::sink::sendspin::pairing::{self, Sealed};
+use audio_ninja::sink::sendspin::pairs::Progress;
+use audio_ninja::sink::sendspin::trust::TrustStore;
+use audio_ninja::sink::sendspin::{proto, Identity, PlayerInfo, SendspinServer, PATH};
 use audio_ninja::sink::SpeakerSink;
 
 const MS: i64 = 1_000_000;
@@ -46,18 +51,19 @@ struct Rig {
 }
 
 async fn rig() -> Rig {
+    rig_with(Arc::default()).await
+}
+
+/// With a player that keeps its pairings in `trust`.
+async fn rig_with(trust: Arc<TrustStore>) -> Rig {
     let ours = Arc::new(MonotonicClock::new());
     let theirs: Arc<dyn Clock> = Arc::new(SkewedClock {
         base: ours.clone(),
         offset_ns: 7_200_000 * MS,
         drift_ppm: -40.0,
     });
-    let player = Arc::new(Player::new(
-        ours.clone(),
-        Identity::generate(),
-        "Living room",
-        None,
-    ));
+    let player = Player::new(ours.clone(), Identity::generate(), "Living room", None);
+    let player = Arc::new(player.with_trust(trust));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (tx, conns) = mpsc::channel(8);
@@ -202,9 +208,20 @@ struct Server {
     client_key: [u8; 32],
     clock: Arc<dyn Clock>,
     hello: Value,
+    /// The key it asked for was not the player's.
+    fell_back: bool,
+    /// It answers what the player asks of the time.
+    answers: bool,
 }
 
-fn initiator(key: &snow::Keypair, client: &[u8; 32], prologue: &[u8]) -> snow::HandshakeState {
+const PUBLISHED: (&str, [u8; 32]) = ("sn", proto::SENTINEL_PSK);
+
+fn initiator(
+    key: &snow::Keypair,
+    client: &[u8; 32],
+    prologue: &[u8],
+    psk: &[u8; 32],
+) -> snow::HandshakeState {
     snow::Builder::new("Noise_KKpsk2_25519_ChaChaPoly_SHA256".parse().unwrap())
         .local_private_key(&key.private)
         .unwrap()
@@ -212,7 +229,7 @@ fn initiator(key: &snow::Keypair, client: &[u8; 32], prologue: &[u8]) -> snow::H
         .unwrap()
         .prologue(prologue)
         .unwrap()
-        .psk(2, &proto::SENTINEL_PSK)
+        .psk(2, psk)
         .unwrap()
         .build_initiator()
         .unwrap()
@@ -224,25 +241,36 @@ fn keypair() -> snow::Keypair {
         .unwrap()
 }
 
-/// Noise message 1 of `hs`, naming the published key.
-fn message_1(hs: &mut snow::HandshakeState) -> Value {
-    let payload = json!({ "psk_id": proto::SENTINEL_PSK_ID, "psk_category": "sn" }).to_string();
+/// Noise message 1 of `hs`, naming its key.
+fn message_1(hs: &mut snow::HandshakeState, (category, psk): (&str, [u8; 32])) -> Value {
+    let payload = json!({ "psk_id": proto::psk_id(&psk), "psk_category": category }).to_string();
     let mut buf = vec![0; 65_535];
     let n = hs.write_message(payload.as_bytes(), &mut buf).unwrap();
     json!({ "data": proto::b64url(&buf[..n]) })
 }
 
-fn message_2(hs: &mut snow::HandshakeState, v: &Value) {
+/// Whether the player's answer has the key that was named.
+fn message_2(hs: &mut snow::HandshakeState, v: &Value) -> bool {
     assert_eq!(v["type"], "noise/handshake");
     let data = proto::from_b64url(v["payload"]["data"].as_str().unwrap()).unwrap();
     let mut buf = vec![0; 65_535];
-    let n = hs.read_message(&data, &mut buf).unwrap();
-    assert_eq!(&buf[..n], b"{}");
+    match hs.read_message(&data, &mut buf) {
+        Ok(n) => {
+            assert_eq!(&buf[..n], b"{}");
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 impl Server {
     /// Connect as the server with `key` and get to `client/hello`.
     async fn connect(rig: &Rig, key: snow::Keypair) -> Self {
+        Self::connect_with(rig, key, PUBLISHED).await
+    }
+
+    /// The same, with this key for the session.
+    async fn connect_with(rig: &Rig, key: snow::Keypair, psk: (&str, [u8; 32])) -> Self {
         let tcp = TcpStream::connect(rig.addr).await.unwrap();
         let url = format!("ws://{}{PATH}", rig.addr);
         let (mut ws, _) = tokio_tungstenite::client_async(url, tcp).await.unwrap();
@@ -260,13 +288,18 @@ impl Server {
         let mut prologue = init.as_bytes().to_vec();
         prologue.extend_from_slice(server_init.as_bytes());
         ws.send(Message::text(server_init)).await.unwrap();
-        let mut hs = initiator(&key, &client_key, &prologue);
-        let first = proto::envelope("noise/handshake", message_1(&mut hs));
+        let mut hs = initiator(&key, &client_key, &prologue, &psk.1);
+        let first = proto::envelope("noise/handshake", message_1(&mut hs, psk));
         ws.send(Message::text(first)).await.unwrap();
         let Message::Text(second) = ws.next().await.unwrap().unwrap() else {
             panic!("expected noise message 2");
         };
-        message_2(&mut hs, &serde_json::from_str(&second).unwrap());
+        let second = serde_json::from_str(&second).unwrap();
+        let fell_back = !message_2(&mut hs, &second);
+        if fell_back {
+            hs.set_psk(2, &proto::SENTINEL_PSK).unwrap();
+            assert!(message_2(&mut hs, &second));
+        }
         let hash = hs.get_handshake_hash().to_vec();
         let mut me = Self {
             ws,
@@ -276,6 +309,8 @@ impl Server {
             client_key,
             clock: rig.theirs.clone(),
             hello: Value::Null,
+            fell_back,
+            answers: true,
         };
         me.send("server/hello", json!({ "name": "Music\u{7} server" }))
             .await;
@@ -289,6 +324,24 @@ impl Server {
         s.activate(true).await;
         let state = s.expect("client/state").await;
         (s, state)
+    }
+
+    /// Change the session's key.
+    async fn rekey(&mut self, psk: (&str, [u8; 32])) {
+        let mut hs = initiator(&self.key, &self.client_key, &self.hash, &psk.1);
+        let first = message_1(&mut hs, psk);
+        self.send("noise/handshake", first).await;
+        self.answers = false;
+        let second = self.next().await.unwrap();
+        self.answers = true;
+        assert!(message_2(&mut hs, &second));
+        self.hash = hs.get_handshake_hash().to_vec();
+        self.noise = hs.into_transport_mode().unwrap();
+    }
+
+    async fn activate_pairing(&mut self, pairing: Value) {
+        let p = json!({ "activities": ["pairing"], "active_roles": [], "pairing": pairing });
+        self.send("server/activate", p).await;
     }
 
     async fn activate(&mut self, playback: bool) {
@@ -334,6 +387,9 @@ impl Server {
             let v: Value = serde_json::from_slice(&plain[1..n]).unwrap();
             if v["type"] != "client/time" {
                 return Some(v);
+            }
+            if !self.answers {
+                continue;
             }
             let p = json!({
                 "client_transmitted": v["payload"]["client_transmitted"],
@@ -548,12 +604,7 @@ async fn test_new_keys_in_the_middle() {
     let at = rig.server_us() + 1_200_000;
     s.send_numbers(at, 1, 2).await;
 
-    let mut hs = initiator(&s.key, &s.client_key, &s.hash);
-    let first = message_1(&mut hs);
-    s.send("noise/handshake", first).await;
-    let second = s.next().await.unwrap();
-    message_2(&mut hs, &second);
-    s.noise = hs.into_transport_mode().unwrap();
+    s.rekey(PUBLISHED).await;
     s.activate(true).await;
     // The stream and what it had sent are still there.
     s.send_numbers(at + 40_000, 1921, 1).await;
@@ -564,23 +615,474 @@ async fn test_new_keys_in_the_middle() {
     assert_eq!(got, numbers(1..2881));
 }
 
+// ===== Pairing =====
+
+fn digits() -> Value {
+    json!({ "method": "dynamic_pairing_code", "format": "digits" })
+}
+
+fn field32(p: &Value, name: &str) -> [u8; 32] {
+    proto::key_from_b64url(p[name].as_str().unwrap()).unwrap()
+}
+
+fn bytes(p: &Value, name: &str) -> Vec<u8> {
+    proto::from_b64url(p[name].as_str().unwrap()).unwrap()
+}
+
+impl Rig {
+    /// The code the player shows, once it does.
+    async fn code(&self) -> String {
+        for _ in 0..500 {
+            if let Some(code) = self.player.pairing().code {
+                return code;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no code within 5 s")
+    }
+}
+
+impl Server {
+    /// A round with this code: the player's answer to the server's tag.
+    async fn round(&mut self, code: &str, index: u32, round: u32) -> (Value, Vec<u8>, Keys) {
+        let sid = pairing::session_id(&self.hash, index, round);
+        let ours = pairing::exchange(Role::Initiator, code, &sid);
+        let p = json!({ "pake_msg_1": proto::b64url(ours.share()) });
+        self.send("server/pair-auth", p).await;
+        let theirs = field32(&self.expect("client/pair-auth").await, "pake_msg_2");
+        let keys = ours.finish(&theirs).unwrap();
+        let p = json!({ "server_kc": proto::b64url(&keys.tag()) });
+        self.send("server/pair-confirm", p).await;
+        (self.next().await.unwrap(), sid, keys)
+    }
+}
+
 #[tokio::test]
-async fn test_pairing_is_refused_and_playing_goes_on() {
+async fn test_pairs_with_the_code_it_shows() {
     let rig = rig().await;
     let mut s = Server::connect(&rig, keypair()).await;
-    for i in 1..=2 {
-        let p = json!({
-            "activities": ["pairing"], "active_roles": [],
-            "pairing": { "method": "dynamic_pairing_code", "format": "digits" },
-        });
-        s.send("server/activate", p).await;
+    let methods = &s.hello["supported_pair_methods"];
+    assert_eq!(methods["pairing_psk"], json!({}));
+    assert_eq!(
+        methods["dynamic_pairing_code"]["formats"],
+        json!(["digits"])
+    );
+    s.activate_pairing(digits()).await;
+    let p = s.expect("client/pair-pending").await;
+    assert_eq!(p["pairing_index"], 1);
+    assert!(p["message"].as_str().unwrap().len() <= 200);
+    // Nothing happens until its user wants it to.
+    s.idle(200).await;
+    let waits = rig.player.pairing();
+    assert_eq!((waits.open, waits.code), (false, None));
+    assert_eq!(waits.waiting.as_deref(), Some("Music server"));
+
+    rig.player.open_pairing();
+    let init = s.expect("client/pair-init").await;
+    assert_eq!(init["pairing_index"], 1);
+    let nonce_a = [7u8; 32];
+    let p = json!({ "nonce_A": proto::b64url(&nonce_a) });
+    s.send("server/pair-init", p).await;
+    let code = rig.code().await;
+
+    // A wrong one first: the same code is good for another try.
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    let (answer, ..) = s.round(wrong, 1, 1).await;
+    assert_eq!(answer["type"], "client/pair-retry");
+    s.send("server/pair-init", json!({})).await;
+    s.idle(100).await;
+    assert_eq!(rig.code().await, code);
+    assert_eq!(rig.player.pairing().wrong_codes, 1);
+
+    let (answer, sid, keys) = s.round(&code, 1, 2).await;
+    assert_eq!(answer["type"], "client/pair-confirm");
+    let p = &answer["payload"];
+    assert!(keys.verify(&bytes(p, "client_kc").try_into().unwrap()));
+    let suite = proto::SUITES[0];
+    let open = |what, sealed: &[u8]| pairing::open(suite, what, &sid, &keys.isk, sealed).unwrap();
+    let nonce_b = open(Sealed::Nonce, &bytes(p, "wrapped_nonce_B"));
+    assert_eq!(pairing::commit(&nonce_b), field32(&init, "commit_B"));
+    assert_eq!(pairing::dynamic_code(&s.hash, &nonce_a, &nonce_b), code);
+    let p = s.expect("client/pair-finalize").await;
+    let psk = open(Sealed::Psk, &bytes(&p, "wrapped_psk"));
+    assert!(p["long_term_psk"].is_null());
+
+    s.send("server/pair-finalize", json!({})).await;
+    s.rekey(("lt", psk)).await;
+    s.activate(true).await;
+    s.expect("client/state").await;
+    let done = rig.player.pairing();
+    assert_eq!((done.open, done.code), (false, None));
+    assert_eq!(done.paired.as_deref(), Some("Music server"));
+
+    // It is recognised when it comes back, and only it.
+    let key = snow::Keypair {
+        private: s.key.private.clone(),
+        public: s.key.public.clone(),
+    };
+    assert!(rig.player.is_connected(&proto::b64url(&key.public)));
+    drop(s);
+    let back = Server::connect_with(&rig, key, ("lt", psk)).await;
+    assert!(!back.fell_back);
+}
+
+#[tokio::test]
+async fn test_pairs_with_its_token_and_then_only_paired_servers_play() {
+    let trust = Arc::new(TrustStore::default());
+    let rig = rig_with(trust.clone()).await;
+    let token = pairing::token(
+        &proto::key_from_b64url(&rig.client_id).unwrap(),
+        &trust.pairing_psk().unwrap(),
+    );
+    let (_, psk) = pairing::parse_token(&token).unwrap();
+    let mut s = Server::connect(&rig, keypair()).await;
+    // Its method goes with its key only.
+    let by_token = json!({ "method": "pairing_psk" });
+    s.activate_pairing(by_token.clone()).await;
+    assert_eq!(
+        s.expect("pair/abort").await,
+        json!({ "pairing_index": 1, "reason": "method_not_supported" })
+    );
+    s.rekey(("pr", psk)).await;
+    s.activate_pairing(by_token).await;
+    let p = s.expect("client/pair-init").await;
+    assert_eq!(p, json!({ "pairing_index": 1 }));
+    let lt = field32(&s.expect("client/pair-finalize").await, "long_term_psk");
+    s.send("server/pair-finalize", json!({})).await;
+    s.rekey(("lt", lt)).await;
+    s.activate(true).await;
+    s.expect("client/state").await;
+    let mine = proto::b64url(&s.key.public);
+    assert_eq!(trust.get(&mine).unwrap().name, "Music server");
+
+    // Others are turned away now, unless they pair.
+    rig.player.set_unpaired_access(false);
+    s.idle(100).await;
+    let mut other = Server::connect(&rig, keypair()).await;
+    assert_eq!(other.hello["unpaired_access"]["enabled"], false);
+    other.activate(true).await;
+    let p = other.expect("client/goodbye").await;
+    assert_eq!(p["reason"], "pairing_required");
+    // Another server's key is not its own.
+    let ended = handshake_ends(rig.addr, &rig.client_id, ("lt", lt)).await;
+    assert!(ended, "closed without an answer");
+
+    // The server gives the pairing up.
+    s.send("server/unpair", json!({})).await;
+    assert_eq!(s.expect("client/goodbye").await["reason"], "unpaired");
+    assert!(trust.get(&mine).is_none());
+    // A server that did not notice finds out.
+    let key = keypair();
+    let s = Server::connect_with(&rig, key, ("lt", lt)).await;
+    assert!(s.fell_back);
+}
+
+/// Whether the player closes the connection of a stranger that names `psk`.
+async fn handshake_ends(addr: SocketAddr, client_id: &str, psk: (&str, [u8; 32])) -> bool {
+    let key = keypair();
+    let tcp = TcpStream::connect(addr).await.unwrap();
+    let url = format!("ws://{addr}{PATH}");
+    let (mut ws, _) = tokio_tungstenite::client_async(url, tcp).await.unwrap();
+    let Message::Text(init) = ws.next().await.unwrap().unwrap() else {
+        panic!("expected client/init");
+    };
+    let server_init = proto::envelope(
+        "server/init",
+        json!({ "server_id": proto::b64url(&key.public), "version": 1 }),
+    );
+    let prologue = [init.as_bytes(), server_init.as_bytes()].concat();
+    ws.send(Message::text(server_init)).await.unwrap();
+    let client_key = proto::key_from_b64url(client_id).unwrap();
+    let mut hs = initiator(&key, &client_key, &prologue, &psk.1);
+    let first = proto::envelope("noise/handshake", message_1(&mut hs, psk));
+    ws.send(Message::text(first)).await.unwrap();
+    !matches!(ws.next().await, Some(Ok(Message::Text(_))))
+}
+
+#[tokio::test]
+async fn test_unpaired_access_is_turned_off_while_one_plays() {
+    let rig = rig().await;
+    let (mut s, _) = Server::playing(&rig, keypair()).await;
+    rig.player.set_unpaired_access(false);
+    let p = s.expect("client/goodbye").await;
+    assert_eq!(p["reason"], "pairing_required");
+    // Idle, a server may stay, and pair.
+    let mut s = Server::connect(&rig, keypair()).await;
+    s.activate(false).await;
+    s.idle(100).await;
+    s.activate_pairing(digits()).await;
+    s.expect("client/pair-pending").await;
+    rig.player.set_unpaired_access(true);
+    assert_eq!(s.expect("client/goodbye").await["reason"], "restart");
+}
+
+#[tokio::test]
+async fn test_what_is_not_offered_is_refused_and_playing_goes_on() {
+    let rig = rig().await;
+    let mut s = Server::connect(&rig, keypair()).await;
+    for (i, pairing) in [
+        json!({ "method": "static_pairing_code" }),
+        json!({ "method": "dynamic_pairing_code", "format": "qr_code" }),
+        json!({ "method": "telepathy" }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.activate_pairing(pairing).await;
         assert_eq!(
             s.expect("pair/abort").await,
-            json!({ "pairing_index": i, "reason": "method_not_supported" })
+            json!({ "pairing_index": i + 1, "reason": "method_not_supported" })
         );
     }
     s.activate(true).await;
     s.expect("client/state").await;
+}
+
+#[tokio::test]
+async fn test_a_cancelled_attempt_and_what_comes_too_late() {
+    let rig = rig().await;
+    let mut s = Server::connect(&rig, keypair()).await;
+    rig.player.open_pairing();
+    s.activate_pairing(digits()).await;
+    s.expect("client/pair-init").await;
+    let nonce = json!({ "nonce_A": proto::b64url(&[1; 32]) });
+    s.send("server/pair-init", nonce.clone()).await;
+    rig.code().await;
+    rig.player.cancel_pairing();
+    assert_eq!(
+        s.expect("pair/abort").await,
+        json!({ "pairing_index": 1, "reason": "user_cancelled" })
+    );
+    assert_eq!(rig.player.pairing(), Status::default());
+    // The server had not seen that yet.
+    s.send("server/pair-auth", json!({ "pake_msg_1": "x" }))
+        .await;
+    s.idle(100).await;
+
+    // The server calls the next one off.
+    rig.player.open_pairing();
+    s.activate_pairing(digits()).await;
+    assert_eq!(s.expect("client/pair-init").await["pairing_index"], 2);
+    s.send("server/pair-init", nonce.clone()).await;
+    rig.code().await;
+    s.activate(true).await;
+    s.expect("client/state").await;
+    assert_eq!(rig.player.pairing().code, None);
+    // Out of turn, it is an error.
+    s.send("server/pair-init", nonce).await;
+    assert!(s.next().await.is_none());
+}
+
+#[tokio::test]
+async fn test_too_many_wrong_codes_close_the_window() {
+    let rig = rig().await;
+    let mut s = Server::connect(&rig, keypair()).await;
+    rig.player.open_pairing();
+    s.activate_pairing(digits()).await;
+    s.expect("client/pair-init").await;
+    let nonce = json!({ "nonce_A": proto::b64url(&[1; 32]) });
+    s.send("server/pair-init", nonce).await;
+    let code = rig.code().await;
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    for round in 1..20 {
+        assert_eq!(
+            s.round(wrong, 1, round).await.0["type"],
+            "client/pair-retry"
+        );
+        s.send("server/pair-init", json!({})).await;
+    }
+    let (last, ..) = s.round(wrong, 1, 20).await;
+    assert_eq!(last["payload"]["reason"], "pairing_code_mismatch");
+    // Its user has to ask for more.
+    s.activate_pairing(digits()).await;
+    s.expect("client/pair-pending").await;
+    rig.player.open_pairing();
+    s.expect("client/pair-init").await;
+}
+
+#[tokio::test]
+async fn test_a_server_is_not_heard_or_seen_while_the_player_pairs() {
+    let rig = rig().await;
+    let (mut s, _) = Server::playing(&rig, keypair()).await;
+    let mut conn = rig.conn().await;
+    conn.event().await;
+    s.start_pcm().await;
+    rig.player.open_pairing();
+    let state = json!({ "metadata": { "timestamp": 0, "title": "Your code is 123456" } });
+    s.send("server/state", state).await;
+    s.send_numbers(rig.server_us() + 600_000, 1, 2).await;
+    assert_eq!(conn.samples(3840).await, vec![0; 3840]);
+    rig.player.cancel_pairing();
+    match conn.event().await {
+        Event::Track(t) => assert_eq!(t.title.as_deref(), Some("Your code is 123456")),
+        e => panic!("{e:?}"),
+    }
+}
+
+/// Our own server and our own player, through the functions the daemon
+/// uses.
+#[tokio::test]
+async fn test_our_server_pairs_our_player() {
+    let (theirs, ours) = (Arc::new(TrustStore::default()), Arc::default());
+    let rig = rig_with(theirs.clone()).await;
+    rig.player.set_unpaired_access(false);
+    let server = SendspinServer::with_trust(
+        rig.theirs.clone(),
+        Identity::generate(),
+        "Audio Ninja",
+        Arc::clone(&ours),
+    );
+    let connect = || {
+        let (s, addr) = (server.clone(), rig.addr);
+        tokio::spawn(async move { s.connect_to(addr, PATH).await })
+    };
+    let link = connect();
+    let id = rig.client_id.clone();
+    let until = |what: &'static str, f: fn(&PlayerInfo) -> bool| {
+        let server = server.clone();
+        async move {
+            for _ in 0..500 {
+                if let Some(p) = server.player_infos().into_iter().find(|p| f(p)) {
+                    return p;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("never {what}: {:?}", server.player_infos());
+        }
+    };
+    let p = until("connected", |p| p.connected).await;
+    assert!(!p.paired && !p.unpaired_access && p.methods.token && p.methods.dynamic_code);
+    assert!(server.players()[0].name.contains("needs pairing"));
+    let _sink = server.open(&id, 48_000);
+
+    // With the code, at the second try.
+    server.start_pairing(&id, None).unwrap();
+    let p = until("waiting", |p| {
+        matches!(&p.pairing, Some(Progress::Waiting { message: Some(_) }))
+    })
+    .await;
+    assert!(
+        matches!(p.pairing, Some(Progress::Waiting { message: Some(m) }) if m.contains("Pair"))
+    );
+    assert!(server.enter_code(&id, "123456").is_err(), "not asked for");
+    rig.player.open_pairing();
+    let asks = |p: &PlayerInfo| {
+        matches!(
+            p.pairing,
+            Some(Progress::EnterCode {
+                digits: 6,
+                dynamic: true,
+                ..
+            })
+        )
+    };
+    until("asked for a code", asks).await;
+    let code = rig.code().await;
+    assert!(server.enter_code(&id, "12").is_err());
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    server.enter_code(&id, wrong).unwrap();
+    until("asked again", |p| {
+        matches!(p.pairing, Some(Progress::EnterCode { wrong_codes: 1, .. }))
+    })
+    .await;
+    let spaced = format!("{} {}", &code[..3], &code[3..]);
+    server.enter_code(&id, &spaced).unwrap();
+    let p = until("paired", |p| p.paired).await;
+    assert_eq!(p.pairing, None);
+    for _ in 0..200 {
+        if rig.player.last_server().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        rig.player.last_server(),
+        Some(server.server_id()),
+        "it plays"
+    );
+    assert_eq!(theirs.records()[0].psk, ours.records()[0].psk);
+
+    // Paired again with the token, from a paired session.
+    let old = ours.records()[0].psk;
+    let key = proto::key_from_b64url(&id).unwrap();
+    let token = pairing::token(&key, &theirs.pairing_psk().unwrap());
+    server.start_pairing(&id, Some(&token)).unwrap();
+    for _ in 0..500 {
+        if theirs.records()[0].psk != old && rig.player.is_connected(&server.server_id()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_ne!(theirs.records()[0].psk, old);
+    assert!(server.start_pairing(&id, Some("SP:0AAAA")).is_err());
+    let other = pairing::token(&[9; 32], &[8; 32]);
+    assert!(server.start_pairing(&id, Some(&other)).is_err());
+
+    // The player forgets it: the server says so, and does not play.
+    theirs.remove(&server.server_id()).unwrap();
+    let reason = link.await.unwrap().unwrap();
+    assert_eq!(reason.as_deref(), Some("restart"));
+    let link = connect();
+    let p = until("back", |p| p.connected).await;
+    assert!(p.forgot && p.paired);
+    assert!(server.players()[0].name.contains("needs pairing again"));
+
+    // Given up here too, and a wrong token ends it.
+    assert!(server.unpair(&id).unwrap());
+    assert!(!server.unpair(&id).unwrap());
+    let wrong = pairing::token(&key, &[8; 32]);
+    server.start_pairing(&id, Some(&wrong)).unwrap();
+    until("refused", |p| {
+        matches!(p.pairing, Some(Progress::Failed(_)))
+    })
+    .await;
+    assert_eq!(link.await.unwrap().unwrap(), None);
+}
+
+#[tokio::test]
+async fn test_our_server_unpairs_and_cancels() {
+    let rig = rig().await;
+    let server = SendspinServer::new(rig.theirs.clone(), Identity::generate(), "Audio Ninja");
+    let (s, addr) = (server.clone(), rig.addr);
+    let link = tokio::spawn(async move { s.connect_to(addr, PATH).await });
+    let id = rig.client_id.clone();
+    let wait = |f: Box<dyn Fn() -> bool>| async move {
+        for _ in 0..500 {
+            if f() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("never");
+    };
+    let s = server.clone();
+    wait(Box::new(move || s.player_infos().len() == 1)).await;
+    rig.player.open_pairing();
+    server.start_pairing(&id, None).unwrap();
+    rig.code().await;
+    server.cancel_pairing(&id);
+    let p = rig.player.clone();
+    wait(Box::new(move || p.pairing().code.is_none())).await;
+    // The window is still open, and the next attempt gets a new code.
+    server.start_pairing(&id, None).unwrap();
+    let code = rig.code().await;
+    let s = server.clone();
+    wait(Box::new(move || {
+        matches!(
+            s.player_infos()[0].pairing,
+            Some(Progress::EnterCode { .. })
+        )
+    }))
+    .await;
+    server.enter_code(&id, &code).unwrap();
+    let s = server.clone();
+    wait(Box::new(move || s.player_infos()[0].paired)).await;
+    let (p, sid) = (rig.player.clone(), server.server_id());
+    wait(Box::new(move || p.is_connected(&sid))).await;
+    assert!(server.unpair(&id).unwrap());
+    let reason = link.await.unwrap().unwrap();
+    assert_eq!(reason.as_deref(), Some("unpaired"));
+    assert!(rig.player.pairing().paired.is_some());
 }
 
 #[tokio::test]
