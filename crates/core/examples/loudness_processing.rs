@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Example: Complete loudness normalization and DRC processing pipeline
 //
 // This example demonstrates:

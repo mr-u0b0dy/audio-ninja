@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Plain Rust versions of libiamf's enums and stream information.
 
 use audio_ninja_iamf_sys as sys;

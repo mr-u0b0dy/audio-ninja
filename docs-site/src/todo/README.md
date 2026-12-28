@@ -30,7 +30,7 @@ All tracks run in parallel.
 | B. IAMF | Real IAMF decoding via AOM libiamf, rendered to your layout, with conformance tests | Done, not yet heard on real speakers |
 | C. Speaker reach | DLNA/UPnP, Google Cast and Bluetooth as labelled **stereo zones** (Bluetooth can also be one speaker, opt-in); LE Audio outputs and an experimental Auracast broadcaster; a ready-to-flash Raspberry Pi image and ESP32 firmware for the Audio Ninja speaker; Opus for RTP/Snapcast; AES67 mDNS discovery; Sendspin pairing | Planned |
 | D. Inputs | System-audio capture; MP3/AAC/Vorbis/Opus files; internet radio and a play queue; receivers: UPnP renderer, AirPlay 1, Spotify Connect (experimental), Snapcast/Sendspin source | Planned |
-| L. Speaker layouts | Every standard layout (ITU-R BS.2051 up to 22.2, IAMF layouts, 7.2.4/9.2.6, Auro-style, small rooms), fully custom named layouts you can save and share, bass management for up to 4 subs, any content played correctly on any layout, speakers placed automatically (by sound, plus UWB where devices have it), and a sweet spot that follows where you sit | Planned |
+| L. Speaker layouts | Every standard layout (ITU-R BS.2051 up to 22.2, IAMF layouts, 7.2.4/9.2.6, 9.1 to 13.1 with heights, small rooms), fully custom named layouts you can save and share, bass management for up to 4 subs, any content played correctly on any layout, speakers placed automatically (by sound, plus UWB where devices have it), and a sweet spot that follows where you sit | Planned |
 | J. The app | One app with a room-plan look, light and dark themes, the same on desktop and in the browser ([UI spec](../design/ui-spec.md)). Accessibility checks and end-to-end tests are next; Android is track K | Mostly done |
 | K. Android app | Control the daemon from your phone, and use the phone as a speaker: personal headphones in sync with the TV, an extra room speaker, or a stereo zone; turn a spare phone into a permanent speaker. Play Store and F-Droid | Planned |
 | N. Noise | Stay audible over room noise (fan, dishwasher) without touching the volume; clean background noise from mic and line-in sources; calibration that copes with noisy rooms; experimental anti-noise for low hums at your seat | Planned |
@@ -45,7 +45,7 @@ All tracks run in parallel.
 
 - Surround over Cast, DLNA, Sonos, AirPlay or Bluetooth: these carry stereo only and are shown as stereo zones
 - Different audio in different rooms at the same time (multi-zone)
-- AirPlay 2, Dolby Atmos decoding, Dante
+- AirPlay 2, Dolby Atmos decoding, Dante ([why](../legal.md))
 
 ## Contributing
 

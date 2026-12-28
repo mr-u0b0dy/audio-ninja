@@ -3,10 +3,12 @@
 // list; build and test tools may also use weak copyleft or data licences,
 // because none of their code ends up in dist/.
 //
-// Roadmap phase A6 owns the project's licence checks; until its CI job exists
-// this script runs in the UI job, and A6 can call it from there.
+// CI's Licences job runs this next to `cargo deny` (deny.toml has the list for crates).
+//
+// With --print, it writes the licence texts of the packages that ship instead, for
+// scripts/third-party-licenses.sh.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const SHIPPED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD']);
 const TOOLING = new Set([
@@ -47,5 +49,17 @@ if (problems.length > 0) {
     `Licences not on the allowlist (scripts/check-licenses.mjs):\n  ${problems.join('\n  ')}`,
   );
   process.exit(1);
+}
+
+if (process.argv.includes('--print')) {
+  const root = new URL('../', import.meta.url);
+  for (const [path, pkg] of Object.entries(lock.packages)) {
+    if (path === '' || pkg.dev) continue;
+    const files = readdirSync(new URL(path, root)).filter((f) => /^(licen[cs]e|notice)/i.test(f));
+    if (files.length === 0) throw new Error(`${path} has no licence file`);
+    console.log(`---- ${path.replace(/^.*node_modules\//, '')} ${pkg.version} (${pkg.license})\n`);
+    for (const f of files) console.log(readFileSync(new URL(`${path}/${f}`, root), 'utf8'));
+  }
+  process.exit(0);
 }
 console.log(`All ${count} npm packages have allowed licences.`);
