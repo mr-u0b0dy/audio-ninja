@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Raw FFI bindings to the AOM IAMF reference decoder (libiamf).
 //!
 //! libiamf, its oar renderer, Opus and libFLAC are vendored under `vendor/`

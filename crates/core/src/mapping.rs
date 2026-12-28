@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Panning between two speakers, and layouts by preset name.
+
 use crate::{Position3, SpeakerDescriptor, SpeakerLayout};
 
 /// Vector Base Amplitude Panning (VBAP) for object positioning.

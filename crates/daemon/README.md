@@ -190,7 +190,6 @@ The daemon currently supports the architecture layer. Phase 3 adds real audio I/
 **ALSA** (Linux): Real PCM I/O via ALSA device drivers  
 **PulseAudio**: System audio routing and app-specific routing  
 **CoreAudio** (macOS): Native macOS audio system integration  
-**FFmpeg**: Multi-codec support (Opus, AAC, FLAC, AC-3, E-AC-3, TrueHD)  
 
 These bindings will connect to the existing `InputManager`/`OutputManager` traits in `crates/core/`.
 

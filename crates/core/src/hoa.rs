@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Higher-Order Ambisonics (HOA) decoder for scene-based spatial audio rendering
+//!
+//! A sampling decoder: real spherical harmonics (channels in ACN order) at the
+//! speakers' directions, transposed. The formulas are the textbook ones up to
+//! second order; third order and the max-rE and in-phase weights are
+//! simplified. No decoder matrix from another project is used.
 
 /// Ambisonic order (1 = B-format, 2 = 2nd order, 3 = 3rd order)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -108,8 +108,9 @@ Feature requests are welcome! Please:
 |-----|------|---------|----------------|
 | Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
-| UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, the npm licence check, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
+| UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
+| Licences | PRs that change a `Cargo.toml`, `package-lock.json`, vendored code or a licence rule; nightly | Linux | Every crate and npm package has a licence we can ship, and the list of them for packages can be made: see [Licences](#licences) |
 | Docs Site | PRs that change `docs-site/` | Linux | The site builds |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
@@ -265,6 +266,23 @@ All source files must include the SPDX license identifier:
 ```rust
 // SPDX-License-Identifier: Apache-2.0
 ```
+
+### Licences
+
+Audio Ninja is Apache-2.0, and everything in it must fit that.
+
+- **No GPL, LGPL or AGPL code**, copied or linked. Don't read such a project's source to write
+  ours: work from the specification, and name it (with its version) in the module's documentation.
+- **Code taken from a permissively licensed project** is welcome with its notice: put the licence
+  text in `crates/core/licenses/`, an entry in `NOTICE`, and the file in
+  `scripts/third-party-licenses.sh`. That counts for formulas with someone's constants too.
+- **Dependencies** must pass `make licences`. `deny.toml` lists the licences a crate may have,
+  `crates/gui/ui/scripts/check-licenses.mjs` those of an npm package. Install its tools with
+  `cargo install --locked cargo-deny` and `cargo install --locked --features cli cargo-about`.
+- **Images, fonts and sounds** need a line in `assets/README.md` that says where they come from.
+- **Proprietary formats** (Dolby, DTS and the like) are out of scope. Name other companies'
+  products only to say what Audio Ninja works with. See the site's
+  [Legal page](docs-site/src/legal.md).
 
 ### Architecture Guidelines
 

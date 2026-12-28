@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! libiamf's renderer through the wrapper: an object at a loudspeaker's
 //! place comes out of that loudspeaker's channel.
 

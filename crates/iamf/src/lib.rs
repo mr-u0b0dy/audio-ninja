@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! Safe wrapper around the AOM IAMF reference decoder (libiamf).
 //!
 //! [`Decoder`] turns a standalone IAMF bitstream (an IA Sequence, as in a
