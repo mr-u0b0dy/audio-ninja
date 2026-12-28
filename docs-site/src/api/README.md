@@ -92,6 +92,7 @@ The Audio Ninja REST API provides complete control over the audio engine:
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/api/v1/input/devices` | GET | List input devices and sources |
+| `/api/v1/input/system` | GET | Whether what the computer plays can be captured |
 | `/api/v1/input/select` | POST | Select active input source |
 | `/api/v1/output/devices` | GET | List output devices |
 | `/api/v1/output/select` | POST | Select active output device |

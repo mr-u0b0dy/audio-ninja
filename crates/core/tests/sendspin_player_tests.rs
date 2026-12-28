@@ -942,7 +942,7 @@ async fn test_our_server_pairs_our_player() {
         let server = server.clone();
         async move {
             for _ in 0..500 {
-                if let Some(p) = server.player_infos().into_iter().find(|p| f(p)) {
+                if let Some(p) = server.player_infos().into_iter().find(&f) {
                     return p;
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;

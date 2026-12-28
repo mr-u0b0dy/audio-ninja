@@ -64,7 +64,7 @@ pub trait Pairs: Send + Sync {
 
 const OFF: &str = "turn the receiver on first";
 
-fn found<'a>(r: &'a dyn Receiver) -> Result<&'a dyn Pairs, ApiError> {
+fn found(r: &dyn Receiver) -> Result<&dyn Pairs, ApiError> {
     r.pairs().ok_or_else(|| {
         let e = format!("{} has no pairing", r.label());
         error(StatusCode::NOT_FOUND, e)

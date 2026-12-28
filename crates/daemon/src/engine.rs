@@ -162,6 +162,12 @@ impl EngineState {
 
     /// Select input source (system audio, external device, or app)
     pub fn select_input_source(&mut self, source_id: &str) -> Result<InputSource, String> {
+        // Not listed yet since the start.
+        if self.input_manager.get_loopback_devices().is_empty() {
+            self.input_manager
+                .enumerate_devices()
+                .map_err(|e| e.to_string())?;
+        }
         let source = match source_id {
             "system" => self
                 .input_manager
