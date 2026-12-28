@@ -1,0 +1,8 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+import font from '../../../crates/gui/ui/src/assets/fonts/schibsted-grotesk-latin-wght-normal.woff2?url';
+---
+
+{/* Early, so that the text doesn't move when the font replaces the system's. */}
+<link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+<Default />

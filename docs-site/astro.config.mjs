@@ -56,6 +56,7 @@ export default defineConfig({
       customCss: ['./src/styles/theme.css'],
       components: {
         Footer: './src/components/Footer.astro',
+        Head: './src/components/Head.astro',
         Hero: './src/components/Hero.astro',
       },
       expressiveCode: {

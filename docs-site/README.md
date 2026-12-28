@@ -30,7 +30,7 @@ docs-site/
 ├── tests/                  Checks of the built site (npm test)
 └── src/
     ├── content/docs/       The pages. A file's path is its address: guide/dlna.md is /guide/dlna/
-    ├── components/         The homepage's top with the room plan, and the footer
+    ├── components/         The homepage's top with the room plan, the footer, and the page's head
     ├── styles/theme.css    The app's look, given to Starlight
     ├── old-addresses.json  Addresses pages used to have, and where they lead now
     └── plugins/            Links between files, and the pages at old addresses
