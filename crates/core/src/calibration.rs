@@ -1142,7 +1142,7 @@ impl SequenceAnalyzer {
             noise.db.iter_mut().for_each(|db| *db -= gain);
             band_snr(analysis.level_db, &noise)
         };
-        let before = quiet.map(&averaged).unwrap_or_default();
+        let before = quiet.map(averaged).unwrap_or_default();
         check_steady_noise(&id, is_lfe, &before)?;
         let during = mean_response(kept.iter().map(|p| &p.noise))
             .map(averaged)
