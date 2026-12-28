@@ -3,7 +3,9 @@
 //! `audio-ninja receivers`: let phones, apps and music servers play to Audio
 //! Ninja.
 
-use anyhow::Result;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
 use clap::{Subcommand, ValueEnum};
 use serde_json::{json, Value};
 
@@ -58,6 +60,79 @@ pub enum ReceiverCommands {
     },
     /// What happens when a sender starts while something is playing
     Policy { policy: Policy },
+    /// Pair a Sendspin server, such as Music Assistant, with this player
+    ///
+    /// Start pairing in the server and choose the code; it is shown here.
+    /// What servers play is silent meanwhile.
+    Pair {
+        /// Print the pairing token instead, for servers that take one.
+        /// Whoever has it can pair at any time
+        #[arg(long)]
+        show_token: bool,
+    },
+    /// Let only paired Sendspin servers play, or any on the network again
+    OnlyPaired { only: OnOff },
+    /// Forget a paired Sendspin server
+    Forget {
+        /// The server: its name, or the start of its id
+        server: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
+}
+
+/// The receiver that pairs.
+const PAIRS: &str = "/receivers/sendspin";
+
+/// Accept pairing, and show the code until it is done.
+async fn pair(client: &ApiClient) -> Result<()> {
+    let path = format!("{PAIRS}/pairing");
+    client.post(&path, Some(json!({ "open": true }))).await?;
+    println!(
+        "Now add this player in your music server (Music Assistant: Settings, Players) and \
+         choose to pair with a code."
+    );
+    let mut shown = (None, 0);
+    loop {
+        let r = client.get(PAIRS).await?;
+        let p = &r["pairing"];
+        if let Some(server) = p["just_paired"].as_str() {
+            println!("Paired with {server}.");
+            if p["unpaired_access"] == true {
+                println!(
+                    "Other servers can still play without pairing. To let only paired ones play:\n  \
+                     audio-ninja receivers only-paired on"
+                );
+            }
+            return Ok(());
+        }
+        let code = p["code"].as_str().map(str::to_string);
+        if code.is_none() && p["open"] != true {
+            bail!("not paired: the time is over, or it was cancelled");
+        }
+        let now = (code, p["wrong_codes"].as_u64().unwrap_or(0));
+        if now != shown {
+            match &now {
+                (Some(code), 0) => println!("Code: {}", grouped(code)),
+                (Some(code), _) => println!("That was a wrong code. It is {}", grouped(code)),
+                (None, _) => {}
+            }
+            shown = now;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// A code as people read it: 123-456.
+fn grouped(code: &str) -> String {
+    match code.split_at_checked(3) {
+        Some((a, b)) if !b.is_empty() => format!("{a}-{b}"),
+        _ => code.to_string(),
+    }
 }
 
 /// A receiver's state in a few words.
@@ -92,6 +167,13 @@ fn on_message(r: &Value) -> String {
         return format!(
             "{label} is on. It plays what {from} sends, and is called \"{name}\" there.\n\
              `audio-ninja receivers list` shows whether it is connected."
+        );
+    }
+    if r["pairing"]["unpaired_access"] == false {
+        return format!(
+            "{label} is on. Servers on your network show it as \"{name}\" (port {}).\n\
+             Only paired ones can play to it: `audio-ninja receivers pair` pairs one.",
+            r["port"]
         );
     }
     format!(
@@ -173,6 +255,34 @@ pub async fn receivers(client: &ApiClient, cmd: ReceiverCommands) -> Result<()> 
                 .await?;
             println!("{} is off.", r["label"].as_str().unwrap_or("The receiver"));
         }
+        ReceiverCommands::Pair { show_token: true } => {
+            let v = client.get(&format!("{PAIRS}/pairing/token")).await?;
+            println!("{}", v["token"].as_str().context("no token")?);
+        }
+        ReceiverCommands::Pair { .. } => pair(client).await?,
+        ReceiverCommands::OnlyPaired { only } => {
+            let only = only == OnOff::On;
+            let body = json!({ "unpaired_access": !only });
+            let r = client.post(&format!("{PAIRS}/pairing"), Some(body)).await?;
+            let paired = r["pairing"]["servers"].as_array().map_or(0, Vec::len);
+            println!(
+                "{}",
+                match (only, paired) {
+                    (false, _) => "Any Sendspin server on the local network can play.",
+                    (true, 0) =>
+                        "Only paired Sendspin servers can play. None is paired yet: \
+                         `audio-ninja receivers pair` pairs one.",
+                    (true, _) => "Only paired Sendspin servers can play.",
+                }
+            );
+        }
+        ReceiverCommands::Forget { server } => {
+            let r = client.get(PAIRS).await?;
+            let s = crate::sendspin::find(&r["pairing"]["servers"], &server)?;
+            let id = s["id"].as_str().context("a server without id")?;
+            client.delete(&format!("{PAIRS}/pairing/{id}")).await?;
+            println!("{} is forgotten.", s["name"].as_str().unwrap_or("It"));
+        }
         ReceiverCommands::Policy { policy } => {
             client
                 .post("/receivers", Some(json!({ "policy": policy.api_name() })))
@@ -216,6 +326,11 @@ mod tests {
         let r = json!({"id": "sendspin", "label": "Sendspin", "name": "Den", "port": 8928});
         assert!(on_message(&r).contains("show it as \"Den\" (port 8928)"));
         assert!(on_message(&r).contains("without a password"));
+        let mut r = r;
+        r["pairing"] = json!({ "unpaired_access": false });
+        assert!(on_message(&r).contains("Only paired ones"));
+        assert_eq!(grouped("123456"), "123-456");
+        assert_eq!(grouped(""), "");
         let r = json!({"id": "snapcast", "label": "Snapcast", "name": "Den", "port": 1704});
         assert!(on_message(&r).contains("first Snapcast server found"));
         let mut r = r;

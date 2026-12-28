@@ -9,6 +9,7 @@ import { DaemonsSection } from './settings/DaemonsSection';
 import { LibrarySection } from './settings/LibrarySection';
 import { OutputsSection } from './settings/OutputsSection';
 import { ReceiversSection } from './settings/ReceiversSection';
+import { SendspinSection } from './settings/SendspinSection';
 import { SetupSection } from './settings/SetupSection';
 import { ThemeSection } from './settings/ThemeSection';
 import './settings/settings.css';
@@ -36,6 +37,7 @@ export function Settings() {
         <AccessSection key={daemons.current.address} daemons={daemons} />
         <ThemeSection />
         <OutputsSection />
+        <SendspinSection />
         <ReceiversSection />
         <LibrarySection />
         <SetupSection />

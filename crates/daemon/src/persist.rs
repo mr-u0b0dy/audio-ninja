@@ -484,10 +484,12 @@ mod tests {
                 ..Default::default()
             },
         );
-        // Before the Snapcast and Sendspin receivers, there was no `server`.
+        // Before the Snapcast and Sendspin receivers, there was no `server`,
+        // and before pairing no `unpaired_access`.
         store.save(&cfg).unwrap();
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(!text.contains("server"), "{text}");
+        assert!(!text.contains("unpaired"), "{text}");
         for (id, server, last_server) in [
             ("snapcast", Some("music.local:1704"), None),
             ("sendspin", None, Some("uYfD")),
@@ -497,6 +499,7 @@ mod tests {
                 ReceiverConfig {
                     server: server.map(Into::into),
                     last_server: last_server.map(Into::into),
+                    unpaired_access: last_server.map(|_| false),
                     ..Default::default()
                 },
             );
