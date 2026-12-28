@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient, Schemas } from '../../api';
-import { TONE, microphones, runSeconds, sentence } from '../../calibration/run';
+import { TONE, duration, microphones, runSeconds, sentence } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 import { Slider } from '../../components/Slider';
 import { canCarrySpeakers, outputName, wiringOf } from '../../room/wiring';
@@ -30,10 +30,16 @@ export function Setup({
   const playing = useDaemonState((s) => s.transport?.transport_state === 'Playing');
   const source = useWiringSource(layout);
   const inputs = useRead(readInputs);
-  const [chosen, setChosen] = useState('');
-  const [skipped, setSkipped] = useState<readonly string[]>([]);
-  const [seconds, setSeconds] = useState<number>(TONE.seconds.usual);
-  const [level, setLevel] = useState<number>(TONE.level.usual);
+  // After a run, what it was started with.
+  const { request, louder_db: louder } = status;
+  const [chosen, setChosen] = useState(request?.input_device ?? '');
+  const [skipped, setSkipped] = useState<readonly string[]>(() => {
+    const last = request?.speakers;
+    return last ? layout.speakers.map((s) => s.id).filter((id) => !last.includes(id)) : [];
+  });
+  const [seconds, setSeconds] = useState<number>(request?.sweep_seconds ?? TONE.seconds.usual);
+  const [level, setLevel] = useState<number>(request?.level_db ?? TONE.level.usual);
+  const [repeats, setRepeats] = useState<number>(request?.repeats ?? TONE.repeats.usual);
 
   const names = inputs.data && microphones(inputs.data);
   // One that was unplugged meanwhile can't be used.
@@ -49,17 +55,8 @@ export function Setup({
   const measured = canPlay.filter((s) => !skipped.includes(s.id)).map((s) => s.id);
   const some = measured.length > 0 && measured.length < wired.length;
 
-  const start = () =>
-    void action.run('start measuring', () =>
-      store.api.post('/calibration/start', {
-        body: {
-          speakers: measured,
-          ...(microphone ? { input_device: microphone } : {}),
-          sweep_seconds: seconds,
-          level_db: level,
-        },
-      }),
-    );
+  const start = (body: Schemas['CalibrationRequest']) =>
+    void action.run('start measuring', () => store.api.post('/calibration/start', { body }));
 
   return (
     <>
@@ -67,6 +64,18 @@ export function Setup({
         <div className="calibrate-note" role="alert">
           <strong>The measurement stopped.</strong> {sentence(status.error, layout.speakers)}{' '}
           Nothing was changed.
+          {request && louder !== null ? (
+            <button
+              type="button"
+              className="button"
+              disabled={disabled || action.busy || playing}
+              onClick={() => {
+                start({ ...request, level_db: louder });
+              }}
+            >
+              Measure {formatNumber(louder - request.level_db, 0)} dB louder
+            </button>
+          ) : null}
         </div>
       ) : (
         <p className="calibrate-said" role="status">
@@ -122,7 +131,7 @@ export function Setup({
             </>
           )}
           <details>
-            <summary>Tone length and level</summary>
+            <summary>Tone length, level and repeats</summary>
             <div className="calibrate-tone">
               <Slider
                 label="Length"
@@ -140,8 +149,17 @@ export function Setup({
                 max={TONE.level.max}
                 onChange={setLevel}
               />
+              <Slider
+                label="Repeats"
+                text={repeats === 1 ? 'Once' : `${repeats} times`}
+                value={repeats}
+                min={TONE.repeats.min}
+                max={TONE.repeats.max}
+                onChange={setRepeats}
+              />
               <p className="calibrate-hint">
-                Longer and louder tones stand out better from the noise of the room.
+                Longer, louder and more tones stand out better from the noise of the room. From
+                three on, one that a sudden noise spoils is left out.
               </p>
             </div>
           </details>
@@ -205,10 +223,11 @@ export function Setup({
           </p>
         ) : (
           <p>
-            A rising tone plays from each speaker, and once more from the first. It is loud, and
-            your volume setting doesn’t change it.
+            After a moment of quiet, a rising tone plays{' '}
+            {repeats === 1 ? 'once' : `${repeats} times`} from each speaker, and once more from the
+            first. It is loud, and your volume setting doesn’t change it.
             {measured.length > 0
-              ? ` It takes about ${runSeconds(measured.length, seconds)} seconds.`
+              ? ` It takes about ${duration(runSeconds(measured.length, seconds, repeats))}.`
               : null}
           </p>
         )}
@@ -218,7 +237,15 @@ export function Setup({
           disabled={
             disabled || action.busy || playing || measured.length === 0 || names?.length === 0
           }
-          onClick={start}
+          onClick={() => {
+            start({
+              speakers: measured,
+              ...(microphone ? { input_device: microphone } : {}),
+              sweep_seconds: seconds,
+              level_db: level,
+              repeats,
+            });
+          }}
         >
           Start measuring
         </button>

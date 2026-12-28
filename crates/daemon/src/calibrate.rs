@@ -3,19 +3,22 @@
 //! Room calibration: measure every speaker with a microphone at the
 //! listening position, then write delay, trim and EQ into the routes.
 //!
-//! A run plays one [`SweepSequence`] through the engine (every speaker in
-//! turn, then the first again) while one recording runs, and analyses it
-//! with [`analyze_sequence`] and [`solve_room`]. It runs on its own thread;
-//! the API polls [`CalibrationService::status`].
+//! A run plays one [`SweepSequence`] through the engine (a moment of quiet
+//! and a few sweeps for every speaker in turn, then the first again) while
+//! one recording runs. [`SequenceAnalyzer`] follows it speaker by speaker and
+//! ends it early when the room is too noisy; [`solve_room`] makes the
+//! corrections. It runs on its own thread; the API polls
+//! [`CalibrationService::status`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use audio_ninja::calibration::{
-    analyze_sequence, solve_room, Response, SpeakerCorrection, SweepSequence,
+    compute_rms, rms_to_db, solve_room, BandSnr, MeasureError, Response, SequenceAnalyzer,
+    SpeakerCorrection, Stage, SweepSequence,
 };
-use audio_ninja::input::{open_recorder, Recorder};
+use audio_ninja::input::{open_recorder, Recorder, MAX_RECORDING_SECONDS};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -32,8 +35,20 @@ pub fn system_recorder() -> RecorderFactory {
 
 pub const SWEEP_SECONDS: (f64, f64) = (1.0, 10.0);
 pub const LEVEL_DB: (f64, f64) = (-40.0, -3.0);
+pub const REPEATS: (usize, usize) = (1, 5);
 const DEFAULT_SWEEP_SECONDS: f64 = 3.0;
 const DEFAULT_LEVEL_DB: f64 = -12.0;
+const DEFAULT_REPEATS: usize = 3;
+/// Quiet before each speaker, to hear the room's own noise.
+const NOISE_SECONDS: f64 = 2.0;
+/// How much louder a noisy room's next try is, at most.
+const LOUDER_DB: f64 = 6.0;
+/// The most a louder try may bring the microphone to, in dBFS.
+const MIC_PEAK_DB: f64 = -1.0;
+/// What the microphone's level is measured over.
+const METER_SECONDS: f64 = 0.4;
+/// What a silent microphone reads.
+const SILENCE_DB: f32 = -120.0;
 /// Silence after each sweep, for the room to decay.
 const TAIL_SECONDS: f64 = 1.0;
 /// Recording runs this long before the first sweep and after the last.
@@ -44,16 +59,19 @@ const POLL: Duration = Duration::from_millis(50);
 const PLAY_SHARE: f32 = 0.9;
 
 /// `POST /calibration/start` body; every field is optional.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CalibrationRequest {
     /// Speakers to measure, in order; all layout speakers by default.
     pub speakers: Option<Vec<String>>,
     /// Input device id or name; the system default if absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub input_device: Option<String>,
     pub sweep_seconds: Option<f64>,
     /// Sweep level in dBFS.
     pub level_db: Option<f64>,
+    /// Sweeps of each speaker, to average.
+    pub repeats: Option<usize>,
 }
 
 impl CalibrationRequest {
@@ -63,6 +81,16 @@ impl CalibrationRequest {
 
     pub fn level_db(&self) -> f64 {
         self.level_db.unwrap_or(DEFAULT_LEVEL_DB)
+    }
+
+    pub fn repeats(&self) -> usize {
+        self.repeats.unwrap_or(DEFAULT_REPEATS)
+    }
+
+    /// How long measuring `speakers` speakers takes.
+    fn seconds(&self, speakers: usize) -> f64 {
+        let sweep = self.sweep_seconds() + TAIL_SECONDS;
+        speakers as f64 * (NOISE_SECONDS + self.repeats() as f64 * sweep) + sweep
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -75,6 +103,9 @@ impl CalibrationRequest {
         }
         if !in_range(self.level_db(), LEVEL_DB) {
             return Err(format!("level_db must be {} to {}", LEVEL_DB.0, LEVEL_DB.1));
+        }
+        if !(REPEATS.0..=REPEATS.1).contains(&self.repeats()) {
+            return Err(format!("repeats must be {} to {}", REPEATS.0, REPEATS.1));
         }
         Ok(())
     }
@@ -92,6 +123,25 @@ pub enum CalibrationPhase {
     Cancelled,
 }
 
+/// What a measuring run is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CalibrationStep {
+    /// Listening to the room before a speaker plays.
+    Noise,
+    Sweep,
+    /// The first speaker once more, to see that nothing has changed.
+    Check,
+}
+
+/// What the microphone hears, in dBFS (RMS).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct MicLevel {
+    pub level_db: f32,
+    /// The room alone, before the speaker that plays.
+    pub noise_db: Option<f32>,
+}
+
 /// One speaker's measurement and correction.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SpeakerResult {
@@ -99,6 +149,10 @@ pub struct SpeakerResult {
     pub correction: SpeakerCorrection,
     /// Impulse peak over the noise before it, when it could be measured.
     pub snr_db: Option<f64>,
+    /// The speaker's level over what noise adds to its response, by band.
+    pub bands: Vec<BandSnr>,
+    /// Sweeps that were averaged; a sudden noise spoiled the others.
+    pub sweeps_used: usize,
     /// 1/6-octave smoothed response before correction.
     pub response: Response,
 }
@@ -111,11 +165,20 @@ pub struct CalibrationStatus {
     pub running: bool,
     /// 0 to 1.
     pub progress: f32,
-    /// Speaker whose sweep is playing.
+    /// Speaker being measured.
     pub current_speaker: Option<String>,
+    pub step: Option<CalibrationStep>,
+    /// Which of the speaker's sweeps plays, from 1.
+    pub sweep: Option<usize>,
+    /// While measuring.
+    pub mic: Option<MicLevel>,
+    /// What the run was started with, defaults filled in.
+    pub request: Option<CalibrationRequest>,
     pub speakers: Vec<String>,
     pub sample_rate: Option<u32>,
     pub error: Option<String>,
+    /// The room was too noisy: a level worth trying instead.
+    pub louder_db: Option<f64>,
     pub warnings: Vec<String>,
     /// How much faster the microphone's clock ran than the output's.
     pub drift_ppm: Option<f64>,
@@ -136,6 +199,32 @@ pub enum StartError {
 enum RunError {
     Cancelled,
     Failed(String),
+    /// Too noisy at this level; the loudest sample recorded.
+    Noisy(String, f32),
+}
+
+impl RunError {
+    fn measuring(e: MeasureError, recording: &[f32]) -> Self {
+        if e.louder_helps() {
+            let peak = recording.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+            Self::Noisy(e.to_string(), peak)
+        } else {
+            Self::Failed(e.to_string())
+        }
+    }
+}
+
+/// The level to try after `level_db` was lost in the noise: a step up, but
+/// neither past the loudest allowed nor so loud that the microphone, which
+/// got up to `mic_peak`, would clip.
+fn louder(level_db: f64, mic_peak: f32) -> Option<f64> {
+    let headroom = MIC_PEAK_DB - rms_to_db(mic_peak) as f64;
+    let step = LOUDER_DB.min(LEVEL_DB.1 - level_db).min(headroom).floor();
+    (step >= 1.0).then_some(level_db + step)
+}
+
+fn level_dbfs(samples: &[f32]) -> f32 {
+    rms_to_db(compute_rms(samples)).max(SILENCE_DB)
 }
 
 impl<E: ToString> From<E> for RunError {
@@ -181,6 +270,24 @@ impl CalibrationService {
         if speakers.is_empty() {
             return Err(StartError::Invalid("no speakers to measure".into()));
         }
+        let seconds = req.seconds(speakers.len());
+        if seconds + 2.0 > MAX_RECORDING_SECONDS as f64 {
+            return Err(StartError::Invalid(format!(
+                "measuring {} speakers like this takes {:.0} minutes, more than the {} that can be \
+                 recorded; use fewer or shorter sweeps",
+                speakers.len(),
+                (seconds / 60.0).ceil(),
+                MAX_RECORDING_SECONDS / 60
+            )));
+        }
+        let ids: Vec<String> = speakers.iter().map(|(id, _)| id.clone()).collect();
+        let req = CalibrationRequest {
+            speakers: Some(ids.clone()),
+            sweep_seconds: Some(req.sweep_seconds()),
+            level_db: Some(req.level_db()),
+            repeats: Some(req.repeats()),
+            ..req
+        };
         {
             let mut s = self.status.lock().map_err(|_| StartError::Busy)?;
             if s.running {
@@ -189,7 +296,8 @@ impl CalibrationService {
             *s = CalibrationStatus {
                 state: CalibrationPhase::Measuring,
                 running: true,
-                speakers: speakers.iter().map(|(id, _)| id.clone()).collect(),
+                speakers: ids,
+                request: Some(req.clone()),
                 ..Default::default()
             };
         }
@@ -234,13 +342,24 @@ impl CalibrationService {
         self.update(|s| {
             s.running = false;
             s.current_speaker = None;
+            s.step = None;
+            s.sweep = None;
+            s.mic = None;
             match outcome {
                 Ok(()) => {
                     s.state = CalibrationPhase::Done;
                     s.progress = 1.0;
                 }
                 Err(RunError::Cancelled) => s.state = CalibrationPhase::Cancelled,
-                Err(RunError::Failed(e)) => {
+                Err(e @ (RunError::Failed(_) | RunError::Noisy(..))) => {
+                    let e = match e {
+                        RunError::Noisy(e, peak) => {
+                            s.louder_db = louder(req.level_db(), peak);
+                            e
+                        }
+                        RunError::Failed(e) => e,
+                        RunError::Cancelled => unreachable!(),
+                    };
                     warn!("calibration failed: {e}");
                     s.state = CalibrationPhase::Failed;
                     s.error = Some(e);
@@ -256,7 +375,8 @@ impl CalibrationService {
         req: &CalibrationRequest,
     ) -> Result<(), RunError> {
         let rate = audio.output_rate()?;
-        let seq = SweepSequence::new(speakers, req.sweep_seconds(), TAIL_SECONDS, rate);
+        let seq = SweepSequence::new(speakers, req.sweep_seconds(), TAIL_SECONDS, rate)
+            .repeated(req.repeats(), NOISE_SECONDS);
         let plan = SignalPlan {
             signal: Arc::new(seq.signal(req.level_db())),
             steps: seq
@@ -287,6 +407,9 @@ impl CalibrationService {
         let budget = Duration::from_secs_f64(seq.total_frames as f64 / rate as f64)
             + Duration::from_secs(10);
         let deadline = Instant::now() + budget;
+        let meter = (METER_SECONDS * rate as f64) as usize;
+        let mut analyzer = SequenceAnalyzer::new(seq.clone());
+        let mut heard: Vec<f32> = Vec::new();
         loop {
             if self.cancel.load(Ordering::SeqCst) {
                 return Err(RunError::Cancelled);
@@ -296,11 +419,39 @@ impl CalibrationService {
                     "the measurement was interrupted (playback or the test tone took over)".into(),
                 ));
             };
-            let step = seq.step_at(m.played_frames);
+            heard.extend(recorder.read_from(heard.len())?);
+            let stage = seq.stage_at(m.played_frames);
+            let level_db = level_dbfs(&heard[heard.len().saturating_sub(meter)..]);
             self.update(|s| {
                 s.progress = PLAY_SHARE * m.played_frames as f32 / m.total_frames.max(1) as f32;
-                s.current_speaker = step.map(|i| seq.speakers[seq.step_speaker(i)].0.clone());
+                let (speaker, step, sweep) = match stage {
+                    None => (None, None, None),
+                    Some(Stage::Noise { speaker }) => {
+                        (Some(speaker), Some(CalibrationStep::Noise), None)
+                    }
+                    Some(Stage::Sweep { speaker, repeat }) => (
+                        Some(speaker),
+                        Some(CalibrationStep::Sweep),
+                        Some(repeat + 1),
+                    ),
+                    Some(Stage::Check) => (Some(0), Some(CalibrationStep::Check), None),
+                };
+                s.current_speaker = speaker.map(|i| seq.speakers[i].0.clone());
+                s.step = step;
+                s.sweep = sweep;
+                let listening = step == Some(CalibrationStep::Noise) && heard.len() >= meter;
+                s.mic = Some(MicLevel {
+                    level_db,
+                    noise_db: if listening {
+                        Some(level_db)
+                    } else {
+                        s.mic.and_then(|m| m.noise_db)
+                    },
+                });
             });
+            analyzer
+                .advance(&heard)
+                .map_err(|e| RunError::measuring(e, &heard))?;
             if m.played_frames >= m.total_frames {
                 break;
             }
@@ -318,16 +469,23 @@ impl CalibrationService {
         self.update(|s| {
             s.state = CalibrationPhase::Analyzing;
             s.current_speaker = None;
+            s.step = None;
+            s.sweep = None;
+            s.mic = None;
         });
-        let analysis = analyze_sequence(&recording, &seq)?;
+        let analysis = analyzer
+            .finish(&recording)
+            .map_err(|e| RunError::measuring(e, &recording))?;
         let corrections = solve_room(&analysis.measurements, rate);
         let results: Vec<SpeakerResult> = corrections
             .into_iter()
             .zip(&analysis.measurements)
-            .zip(&analysis.snr_db)
-            .map(|((correction, m), snr)| SpeakerResult {
+            .enumerate()
+            .map(|(i, (correction, m))| SpeakerResult {
                 correction,
-                snr_db: *snr,
+                snr_db: analysis.snr_db[i],
+                bands: analysis.bands[i].clone(),
+                sweeps_used: analysis.sweeps_used[i],
                 response: m.analysis.response.clone(),
             })
             .collect();
@@ -338,5 +496,22 @@ impl CalibrationService {
             s.warnings = analysis.warnings;
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn louder_stays_within_the_limits() {
+        let quiet_mic = 0.01;
+        assert_eq!(louder(-12.0, quiet_mic), Some(-6.0));
+        assert_eq!(louder(-6.0, quiet_mic), Some(-3.0), "the loudest allowed");
+        assert_eq!(louder(-3.0, quiet_mic), None);
+        // −4.4 dBFS at the microphone leaves room for 3 dB.
+        assert_eq!(louder(-12.0, 0.6), Some(-9.0));
+        assert_eq!(louder(-12.0, 0.95), None, "it would clip");
+        assert_eq!(louder(-12.0, 0.0), Some(-6.0), "it heard nothing at all");
     }
 }

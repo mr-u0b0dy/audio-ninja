@@ -10,13 +10,28 @@ export const STEPS = ['Microphone', 'Measure each speaker', 'Review', 'Apply or 
 export const TONE = {
   seconds: { min: 1, max: 10, usual: 3 },
   level: { min: -40, max: -3, usual: -12 },
+  repeats: { min: 1, max: 5, usual: 3 },
 } as const;
 /** Silence after each tone, for the room to die down. */
 const TAIL_SECONDS = 1;
+/** Quiet before each speaker, to hear the room alone. */
+const NOISE_SECONDS = 2;
 
-/** How long measuring takes: the first speaker plays twice. */
-export const runSeconds = (speakers: number, toneSeconds: number): number =>
-  (speakers + 1) * (toneSeconds + TAIL_SECONDS);
+/** How long measuring takes: the first speaker plays once more at the end. */
+export const runSeconds = (speakers: number, toneSeconds: number, repeats: number): number => {
+  const tone = toneSeconds + TAIL_SECONDS;
+  return speakers * (NOISE_SECONDS + repeats * tone) + tone;
+};
+
+/** "46 seconds", or "3 minutes" when it takes that long. */
+export const duration = (seconds: number): string =>
+  seconds < 90 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
+
+/** The quietest the microphone's meter shows, in dBFS. */
+const METER_FLOOR = -90;
+
+/** How far along its meter a level is, from 0 to 1. */
+export const meterShare = (db: number): number => Math.min(1, Math.max(0, 1 - db / METER_FLOOR));
 
 /** Share of `progress` that is playing; the rest is working out the corrections. */
 const PLAYING = 0.9;
@@ -29,12 +44,10 @@ export interface Turn {
 }
 
 /** Whose tone plays now. The first speaker plays once more at the end, to check the clocks. */
-export function turnOf({ current_speaker: id, speakers, progress }: RunStatus): Turn | null {
+export function turnOf({ current_speaker: id, speakers, step }: RunStatus): Turn | null {
   if (id === null) return null;
-  const index = speakers.indexOf(id);
-  // All tones are as long, so the first and the last never meet at the middle.
-  const again = index === 0 && progress > PLAYING / 2;
-  return { index: again ? speakers.length : index, id, again };
+  const again = step === 'check';
+  return { index: again ? speakers.length : speakers.indexOf(id), id, again };
 }
 
 /** All tones have played: it can't be cancelled any more, and noise does no harm. */

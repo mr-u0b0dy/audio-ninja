@@ -62,10 +62,10 @@ describe('getting ready', () => {
     expect(step()).toBe('Step 1 · nowMicrophone');
     const mic = screen.getByRole('combobox', { name: 'On the daemon’s computer' });
     expect(mic).toHaveDisplayValue('The computer’s usual input');
-    expect(screen.getByText(/It takes about 16 seconds/)).toBeInTheDocument();
+    expect(screen.getByText(/It takes about 46 seconds/)).toBeInTheDocument();
     await user.click(button('Start measuring'));
     expect(runs.started).toEqual([
-      { speakers: ['FL', 'FR', 'C'], sweep_seconds: 3, level_db: -12 },
+      { speakers: ['FL', 'FR', 'C'], sweep_seconds: 3, level_db: -12, repeats: 3 },
     ]);
   });
 
@@ -77,9 +77,16 @@ describe('getting ready', () => {
     expect(screen.getByText(/may not line up with the rest/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('slider', { name: 'Length' }), { target: { value: '6' } });
     fireEvent.change(screen.getByRole('slider', { name: 'Level' }), { target: { value: '-20' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Repeats' }), { target: { value: '5' } });
     await user.click(button('Start measuring'));
     expect(runs.started).toEqual([
-      { speakers: ['FL', 'C'], input_device: 'UMIK-1', sweep_seconds: 6, level_db: -20 },
+      {
+        speakers: ['FL', 'C'],
+        input_device: 'UMIK-1',
+        sweep_seconds: 6,
+        level_db: -20,
+        repeats: 5,
+      },
     ]);
   });
 
@@ -189,9 +196,9 @@ describe('measuring', () => {
       within(turns)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['Front leftRecorded', 'Front rightPlaying now', 'Centre']);
+    ).toEqual(['Front leftRecorded', 'Front rightTone 1 of 3', 'Centre']);
     act(() => {
-      runs.step('FL', 0.8);
+      runs.step('FL', 0.8, { step: 'check', sweep: null });
     });
     expect(screen.getByRole('status')).toHaveTextContent('Once moreFront left');
     act(() => {
@@ -199,6 +206,45 @@ describe('measuring', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent('Working out the corrections');
     expect(button('Cancel')).toBeDisabled();
+  });
+
+  it('listens to the room before each speaker, and shows its noise', async () => {
+    await open();
+    await user.click(button('Start measuring'));
+    expect(screen.getByText(/Listening to the room first/)).toBeInTheDocument();
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+    act(() => {
+      runs.step('FL', 0.05, { mic: { level_db: -61.6, noise_db: null } });
+    });
+    const meter = screen.getByRole('meter', { name: 'Microphone' });
+    expect(meter).toHaveAttribute('aria-valuetext', '−62 dBFS');
+    act(() => {
+      runs.step('FL', 0.1, { step: 'sweep', sweep: 1, mic: { level_db: -30, noise_db: -61.6 } });
+    });
+    expect(meter).toHaveAttribute('aria-valuenow', '-30');
+    expect(meter).toHaveAttribute('aria-valuetext', '−30 dBFS, room noise −62 dBFS');
+    expect(screen.getByText('Room noise −62 dBFS')).toBeInTheDocument();
+  });
+
+  it('that is too noisy can be tried again louder, with the same settings', async () => {
+    await open();
+    await screen.findByRole('option', { name: 'UMIK-1' });
+    await user.selectOptions(screen.getByRole('combobox'), 'UMIK-1');
+    await user.click(box('Centre'));
+    await user.click(button('Start measuring'));
+    act(() => {
+      runs.fail('too noisy below 200 Hz. Is a fan or dishwasher running?', -6);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Too noisy below 200 Hz. Is a fan or dishwasher running? Nothing was changed.',
+    );
+    // What was chosen is still there.
+    expect(await screen.findByRole('combobox')).toHaveDisplayValue('UMIK-1');
+    expect(box('Centre')).not.toBeChecked();
+    await user.click(button('Measure 6 dB louder'));
+    const [first, second] = runs.started;
+    expect(second).toEqual({ ...first, level_db: -6 });
+    expect(second?.input_device).toBe('UMIK-1');
   });
 
   it('keeps the keyboard in the view when its button goes', async () => {
@@ -225,6 +271,7 @@ describe('measuring', () => {
       'The measurement stopped. Front right was not heard. Nothing was changed.',
     );
     expect(button('Start measuring')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /louder/ })).not.toBeInTheDocument();
   });
 });
 
@@ -245,6 +292,17 @@ describe('the results', () => {
     await user.click(button(/Front right/));
     expect(screen.getByRole('img', { name: /response of Front right/ })).toBeInTheDocument();
     expect(screen.getByText(/No peaks to take down/)).toBeInTheDocument();
+  });
+
+  it('say when a sudden noise spoiled a tone', async () => {
+    await open();
+    await user.click(button('Start measuring'));
+    act(() => {
+      runs.finish([result('FL', { sweeps_used: 2 }), result('FR')]);
+    });
+    expect(screen.getByText(/2 of its 3 tones were used: a sudden noise/)).toBeInTheDocument();
+    await user.click(button(/Front right/));
+    expect(screen.queryByText(/sudden noise/)).not.toBeInTheDocument();
   });
 
   it('come with the warnings', async () => {

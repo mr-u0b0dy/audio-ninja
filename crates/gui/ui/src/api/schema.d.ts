@@ -1128,7 +1128,7 @@ export interface paths {
         put?: never;
         /**
          * Measure the speakers with a microphone
-         * @description Plays a log sweep on each speaker in turn (then on the first again, to correct for clock drift between microphone and outputs) while recording from an input device, with the routes' trim, delay and EQ bypassed. Runs in the background; poll /calibration/status.
+         * @description Listens to the room for 2 s, then plays a log sweep `repeats` times, on each speaker in turn (then once on the first again, to correct for clock drift between microphone and outputs) while recording from an input device, with the routes' trim, delay and EQ bypassed. Sweeps spoiled by a sudden noise are left out, the others averaged. Stops early, with an `error` and maybe a `louder_db`, when the room is too noisy. Runs in the background; poll /calibration/status.
          */
         post: {
             parameters: {
@@ -1152,7 +1152,7 @@ export interface paths {
                         "application/json": components["schemas"]["CalibrationStatus"];
                     };
                 };
-                /** @description Unknown or repeated speaker, or a value out of range */
+                /** @description Unknown or repeated speaker, a value out of range, or more than 10 minutes of sweeps */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5571,6 +5571,11 @@ export interface components {
              * @default -12
              */
             level_db: number;
+            /**
+             * @description Sweeps of each speaker, to average. Leaving out a spoiled one takes at least 3
+             * @default 3
+             */
+            repeats: number;
         };
         CalibrationStatus: {
             /** @enum {string} */
@@ -5581,10 +5586,28 @@ export interface components {
              * @example 0.45
              */
             progress: number;
+            /** @description The speaker being measured */
             current_speaker: string | null;
+            /**
+             * @description Listening to the room before the speaker plays, playing its sweeps, or playing the first speaker once more
+             * @enum {string|null}
+             */
+            step: "noise" | "sweep" | "check" | null;
+            /** @description Which of the speaker's sweeps plays, from 1 */
+            sweep: number | null;
+            /** @description What the microphone hears while measuring, in dBFS (RMS) */
+            mic: {
+                level_db: number;
+                /** @description The room alone, before the speaker that plays */
+                noise_db: number | null;
+            } | null;
+            /** @description What the run was started with, defaults filled in */
+            request: components["schemas"]["CalibrationRequest"] | null;
             speakers: string[];
             sample_rate: number | null;
             error: string | null;
+            /** @description The room was too noisy; the level to start the same `request` with to try louder. Never above the loudest allowed, or the microphone's own limit */
+            louder_db: number | null;
             warnings: string[];
             /** @description How much faster the microphone's clock ran than the outputs' */
             drift_ppm: number | null;
@@ -5608,7 +5631,16 @@ export interface components {
                 gain_db?: number;
                 q?: number;
             }[];
+            /** @description The impulse's peak over the noise before it */
             snr_db: number | null;
+            /** @description The speaker's level over the most that noise adds to its measured response, by band, after averaging. A run fails when a band that the corrections use has less than 15 dB */
+            bands: {
+                from_hz: number;
+                to_hz: number;
+                snr_db: number;
+            }[];
+            /** @description Sweeps that were averaged; a sudden noise spoiled the others */
+            sweeps_used: number;
             /** @description 1/6-octave smoothed response before correction */
             response: {
                 freqs?: number[];

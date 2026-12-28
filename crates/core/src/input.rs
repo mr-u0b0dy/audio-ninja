@@ -534,6 +534,8 @@ pub const MAX_RECORDING_SECONDS: u32 = 600;
 /// A running mono recording; dropping it stops recording.
 pub trait Recorder: Send {
     fn sample_rate(&self) -> u32;
+    /// What was recorded so far, from sample `from` on. Recording goes on.
+    fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError>;
     /// Stop and return what was recorded (the first channel).
     fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError>;
 }
@@ -599,6 +601,14 @@ mod cpal_recorder {
     impl Recorder for CpalRecorder {
         fn sample_rate(&self) -> u32 {
             self.rate
+        }
+
+        fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError> {
+            if let Some(e) = self.error.lock().ok().and_then(|e| e.clone()) {
+                return Err(InputError::CaptureFailed(e));
+            }
+            let samples = self.samples.lock().unwrap();
+            Ok(samples.get(from..).unwrap_or_default().to_vec())
         }
 
         fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError> {

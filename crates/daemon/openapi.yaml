@@ -521,9 +521,12 @@ paths:
     post:
       summary: Measure the speakers with a microphone
       description: >
-        Plays a log sweep on each speaker in turn (then on the first again, to correct for clock
-        drift between microphone and outputs) while recording from an input device, with the
-        routes' trim, delay and EQ bypassed. Runs in the background; poll /calibration/status.
+        Listens to the room for 2 s, then plays a log sweep `repeats` times, on each speaker in
+        turn (then once on the first again, to correct for clock drift between microphone and
+        outputs) while recording from an input device, with the routes' trim, delay and EQ
+        bypassed. Sweeps spoiled by a sudden noise are left out, the others averaged. Stops early,
+        with an `error` and maybe a `louder_db`, when the room is too noisy. Runs in the
+        background; poll /calibration/status.
       tags: [Calibration]
       requestBody:
         required: false
@@ -539,7 +542,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/CalibrationStatus'
         '400':
-          description: Unknown or repeated speaker, or a value out of range
+          description: Unknown or repeated speaker, a value out of range, or more than 10 minutes of sweeps
         '409':
           description: No layout, playback running, or a calibration already running
 
@@ -3450,10 +3453,16 @@ components:
           maximum: -3
           default: -12
           description: Sweep level in dBFS
+        repeats:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+          description: Sweeps of each speaker, to average. Leaving out a spoiled one takes at least 3
 
     CalibrationStatus:
       type: object
-      required: [state, running, progress, current_speaker, speakers, sample_rate, error, warnings, drift_ppm, measurements, applied, results]
+      required: [state, running, progress, current_speaker, step, sweep, mic, request, speakers, sample_rate, error, louder_db, warnings, drift_ppm, measurements, applied, results]
       properties:
         state:
           type: string
@@ -3467,6 +3476,32 @@ components:
         current_speaker:
           type: string
           nullable: true
+          description: The speaker being measured
+        step:
+          type: string
+          nullable: true
+          enum: [noise, sweep, check, null]
+          description: Listening to the room before the speaker plays, playing its sweeps, or playing the first speaker once more
+        sweep:
+          type: integer
+          nullable: true
+          description: Which of the speaker's sweeps plays, from 1
+        mic:
+          type: object
+          nullable: true
+          description: What the microphone hears while measuring, in dBFS (RMS)
+          required: [level_db, noise_db]
+          properties:
+            level_db: { type: number }
+            noise_db:
+              type: number
+              nullable: true
+              description: The room alone, before the speaker that plays
+        request:
+          nullable: true
+          description: What the run was started with, defaults filled in
+          allOf:
+            - $ref: '#/components/schemas/CalibrationRequest'
         speakers:
           type: array
           items: { type: string }
@@ -3476,6 +3511,10 @@ components:
         error:
           type: string
           nullable: true
+        louder_db:
+          type: number
+          nullable: true
+          description: The room was too noisy; the level to start the same `request` with to try louder. Never above the loudest allowed, or the microphone's own limit
         warnings:
           type: array
           items: { type: string }
@@ -3495,7 +3534,7 @@ components:
 
     CalibrationResult:
       type: object
-      required: [speaker_id, arrival_ms, level_db, delay_ms, trim_db, peq, snr_db, response]
+      required: [speaker_id, arrival_ms, level_db, delay_ms, trim_db, peq, snr_db, bands, sweeps_used, response]
       properties:
         speaker_id: { type: string }
         arrival_ms:
@@ -3520,6 +3559,22 @@ components:
         snr_db:
           type: number
           nullable: true
+          description: The impulse's peak over the noise before it
+        bands:
+          type: array
+          description: >
+            The speaker's level over the most that noise adds to its measured response, by band,
+            after averaging. A run fails when a band that the corrections use has less than 15 dB
+          items:
+            type: object
+            required: [from_hz, to_hz, snr_db]
+            properties:
+              from_hz: { type: number }
+              to_hz: { type: number }
+              snr_db: { type: number }
+        sweeps_used:
+          type: integer
+          description: Sweeps that were averaged; a sudden noise spoiled the others
         response:
           type: object
           description: 1/6-octave smoothed response before correction

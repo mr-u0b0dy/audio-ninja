@@ -61,6 +61,44 @@ struct Loopback {
     audio: AudioEngineHandle,
     tap: OutputTap,
     room: Arc<Room>,
+    /// How loud the room rumbles by itself.
+    rumble: f32,
+}
+
+impl Loopback {
+    fn hear(&self, from: usize) -> Vec<f32> {
+        // Copied in one go, so that the engine isn't held up for long.
+        let mut len = 0;
+        let mut parts = Vec::new();
+        for (sink, channels) in &self.tap.lock().unwrap().sinks {
+            for (ch, samples) in channels.iter().enumerate() {
+                if let Some(ir) = self.room.get(&(sink.clone(), ch)) {
+                    // What still sounds at `from` started before it.
+                    let start = from.saturating_sub(ir.len()).min(samples.len());
+                    len = len.max(samples.len().saturating_sub(from));
+                    parts.push((from - start, samples[start..].to_vec(), ir));
+                }
+            }
+        }
+        let mut mic = vec![0.0f32; len];
+        for (skip, samples, ir) in parts {
+            if samples.iter().any(|&x| x != 0.0) {
+                for (m, h) in mic.iter_mut().zip(convolve(&samples, ir).iter().skip(skip)) {
+                    *m += h;
+                }
+            }
+        }
+        for (i, m) in mic.iter_mut().enumerate() {
+            // Many tones, no two in step, below 180 Hz.
+            let t = (from + i) as f32 / SR as f32;
+            *m += (0..80)
+                .map(|k| (std::f32::consts::TAU * (20.3 + 2.01 * k as f32) * t + (k * k) as f32))
+                .map(f32::sin)
+                .sum::<f32>()
+                * self.rumble;
+        }
+        mic
+    }
 }
 
 impl Recorder for Loopback {
@@ -70,27 +108,15 @@ impl Recorder for Loopback {
 
     fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError> {
         self.audio.set_tap(None);
-        let data = self.tap.lock().unwrap().clone();
-        let mut mic: Vec<f32> = Vec::new();
-        for (sink, channels) in &data.sinks {
-            for (ch, samples) in channels.iter().enumerate() {
-                let Some(ir) = self.room.get(&(sink.clone(), ch)) else {
-                    continue;
-                };
-                let heard = convolve(samples, ir);
-                if mic.len() < heard.len() {
-                    mic.resize(heard.len(), 0.0);
-                }
-                for (m, h) in mic.iter_mut().zip(&heard) {
-                    *m += h;
-                }
-            }
-        }
-        Ok(mic)
+        Ok(self.hear(0))
+    }
+
+    fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError> {
+        Ok(self.hear(from))
     }
 }
 
-fn loopback(audio: AudioEngineHandle, room: Room) -> RecorderFactory {
+fn loopback(audio: AudioEngineHandle, room: Room, rumble: f32) -> RecorderFactory {
     let room = Arc::new(room);
     Arc::new(move |_device, _rate| {
         let tap: OutputTap = Arc::new(Mutex::new(Default::default()));
@@ -99,6 +125,7 @@ fn loopback(audio: AudioEngineHandle, room: Room) -> RecorderFactory {
             audio: audio.clone(),
             tap,
             room: room.clone(),
+            rumble,
         }) as Box<dyn Recorder>)
     })
 }
@@ -120,9 +147,13 @@ fn app(state: AppState) -> Router {
 }
 
 async fn state_with(room: Room) -> AppState {
+    rumbling_state_with(room, 0.0).await
+}
+
+async fn rumbling_state_with(room: Room, rumble: f32) -> AppState {
     let state = AppState::new(OutputKind::Null);
     let audio = state.engine.read().await.audio();
-    state.with_recorder(loopback(audio, room))
+    state.with_recorder(loopback(audio, room, rumble))
 }
 
 async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -272,6 +303,10 @@ async fn test_calibration_measures_and_applies_to_routes() {
             "{id}: trim {got}, expected {trim}"
         );
         assert!(!r["response"]["freqs"].as_array().unwrap().is_empty());
+        assert_eq!(r["sweeps_used"], 3, "three by default: {r}");
+        for band in r["bands"].as_array().unwrap() {
+            assert!(band["snr_db"].as_f64().unwrap() > 30.0, "{band}");
+        }
     }
     let fl_peq = result(&status, "FL")["peq"].as_array().unwrap().clone();
     assert!(
@@ -318,7 +353,7 @@ async fn test_apply_with_auto_routing_wires_the_speakers() {
         &app,
         "POST",
         "/api/v1/calibration/start",
-        Some(json!({ "speakers": ["FL"], "sweep_seconds": 1.0 })),
+        Some(json!({ "speakers": ["FL"], "sweep_seconds": 1.0, "repeats": 1 })),
     )
     .await;
     assert_eq!(code, StatusCode::ACCEPTED, "{body}");
@@ -407,7 +442,7 @@ async fn test_apply_and_export_keep_auto_wired_7_1_speakers_in_place() {
         &app,
         "POST",
         "/api/v1/calibration/start",
-        Some(json!({ "speakers": ["SL", "RL"], "sweep_seconds": 1.0 })),
+        Some(json!({ "speakers": ["SL", "RL"], "sweep_seconds": 1.0, "repeats": 1 })),
     )
     .await;
     assert_eq!(code, StatusCode::ACCEPTED, "{body}");
@@ -472,7 +507,7 @@ async fn test_apply_leaves_out_speakers_without_a_channel() {
         &app,
         "POST",
         "/api/v1/calibration/start",
-        Some(json!({ "speakers": ["FL"], "sweep_seconds": 1.0 })),
+        Some(json!({ "speakers": ["FL"], "sweep_seconds": 1.0, "repeats": 1 })),
     )
     .await;
     assert_eq!(code, StatusCode::ACCEPTED, "{body}");
@@ -510,6 +545,8 @@ async fn test_calibration_refusals() {
         (json!({ "speakers": ["FL", "FL"] }), "twice"),
         (json!({ "sweep_seconds": 0.1 }), "sweep_seconds"),
         (json!({ "level_db": 0.0 }), "level_db"),
+        (json!({ "repeats": 0 }), "repeats"),
+        (json!({ "repeats": 6 }), "repeats"),
     ] {
         let (code, resp) = send(&app, "POST", "/api/v1/calibration/start", Some(body)).await;
         assert_eq!(code, StatusCode::BAD_REQUEST, "{resp}");
@@ -574,4 +611,85 @@ async fn test_cancel_stops_the_sweeps() {
     )
     .await;
     assert_eq!(code, StatusCode::OK, "{body}");
+}
+
+/// The first speaker is enough to learn that the room is too noisy.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_a_noisy_room_stops_the_run_and_offers_a_louder_one() {
+    let heard = |channel| (("null".to_string(), channel), path(3.0, -10.0, None));
+    let app = app(rumbling_state_with(Room::from([heard(0), heard(1)]), 0.002).await);
+    set_layout(&app, "stereo").await;
+    let quiet = json!({ "sweep_seconds": 1.0, "repeats": 2, "level_db": -30.0 });
+    let (code, body) = send(&app, "POST", "/api/v1/calibration/start", Some(quiet)).await;
+    assert_eq!(code, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["louder_db"], Value::Null);
+
+    let (mut steps, mut levels) = (Vec::new(), Vec::new());
+    let status = loop {
+        let (_, status) = send(&app, "GET", "/api/v1/calibration/status", None).await;
+        if status["running"] == false {
+            break status;
+        }
+        let step = (status["step"].clone(), status["sweep"].clone());
+        if steps.last() != Some(&step) {
+            steps.push(step);
+        }
+        if let Some(noise) = status["mic"]["noise_db"].as_f64() {
+            levels.push((noise, status["mic"]["level_db"].as_f64().unwrap()));
+        }
+        assert!(
+            status["current_speaker"] != "FR" || status["step"] == "noise",
+            "the second speaker never plays: {status}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(steps.len() < 9, "{steps:?}");
+    };
+    steps.retain(|(step, _)| !step.is_null());
+    assert_eq!(
+        steps[..3],
+        [
+            (json!("noise"), Value::Null),
+            (json!("sweep"), json!(1)),
+            (json!("sweep"), json!(2)),
+        ]
+    );
+    // 80 tones of 0.002 are 20·log10(0.002·√40) = −38 dBFS.
+    let (noise, _) = levels[0];
+    assert!((noise + 38.0).abs() < 2.0, "{levels:?}");
+    assert!(levels.iter().any(|(noise, level)| *level > noise + 1.0));
+
+    assert_eq!(status["state"], "failed", "{status}");
+    let error = status["error"].as_str().unwrap();
+    assert_eq!(
+        error,
+        "too noisy below 200 Hz. Is a fan or dishwasher running?"
+    );
+    assert_eq!(status["mic"], Value::Null);
+    assert_eq!(status["louder_db"], -24.0);
+    assert_eq!(status["request"]["level_db"], -30.0);
+    assert_eq!(status["request"]["repeats"], 2);
+    assert_eq!(status["request"]["speakers"], json!(["FL", "FR"]));
+
+    // The same again, as loud as it goes.
+    let mut louder = status["request"].clone();
+    louder["level_db"] = json!(-3.0);
+    let (code, body) = send(&app, "POST", "/api/v1/calibration/start", Some(louder)).await;
+    assert_eq!(code, StatusCode::ACCEPTED, "{body}");
+    let status = wait_done(&app).await;
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["louder_db"], Value::Null);
+}
+
+/// What can't be recorded in one go is refused, not cut off at the end.
+#[tokio::test]
+async fn test_a_run_longer_than_a_recording_is_refused() {
+    let app = app(state_with(Room::new()).await);
+    set_layout(&app, "9.1.6").await;
+    let long = json!({ "sweep_seconds": 10.0, "repeats": 5 });
+    let (code, body) = send(&app, "POST", "/api/v1/calibration/start", Some(long)).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["error"].as_str().unwrap().contains("minutes"),
+        "{body}"
+    );
 }
