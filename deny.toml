@@ -1,0 +1,48 @@
+# What the project may depend on: checked by `cargo deny check licenses bans sources`
+# (`make licences`, and the Licences job in CI). npm packages have their own list in
+# crates/gui/ui/scripts/check-licenses.mjs, and vendored C code is listed in
+# crates/iamf-sys/VENDORED.md.
+#
+# Audio Ninja is Apache-2.0. Before adding a licence here, make sure that code under it
+# can ship inside an Apache-2.0 program without changing the terms of the whole. GPL, LGPL
+# and AGPL can't.
+
+[graph]
+# Every system and every feature, the desktop app included.
+all-features = true
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSD-3-Clause-Clear",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+    # Weak copyleft, file by file: fine for a crate we use as published, not for one we
+    # change or copy from. [sources] below keeps forks out.
+    "MPL-2.0",
+]
+# target-lexicon only runs while the desktop app is built (on Linux).
+exceptions = [{ allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" }]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+# Bindings whose own licence passes the check above while the C library inside or behind
+# them doesn't.
+deny = [
+    { crate = "fdk-aac", reason = "Fraunhofer FDK AAC licence; symphonia decodes AAC-LC" },
+    { crate = "fdk-aac-sys", reason = "Fraunhofer FDK AAC licence; symphonia decodes AAC-LC" },
+    { crate = "ffmpeg-next", reason = "FFmpeg is LGPL or GPL" },
+    { crate = "ffmpeg-sys-next", reason = "FFmpeg is LGPL or GPL" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

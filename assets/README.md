@@ -25,6 +25,22 @@ This directory contains visual assets for the Audio Ninja project.
   - Repository promotional material
   - Website header banner
 
+## Where everything comes from
+
+Every image, font and sound in the repository, and its licence. Add a line here with a new one.
+
+| Files | Where from | Licence |
+|-------|------------|---------|
+| `assets/logo.png` and its copies in `docs-site/` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
+| `assets/github/banner.png` and its copies in `docs-site/` | Added by the maintainer on 2026-01-01. **How it was made isn't recorded yet** | to be confirmed by the maintainer |
+| `crates/gui/icons/` | Made from `assets/logo.png` by `make icons` | as the logo |
+| Icons in the app (`crates/gui/ui/src/components/Icon.tsx`) | Drawn in code for this project | Apache-2.0 |
+| `crates/gui/ui/src/assets/fonts/` | Schibsted Grotesk, from the `@fontsource-variable/schibsted-grotesk` package | SIL Open Font License 1.1 (`OFL.txt` next to it) |
+| `crates/gui/ui/e2e/screenshots/` | Pictures of the app, taken by its tests | Apache-2.0 |
+| `docs-site/src/.vuepress/public/design/mockups/` | Made for this project. They load the font from Google Fonts | Apache-2.0 |
+| `crates/core/tests/fixtures/` | Test tones and a blue square, generated: see its README | Apache-2.0 |
+| `crates/iamf/tests/data/`, `crates/core/tests/data/iamf/` | AOM's IAMF test files, from libiamf v2.0.1 | BSD-3-Clause-Clear, in `NOTICE` |
+
 ## Deployment
 
 Images are deployed to:

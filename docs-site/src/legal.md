@@ -1,0 +1,54 @@
+# Legal
+
+Which licence Audio Ninja has, what is inside it, and how it relates to other companies' products.
+This page describes the project. It is not legal advice.
+
+## Licence
+
+Audio Ninja is open source under the
+[Apache License 2.0](https://github.com/mr-u0b0dy/audio-ninja/blob/main/LICENSE).
+
+The programs also contain other people's software, under the MIT, BSD, ISC, zlib, Unicode and Mozilla
+Public 2.0 licences, and a font under the SIL Open Font License. The
+[NOTICE file](https://github.com/mr-u0b0dy/audio-ninja/blob/main/NOTICE) names the main parts, and
+release archives come with every licence text in `THIRD-PARTY-LICENSES.txt`.
+
+No GPL or LGPL code is built in. On Linux the programs use libraries that your system provides, some
+of them LGPL, such as ALSA's and, for the desktop app, GTK. They are not part of Audio Ninja.
+
+## Audio formats
+
+[Audio codecs](processing/codecs.md) lists what plays. All of it is decoded by open-source software.
+
+Formats that need a proprietary decoder or a licence from their owner are not supported and not
+planned. That includes Dolby Digital, Dolby TrueHD, Dolby Atmos and DTS. A layout name such as 7.1.4
+only counts speakers. It doesn't mean that such a format plays.
+
+A software licence doesn't cover patents that others may hold on a format. Opus and the IAMF decoder come
+with patent licences, which are in the list above. For any other format, AAC included, find out what
+applies to you before you distribute or sell something with Audio Ninja in it.
+
+## Other companies' products
+
+Audio Ninja is an independent project. It is not made, endorsed or certified by any of the companies
+whose products it works with.
+
+- **Google Cast**: Audio Ninja asks a device to open Google's Default Media Receiver, the player that
+  Google offers to any app, and gives it the address of a stream. It is written from Google's public
+  documentation and the published message format.
+- **AirPlay 1**: the receiver is written from public, unofficial descriptions of the protocol and
+  internet standards. It contains no code or keys from Apple, so it only takes unencrypted audio.
+- **DLNA and Sonos**: these use the public UPnP specifications.
+- **Snapcast, Sendspin and AES67**: these are written from the protocol descriptions and internet
+  standards, without code from other programs.
+- **Spotify Connect**: Audio Ninja can't do this today. The plan is to use librespot, an open-source
+  library that Spotify doesn't make or support. It needs Spotify Premium and would be off unless you
+  turn it on.
+
+## Names
+
+Product names and trademarks belong to their owners. They are used here only to say what Audio Ninja
+does or doesn't work with.
+
+If something of yours is used here in a way it shouldn't be, please
+[open an issue](https://github.com/mr-u0b0dy/audio-ninja/issues).

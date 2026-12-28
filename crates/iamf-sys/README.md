@@ -29,4 +29,5 @@ project's allow-list), and libiamf's binaural renderer is left out. See
 The build script, CMake file and bindings are Apache-2.0. The vendored C code
 keeps its upstream licences (BSD-3-Clause-Clear for libiamf and oar, with the
 AOM Patent License 1.0; BSD-3-Clause for Opus and libFLAC). Binary packages
-must ship those licence and patent texts; see the repository's `NOTICE` file.
+must ship those licence and patent texts: `scripts/third-party-licenses.sh`
+writes them into one file. See also the repository's `NOTICE` file.

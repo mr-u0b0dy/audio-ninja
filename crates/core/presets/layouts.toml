@@ -175,13 +175,13 @@ speakers = [
     "TFL U+030", "TFR U-030", "TRL U+110", "TRR U-110", "WL M+060", "WR M-060",
 ]
 
-# Height speakers straight above the ear-level ones (Auro-3D style). Which
+# Height speakers straight above the ear-level ones. Which
 # speakers each has follows public descriptions of those layouts; the angles
 # are BS.2051's for the same places.
 
 [[presets]]
 id = "9.1-height"
-name = "9.1 with heights (Auro-3D style)"
+name = "9.1 with heights"
 groups = ["home-theatre"]
 source = "BS.2051 sound system D (4+5+0)"
 speakers = [
@@ -194,7 +194,7 @@ speakers = [
 
 [[presets]]
 id = "10.1-height"
-name = "10.1 with heights (Auro-3D style)"
+name = "10.1 with heights"
 groups = ["home-theatre"]
 source = "BS.2051 sound system D, with the overhead speaker of system H"
 speakers = [
@@ -208,7 +208,7 @@ speakers = [
 
 [[presets]]
 id = "11.1-height"
-name = "11.1 with heights (Auro-3D style)"
+name = "11.1 with heights"
 groups = ["home-theatre"]
 source = "BS.2051 sound system D, with the top front centre and overhead speakers of system H"
 speakers = [
@@ -223,7 +223,7 @@ speakers = [
 
 [[presets]]
 id = "13.1-height"
-name = "13.1 with heights (Auro-3D style)"
+name = "13.1 with heights"
 groups = ["home-theatre"]
 source = "Ear level of BS.2051 sound system I, heights of system D, top front centre and overhead of system H"
 speakers = [

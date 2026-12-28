@@ -3,10 +3,14 @@ Copyright Audio Ninja Contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This product includes third-party software, built from source and linked into
-the audio-ninja-iamf-sys crate. Its licence and patent texts are in the
-directories listed below and must be distributed with any binary that
-includes it.
+This product includes the third-party software listed below. Its licence and
+patent texts are in the files named with it and must be distributed with any
+binary that includes it. scripts/third-party-licenses.sh writes them into one
+file, together with those of the Rust crates and npm packages, which are not
+listed here.
+
+libiamf, oar, Opus and libFLAC are built from source and linked into the
+audio-ninja-iamf-sys crate.
 
 --------------------------------------------------------------------------------
 libiamf (AOM IAMF reference decoder), v2.0.1
@@ -47,7 +51,26 @@ BSD 3-Clause License: crates/iamf-sys/vendor/flac/COPYING.Xiph
   md5.c is in the public domain (Colin Plumb).
 
 --------------------------------------------------------------------------------
-Test data: crates/iamf/tests/data/test_000003, test_000032, test_000072 and
-test_000076 are AOM IAMF conformance vectors and reference renders from libiamf
-v2.0.1 (tests/), Copyright (c) Alliance for Open Media, BSD 3-Clause Clear
-License (crates/iamf-sys/vendor/libiamf/LICENSE).
+libebur128, the formulas and constants of its K-weighting filter
+https://github.com/jiixyj/libebur128
+Copyright (c) 2011 Jan Kokemüller
+MIT License: crates/core/licenses/libebur128.txt
+Used in crates/core/src/loudness.rs (KWeighting)
+
+--------------------------------------------------------------------------------
+Schibsted Grotesk, the app's font
+https://github.com/schibsted/schibsted-grotesk
+Copyright 2023 The Schibsted-Grotesk Project Authors
+SIL Open Font License 1.1: crates/gui/ui/src/assets/fonts/OFL.txt
+
+--------------------------------------------------------------------------------
+Test data, in the source code only:
+
+- crates/iamf/tests/data/ and crates/core/tests/data/iamf/: AOM IAMF conformance
+  vectors and reference renders from libiamf v2.0.1 (tests/), Copyright (c)
+  Alliance for Open Media, BSD 3-Clause Clear License
+  (crates/iamf-sys/vendor/libiamf/LICENSE).
+- crates/core/tests/fixtures/bs2051-3.txt: loudspeaker positions from the EBU ADM
+  Renderer (https://github.com/ebu/ebu_adm_renderer), Copyright (c) 2018-2019 EBU
+  ADM Renderer Authors, BSD 3-Clause Clear License
+  (crates/core/licenses/ebu-adm-renderer.txt).

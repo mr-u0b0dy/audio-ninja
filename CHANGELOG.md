@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Licence audit (roadmap A6)**: CI checks that every crate and npm package has a licence that fits an
+  Apache-2.0 program (`make licences`, `deny.toml`), and release archives now carry `LICENSE`, `NOTICE` and
+  `THIRD-PARTY-LICENSES.txt` with every licence text. `NOTICE` gained the app's font, the loudness meter's
+  filter (its formulas and constants are libebur128's, MIT, which wasn't credited before) and the test
+  data. New "Legal" page. The plans to decode Dolby formats are gone from the docs, the four `-height`
+  layouts are now called "9.1 with heights" and so on (their ids stay), and the core library's
+  `SpeakerLayout::atmos_7_1_4()` is `immersive_7_1_4()`; the old name works for one more release.
 - **Home Assistant (roadmap E1)**: Audio Ninja shows up in Home Assistant as a device, through an MQTT
   broker: play, pause and stop buttons, volume, source, title, artist and cover, a switch for each
   receiver, and sensors for the playback state, the sync error and underruns. The guide has the
@@ -154,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   simulated outputs only.
 - **Preset layout library (roadmap L2)**: 27 ready-made layouts, up from 9, in four groups:
   small rooms (mono to 3.1.2 and quad), home theatre extras (5.1.4 with wides, 7.2.4, 9.1.4,
-  9.2.6, and 9.1 to 13.1 with heights in the style of Auro-3D), the IAMF layouts, and ITU-R
+  9.2.6, and 9.1 to 13.1 with heights), the IAMF layouts, and ITU-R
   BS.2051 sound systems A to J up to 22.2. They are data (`crates/core/presets/layouts.toml`),
   and a test checks every angle against the BS.2051-3 tables, as read from the EBU's and AOM's
   reference renderers. `GET /api/v1/layouts/presets`

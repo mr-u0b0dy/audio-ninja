@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Example: Binaural rendering for headphone playback
 //
 // This example demonstrates:

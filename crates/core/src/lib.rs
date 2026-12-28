@@ -182,8 +182,15 @@ impl SpeakerLayout {
         crate::mapping::layout_from_name("7.1").expect("7.1 layout")
     }
 
-    pub fn atmos_7_1_4() -> Self {
+    pub fn immersive_7_1_4() -> Self {
         crate::mapping::layout_from_name("7.1.4").expect("7.1.4 layout")
+    }
+
+    /// The old name of [`SpeakerLayout::immersive_7_1_4`]. Goes away after one
+    /// release.
+    #[deprecated(since = "0.2.0", note = "use `immersive_7_1_4`")]
+    pub fn atmos_7_1_4() -> Self {
+        Self::immersive_7_1_4()
     }
 
     pub fn immersive_9_1_6() -> Self {

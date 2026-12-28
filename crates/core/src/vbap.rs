@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! 3D VBAP (Vector Base Amplitude Panning) for spatial audio rendering
+//!
+//! The method is Ville Pulkki's ("Virtual Sound Source Positioning Using Vector
+//! Base Amplitude Panning", J. Audio Eng. Soc. 45(6), 1997): the gains of a
+//! speaker triplet are the source direction times the inverse of the matrix of
+//! the speakers' directions. Every triplet is tried, so there is
+//! no triangulation.
 
 /// 3D position in Cartesian coordinates
 #[derive(Clone, Debug, PartialEq)]
