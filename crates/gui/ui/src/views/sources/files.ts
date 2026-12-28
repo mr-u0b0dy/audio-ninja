@@ -46,8 +46,8 @@ export function describeTrack(track: Schemas['LibraryTrack']): string {
 
 /**
  * The inputs a daemon can play, by the names `load-input` takes. `id` is "name (type)"; `name` is
- * cut at the first bracket. The "loopback" entry stands for capturing everything the computer
- * plays, which no build can do yet (roadmap D1).
+ * cut at the first bracket. The "loopback" entry stands for everything the computer plays, which
+ * `GET /input/system` says more about.
  */
 export function captureDevices(devices: readonly Schemas['InputDeviceInfo'][]): string[] {
   return devices

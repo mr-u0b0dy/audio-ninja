@@ -33,6 +33,7 @@ pub mod sink;
 pub mod spatial;
 pub mod speaker;
 pub mod speaker_proto;
+pub mod system_audio;
 pub mod tags;
 pub mod timesync;
 pub mod vbap;

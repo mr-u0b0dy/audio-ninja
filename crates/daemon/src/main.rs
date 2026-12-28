@@ -18,6 +18,7 @@ use tracing::info;
 
 use audio_ninja::ptp::{PtpClock, PtpConfig, PtpMode};
 use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
+use audio_ninja::system_audio;
 
 use audio_ninja_daemon::{
     api,
@@ -350,6 +351,9 @@ async fn main() -> Result<()> {
         .init();
 
     info!("Audio Ninja Daemon starting...");
+    // The "Audio Ninja" output of a daemon that was killed would swallow the
+    // computer's sound.
+    tokio::task::spawn_blocking(system_audio::clean_up);
 
     // Initialize engine state (spawns the audio engine thread)
     info!("Audio output: {:?}", args.output);
@@ -577,6 +581,7 @@ async fn main() -> Result<()> {
         .route("/api/v1/input/devices", get(api::list_input_devices))
         .route("/api/v1/input/select", post(api::select_input_source))
         .route("/api/v1/input/status", get(api::input_status))
+        .route("/api/v1/input/system", get(api::system_audio_status))
         .route("/api/v1/output/devices", get(api::list_output_devices))
         .route("/api/v1/output/select", post(api::select_output_device))
         .route("/api/v1/output/status", get(api::output_status))
@@ -704,11 +709,36 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     // The peer address tells the token check who is on this computer,
     // and binds stream tokens to the renderer they were issued for.
-    axum::serve(
+    let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
+    );
+    tokio::select! {
+        ended = server => ended?,
+        () = told_to_stop() => info!("Stopping"),
+    }
+    let _ = tokio::task::spawn_blocking(system_audio::shut_down).await;
+    // Without waiting for connections, or for threads that never end.
+    std::process::exit(0)
+}
 
-    Ok(())
+/// Ctrl+C, or on Unix a request to end from the system.
+async fn told_to_stop() {
+    let interrupted = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut terminated) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                () = interrupted => {}
+                _ = terminated.recv() => {}
+            }
+            return;
+        }
+    }
+    interrupted.await;
 }

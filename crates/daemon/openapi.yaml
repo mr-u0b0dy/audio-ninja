@@ -731,6 +731,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/InputStatus'
 
+  /input/system:
+    get:
+      summary: Whether what the computer plays can be captured, and how
+      description: |
+        To play it, call /transport/load-input with the device `system`.
+      tags: [Audio I/O]
+      responses:
+        '200':
+          description: How it is captured on the daemon's computer, and what is left to do
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemAudio'
+
   /output/devices:
     get:
       summary: List all output devices
@@ -803,7 +817,7 @@ paths:
 
   /transport/load-input:
     post:
-      summary: Play a live input (line in, or system audio through a loopback or monitor device)
+      summary: Play a live input (line in, a microphone, or what the computer plays)
       tags: [Transport]
       requestBody:
         required: false
@@ -814,7 +828,10 @@ paths:
               properties:
                 device:
                   type: string
-                  description: An id from /input/devices (input_N) or a device name; otherwise the selected input, else the default
+                  description: |
+                    An id from /input/devices (input_N) or a device name, or `system` for what the
+                    computer plays (see /input/system); otherwise the selected input, else the
+                    default
                   example: input_1
                 sample_rate:
                   type: integer
@@ -835,7 +852,9 @@ paths:
                   channels: { type: integer, example: 2 }
                   latency_ms: { type: integer, example: 30 }
         '400':
-          description: Unknown device, or it cannot record at the rate
+          description: |
+            Unknown device, it cannot record at the rate, or Audio Ninja plays on the output it
+            would capture
           content:
             application/json:
               schema:
@@ -3895,6 +3914,29 @@ components:
         available:
           type: boolean
           example: true
+
+    SystemAudio:
+      type: object
+      required: [available, method, device, guidance]
+      properties:
+        available:
+          type: boolean
+        method:
+          type: string
+          nullable: true
+          enum: [virtual_output, loopback, virtual_device, null]
+          description: |
+            virtual_output: an output of Audio Ninja's own, there while it is captured (Linux).
+            loopback: what the default output plays, which plays on (Windows).
+            virtual_device: a virtual device that is installed, such as BlackHole (macOS)
+        device:
+          type: string
+          nullable: true
+          description: The output that is captured
+          example: Audio Ninja
+        guidance:
+          type: string
+          description: What is left for the user to do, or why it is not available, to show as it is
 
     OutputDeviceInfo:
       type: object

@@ -3,7 +3,7 @@
 //! Audio input abstraction for capturing from multiple sources
 //!
 //! Supports three primary input sources:
-//! 1. **System Audio**: Virtual loopback device capturing all system audio
+//! 1. **System Audio**: whatever the computer plays, see [`crate::system_audio`]
 //! 2. **Application Audio**: App-specific audio routing (deferred to Phase 2)
 //! 3. **External Devices**: Microphones, line-in, USB devices, etc.
 //!
@@ -16,6 +16,8 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
+
+use crate::system_audio;
 
 /// Input device errors
 #[derive(Debug, Error)]
@@ -280,17 +282,16 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
     let host = cpal::default_host();
     let mut devices = Vec::new();
 
-    // Listed but not capturable: cpal has no system-audio capture, so
-    // `open_live_input` reports this name as not found. Until roadmap D1 adds
-    // capture, system audio needs a monitor source or a loopback device, which
-    // is listed below like any other input.
-    devices.push(InputDevice::new(
+    // Captured by `system_audio`, not by cpal.
+    let mut system = InputDevice::new(
         "loopback".to_string(),
-        "System Audio Loopback".to_string(),
+        system_audio::DEVICE_NAME.to_string(),
         "loopback".to_string(),
         2,
         48000,
-    ));
+    );
+    system.available = system_audio::status().available;
+    devices.push(system);
 
     // Enumerate real input devices
     let input_devices = host
@@ -344,6 +345,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
         input_device.sample_rates = supported_rates;
         devices.push(input_device);
     }
+    devices.extend(system_audio::monitors());
 
     Ok(devices)
 }
@@ -563,12 +565,21 @@ pub fn open_recorder(
 
 /// Start capturing from an input device for live playback through the
 /// engine: up to 8 channels (stereo preferred) at `sample_rate`, keeping
-/// about `target_ms` queued. `device` is as for [`open_recorder`].
+/// about `target_ms` queued. `device` is as for [`open_recorder`], or
+/// [`system_audio::DEVICE`] for what the computer plays.
 pub fn open_live_input(
     device: Option<&str>,
     sample_rate: u32,
     target_ms: u32,
 ) -> Result<crate::live::LiveInput, InputError> {
+    if let Some(name) = device {
+        if system_audio::is_system(name) {
+            return system_audio::open(sample_rate, target_ms);
+        }
+        if let Some(input) = system_audio::open_monitor(name, sample_rate, target_ms) {
+            return input;
+        }
+    }
     #[cfg(feature = "audio-backends")]
     {
         cpal_recorder::open_live(device, sample_rate, target_ms)
@@ -580,6 +591,33 @@ pub fn open_live_input(
             "this build has no audio backends; rebuild with the audio-backends feature".into(),
         ))
     }
+}
+
+/// The output that [`open_loopback`] captures: the default one.
+#[cfg(all(target_os = "windows", feature = "audio-backends"))]
+pub(crate) fn loopback_output() -> Option<String> {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    cpal::default_host().default_output_device()?.name().ok()
+}
+
+/// Capture what the default output plays. WASAPI does that when an output
+/// is opened as an input.
+#[cfg(all(target_os = "windows", feature = "audio-backends"))]
+pub(crate) fn open_loopback(
+    sample_rate: u32,
+    target_ms: u32,
+) -> Result<crate::live::LiveInput, InputError> {
+    cpal_recorder::open_loopback(sample_rate, target_ms)
+}
+
+/// The names of the input devices.
+#[cfg(all(target_os = "macos", feature = "audio-backends"))]
+pub(crate) fn input_names() -> Vec<String> {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    cpal::default_host()
+        .input_devices()
+        .map(|devices| devices.filter_map(|d| d.name().ok()).collect())
+        .unwrap_or_default()
 }
 
 #[cfg(feature = "audio-backends")]
@@ -687,9 +725,46 @@ mod cpal_recorder {
         let host = cpal::default_host();
         let device = find_device(&host, device)?;
         let name = device.name().unwrap_or_else(|_| "input device".into());
-        let mut ranges: Vec<_> = device
+        let configs = device
             .supported_input_configs()
-            .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?
+            .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?;
+        #[allow(unused_mut)] // set on macOS only
+        let mut input = play_live(&device, &name, configs, rate, target_ms)?;
+        // What is played to a virtual device comes back in here.
+        #[cfg(target_os = "macos")]
+        if crate::system_audio::is_virtual_device(&name) {
+            input.set_captures(name);
+        }
+        Ok(input)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(super) fn open_loopback(
+        rate: u32,
+        target_ms: u32,
+    ) -> Result<crate::live::LiveInput, InputError> {
+        let device = cpal::default_host()
+            .default_output_device()
+            .ok_or_else(|| InputError::DeviceNotFound("no sound output to capture".into()))?;
+        let name = device.name().unwrap_or_else(|_| "default output".into());
+        // An output has no input formats: it is captured in one it plays.
+        let configs = device
+            .supported_output_configs()
+            .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?;
+        let mut input = play_live(&device, &name, configs, rate, target_ms)?;
+        input.set_captures(name);
+        Ok(input)
+    }
+
+    /// Capture from `device` in the best of `configs`.
+    fn play_live(
+        device: &cpal::Device,
+        name: &str,
+        configs: impl Iterator<Item = cpal::SupportedStreamConfigRange>,
+        rate: u32,
+        target_ms: u32,
+    ) -> Result<crate::live::LiveInput, InputError> {
+        let mut ranges: Vec<_> = configs
             .filter(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
             .filter(|c| c.channels() <= MAX_LIVE_CHANNELS)
             .filter(|c| {
@@ -712,11 +787,11 @@ mod cpal_recorder {
         let format = range.sample_format();
         let config: StreamConfig = range.with_sample_rate(cpal::SampleRate(rate)).config();
         let channels = config.channels as usize;
-        let (writer, mut input) = crate::live::channel(&name, rate, channels, target_ms);
+        let (writer, mut input) = crate::live::channel(name, rate, channels, target_ms);
         let stream = match format {
-            SampleFormat::F32 => build_live::<f32>(&device, &config, writer),
-            SampleFormat::I16 => build_live::<i16>(&device, &config, writer),
-            _ => build_live::<u16>(&device, &config, writer),
+            SampleFormat::F32 => build_live::<f32>(device, &config, writer),
+            SampleFormat::I16 => build_live::<i16>(device, &config, writer),
+            _ => build_live::<u16>(device, &config, writer),
         }?;
         stream
             .play()
