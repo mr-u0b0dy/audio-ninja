@@ -595,6 +595,41 @@ fn test_live_input_plays_through_the_engine() {
     feeding.join().unwrap();
 }
 
+/// A live input that hears an output never plays there, whichever comes
+/// first; another output is fine.
+#[test]
+fn test_live_input_never_plays_on_the_output_it_hears() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hearing = |output: &str| {
+        let (_, mut input) = audio_ninja::live::channel("system", 48_000, 2, 10);
+        input.set_captures(output);
+        input
+    };
+    let refused = h.load_live(hearing("null")).unwrap_err();
+    assert!(refused.contains("choose another output"), "{refused}");
+    assert!(h.play().is_err(), "nothing is loaded");
+
+    h.load_live(hearing("null:4")).unwrap();
+    h.play().unwrap();
+    let refused = h.set_default_sink("null:4".into()).unwrap_err().to_string();
+    assert!(refused.contains("null:4"), "{refused}");
+    assert_eq!(h.snapshot().output_name.as_deref(), Some("null"));
+}
+
+/// Why a live input ended is what the player's status says.
+#[test]
+fn test_live_input_error_is_shown() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let (writer, input) = audio_ninja::live::channel("system", 48_000, 2, 10);
+    h.load_live(input).unwrap();
+    writer.fail("the output is gone".into());
+    assert!(wait_for(Duration::from_secs(1), || {
+        h.snapshot().last_error.as_deref() == Some("the output is gone")
+    }));
+}
+
 #[test]
 fn test_apply_volume_ramps_without_a_jump() {
     let mut block = AudioBlock {

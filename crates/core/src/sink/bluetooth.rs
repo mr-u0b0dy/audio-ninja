@@ -43,6 +43,9 @@ mod system {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) use system::aggregate_devices;
+
+#[cfg(target_os = "macos")]
 mod system {
     //! `kAudioDevicePropertyTransportType` of every Core Audio device.
 
@@ -67,6 +70,7 @@ mod system {
     const NAME: u32 = code(b"lnam");
     const GLOBAL: u32 = code(b"glob");
     const OUTPUT: u32 = code(b"outp");
+    const AGGREGATE: u32 = code(b"grup");
     const BLUETOOTH: u32 = code(b"blue");
     const BLUETOOTH_LE: u32 = code(b"blea");
     const UTF8: u32 = 0x0800_0100;
@@ -108,6 +112,15 @@ mod system {
                 let transport = read(d, TRANSPORT, GLOBAL, 0u32);
                 matches!(transport, Some(BLUETOOTH | BLUETOOTH_LE))
             })
+            .filter_map(name)
+            .collect()
+    }
+
+    /// Devices made of others, in Audio MIDI Setup.
+    pub fn aggregate_devices() -> Vec<String> {
+        devices()
+            .into_iter()
+            .filter(|&d| read(d, TRANSPORT, GLOBAL, 0u32) == Some(AGGREGATE))
             .filter_map(name)
             .collect()
     }

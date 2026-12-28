@@ -499,11 +499,32 @@ five attempts in a row); a stream with a `Content-Length` ends at its end instea
 stream can't seek (`POST /transport/seek` returns `400`). See
 [Internet radio and the play queue](../guide/streams-and-queue.md).
 
+#### `GET /input/system`
+Whether what the computer plays can be captured on the daemon's computer, and what is left
+for the user to do. To play it, load the input `system`.
+
+**Response:** `200 OK`
+```json
+{
+  "available": true,
+  "method": "virtual_output",
+  "device": "Audio Ninja",
+  "guidance": "While it plays, this computer has an output called “Audio Ninja”. …"
+}
+```
+
+| `method` | Meaning |
+|----------|---------|
+| `virtual_output` | An output of Audio Ninja's own, there while it is captured (Linux) |
+| `loopback` | What the default output plays; it goes on playing (Windows) |
+| `virtual_device` | A virtual device that is installed, such as BlackHole (macOS) |
+| `null` | It can't be captured; `device` is `null` too, and `guidance` says why |
+
+See [What the computer plays](../guide/live-input.md#what-the-computer-plays).
+
 #### `POST /transport/load-input`
-Play a live input instead of a file: a line in, a turntable preamp, or the computer's own
-audio through a loopback or monitor device (on Linux with PipeWire or PulseAudio, a
-"Monitor of …" device; on Windows, a "Stereo Mix" device; on macOS, a virtual device
-such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
+Play a live input instead of a file: a line in, a turntable preamp, or what the computer
+plays (the device `system`, see [`GET /input/system`](#get-input-system)). Loading stops any file. Then call `POST /transport/play`.
 
 **Request** (all fields optional):
 ```json
@@ -512,8 +533,8 @@ such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
 
 | Field | Meaning |
 |-------|---------|
-| `device` | An id from `GET /input/devices` (`input_N`) or a device name; otherwise the source chosen with `POST /input/select`, else the default input |
-| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz |
+| `device` | An id from `GET /input/devices` (`input_N`) or a device name, or `system`; otherwise the source chosen with `POST /input/select`, else the default input |
+| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz (for `system`, also 96, 192 and 88.2 kHz) |
 
 **Response:** `200 OK`
 ```json
@@ -527,8 +548,8 @@ such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
 }
 ```
 
-`400 Bad Request` with `{"error": "..."}` if the device is unknown or cannot record at the
-rate. Up to 8 channels are captured (stereo preferred).
+`400 Bad Request` with `{"error": "..."}` if the device is unknown, cannot record at the
+rate, or hears an output that Audio Ninja plays on. Up to 8 channels are captured (stereo preferred).
 
 While a live input plays:
 - About 30 ms of audio is held between capture and output, plus the sinks' own latency
@@ -1808,9 +1829,8 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
 - Files with a channel count that has no usual meaning (9 channels, say) have no positions: channel 1 plays on the layout's first speaker, and so on. Without a layout, the same goes for sinks with more than 8 channels, as long as the file fits.
 - Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
 - Loudness normalization measures each file as it plays: the gain settles within a few seconds of the start of a track (see [Loudness](../processing/loudness.md)).
-- A live input is captured from a device, not from one application: for the computer's
-  own audio, pick a loopback or monitor device. It has not been tested with real capture
-  hardware yet.
+- A live input is captured from a device or an output, not from one application. It has not
+  been tested with real capture hardware yet.
 - Binaural rendering uses a spherical-head model, not measured HRTFs: left and right are clear, front/back and elevation are weak (see [Binaural rendering](../spatial/hrtf.md)).
 
 ## Error Responses

@@ -12,7 +12,7 @@ readme = "README.md"
 
 [features]
 default = ["iamf"]
-audio-backends = ["cpal", "dep:windows"]
+audio-backends = ["cpal", "dep:windows", "dep:pulseaudio"]
 # IAMF file playback through libiamf (built from vendored C source; needs
 # CMake and a C compiler).
 iamf = ["dep:audio-ninja-iamf"]
@@ -54,6 +54,11 @@ sha2 = "0.10"
 futures-util = "0.3"
 # C2: Google Cast devices speak TLS. On `ring`, see sink/cast/channel.rs.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+# D1: what the computer plays, from PipeWire or PulseAudio. Speaks their
+# protocol itself: no system library.
+[target.'cfg(target_os = "linux")'.dependencies]
+pulseaudio = { version = "0.3.2", optional = true }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]

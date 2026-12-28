@@ -48,6 +48,7 @@ export interface SourcesDaemon extends MockDaemon {
   listings: Record<string, Schemas['LibraryListing']>;
   library: Schemas['LibrarySettings'];
   inputs: Schemas['InputDeviceInfo'][];
+  system: Schemas['SystemAudio'];
   /** The bodies of the changes asked for, by route. */
   bodies: Record<string, unknown[] | undefined>;
   /** Fill the queue with files, by title. */
@@ -73,6 +74,12 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
       index: { scanning: false, tracks: 0 },
     } as Schemas['LibrarySettings'],
     inputs: [] as Schemas['InputDeviceInfo'][],
+    system: {
+      available: false,
+      method: null,
+      device: null,
+      guidance: 'This needs PipeWire or PulseAudio.',
+    } as Schemas['SystemAudio'],
     bodies: {} as SourcesDaemon['bodies'],
     queueUp(titles: string[], current?: number) {
       const items = titles.map((title) => ({ id: title, file: `/music/${title}.flac` }));
@@ -103,6 +110,7 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
   });
   daemon.on('GET /library/folders', () => ({ body: daemon.library }));
   daemon.on('GET /input/devices', () => ({ body: daemon.inputs }));
+  daemon.on('GET /input/system', () => ({ body: daemon.system }));
 
   let added = 0;
   const insert = (item: Omit<Schemas['QueueItem'], 'id'>, position?: number) => {
