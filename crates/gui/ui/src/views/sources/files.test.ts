@@ -80,7 +80,7 @@ it('lists the inputs that can be recorded, under their whole name', () => {
   });
   expect(
     captureDevices([
-      // The daemon lists it, but nothing can record it before D1.
+      // What the computer plays has a button of its own.
       input('System Audio Loopback (loopback)', 'loopback'),
       input('Monitor of HDA Intel (Analog) (audio-input)', 'Analog'),
       input('USB Mic (microphone)', 'microphone'),

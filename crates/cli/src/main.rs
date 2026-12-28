@@ -286,11 +286,12 @@ enum TransportCommands {
         mix: Option<u32>,
     },
 
-    /// Play a live input (line in, or system audio through a loopback or
-    /// monitor device) instead of a file; then `transport play`
+    /// Play a live input (line in, a microphone, or what the computer plays)
+    /// instead of a file; then `transport play`
     LoadInput {
-        /// An id from `input list` (input_N) or a device name; default: the
-        /// selected input, else the system default
+        /// An id from `input list` (input_N) or a device name, or `system` for
+        /// what the computer plays; default: the selected input, else the
+        /// system default
         #[arg(long)]
         device: Option<String>,
         /// Capture rate (default: 48000, else 44100)
@@ -324,6 +325,9 @@ enum InputCommands {
 
     /// Show current input status
     Status,
+
+    /// Show whether what the computer plays can be captured, and how
+    System,
 }
 
 #[derive(Subcommand, Debug)]
@@ -560,6 +564,10 @@ async fn main() -> Result<()> {
                     r["sample_rate"],
                     r["channels"]
                 );
+                if device.as_deref() == Some("system") {
+                    let system = client.get("/input/system").await?;
+                    println!("{}", system["guidance"].as_str().unwrap_or_default());
+                }
             }
 
             TransportCommands::Seek { frames } => {
@@ -590,6 +598,18 @@ async fn main() -> Result<()> {
             InputCommands::Status => {
                 let status = client.get("/input/status").await?;
                 println!("{}", serde_json::to_string_pretty(&status)?);
+            }
+
+            InputCommands::System => {
+                let system = client.get("/input/system").await?;
+                let answer = match system["device"].as_str() {
+                    Some(device) => format!("Available, through “{device}”."),
+                    None => "Not available.".into(),
+                };
+                println!(
+                    "{answer}\n{}",
+                    system["guidance"].as_str().unwrap_or_default()
+                );
             }
         },
 

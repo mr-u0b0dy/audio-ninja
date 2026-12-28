@@ -44,6 +44,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use thiserror::Error;
 
+#[cfg(all(target_os = "macos", feature = "audio-backends"))]
+pub(crate) use bluetooth::aggregate_devices;
 pub use codec::{CodecStatus, SinkCodec};
 pub use local::{
     output_settings, set_output_settings, LocalOutput, OutputSettings, OutputUse,

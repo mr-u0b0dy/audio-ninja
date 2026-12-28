@@ -1690,6 +1690,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/input/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether what the computer plays can be captured, and how
+         * @description To play it, call /transport/load-input with the device `system`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How it is captured on the daemon's computer, and what is left to do */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemAudio"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/output/devices": {
         parameters: {
             query?: never;
@@ -1867,7 +1906,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Play a live input (line in, or system audio through a loopback or monitor device) */
+        /** Play a live input (line in, a microphone, or what the computer plays) */
         post: {
             parameters: {
                 query?: never;
@@ -1879,7 +1918,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description An id from /input/devices (input_N) or a device name; otherwise the selected input, else the default
+                         * @description An id from /input/devices (input_N) or a device name, or `system` for what the
+                         *     computer plays (see /input/system); otherwise the selected input, else the
+                         *     default
                          * @example input_1
                          */
                         device?: string;
@@ -1913,7 +1954,10 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Unknown device, or it cannot record at the rate */
+                /**
+                 * @description Unknown device, it cannot record at the rate, or Audio Ninja plays on the output it
+                 *     would capture
+                 */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5919,6 +5963,23 @@ export interface components {
             max_channels: number;
             /** @example true */
             available: boolean;
+        };
+        SystemAudio: {
+            available: boolean;
+            /**
+             * @description virtual_output: an output of Audio Ninja's own, there while it is captured (Linux).
+             *     loopback: what the default output plays, which plays on (Windows).
+             *     virtual_device: a virtual device that is installed, such as BlackHole (macOS)
+             * @enum {string|null}
+             */
+            method: "virtual_output" | "loopback" | "virtual_device" | null;
+            /**
+             * @description The output that is captured
+             * @example Audio Ninja
+             */
+            device: string | null;
+            /** @description What is left for the user to do, or why it is not available, to show as it is */
+            guidance: string;
         };
         OutputDeviceInfo: {
             /** @example output_0 */

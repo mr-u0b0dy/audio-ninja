@@ -107,12 +107,36 @@ describe('capture', () => {
   it('plays the input that is chosen', async () => {
     daemon.inputs = [{ ...mic, id: 'Line In (line-in)' }, mic];
     await open();
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Capture' }), 'USB Mic');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Input' }), 'USB Mic');
     await user.click(button('Play this input'));
     expect(daemon.bodies['POST /transport/load-input']).toEqual([{ device: 'USB Mic' }]);
     await waitFor(() => {
       expect(daemon.requests).toContain('POST /transport/play');
     });
+  });
+
+  it('plays what the computer plays, and says what is left to do', async () => {
+    daemon.system = {
+      available: true,
+      method: 'virtual_output',
+      device: 'Audio Ninja',
+      guidance: 'Choose “Audio Ninja” in the sound settings.',
+    };
+    await open();
+    await user.click(await screen.findByRole('button', { name: 'Play the computer’s sound' }));
+    expect(screen.getByText('Choose “Audio Ninja” in the sound settings.')).toBeInTheDocument();
+    expect(daemon.bodies['POST /transport/load-input']).toEqual([{ device: 'system' }]);
+    await waitFor(() => {
+      expect(daemon.requests).toContain('POST /transport/play');
+    });
+  });
+
+  it('says why it can’t play what the computer plays', async () => {
+    await open();
+    expect(await screen.findByText('This needs PipeWire or PulseAudio.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Play the computer’s sound' }),
+    ).not.toBeInTheDocument();
   });
 
   it('says when there is none, and whose inputs they are', async () => {

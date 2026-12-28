@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of pulling the others' level down. Measuring takes longer: about 90 s for 5.1, or 40 s with
   `--repeats 1`. New in `GET /calibration/status`: `step`, `sweep`, `mic`, `request`, `louder_db`, and
   `bands` and `sweeps_used` per result. Tested in simulation only, not in a real room.
+- **The computer's own sound (roadmap D1)**: "Play the computer's sound" in Sources, or
+  `audio-ninja transport load-input --device system`, plays whatever the computer plays. On Linux
+  (PipeWire or PulseAudio) an output called "Audio Ninja" appears in the sound settings while it plays,
+  and what is sent there plays only through Audio Ninja; the "Monitor of …" inputs of other outputs are
+  listed now too. On Windows it captures the default output. On macOS it finds a virtual device such
+  as BlackHole, or says what to install. Audio Ninja never captures what it plays itself: its own
+  streams are kept off its output, and elsewhere it refuses to play on the output it captures. New
+  `GET /api/v1/input/system` and `audio-ninja input system`. Why a live input ended now shows as the
+  player's last problem in Health, and the daemon ends cleanly on Ctrl+C and on a request from the system.
+  Tested on Linux in simulation and with virtual outputs only; never run on Windows or macOS.
 - **Licence audit (roadmap A6)**: CI checks that every crate and npm package has a licence that fits an
   Apache-2.0 program (`make licences`, `deny.toml`), and release archives now carry `LICENSE`, `NOTICE` and
   `THIRD-PARTY-LICENSES.txt` with every licence text. `NOTICE` gained the app's font, the loudness meter's

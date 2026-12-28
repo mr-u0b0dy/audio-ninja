@@ -11,7 +11,8 @@ Audio Ninja is a wireless immersive audio platform that plays IAMF, the open for
 
 ## Highlights
 - Daemon exposes a REST API on port 8080; the app (on the desktop and in the browser) and the CLI are thin clients
-- Real-time playback engine: WAV/FLAC files or a live input (line-in, loopback), played to
+- Real-time playback engine: WAV/FLAC files or a live input (line-in, or what the
+  computer itself plays), played to
   local audio devices (cpal) and network speakers at the same time, kept in sync by one
   clock with per-output drift following
 - Network speakers: the bundled `audio-ninja-speaker` receiver (RTP), Snapcast clients,

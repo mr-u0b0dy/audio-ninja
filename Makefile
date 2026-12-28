@@ -152,13 +152,7 @@ run-gui: ui
 	cargo run -p audio-ninja-gui --release --features custom-protocol
 
 # Starts Vite (tauri.conf.json beforeDevCommand) and opens the app on it.
-run-g# Needs cargo-deny and cargo-about (CONTRIBUTING.md, "Licences").
-licences: ui-deps
-	cargo deny check licenses bans sources
-	cd $(UI_DIR) && npm run licenses
-	scripts/third-party-licenses.sh
-
-ui-dev: ui-deps
+run-gui-dev: ui-deps
 	cd crates/gui && npx -y @tauri-apps/cli@2 dev
 
 run-cli:

@@ -22,6 +22,7 @@ use audio_ninja::meter::DBFS_FLOOR;
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkCodec;
 use audio_ninja::spatial::auto_channels;
+use audio_ninja::system_audio::{self, SystemAudio};
 use audio_ninja::{Position3, SpeakerDescriptor, SpeakerKind, SpeakerLayout, SpeakerRole};
 use tracing::warn;
 
@@ -901,13 +902,20 @@ pub struct LoadFileRequest {
 
 #[derive(Deserialize, Default)]
 pub struct LoadInputRequest {
-    /// An id from `GET /input/devices` or a device name; otherwise the
-    /// source chosen with `POST /input/select`, else the default input.
+    /// An id from `GET /input/devices` or a device name, or `system` for
+    /// what the computer plays; otherwise the source chosen with
+    /// `POST /input/select`, else the default input.
     #[serde(default)]
     pub device: Option<String>,
     #[serde(default)]
     pub sample_rate: Option<u32>,
 }
+
+/// Rates tried for a live input when none is asked for.
+const LIVE_RATES: [u32; 2] = [48_000, 44_100];
+/// More of them for what the computer plays: Windows captures an output only at
+/// the rate it runs at.
+const SYSTEM_RATES: [u32; 5] = [48_000, 44_100, 96_000, 192_000, 88_200];
 
 /// Latency a live input keeps, before the sinks' own.
 const LIVE_TARGET_MS: u32 = 30;
@@ -936,10 +944,13 @@ pub struct SeekRequest {
 pub async fn list_input_devices(State(state): State<AppState>) -> Json<Vec<InputDeviceInfo>> {
     let mut engine = state.engine.write().await;
     if let Ok(devices) = engine.enumerate_input_devices() {
+        let system = engine.input_manager.get_loopback_devices();
+        let system = system.iter().any(|d| d.available);
         let infos: Vec<InputDeviceInfo> = devices
             .iter()
             .map(|d| {
                 let parts: Vec<&str> = d.split(" (").collect();
+                let is_system = parts[0] == system_audio::DEVICE_NAME;
                 InputDeviceInfo {
                     id: d.clone(),
                     name: parts.first().map(|s| s.to_string()).unwrap_or_default(),
@@ -948,7 +959,7 @@ pub async fn list_input_devices(State(state): State<AppState>) -> Json<Vec<Input
                         .map(|s| s.trim_end_matches(')').to_string())
                         .unwrap_or_default(),
                     max_channels: 2,
-                    available: true,
+                    available: !is_system || system,
                 }
             })
             .collect();
@@ -1089,7 +1100,8 @@ pub async fn load_live_input(
     let device = req.device.or(selected);
     let rates: Vec<u32> = match req.sample_rate {
         Some(r) => vec![r],
-        None => vec![48_000, 44_100],
+        None if device.as_deref().is_some_and(system_audio::is_system) => SYSTEM_RATES.to_vec(),
+        None => LIVE_RATES.to_vec(),
     };
     let result = tokio::task::spawn_blocking(move || {
         let mut last = String::new();
@@ -1143,6 +1155,15 @@ pub async fn set_transport_mode(
         "success": true,
         "mode": format!("{:?}", mode),
     })))
+}
+
+/// GET /api/v1/input/system - Whether what the computer plays can be captured,
+/// and what the user has to do for it
+pub async fn system_audio_status() -> Result<Json<SystemAudio>, ApiError> {
+    tokio::task::spawn_blocking(system_audio::status)
+        .await
+        .map(Json)
+        .map_err(|e| error_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 /// GET /api/v1/input/status - Get current input status
