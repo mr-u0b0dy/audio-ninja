@@ -62,7 +62,7 @@ export function Capture({ act }: { act: Action }) {
       ) : names.length > 0 ? (
         <>
           <div className="sources__field">
-            <label htmlFor={id}>Or an input</label>
+            <label htmlFor={id}>Input</label>
             <select
               id={id}
               value={device}

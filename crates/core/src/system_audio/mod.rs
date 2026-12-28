@@ -12,7 +12,7 @@
 //!
 //! Audio Ninja must not capture what it plays itself, or the sound goes
 //! round in circles. On Linux its own streams are kept off the captured
-//! output ([`pulse`]); elsewhere the input says which output it captures
+//! output (`pulse`); elsewhere the input says which output it captures
 //! ([`LiveInput::captures`]) and the engine refuses to play there.
 
 use serde::Serialize;

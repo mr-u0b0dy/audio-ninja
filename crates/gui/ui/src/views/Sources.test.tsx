@@ -107,10 +107,7 @@ describe('capture', () => {
   it('plays the input that is chosen', async () => {
     daemon.inputs = [{ ...mic, id: 'Line In (line-in)' }, mic];
     await open();
-    await user.selectOptions(
-      await screen.findByRole('combobox', { name: 'Or an input' }),
-      'USB Mic',
-    );
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Input' }), 'USB Mic');
     await user.click(button('Play this input'));
     expect(daemon.bodies['POST /transport/load-input']).toEqual([{ device: 'USB Mic' }]);
     await waitFor(() => {
