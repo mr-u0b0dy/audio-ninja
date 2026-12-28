@@ -36,6 +36,7 @@ export function Review({
   );
   const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
   const shown = results.find((r) => r.speaker_id === selected);
+  const repeats = status.request?.repeats ?? 1;
   const automatic = source?.speakers.routing_mode === 'auto';
 
   /*
@@ -121,6 +122,9 @@ export function Review({
               {shown.snr_db === null
                 ? null
                 : ` The tone stood ${formatNumber(shown.snr_db, 0)} dB above the noise.`}
+              {shown.sweeps_used < repeats
+                ? ` ${shown.sweeps_used} of its ${repeats} tones were used: a sudden noise spoiled the rest.`
+                : null}
             </p>
           </section>
         ) : null}

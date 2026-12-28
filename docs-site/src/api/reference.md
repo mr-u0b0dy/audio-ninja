@@ -777,17 +777,17 @@ is no cover, or once another one plays.
 
 ### Calibration
 
-Put a measurement microphone at the listening position, at ear height, pointing up. Calibration
-plays a log sweep on each speaker in turn, then on the first speaker again, while it records. The
-second sweep on the first speaker shows how far the microphone's clock drifts from the outputs',
-and that drift is removed. The routes' trim, delay and EQ are bypassed while measuring, so the
+Put a measurement microphone at the listening position, at ear height, pointing up. For each speaker
+in turn, calibration listens to the room for 2 s and plays a log sweep a few times, then plays the
+first speaker once more, while it records. The repeated sweeps show how far the microphone's clock
+drifts from the outputs', and that drift is removed. The routes' trim, delay and EQ are bypassed while measuring, so the
 bare speakers are measured.
 
 #### `POST /calibration/start`
 Starts measuring in the background. Every field is optional:
 
 ```json
-{ "speakers": ["FL", "FR", "C", "LFE"], "input_device": "input_0", "sweep_seconds": 3, "level_db": -12 }
+{ "speakers": ["FL", "FR", "C", "LFE"], "input_device": "input_0", "sweep_seconds": 3, "level_db": -12, "repeats": 3 }
 ```
 
 | Field | Values |
@@ -796,10 +796,11 @@ Starts measuring in the background. Every field is optional:
 | `input_device` | An id from `GET /input/devices` (`input_N`) or a device name; the default input otherwise. It must record at the outputs' sample rate |
 | `sweep_seconds` | 1–10, default 3. Longer sweeps lift quiet speakers further out of the noise |
 | `level_db` | −40 to −3 dBFS, default −12 |
+| `repeats` | 1–5, default 3: sweeps of each speaker, to average. From 3 on, one spoiled by a sudden noise is left out |
 
 **Response:** `202 Accepted` with the status. `409` if there is no layout, playback is running,
-or a calibration is already running. `400` for an unknown or repeated speaker or a value out of
-range.
+or a calibration is already running. `400` for an unknown or repeated speaker, a value out of
+range, or a run of more than 10 minutes.
 
 #### `GET /calibration/status`
 
@@ -809,9 +810,14 @@ range.
   "running": false,
   "progress": 1.0,
   "current_speaker": null,
+  "step": null,
+  "sweep": null,
+  "mic": null,
+  "request": { "speakers": ["FL", "FR"], "sweep_seconds": 3.0, "level_db": -12.0, "repeats": 3 },
   "speakers": ["FL", "FR"],
   "sample_rate": 48000,
   "error": null,
+  "louder_db": null,
   "warnings": [],
   "drift_ppm": 0.4,
   "measurements": 2,
@@ -822,6 +828,8 @@ range.
       "delay_ms": 2.5, "trim_db": -3.0,
       "peq": [{ "freq_hz": 59.9, "gain_db": -7.5, "q": 4.32 }],
       "snr_db": 58.1,
+      "bands": [{ "from_hz": 20.0, "to_hz": 50.0, "snr_db": 31.5 }],
+      "sweeps_used": 3,
       "response": { "freqs": [20.0, 20.6], "db": [-40.1, -39.8] }
     }
   ]
@@ -830,15 +838,27 @@ range.
 
 `state` is `idle`, `measuring`, `analyzing`, `done`, `failed` (see `error`) or `cancelled`.
 
+While it measures:
+- `step` is `noise` (listening to the room before `current_speaker` plays), `sweep` (`sweep` says which
+  one, from 1) or `check` (the first speaker once more).
+- `mic` is what the microphone hears, in dBFS (RMS): `level_db` now, and `noise_db`, the room alone.
+
+`request` is what the run was started with, defaults filled in. When the room is too noisy, the run
+stops after the first speaker that is lost in it, with the reason in `error`. If louder sweeps could
+help, `louder_db` is the level to try: send `request` again with that `level_db`. It is at most 6 dB
+more, never above −3 dBFS, and leaves the microphone 1 dB of headroom.
+
 The results give, for each speaker:
 - `delay_ms` lines it up with the farthest speaker.
 - `trim_db` brings it down to the quietest speaker; it is never a boost.
 - `peq` cuts room peaks between 20 and 500 Hz (20–150 Hz for the LFE). Dips are left alone.
+- `bands` has the signal-to-noise ratio by band: the speaker's level over the most that noise adds to
+  its response there, after averaging. The bands the corrections use need 15 dB.
+- `sweeps_used` counts the sweeps that were averaged. A sudden noise spoiled the others.
 
 `arrival_ms` counts from an arbitrary common origin, so only differences between speakers mean
 anything. `response` is the smoothed frequency response before correction. `warnings` names
-speakers that were barely heard, and a level that changed between the first speaker's two
-sweeps.
+speakers that were barely heard, and a first speaker that sounded different at the end.
 
 #### `POST /calibration/apply`
 Writes `delay_ms`, `trim_db` and `peq` into the measured speakers' routes and saves them. With

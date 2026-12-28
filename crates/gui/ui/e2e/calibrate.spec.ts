@@ -7,16 +7,18 @@ test('measures the speakers with a simulated microphone and applies the result',
   page,
   daemon,
 }) => {
+  test.setTimeout(60_000);
   await daemon.setUp('stereo');
   await plugInMicrophone(page);
   await page.goto('/#/calibrate');
-  await page.getByText('Tone length and level').click();
+  await page.getByText('Tone length, level and repeats').click();
   await page.getByRole('slider', { name: 'Length' }).fill('1');
   await page.getByRole('button', { name: 'Start measuring' }).click();
 
   await expect(page.getByText('Speaker 1 of 2')).toBeVisible();
+  await expect(page.getByRole('meter', { name: 'Microphone' })).toBeVisible();
   expect(await seriousProblems(page), 'while measuring').toEqual([]);
-  await expect(page.getByRole('heading', { name: 'Corrections' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Corrections' })).toBeVisible({ timeout: 40_000 });
 
   // The simulated right speaker is 2 ms farther away and quieter: the left one has to wait for it.
   await expect(page.getByRole('button', { name: /^Front left/ })).toContainText('2.0 ms · −1.9 dB');

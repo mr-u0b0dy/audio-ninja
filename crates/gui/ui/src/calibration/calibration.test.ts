@@ -1,24 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunStatus } from './run';
-import { allPlayed, isStale, microphones, runSeconds, sentence, turnOf } from './run';
+import {
+  allPlayed,
+  duration,
+  isStale,
+  meterShare,
+  microphones,
+  runSeconds,
+  sentence,
+  turnOf,
+} from './run';
 import { PLOT, bandGain, pathOf, responseOf, xOf, yOf } from './response';
 import { result } from '../test/calibration';
 
-const running = (current_speaker: string | null, progress: number, speakers = ['FL', 'FR']) =>
-  ({ current_speaker, progress, speakers }) as RunStatus;
+const running = (
+  current_speaker: string | null,
+  progress: number,
+  step: RunStatus['step'] = current_speaker === null ? null : 'sweep',
+) => ({ current_speaker, progress, step, speakers: ['FL', 'FR'] }) as RunStatus;
 
 describe('whose turn it is', () => {
   it('counts the speakers, and the first one again at the end', () => {
     expect(turnOf(running(null, 0))).toBeNull();
     expect(turnOf(running('FL', 0.1))).toEqual({ index: 0, id: 'FL', again: false });
     expect(turnOf(running('FR', 0.5))).toEqual({ index: 1, id: 'FR', again: false });
-    expect(turnOf(running('FL', 0.7))).toEqual({ index: 2, id: 'FL', again: true });
-  });
-
-  it('knows a lone speaker’s two tones apart', () => {
-    expect(turnOf(running('FL', 0.44, ['FL']))?.again).toBe(false);
-    expect(turnOf(running('FL', 0.46, ['FL']))?.again).toBe(true);
+    expect(turnOf(running('FL', 0.7, 'check'))).toEqual({ index: 2, id: 'FL', again: true });
   });
 
   it('is nobody’s once all have played, before the daemon says so', () => {
@@ -28,9 +35,21 @@ describe('whose turn it is', () => {
     expect(allPlayed({ ...running(null, 0), state: 'analyzing' })).toBe(true);
   });
 
-  it('takes a tone more than there are speakers', () => {
-    expect(runSeconds(6, 3)).toBe(28);
+  it('takes a moment of quiet and the tones for each speaker, and one tone more', () => {
+    expect(runSeconds(6, 3, 1)).toBe(6 * (2 + 4) + 4);
+    expect(runSeconds(2, 3, 3)).toBe(2 * (2 + 3 * 4) + 4);
   });
+
+  it('is told in seconds, and in minutes when it takes that long', () => {
+    expect(duration(46)).toBe('46 seconds');
+    expect(duration(89)).toBe('89 seconds');
+    expect(duration(90)).toBe('2 minutes');
+    expect(duration(200)).toBe('3 minutes');
+  });
+});
+
+it('the microphone’s meter goes from −90 dBFS to full scale', () => {
+  expect([-120, -90, -45, 0, 3].map(meterShare)).toEqual([0, 0, 0.5, 1, 1]);
 });
 
 it('microphones go by the bare name the daemon finds them by', () => {

@@ -14,6 +14,8 @@ export function result(
     trim_db: 0,
     peq: [],
     snr_db: 55,
+    bands: [],
+    sweeps_used: 3,
     response: { freqs: [20, 60, 1000, 20_000], db: [-40, -24, -30, -36] },
     ...part,
   };
@@ -40,7 +42,12 @@ export class MockCalibration {
         progress: 0,
         speakers: request.speakers ?? [],
         current_speaker: request.speakers?.[0] ?? null,
+        step: 'noise',
+        sweep: null,
+        mic: null,
+        request,
         error: null,
+        louder_db: null,
         warnings: [],
         results: [],
         applied: false,
@@ -58,19 +65,30 @@ export class MockCalibration {
     daemon.on('GET /calibration/export', () => ({ text: 'devices:\n' }));
   }
 
-  step(current_speaker: string, progress: number): void {
-    this.daemon.change('calibration', { current_speaker, progress });
+  step(
+    current_speaker: string,
+    progress: number,
+    part: Partial<Schemas['CalibrationStatus']> = { step: 'sweep', sweep: 1 },
+  ): void {
+    this.daemon.change('calibration', { current_speaker, progress, ...part });
   }
 
   finish(results: Schemas['CalibrationResult'][], warnings: string[] = []): void {
     this.end({ state: 'done', progress: 1, sample_rate: 48_000, results, warnings });
   }
 
-  fail(error: string): void {
-    this.end({ state: 'failed', error });
+  fail(error: string, louder_db: number | null = null): void {
+    this.end({ state: 'failed', error, louder_db });
   }
 
   private end(part: Partial<Schemas['CalibrationStatus']>): void {
-    this.daemon.change('calibration', { running: false, current_speaker: null, ...part });
+    this.daemon.change('calibration', {
+      running: false,
+      current_speaker: null,
+      step: null,
+      sweep: null,
+      mic: null,
+      ...part,
+    });
   }
 }
