@@ -1280,7 +1280,9 @@ impl SequenceAnalyzer {
         let mut measurements = Vec::with_capacity(self.heard.len());
         for (i, (h, (id, is_lfe))) in self.heard.iter().zip(&seq.speakers).enumerate() {
             let mut analysis = h.analysis.clone();
-            if h.snr_db.is_some_and(|s| s < 20.0) || analysis.level_db < loudest - 40.0 {
+            // With bands, a speaker lost in the noise didn't get this far.
+            let lost = h.bands.is_empty() && h.snr_db.is_some_and(|s| s < 20.0);
+            if lost || analysis.level_db < loudest - 40.0 {
                 warnings.push(format!(
                     "speaker {id} is barely above the noise; check that it is connected and on"
                 ));

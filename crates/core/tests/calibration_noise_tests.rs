@@ -258,6 +258,7 @@ fn test_steady_noise_is_averaged_out() {
     add(&mut rec, 0, &hiss);
     let result = analyze_sequence(&rec, &seq).unwrap();
     assert_right(&result, &room);
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
 
     // Three sweeps stand 10·log10(3) = 4.8 dB better than one.
     let once = sequence(&room, 1);

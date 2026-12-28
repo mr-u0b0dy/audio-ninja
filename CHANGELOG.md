@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Calibration in noisy rooms (roadmap N3)**: before each speaker, calibration listens to the room for
+  2 s, then plays its sweep 3 times (`repeats`, 1–5) and averages them. A sweep that a sudden noise
+  spoils is left out. When a speaker doesn't stand 15 dB above the noise at the frequencies the
+  corrections use, the run stops there and says why ("Too noisy below 200 Hz. Is a fan or dishwasher
+  running?"), and the app offers to measure up to 6 dB louder, never above the existing −3 dBFS limit. The
+  Calibrate view has a microphone meter with the room's noise. A speaker that is off now stops the run
+  instead of pulling the others' level down. Measuring takes longer: about 90 s for 5.1, or 40 s with
+  `--repeats 1`. New in `GET /calibration/status`: `step`, `sweep`, `mic`, `request`, `louder_db`, and
+  `bands` and `sweeps_used` per result. Tested in simulation only, not in a real room.
 - **Licence audit (roadmap A6)**: CI checks that every crate and npm package has a licence that fits an
   Apache-2.0 program (`make licences`, `deny.toml`), and release archives now carry `LICENSE`, `NOTICE` and
   `THIRD-PARTY-LICENSES.txt` with every licence text. `NOTICE` gained the app's font, the loudness meter's

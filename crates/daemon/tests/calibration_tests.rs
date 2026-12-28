@@ -92,7 +92,7 @@ impl Loopback {
             // Many tones, no two in step, below 180 Hz.
             let t = (from + i) as f32 / SR as f32;
             *m += (0..80)
-                .map(|k| (std::f32::consts::TAU * (20.3 + 2.01 * k as f32) * t + (k * k) as f32))
+                .map(|k| std::f32::consts::TAU * (20.3 + 2.01 * k as f32) * t + (k * k) as f32)
                 .map(f32::sin)
                 .sum::<f32>()
                 * self.rumble;

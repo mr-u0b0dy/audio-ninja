@@ -436,11 +436,16 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     });
     publish_if_changed(hub, sent, Topic::Speakers, speakers.clone(), speakers);
 
-    // Calibration: progress in 1 % steps.
+    // Calibration: progress in 1 % steps, the microphone in 1 dB steps.
     let cal = serde_json::to_value(state.calibration.status()).unwrap_or(Value::Null);
     let mut key = cal.clone();
     if let Some(p) = key.get_mut("progress") {
         *p = json!((p.as_f64().unwrap_or(0.0) * 100.0).round());
+    }
+    for level in ["/mic/level_db", "/mic/noise_db"] {
+        if let Some(v) = key.pointer_mut(level).filter(|v| v.is_number()) {
+            *v = json!(v.as_f64().unwrap_or(0.0).round());
+        }
     }
     publish_if_changed(hub, sent, Topic::Calibration, key, cal);
 

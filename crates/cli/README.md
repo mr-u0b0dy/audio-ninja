@@ -88,6 +88,9 @@ audio-ninja transport status
 # Start calibration
 audio-ninja calibration start
 
+# One sweep per speaker instead of three averaged ones
+audio-ninja calibration start --repeats 1
+
 # Show calibration status
 audio-ninja calibration status
 
