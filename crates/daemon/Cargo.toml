@@ -31,8 +31,8 @@ tracing-subscriber.workspace = true
 clap.workspace = true
 uuid.workspace = true
 rtrb.workspace = true
-toml = "0.8"
-dirs = "6"
+toml = "1.2"
+dirs = "7"
 futures-util = "0.3"
 # D2: HTTP(S) and Icecast streams (load-url, URLs in the play queue).
 reqwest = { workspace = true, features = ["stream"] }
