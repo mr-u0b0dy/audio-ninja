@@ -36,6 +36,7 @@ describe('whose turn it is', () => {
 it('microphones go by the bare name the daemon finds them by', () => {
   const devices = [
     { id: 'System Audio Loopback (loopback)', device_type: 'loopback' },
+    { id: 'Monitor of Speakers (monitor)', device_type: 'monitor' },
     { id: 'UMIK-1 (hw:2,0) (usb-audio)', device_type: 'hw:2,0' },
     { id: 'Built-in Mic (microphone)', device_type: 'microphone' },
     { id: 'Built-in Mic (microphone)', device_type: 'microphone' },

@@ -156,9 +156,19 @@ audio-ninja receivers enable dlna --name "Living room"   # music apps can find i
 audio-ninja receivers enable airplay                     # AirPlay 1 speaker, unencrypted senders only
 audio-ninja receivers enable snapcast --server 192.168.1.5  # play from a Snapcast server
 audio-ninja receivers enable sendspin                   # Sendspin servers, such as Music Assistant
+audio-ninja receivers pair                              # shows a code to type into the Sendspin server
+audio-ninja receivers only-paired on                    # keep Sendspin servers that are not paired out
 audio-ninja receivers list
 audio-ninja receivers policy keep-playing                # or last-wins (default)
 audio-ninja receivers disable dlna
+```
+
+### Sendspin players
+
+```bash
+audio-ninja sendspin list
+audio-ninja sendspin pair Kitchen                       # asks for the code of the player
+audio-ninja sendspin unpair Kitchen
 ```
 
 ### Home Assistant

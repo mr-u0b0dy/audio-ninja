@@ -41,6 +41,7 @@
       "post-layouts-import": "post-layoutsimport",
       "post-transport-load-file": "post-transportload-file",
       "post-transport-load-url": "post-transportload-url",
+      "get-input-system": "get-inputsystem",
       "post-transport-load-input": "post-transportload-input",
       "post-transport-play": "post-transportplay",
       "post-transport-pause": "post-transportpause",
@@ -87,6 +88,13 @@
       "get-cast-device-id-volume-post-cast-device-id-volume": "get-castdevice_idvolume-post-castdevice_idvolume",
       "get-receivers-id": "get-receiversid",
       "post-receivers-id": "post-receiversid",
+      "post-receivers-id-pairing": "post-receiversidpairing",
+      "get-receivers-id-pairing-token": "get-receiversidpairingtoken",
+      "delete-receivers-id-pairing-server": "delete-receiversidpairingserver",
+      "get-sendspin-players": "get-sendspinplayers",
+      "post-sendspin-players-id-pairing": "post-sendspinplayersidpairing",
+      "delete-sendspin-players-id-pairing": "delete-sendspinplayersidpairing",
+      "delete-sendspin-players-id": "delete-sendspinplayersid",
       "using-javascript-fetch": "using-javascriptfetch"
     }
   },
@@ -146,7 +154,7 @@
   "guide/live-input.html": {
     "to": "guide/live-input/",
     "headings": {
-      "the-computer-s-own-audio": "the-computers-own-audio"
+      "the-computer-s-own-audio": "what-the-computer-plays"
     }
   },
   "guide/music-library.html": {

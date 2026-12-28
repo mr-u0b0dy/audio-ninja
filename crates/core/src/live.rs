@@ -143,6 +143,8 @@ pub struct LiveInput {
     /// Writer overruns before the last reset, not counted again.
     overruns_base: u64,
     shared: Arc<Shared>,
+    /// The output device it hears, if any.
+    captures: Option<String>,
     /// Keeps the capture running; dropped with the input.
     _guard: Option<Box<dyn Send>>,
 }
@@ -184,6 +186,7 @@ pub fn channel(name: &str, rate: u32, channels: usize, target_ms: u32) -> (LiveW
             slipped: 0,
             overruns_base: 0,
             shared,
+            captures: None,
             _guard: None,
         },
     )
@@ -202,6 +205,17 @@ impl LiveInput {
     /// Keep `guard` (the capture stream) alive as long as this input.
     pub fn set_guard(&mut self, guard: Box<dyn Send>) {
         self._guard = Some(guard);
+    }
+
+    /// The output device this input hears, by its name: what is played there
+    /// comes back in.
+    pub fn captures(&self) -> Option<&str> {
+        self.captures.as_deref()
+    }
+
+    /// Say that this input hears what `output` plays.
+    pub fn set_captures(&mut self, output: impl Into<String>) {
+        self.captures = Some(output.into());
     }
 
     /// Frames queued before the writer's last flush.

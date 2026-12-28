@@ -81,7 +81,7 @@ move between speakers. In a phone-sized window the plan has no labels.
 |---|---|
 | **Open file** (top right) | Plays files of the device you hold. The first plays now, the others follow it |
 | **Phones and apps** | A switch for each [receiver](receivers.md), [Music Assistant and Snapcast](music-servers.md) included, and who is playing through it. All are off until you turn them on. Ones your build doesn't have say so |
-| **This computer** | Plays a [line in, microphone or "Monitor of …" input](live-input.md) of the computer running Audio Ninja |
+| **This computer** | Plays [everything the computer running Audio Ninja plays](live-input.md#what-the-computer-plays), or one of its inputs: a line in, a microphone |
 | **Internet radio** | Your stations: paste a stream's address and click **Add**. A station's name shows once it has played. The list is kept on this device |
 | **Music library** | The [music folders](music-library.md) on the computer running Audio Ninja, and the files you sent it. Click a track to play it now, or **+** to add it to the end of the queue; a folder has **Play all** and **+** for everything in it |
 | **Queue** | What plays, and what comes next. Click an item to play it, drag its handle to move it, or press the up and down arrow keys on the handle |

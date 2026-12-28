@@ -18,6 +18,7 @@ use tracing::info;
 
 use audio_ninja::ptp::{PtpClock, PtpConfig, PtpMode};
 use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
+use audio_ninja::system_audio;
 
 use audio_ninja_daemon::{
     api,
@@ -26,7 +27,7 @@ use audio_ninja_daemon::{
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
-    queue, receivers, simulated_mic, streams, ui, AppState, OutputKind,
+    queue, receivers, sendspin_players, simulated_mic, streams, ui, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -244,6 +245,13 @@ async fn start_sendspin(
     port: u16,
     key_file: Option<std::path::PathBuf>,
 ) -> Result<Option<sendspin::Advertisement>> {
+    let pairings = key_file
+        .as_ref()
+        .map(|p| p.with_file_name("sendspin-pairings"));
+    let trust = sendspin::trust::TrustStore::open(pairings.clone()).map_err(|e| {
+        let file = pairings.unwrap_or_default();
+        anyhow::anyhow!("Sendspin pairings {}: {e}", file.display())
+    })?;
     let identity = match &key_file {
         Some(path) => sendspin::Identity::load_or_create(path)
             .map_err(|e| anyhow::anyhow!("Sendspin key {}: {e}", path.display()))?,
@@ -257,7 +265,7 @@ async fn start_sendspin(
     let addr: SocketAddr = format!("{}:{}", args.sendspin_bind, port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let name = format!("Audio Ninja on {}", host_name());
-    let server = sendspin::SendspinServer::new(clock, identity, &name);
+    let server = sendspin::SendspinServer::with_trust(clock, identity, &name, Arc::new(trust));
     if sendspin::install(server.clone()).is_err() {
         anyhow::bail!("the Sendspin server is already running");
     }
@@ -350,6 +358,9 @@ async fn main() -> Result<()> {
         .init();
 
     info!("Audio Ninja Daemon starting...");
+    // The "Audio Ninja" output of a daemon that was killed would swallow the
+    // computer's sound.
+    tokio::task::spawn_blocking(system_audio::clean_up);
 
     // Initialize engine state (spawns the audio engine thread)
     info!("Audio output: {:?}", args.output);
@@ -577,6 +588,7 @@ async fn main() -> Result<()> {
         .route("/api/v1/input/devices", get(api::list_input_devices))
         .route("/api/v1/input/select", post(api::select_input_source))
         .route("/api/v1/input/status", get(api::input_status))
+        .route("/api/v1/input/system", get(api::system_audio_status))
         .route("/api/v1/output/devices", get(api::list_output_devices))
         .route("/api/v1/output/select", post(api::select_output_device))
         .route("/api/v1/output/status", get(api::output_status))
@@ -679,6 +691,28 @@ async fn main() -> Result<()> {
             "/api/v1/receivers/{id}",
             get(receivers::get_one).post(receivers::update),
         )
+        .route(
+            "/api/v1/receivers/{id}/pairing",
+            post(receivers::pairing::update),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/token",
+            get(receivers::pairing::token),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/{server}",
+            delete(receivers::pairing::forget),
+        )
+        // Players of the Sendspin server, to pair them
+        .route("/api/v1/sendspin/players", get(sendspin_players::list))
+        .route(
+            "/api/v1/sendspin/players/{id}",
+            delete(sendspin_players::unpair),
+        )
+        .route(
+            "/api/v1/sendspin/players/{id}/pairing",
+            post(sendspin_players::pair).delete(sendspin_players::cancel),
+        )
         // Home Assistant through an MQTT broker (mqtt/)
         .route("/api/v1/mqtt", get(mqtt::get_mqtt).post(mqtt::set_mqtt))
         // Live events (WebSocket)
@@ -704,11 +738,36 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     // The peer address tells the token check who is on this computer,
     // and binds stream tokens to the renderer they were issued for.
-    axum::serve(
+    let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
+    );
+    tokio::select! {
+        ended = server => ended?,
+        () = told_to_stop() => info!("Stopping"),
+    }
+    let _ = tokio::task::spawn_blocking(system_audio::shut_down).await;
+    // Without waiting for connections, or for threads that never end.
+    std::process::exit(0)
+}
 
-    Ok(())
+/// Ctrl+C, or on Unix a request to end from the system.
+async fn told_to_stop() {
+    let interrupted = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut terminated) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                () = interrupted => {}
+                _ = terminated.recv() => {}
+            }
+            return;
+        }
+    }
+    interrupted.await;
 }

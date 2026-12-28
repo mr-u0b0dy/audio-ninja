@@ -177,6 +177,14 @@ impl Source {
         }
     }
 
+    /// The output device a live input hears.
+    fn captures(&self) -> Option<&str> {
+        match self {
+            Source::Live(l) => l.captures(),
+            Source::File(_) | Source::Net(_) => None,
+        }
+    }
+
     /// Why a seek request is refused, for sources that cannot seek.
     fn seek_refusal(&self) -> Option<&'static str> {
         match self {
@@ -843,7 +851,26 @@ impl EngineThread {
         }
         let reopened = self.ensure_outputs_at(&preferred)?;
         self.match_session_rate();
+        self.refuse_feedback(self.session.as_ref().and_then(|s| s.source.captures()))?;
         Ok(reopened)
+    }
+
+    /// An error if an output is the one that the live input hears: the sound
+    /// would come back in, again and again.
+    fn refuse_feedback(&self, captured: Option<&str>) -> Result<(), ControlError> {
+        let (Some(device), Some(o)) = (captured, &self.outputs) else {
+            return Ok(());
+        };
+        if o.ids()
+            .iter()
+            .any(|id| id.strip_prefix("cpal:").unwrap_or(id) == device)
+        {
+            return Err(ControlError::Conflict(format!(
+                "Audio Ninja would play on “{device}”, the output it captures; choose another \
+                 output for it first"
+            )));
+        }
+        Ok(())
     }
 
     /// Make the session's renderer and resampler fit the open outputs, and
@@ -1369,6 +1396,7 @@ impl EngineThread {
         self.snap.state = PlayState::Stopped;
 
         self.ensure_outputs_at(&[media.sample_rate])?;
+        self.refuse_feedback(source.captures())?;
         let o = self.outputs.as_mut().unwrap();
         if !o.flush() {
             warn!("output did not flush in time");
@@ -2029,10 +2057,16 @@ impl EngineThread {
         if let Some(s) = &self.session {
             self.snap.file = s.file.clone();
             self.snap.live = match &s.source {
-                Source::Live(l) => Some(LiveStatus {
-                    device: l.name().to_string(),
-                    stats: l.stats(),
-                }),
+                Source::Live(l) => {
+                    let stats = l.stats();
+                    if stats.error.is_some() {
+                        self.snap.last_error.clone_from(&stats.error);
+                    }
+                    Some(LiveStatus {
+                        device: l.name().to_string(),
+                        stats,
+                    })
+                }
                 Source::File(_) | Source::Net(_) => None,
             };
             self.snap.stream = match &s.source {

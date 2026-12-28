@@ -12,21 +12,29 @@
 //!   [`SERVER_SERVICE`]), or the server connects to players announced as
 //!   [`CLIENT_SERVICE`] ([`SendspinServer::discover_players`]).
 //! - Noise `KKpsk2` with both cipher suites, the server as initiator, keyed
-//!   with the Sentinel PSK only: every session is unpaired. Pairing is not
-//!   implemented, so a player must allow unpaired access.
-//! - Unpaired access is approved by the operator routing a speaker to the
-//!   player (the specification's implied approval). Until then the player
-//!   is connected with no activities.
+//!   with the key of a pairing or else the published Sentinel PSK, and
+//!   changed in the middle of a session when the two pair.
+//! - Pairing with a player's token, dynamic code (six digits) or static
+//!   code ([`SendspinServer::start_pairing`]). QR codes are not scanned.
+//! - A player that is not paired must allow unpaired access. The operator
+//!   approves it by routing a speaker to it (the specification's implied
+//!   approval). Until then a player is connected with no activities.
 //! - The `player@v1` role with PCM or FLAC (16- or 24-bit, mono or stereo)
 //!   at 44.1 or 48 kHz, as the player prefers (FLAC from
 //!   [`crate::flac`]). Other roles are never activated (section 4.1 lets a
 //!   server decline them). Player volume and mute are not sent.
 
+pub mod cpace;
+pub mod pairing;
+pub mod pairs;
+pub mod trust;
+
 use std::collections::{HashMap, VecDeque};
 use std::io;
+use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
-use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -44,12 +52,15 @@ use tracing::{debug, info, warn};
 use super::net::{frames_to_ns, PacedOutput};
 use super::{SinkCapabilities, SinkInfo, SinkKind, SinkShared, SpeakerSink};
 use crate::clock::Clock;
+use pairing::Category;
+use pairs::{Attempt, Method, Methods, Outcome, Progress};
 use proto::Format;
+use trust::{Record, TrustStore};
 
 /// Sink ids of Sendspin players start with this.
 pub const PREFIX: &str = "sendspin:";
 /// The specification commit this implementation follows.
-pub const SPEC_COMMIT: &str = "5240573c2c18e1ae237c17efba6c6552d1f98111";
+pub const SPEC_COMMIT: &str = "ab78a8fbfb7d55c72010c25ccbffebe814371fed";
 /// The port players connect to unless told otherwise.
 pub const DEFAULT_PORT: u16 = 8927;
 /// The WebSocket endpoint.
@@ -342,6 +353,18 @@ pub mod proto {
     }
 }
 
+/// A new file that only its owner can read.
+fn private_file(path: &Path) -> io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
 /// The server's Curve25519 identity; its public key is the `server_id`.
 #[derive(Clone)]
 pub struct Identity {
@@ -383,15 +406,7 @@ impl Identity {
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir)?;
                 }
-                let mut opts = std::fs::OpenOptions::new();
-                opts.write(true).create_new(true);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    opts.mode(0o600);
-                }
-                use std::io::Write;
-                let mut f = opts.open(path)?;
+                let mut f = private_file(path)?;
                 writeln!(
                     f,
                     "{}\n{}",
@@ -422,6 +437,13 @@ enum Cmd {
     },
     /// Drop what was sent: the stream ends.
     Flush,
+    /// Pair, with the token's key if the method is a token.
+    Pair(Method, Option<[u8; 32]>),
+    /// The code the operator typed.
+    Code(String),
+    CancelPairing,
+    /// Give up the pairing, on both sides.
+    Unpair,
 }
 
 /// One counted connection (see [`SendspinServer::take_slot`]).
@@ -486,6 +508,28 @@ struct Player {
     /// Of `SAMPLE_RATES`, those the player lists a producible format at
     /// (known once it has connected).
     rates: Mutex<Vec<u32>>,
+    /// What its hello said of pairing.
+    methods: Mutex<Methods>,
+    unpaired_access: AtomicBool,
+    /// It does not know the pairing that is kept here any more.
+    forgot: AtomicBool,
+    pairing: Mutex<Option<Progress>>,
+}
+
+/// A player, for whoever pairs it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerInfo {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+    pub paired: bool,
+    /// It does not know its pairing any more, and has to be paired again.
+    pub forgot: bool,
+    /// It plays for servers that are not paired, too.
+    pub unpaired_access: bool,
+    pub methods: Methods,
+    /// The pairing under way, or why the last one did not work.
+    pub pairing: Option<Progress>,
 }
 
 impl Player {
@@ -498,7 +542,15 @@ impl Player {
             opens: AtomicUsize::new(0),
             wants_lead_ns: AtomicI64::new(0),
             rates: Mutex::new(Vec::new()),
+            methods: Mutex::default(),
+            unpaired_access: AtomicBool::new(false),
+            forgot: AtomicBool::new(false),
+            pairing: Mutex::default(),
         }
+    }
+
+    fn set_pairing(&self, progress: Option<Progress>) {
+        *lock(&self.pairing) = progress;
     }
 
     fn connected(&self) -> bool {
@@ -577,6 +629,7 @@ pub struct SendspinServer {
     identity: Identity,
     name: String,
     group_id: String,
+    trust: Arc<TrustStore>,
     players: Mutex<HashMap<String, Arc<Player>>>,
     connections: AtomicUsize,
     next_conn: AtomicU64,
@@ -596,8 +649,19 @@ impl SendspinServer {
     fn idle_timeout(&self) -> Duration {
         Duration::from_millis(self.idle_timeout_ms.load(Ordering::Acquire))
     }
-    /// `name` is shown to players (at most 64 bytes are sent).
+    /// `name` is shown to players (at most 64 bytes are sent). Pairings
+    /// are forgotten with the server.
     pub fn new(clock: Arc<dyn Clock>, identity: Identity, name: &str) -> Arc<Self> {
+        Self::with_trust(clock, identity, name, Arc::default())
+    }
+
+    /// Like [`SendspinServer::new`], with the pairings kept in `trust`.
+    pub fn with_trust(
+        clock: Arc<dyn Clock>,
+        identity: Identity,
+        name: &str,
+        trust: Arc<TrustStore>,
+    ) -> Arc<Self> {
         let mut name = name.to_string();
         while name.len() > 64 {
             name.pop();
@@ -607,6 +671,7 @@ impl SendspinServer {
             identity,
             name,
             group_id: proto::b64url(&rand::random::<[u8; 32]>()),
+            trust,
             players: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
             idle_timeout_ms: AtomicU64::new(IDLE_TIMEOUT.as_millis() as u64),
@@ -769,6 +834,125 @@ impl SendspinServer {
         out
     }
 
+    /// The players that are connected, paired or were just tried to be
+    /// paired, by name.
+    pub fn player_infos(&self) -> Vec<PlayerInfo> {
+        let records = self.trust.records();
+        let known: Vec<Arc<Player>> = lock(&self.players)
+            .values()
+            .filter(|p| p.connected() || lock(&p.pairing).is_some())
+            .cloned()
+            .collect();
+        let away = records
+            .iter()
+            .filter(|r| !known.iter().any(|p| p.id == r.id))
+            .map(|r| PlayerInfo {
+                id: r.id.clone(),
+                name: r.name.clone(),
+                connected: false,
+                paired: true,
+                forgot: false,
+                unpaired_access: false,
+                methods: Methods::default(),
+                pairing: None,
+            });
+        let mut out: Vec<PlayerInfo> = known
+            .iter()
+            .map(|p| PlayerInfo {
+                id: p.id.clone(),
+                name: lock(&p.name).clone(),
+                connected: p.connected(),
+                paired: records.iter().any(|r| r.id == p.id),
+                forgot: p.forgot.load(Ordering::Acquire),
+                unpaired_access: p.unpaired_access.load(Ordering::Acquire),
+                methods: *lock(&p.methods),
+                pairing: lock(&p.pairing).clone(),
+            })
+            .chain(away)
+            .collect();
+        out.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+        out
+    }
+
+    /// The player `id`, if it is connected.
+    fn here(&self, id: &str) -> Result<Arc<Player>, String> {
+        lock(&self.players)
+            .get(id)
+            .filter(|p| p.connected())
+            .cloned()
+            .ok_or_else(|| "the player is not connected".to_string())
+    }
+
+    /// Pair with player `id`: with its `token`, or else with a code, which
+    /// [`SendspinServer::enter_code`] gives once the player shows it. How
+    /// it goes is in [`PlayerInfo::pairing`].
+    pub fn start_pairing(&self, id: &str, token: Option<&str>) -> Result<(), String> {
+        let player = self.here(id)?;
+        let methods = *lock(&player.methods);
+        let cmd = match token {
+            Some(token) => {
+                let (key, psk) = pairing::parse_token(token)
+                    .ok_or("that is not a pairing token: it starts with SP:0")?;
+                if proto::b64url(&key) != id {
+                    return Err("that is the token of another player".into());
+                }
+                if !methods.token {
+                    return Err("the player takes no token".into());
+                }
+                Cmd::Pair(Method::Token, Some(psk))
+            }
+            None => {
+                let method = methods
+                    .code()
+                    .ok_or("the player has no code to type: pair it with its token")?;
+                Cmd::Pair(method, None)
+            }
+        };
+        player.set_pairing(Some(Progress::Waiting { message: None }));
+        if !player.send(cmd) {
+            player.set_pairing(None);
+            return Err("the player is busy".into());
+        }
+        Ok(())
+    }
+
+    /// The code that the player shows, or that is printed on it.
+    pub fn enter_code(&self, id: &str, code: &str) -> Result<(), String> {
+        let player = self.here(id)?;
+        {
+            let mut p = lock(&player.pairing);
+            let Some(Progress::EnterCode { digits, .. }) = *p else {
+                return Err("the player asks for no code now".into());
+            };
+            if pairing::clean_code(code, digits).is_none() {
+                return Err(format!("the code has {digits} digits"));
+            }
+            *p = Some(Progress::Checking);
+        }
+        player
+            .send(Cmd::Code(code.to_string()))
+            .then_some(())
+            .ok_or_else(|| "the player is busy".to_string())
+    }
+
+    /// Stop pairing with player `id`, or put away why it did not work.
+    pub fn cancel_pairing(&self, id: &str) {
+        let player = lock(&self.players).get(id).cloned();
+        if let Some(p) = player {
+            p.set_pairing(None);
+            p.send(Cmd::CancelPairing);
+        }
+    }
+
+    /// Give up the pairing with player `id`. Whether there was one.
+    pub fn unpair(&self, id: &str) -> io::Result<bool> {
+        let had = self.trust.remove(id)?;
+        if let Some(p) = lock(&self.players).get(id).filter(|_| had) {
+            p.send(Cmd::Unpair);
+        }
+        Ok(had)
+    }
+
     /// Describe the sink for player `id`, connected or not.
     pub fn probe(&self, id: &str) -> SinkInfo {
         match lock(&self.players).get(id) {
@@ -873,23 +1057,18 @@ impl SendspinServer {
         let mut prologue = init_bytes.clone();
         prologue.extend_from_slice(server_init.as_bytes());
 
-        // Noise KKpsk2, server as initiator, Sentinel PSK.
-        let params = proto::noise_name(init.suite).parse()?;
-        let mut hs = snow::Builder::new(params)
-            .local_private_key(&self.identity.secret)?
-            .remote_public_key(&init.client_key)?
-            .prologue(&prologue)?
-            .psk(2, &proto::SENTINEL_PSK)?
-            .build_initiator()?;
-        let payload = json!({ "psk_id": proto::SENTINEL_PSK_ID, "psk_category": "sn" }).to_string();
-        let mut buf = vec![0u8; proto::MAX_NOISE];
-        let n = hs.write_message(payload.as_bytes(), &mut buf)?;
-        let msg1 = proto::envelope(
-            "noise/handshake",
-            json!({ "data": proto::b64url(&buf[..n]) }),
-        );
+        // Noise KKpsk2, server as initiator, with the pairing's key if
+        // there is one.
+        let record = self.trust.get(&init.client_id);
+        let (mut key, psk) = match &record {
+            Some(r) => (Category::LongTerm, r.psk),
+            None => (Category::Sentinel, proto::SENTINEL_PSK),
+        };
+        let (mut hs, msg1) =
+            self.noise_message_1(init.suite, &init.client_key, &prologue, key, &psk)?;
         ws.send(Message::text(server_init)).await?;
-        ws.send(Message::text(msg1)).await?;
+        ws.send(Message::text(proto::envelope("noise/handshake", msg1)))
+            .await?;
 
         let reply = timeout(next_text(&mut ws)).await?;
         let reply: Value =
@@ -897,15 +1076,20 @@ impl SendspinServer {
         if reply["type"] != "noise/handshake" {
             return Err(protocol("expected noise/handshake"));
         }
-        let data = reply["payload"]["data"]
-            .as_str()
-            .and_then(proto::from_b64url)
-            .ok_or_else(|| protocol("bad noise data"))?;
-        let mut plain = vec![0u8; proto::MAX_NOISE];
-        let n = hs.read_message(&data, &mut plain)?;
-        if &plain[..n] != b"{}" {
-            return Err(protocol("noise message 2 payload is not {}"));
+        match read_message_2(&mut hs, &reply["payload"]) {
+            Ok(()) => {}
+            Err(e) if key == Category::Sentinel => return Err(e),
+            Err(_) => {
+                // A player that does not have the key answers with the
+                // published one. It really is that player, and it has
+                // forgotten the pairing; that alone removes nothing here.
+                hs.set_psk(2, &proto::SENTINEL_PSK)?;
+                read_message_2(&mut hs, &reply["payload"])?;
+                key = Category::Sentinel;
+            }
         }
+        let forgot = record.is_some() && key == Category::Sentinel;
+        let hash = hs.get_handshake_hash().to_vec();
         let mut chan = Channel::new(self.clock.clone(), hs.into_transport_mode()?);
 
         // Encrypted hello exchange.
@@ -934,6 +1118,11 @@ impl SendspinServer {
             .into_iter()
             .filter(|&r| hello.formats.iter().any(|f| proto::producible(f, r)))
             .collect();
+        *lock(&player.methods) = hello.methods;
+        player
+            .unpaired_access
+            .store(hello.unpaired_access, Ordering::Release);
+        player.forgot.store(forgot, Ordering::Release);
         *lock(&player.tx) = Some((conn, tx));
         info!(
             "sendspin player {} ({}) connected",
@@ -941,6 +1130,14 @@ impl SendspinServer {
         );
 
         let mut s = Session {
+            suite: init.suite,
+            client_key: init.client_key,
+            key,
+            pairing_psk: None,
+            hash,
+            forgot,
+            pairing_index: 0,
+            attempt: None,
             hello,
             approved: player.opens.load(Ordering::Acquire) > 0,
             activated: None,
@@ -963,7 +1160,14 @@ impl SendspinServer {
                 *tx = None;
             }
         }
-        if player.opens.load(Ordering::Acquire) == 0 && !player.connected() {
+        if s.attempt.is_some() && !player.connected() {
+            // With a token, this is how the player says that it is wrong.
+            player.set_pairing(Some(Progress::Failed(
+                "the player closed the connection: check the token or the code".into(),
+            )));
+        }
+        let failed = lock(&player.pairing).is_some();
+        if player.opens.load(Ordering::Acquire) == 0 && !player.connected() && !failed {
             lock(&self.players).remove(&player.id);
         }
         info!("sendspin player {} disconnected", s.hello.name);
@@ -1001,6 +1205,10 @@ impl SendspinServer {
                     if quiet >= idle / 3 {
                         ws.send(Message::Ping(Default::default())).await?;
                     }
+                    if s.attempt.as_ref().is_some_and(Attempt::expired) {
+                        self.end_pairing(ws, chan, s, player, None, Some("it took too long"))
+                            .await?;
+                    }
                 }
                 msg = chan.recv(ws) => {
                     let received = self.now_us();
@@ -1022,25 +1230,16 @@ impl SendspinServer {
                             chan.send_json(ws, "server/time", p).await?;
                         }
                         Some("client/state") => {
-                            s.available = payload["available"].as_bool()
-                                .ok_or_else(|| protocol("client/state without available"))?;
-                            if s.activated == Some(true) {
-                                if let Some(p) = payload.get("player") {
-                                    let state = PlayerState::parse(p);
-                                    let wants = state.wanted_lead_ns();
-                                    player.wants_lead_ns.store(wants, Ordering::Release);
-                                    *lock(&player.problem) = (state.min_lead_us() * 1000 + LEAD_MARGIN_NS > MAX_LEAD_NS)
-                                        .then(|| format!(
-                                            "needs {} ms of buffer, more than the {} ms Audio Ninja sends ahead",
-                                            state.min_lead_us() / 1000,
-                                            MAX_LEAD_NS / 1_000_000
-                                        ))
-                                        .or_else(|| s.problem());
-                                    s.player_state = Some(state);
-                                }
-                            }
+                            s.take_state(player, payload)?;
                             if !s.available && s.stream.is_some() {
                                 self.end_stream(ws, chan, s).await?;
+                            }
+                        }
+                        Some(kind) if pairs::is_pairing(kind) => {
+                            if let Some(reason) =
+                                self.on_pairing(ws, chan, s, player, kind, payload).await?
+                            {
+                                return Ok(Some(reason));
                             }
                         }
                         Some("client/goodbye") => return Ok(goodbye_reason(&v)),
@@ -1057,6 +1256,37 @@ impl SendspinServer {
                             *lock(&player.problem) = s.problem();
                             self.activate(ws, chan, s).await?;
                         }
+                        Cmd::Pair(method, psk) => {
+                            if let Some(reason) =
+                                self.begin_pairing(ws, chan, s, player, method, psk).await?
+                            {
+                                return Ok(Some(reason));
+                            }
+                        }
+                        Cmd::Code(code) => self.on_code(ws, chan, s, player, &code).await?,
+                        Cmd::CancelPairing => {
+                            if s.attempt.is_some() {
+                                self.end_pairing(ws, chan, s, player, Some("user_cancelled"), None)
+                                    .await?;
+                            }
+                        }
+                        Cmd::Unpair => {
+                            if s.key == Category::LongTerm {
+                                // The player says goodbye.
+                                if s.stream.is_some() {
+                                    self.end_stream(ws, chan, s).await?;
+                                }
+                                chan.send_json(ws, "server/unpair", json!({})).await?;
+                                s.key = Category::Sentinel;
+                                s.activated = Some(false);
+                                s.forgot = true;
+                            } else {
+                                s.forgot = false;
+                                player.forgot.store(false, Ordering::Release);
+                                *lock(&player.problem) = s.problem();
+                                self.activate(ws, chan, s).await?;
+                            }
+                        }
                         Cmd::Flush => {
                             if s.stream.is_some() {
                                 self.end_stream(ws, chan, s).await?;
@@ -1071,6 +1301,29 @@ impl SendspinServer {
         }
     }
 
+    /// The server's first handshake message for `psk`, as the payload of a
+    /// `noise/handshake` message.
+    fn noise_message_1(
+        &self,
+        suite: &str,
+        client_key: &[u8; 32],
+        prologue: &[u8],
+        key: Category,
+        psk: &[u8; 32],
+    ) -> Result<(snow::HandshakeState, Value), SessionError> {
+        let mut hs = snow::Builder::new(proto::noise_name(suite).parse()?)
+            .local_private_key(&self.identity.secret)?
+            .remote_public_key(client_key)?
+            .prologue(prologue)?
+            .psk(2, psk)?
+            .build_initiator()?;
+        let payload =
+            json!({ "psk_id": proto::psk_id(psk), "psk_category": key.code() }).to_string();
+        let mut buf = vec![0u8; proto::MAX_NOISE];
+        let n = hs.write_message(payload.as_bytes(), &mut buf)?;
+        Ok((hs, json!({ "data": proto::b64url(&buf[..n]) })))
+    }
+
     /// Send `server/activate` if the activation should change.
     async fn activate<S>(
         &self,
@@ -1081,24 +1334,260 @@ impl SendspinServer {
     where
         S: AsyncRead + AsyncWrite + Unpin,
     {
-        let want = s.can_play();
-        if s.activated == Some(want) {
+        if s.activated == Some(s.can_play()) {
             return Ok(());
         }
+        self.send_activate(ws, chan, s, None).await
+    }
+
+    /// Send `server/activate`: to play if the player may, and to pair by
+    /// `pairing`.
+    async fn send_activate<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        pairing: Option<Method>,
+    ) -> Result<(), SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        let want = s.can_play();
         if !want && s.stream.is_some() {
             self.end_stream(ws, chan, s).await?;
         }
-        let p = if want {
-            json!({ "activities": ["playback"], "active_roles": ["player@v1"] })
-        } else {
-            json!({ "activities": [], "active_roles": [] })
-        };
+        let mut activities = Vec::new();
+        if want {
+            activities.push("playback");
+        }
+        if pairing.is_some() {
+            activities.push("pairing");
+        }
+        let roles: &[&str] = if want { &["player@v1"] } else { &[] };
+        let mut p = json!({ "activities": activities, "active_roles": roles });
+        if let Some(method) = pairing {
+            p["pairing"] = method.activation();
+            s.pairing_index += 1;
+        }
         chan.send_json(ws, "server/activate", p).await?;
         if !want {
             s.player_state = None;
         }
         s.activated = Some(want);
         Ok(())
+    }
+
+    /// Change the session's keys to those of `psk`. The caller sends
+    /// `server/activate` next. Returns the player's goodbye, if it leaves
+    /// instead.
+    async fn rekey<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        player: &Player,
+        key: Category,
+        psk: &[u8; 32],
+    ) -> Result<Option<String>, SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        let old = std::mem::replace(&mut s.key, key);
+        let keeps = s.can_play();
+        if !keeps && s.stream.is_some() {
+            self.end_stream(ws, chan, s).await?;
+        }
+        let (mut hs, msg1) = self.noise_message_1(s.suite, &s.client_key, &s.hash, key, psk)?;
+        s.key = old;
+        chan.send_json(ws, "noise/handshake", msg1).await?;
+        loop {
+            let (kind, body) = timeout(chan.recv(ws)).await?;
+            if kind != proto::MSG_JSON {
+                continue;
+            }
+            let v: Value = serde_json::from_slice(&body).map_err(|_| protocol("bad JSON"))?;
+            match v["type"].as_str() {
+                Some("noise/handshake") => {
+                    read_message_2(&mut hs, &v["payload"])?;
+                    break;
+                }
+                Some("client/goodbye") => {
+                    return Ok(Some(goodbye_reason(&v).unwrap_or_default()));
+                }
+                Some("client/state") => s.take_state(player, &v["payload"])?,
+                // The player asks again for the time. The rest is of what
+                // the new keys end.
+                _ => {}
+            }
+        }
+        s.hash = hs.get_handshake_hash().to_vec();
+        chan.noise = hs.into_transport_mode()?;
+        s.key = key;
+        s.pairing_psk = (key == Category::Pairing).then_some(*psk);
+        s.pairing_index = 0;
+        Ok(None)
+    }
+
+    /// The operator pairs the player.
+    async fn begin_pairing<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        player: &Player,
+        method: Method,
+        psk: Option<[u8; 32]>,
+    ) -> Result<Option<String>, SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        // From here on, an end of the connection is a pairing that failed.
+        s.attempt = Some(Attempt::new(method));
+        let (key, psk) = match psk {
+            Some(psk) => (Category::Pairing, psk),
+            None => (Category::Sentinel, proto::SENTINEL_PSK),
+        };
+        if key != s.key || key == Category::Pairing {
+            if let Some(bye) = self.rekey(ws, chan, s, player, key, &psk).await? {
+                return Ok(Some(bye));
+            }
+        }
+        self.send_activate(ws, chan, s, Some(method)).await?;
+        Ok(None)
+    }
+
+    /// The operator typed a code.
+    async fn on_code<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        player: &Player,
+        code: &str,
+    ) -> Result<(), SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        let Some(mut attempt) = s.attempt.take() else {
+            return Ok(());
+        };
+        let entered = attempt.enter(&s.pairing_link(), code);
+        player.set_pairing(Some(attempt.progress(None)));
+        s.attempt = Some(attempt);
+        if let Some(Ok(Outcome::Go(Some((kind, p))))) = entered {
+            chan.send_json(ws, kind, p).await?;
+        }
+        Ok(())
+    }
+
+    /// A pairing message from the player. Returns its goodbye, if it
+    /// leaves.
+    async fn on_pairing<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        player: &Player,
+        kind: &str,
+        p: &Value,
+    ) -> Result<Option<String>, SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        // What comes after the end of an attempt was sent before the
+        // player knew.
+        let Some(mut attempt) = s.attempt.take() else {
+            return Ok(None);
+        };
+        if !pairs::is_current(s.pairing_index, attempt.begun(), kind, p).map_err(protocol)? {
+            s.attempt = Some(attempt);
+            return Ok(None);
+        }
+        let outcome = attempt.on_message(&s.pairing_link(), kind, p);
+        match outcome {
+            Outcome::Go(message) => {
+                let says = (kind == "client/pair-pending")
+                    .then(|| p["message"].as_str().map(|m| plain_text(m, 200)))
+                    .flatten();
+                player.set_pairing(Some(attempt.progress(says)));
+                s.attempt = Some(attempt);
+                if let Some((kind, p)) = message {
+                    chan.send_json(ws, kind, p).await?;
+                }
+            }
+            Outcome::Over(tell, why) => {
+                self.end_pairing(ws, chan, s, player, tell, Some(&why))
+                    .await?;
+            }
+            Outcome::Broken(why) => {
+                s.attempt = Some(attempt);
+                return Err(protocol(why));
+            }
+            Outcome::Paired(psk) => {
+                let record = Record {
+                    id: player.id.clone(),
+                    name: s.hello.name.clone(),
+                    psk,
+                };
+                let connected: Vec<String> = lock(&self.players)
+                    .values()
+                    .filter(|p| p.connected())
+                    .map(|p| p.id.clone())
+                    .collect();
+                if let Err(e) = self.trust.put(record, &connected) {
+                    warn!("cannot keep the pairing with {}: {e}", s.hello.name);
+                    let why = format!("the pairing could not be saved: {e}");
+                    self.end_pairing(ws, chan, s, player, None, Some(&why))
+                        .await?;
+                    return Ok(None);
+                }
+                info!("sendspin player {} is paired", s.hello.name);
+                chan.send_json(ws, "server/pair-finalize", json!({}))
+                    .await?;
+                s.forgot = false;
+                player.forgot.store(false, Ordering::Release);
+                player.set_pairing(None);
+                if let Some(bye) = self
+                    .rekey(ws, chan, s, player, Category::LongTerm, &psk)
+                    .await?
+                {
+                    return Ok(Some(bye));
+                }
+                *lock(&player.problem) = s.problem();
+                self.send_activate(ws, chan, s, None).await?;
+            }
+        }
+        Ok(None)
+    }
+
+    /// The attempt is over without a pairing. `tell` is the reason for the
+    /// player, if it does not know; `why` for the operator.
+    async fn end_pairing<S>(
+        &self,
+        ws: &mut WebSocketStream<S>,
+        chan: &mut Channel,
+        s: &mut Session,
+        player: &Player,
+        tell: Option<&str>,
+        why: Option<&str>,
+    ) -> Result<(), SessionError>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        s.attempt = None;
+        player.set_pairing(why.map(|w| Progress::Failed(w.to_string())));
+        if let Some(reason) = tell {
+            chan.send_json(ws, "pair/abort", json!({ "reason": reason }))
+                .await?;
+        }
+        // Back to an older pairing, if there is one that the player knows.
+        let older = self.trust.get(&player.id).filter(|_| !s.forgot);
+        if let Some(r) = older.filter(|_| s.key != Category::LongTerm) {
+            // Nothing is lost if it leaves instead: it comes back.
+            self.rekey(ws, chan, s, player, Category::LongTerm, &r.psk)
+                .await?;
+        }
+        self.send_activate(ws, chan, s, None).await
     }
 
     fn group_update(&self, playing: bool) -> Value {
@@ -1240,6 +1729,26 @@ impl SendspinServer {
     }
 }
 
+/// Take in the player's handshake message.
+fn read_message_2(hs: &mut snow::HandshakeState, payload: &Value) -> Result<(), SessionError> {
+    let data = payload["data"]
+        .as_str()
+        .and_then(proto::from_b64url)
+        .ok_or_else(|| protocol("bad noise data"))?;
+    let mut plain = vec![0u8; proto::MAX_NOISE];
+    let n = hs.read_message(&data, &mut plain)?;
+    if &plain[..n] != b"{}" {
+        return Err(protocol("noise message 2 payload is not {}"));
+    }
+    Ok(())
+}
+
+/// What a player wrote, for people: no control characters, and at most
+/// `max` characters.
+fn plain_text(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
 /// Decrypted, reassembled messages over a WebSocket.
 pub(crate) struct Channel {
     clock: Arc<dyn Clock>,
@@ -1333,6 +1842,7 @@ struct Hello {
     formats: Vec<Format>,
     buffer_capacity: u64,
     unpaired_access: bool,
+    methods: Methods,
 }
 
 impl Hello {
@@ -1340,13 +1850,7 @@ impl Hello {
         let name = p["name"]
             .as_str()
             .ok_or_else(|| protocol("client/hello without name"))?;
-        let name: String = name
-            .chars()
-            .filter(|c| !c.is_control())
-            .collect::<String>()
-            .chars()
-            .take(64)
-            .collect();
+        let name = plain_text(name, 64);
         let roles: Vec<&str> = p["supported_roles"]
             .as_array()
             .ok_or_else(|| protocol("client/hello without supported_roles"))?
@@ -1369,6 +1873,7 @@ impl Hello {
             formats,
             buffer_capacity: support["buffer_capacity"].as_u64().unwrap_or(0),
             unpaired_access: p["unpaired_access"]["enabled"].as_bool().unwrap_or(false),
+            methods: Methods::parse(&p["supported_pair_methods"]),
         })
     }
 }
@@ -1407,6 +1912,18 @@ impl PlayerState {
 }
 
 struct Session {
+    suite: &'static str,
+    client_key: [u8; 32],
+    /// What the session's key is.
+    key: Category,
+    pairing_psk: Option<[u8; 32]>,
+    /// The handshake hash.
+    hash: Vec<u8>,
+    /// The player does not know the pairing that is kept here.
+    forgot: bool,
+    /// Pairing activations since the last handshake.
+    pairing_index: u32,
+    attempt: Option<Attempt>,
     hello: Hello,
     approved: bool,
     /// What the last `server/activate` declared (playback or not).
@@ -1424,7 +1941,46 @@ struct Session {
 
 impl Session {
     fn can_play(&self) -> bool {
-        self.approved && self.hello.unpaired_access && self.hello.player && self.has_format()
+        self.approved && self.may_play() && self.hello.player && self.has_format()
+    }
+
+    /// Whether the player lets this session play.
+    fn may_play(&self) -> bool {
+        self.key == Category::LongTerm || self.hello.unpaired_access && !self.forgot
+    }
+
+    fn pairing_link(&self) -> pairs::Link<'_> {
+        pairs::Link {
+            suite: self.suite,
+            hash: &self.hash,
+            index: self.pairing_index,
+            pairing_psk: self.pairing_psk,
+        }
+    }
+
+    /// Take in a `client/state`.
+    fn take_state(&mut self, player: &Player, p: &Value) -> Result<(), SessionError> {
+        self.available = p["available"]
+            .as_bool()
+            .ok_or_else(|| protocol("client/state without available"))?;
+        if self.activated != Some(true) || !p["player"].is_object() {
+            return Ok(());
+        }
+        let state = PlayerState::parse(&p["player"]);
+        player
+            .wants_lead_ns
+            .store(state.wanted_lead_ns(), Ordering::Release);
+        *lock(&player.problem) = (state.min_lead_us() * 1000 + LEAD_MARGIN_NS > MAX_LEAD_NS)
+            .then(|| {
+                format!(
+                    "needs {} ms of buffer, more than the {} ms Audio Ninja sends ahead",
+                    state.min_lead_us() / 1000,
+                    MAX_LEAD_NS / 1_000_000
+                )
+            })
+            .or_else(|| self.problem());
+        self.player_state = Some(state);
+        Ok(())
     }
 
     /// Whether the player lists any format the server produces, at any
@@ -1441,8 +1997,10 @@ impl Session {
             Some("not a player".into())
         } else if !self.has_format() {
             Some("lists no format Audio Ninja produces (PCM or FLAC, 44.1 or 48 kHz)".into())
-        } else if self.approved && !self.hello.unpaired_access {
-            Some("needs pairing, which Audio Ninja does not support yet".into())
+        } else if self.forgot {
+            Some("needs pairing again".into())
+        } else if !self.may_play() {
+            Some("needs pairing".into())
         } else {
             None
         }

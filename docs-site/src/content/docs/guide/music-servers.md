@@ -15,8 +15,9 @@ This is the other direction from [Snapcast speakers](snapcast.md) and
 
 :::tip[Tested in simulation / loopback only]
 Snapcast is tested with the stock snapserver 0.27.0 on one computer. Its PCM and FLAC (16 and
-24-bit) arrived bit for bit. Sendspin is tested with Audio Ninja's own server and with a test
-server written from the specification. **Music Assistant itself has not been tried yet**, and
+24-bit) arrived bit for bit. Sendspin is tested with Audio Ninja's own server, with a test
+server written from the specification, and with aiosendspin 14.0.2, the library that Music Assistant
+uses: pairing and playing. **The Music Assistant app itself has not been tried yet**, and
 neither have real speakers in step with others in the house.
 :::
 
@@ -31,13 +32,38 @@ audio-ninja receivers enable sendspin --name "Living room"
 The server should then list "Living room" as a player. The player listens on TCP port 8928. It
 takes stereo at 48 kHz, as FLAC, PCM or Opus.
 
-- **Pairing is not built yet.** The connection is encrypted, but while the receiver is on, **any
-  device on your local network can play to it** and change the volume. A server that insists on
-  pairing can't use it.
+- The connection is encrypted, but until you [say otherwise](#pair-and-keep-others-out), **any
+  device on your local network can play to it** and change the volume while the receiver is on.
 - When two servers want to play, the one that plays goes first, and after that the one that
   played last. The daemon remembers which that was.
 - The title, artist, album and cover show in the app when the server sends them. The server sends the
   cover itself, so the daemon fetches nothing.
+
+### Pair, and keep others out
+
+Pairing makes sure that the server is yours, and lets you keep every other one out.
+
+1. In the app, open **Settings → Play from a phone** and press **Pair a server** under Sendspin.
+2. Within five minutes, pair the player in the server. The app then shows six digits.
+3. Type them into the server.
+4. Turn on **Only paired servers can play**.
+
+Or, in a terminal:
+
+```bash
+audio-ninja receivers pair              # shows the code and waits
+audio-ninja receivers only-paired on
+audio-ninja receivers forget "Music Assistant"
+```
+
+- After a wrong code there is a new one. Five minutes after you pressed the button, or as soon as a
+  server is paired, no other can pair.
+- Stop the music first if you pair a second server: while one plays, others can't pair. What plays
+  without a pairing is silent while the code is up.
+- A server can also take a **token** in place of the code. It works at any time, for anyone who has
+  it, so keep it like a password. The app shows it under **Pair with a token instead**, and
+  `audio-ninja receivers pair --show-token` prints it.
+- The last 32 servers are remembered, over restarts too.
 
 ## Snapcast
 
@@ -95,6 +121,7 @@ With `--no-mdns`, a Sendspin server can't find the player by itself, and Snapcas
 enabled = true
 name = "Living room"        # default: Audio Ninja
 port = 8928
+unpaired_access = false     # only paired servers; left out: any may play
 
 [receivers.snapcast]
 enabled = true
@@ -103,7 +130,8 @@ server = "192.168.1.5"      # left out: look for one on the network
 ```
 
 The Sendspin player's key is in `sendspin-player-key` next to the setup file. Servers know the
-player by it, so keep it when you move the setup to another computer.
+player by it, so keep it when you move the setup to another computer. The pairings and the token are
+in `sendspin-player-pairings` beside it, readable by you only.
 
 The API is in the [reference](../api/reference.md#receivers).
 

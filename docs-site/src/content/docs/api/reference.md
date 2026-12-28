@@ -543,12 +543,36 @@ five attempts in a row); a stream with a `Content-Length` ends at its end instea
 stream can't seek (`POST /transport/seek` returns `400`). See
 [Internet radio and the play queue](../guide/streams-and-queue.md).
 
+#### `GET /input/system`
+
+Whether what the computer plays can be captured on the daemon's computer, and what is left
+for the user to do. To play it, load the input `system`.
+
+**Response:** `200 OK`
+
+```json
+{
+  "available": true,
+  "method": "virtual_output",
+  "device": "Audio Ninja",
+  "guidance": "While it plays, this computer has an output called “Audio Ninja”. …"
+}
+```
+
+| `method` | Meaning |
+|----------|---------|
+| `virtual_output` | An output of Audio Ninja's own, there while it is captured (Linux) |
+| `loopback` | What the default output plays; it goes on playing (Windows) |
+| `virtual_device` | A virtual device that is installed, such as BlackHole (macOS) |
+| `null` | It can't be captured; `device` is `null` too, and `guidance` says why |
+
+See [What the computer plays](../guide/live-input.md#what-the-computer-plays).
+
 #### `POST /transport/load-input`
 
-Play a live input instead of a file: a line in, a turntable preamp, or the computer's own
-audio through a loopback or monitor device (on Linux with PipeWire or PulseAudio, a
-"Monitor of …" device; on Windows, a "Stereo Mix" device; on macOS, a virtual device
-such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
+Play a live input instead of a file: a line in, a turntable preamp, or what the computer
+plays (the device `system`, see [`GET /input/system`](#get-inputsystem)). Loading stops any file. Then
+call `POST /transport/play`.
 
 **Request** (all fields optional):
 
@@ -558,8 +582,8 @@ such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
 
 | Field | Meaning |
 |-------|---------|
-| `device` | An id from `GET /input/devices` (`input_N`) or a device name; otherwise the source chosen with `POST /input/select`, else the default input |
-| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz |
+| `device` | An id from `GET /input/devices` (`input_N`) or a device name, or `system`; otherwise the source chosen with `POST /input/select`, else the default input |
+| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz (for `system`, also 96, 192 and 88.2 kHz) |
 
 **Response:** `200 OK`
 
@@ -574,8 +598,8 @@ such as BlackHole). Loading stops any file. Then call `POST /transport/play`.
 }
 ```
 
-`400 Bad Request` with `{"error": "..."}` if the device is unknown or cannot record at the
-rate. Up to 8 channels are captured (stereo preferred).
+`400 Bad Request` with `{"error": "..."}` if the device is unknown, cannot record at the
+rate, or hears an output that Audio Ninja plays on. Up to 8 channels are captured (stereo preferred).
 
 While a live input plays:
 
@@ -1798,6 +1822,40 @@ Returns the receiver. `400` for a name that is empty or over 64 characters, port
 that is not a host, or one for another receiver; `409` if it cannot start (it cannot listen on
 the port, for example), and everything stays as it was.
 
+#### `POST /receivers/{id}/pairing`
+
+Pair a server with `sendspin`, or choose whether servers that are not paired may play (saved).
+Both fields are optional. `404` for a receiver without pairing, `409` while it is off.
+
+```json
+{ "open": true, "unpaired_access": false }
+```
+
+Returns the receiver, which has `pairing` (also in the `receivers` event):
+
+```json
+{
+  "unpaired_access": false,
+  "open": true,
+  "code": "123456",
+  "wrong_codes": 0,
+  "servers": [{ "id": "…", "name": "Music Assistant", "connected": true }]
+}
+```
+
+`open` lasts five minutes, or until a server is paired; `false` stops it. `code` is there once a
+server asks for it: type it into the server. After a wrong one it changes and `wrong_codes` goes
+up. `waiting` names a server that asked while pairing was not open, and `just_paired` the one
+paired last. `servers` is empty while the receiver is off.
+
+#### `GET /receivers/{id}/pairing/token`
+
+`{ "token": "SP:0…" }`: a server that is given it pairs without a code, at any time.
+
+#### `DELETE /receivers/{id}/pairing/{server}`
+
+Forget a paired server, by the `id` in `servers`. Returns the receiver.
+
 ### Home Assistant (MQTT)
 
 The connection to the MQTT broker that Home Assistant uses. Off until a broker is set. See
@@ -1886,6 +1944,46 @@ audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 `--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
 See [Sendspin players](../guide/sendspin.md).
 
+#### `GET /sendspin/players`
+
+The players, and how pairing them goes. `enabled` is `false` without `--sendspin-port`.
+
+```json
+{
+  "enabled": true,
+  "players": [
+    {
+      "id": "…",
+      "name": "Kitchen",
+      "connected": true,
+      "paired": false,
+      "forgot": false,
+      "unpaired_access": false,
+      "takes_code": true,
+      "takes_token": false,
+      "pairing": { "state": "enter_code", "digits": 6, "dynamic": true, "wrong_codes": 0 }
+    }
+  ]
+}
+```
+
+`forgot`: the player no longer knows its pairing. `pairing` is there while it is being paired:
+`waiting` (perhaps with a `message` from the player), `enter_code`, `checking` or `failed` with a
+`reason`. `dynamic` codes are shown or spoken by the player now, others are printed on it.
+
+#### `POST /sendspin/players/{id}/pairing`
+
+`{}` asks the player for a code; then send it as `{ "code": "123-456" }`. `{ "token": "SP:0…" }`
+needs no code. Returns the player. `409` when it can't be paired that way or not now.
+
+#### `DELETE /sendspin/players/{id}/pairing`
+
+Stop pairing it. `204`.
+
+#### `DELETE /sendspin/players/{id}`
+
+Give up its pairing. `204`, or `404` if it was not paired.
+
 ### HTTP audio streams
 
 `--http-stream <name>` (repeatable) serves the stereo-zone sink `http:<name>` at
@@ -1963,9 +2061,8 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
 - Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
 - Loudness normalization measures each file as it plays: the gain settles within a few seconds of the
   start of a track (see [Loudness](../processing/loudness.md)).
-- A live input is captured from a device, not from one application: for the computer's
-  own audio, pick a loopback or monitor device. It has not been tested with real capture
-  hardware yet.
+- A live input is captured from a device or an output, not from one application. It has not
+  been tested with real capture hardware yet.
 - Binaural rendering uses a spherical-head model, not measured HRTFs: left and right are clear,
   front/back and elevation are weak (see [Binaural rendering](../spatial/hrtf.md)).
 

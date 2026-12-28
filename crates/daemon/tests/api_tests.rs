@@ -29,6 +29,10 @@ fn create_test_app() -> Router {
             post(audio_ninja_daemon::api::load_live_input),
         )
         .route(
+            "/api/v1/input/system",
+            get(audio_ninja_daemon::api::system_audio_status),
+        )
+        .route(
             "/api/v1/speakers",
             get(audio_ninja_daemon::api::list_speakers),
         )
@@ -211,6 +215,21 @@ async fn test_load_input_unknown_device() {
         error.contains("no such input device 7f3a") || error.contains("audio backends"),
         "{error}"
     );
+}
+
+/// Whether or not this machine has sound, it says what to do. (Capturing it
+/// is tested in the core, against a simulated sound server.)
+#[tokio::test]
+async fn test_system_audio_status() {
+    let request = Request::builder()
+        .uri("/api/v1/input/system")
+        .body(Body::empty())
+        .unwrap();
+    let response = create_test_app().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response.into_body()).await;
+    assert!(!body["guidance"].as_str().unwrap().is_empty(), "{body}");
+    assert_eq!(body["available"], !body["device"].is_null(), "{body}");
 }
 
 #[tokio::test]

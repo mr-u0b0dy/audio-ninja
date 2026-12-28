@@ -1690,6 +1690,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/input/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether what the computer plays can be captured, and how
+         * @description To play it, call /transport/load-input with the device `system`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How it is captured on the daemon's computer, and what is left to do */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemAudio"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/output/devices": {
         parameters: {
             query?: never;
@@ -1867,7 +1906,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Play a live input (line in, or system audio through a loopback or monitor device) */
+        /** Play a live input (line in, a microphone, or what the computer plays) */
         post: {
             parameters: {
                 query?: never;
@@ -1879,7 +1918,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description An id from /input/devices (input_N) or a device name; otherwise the selected input, else the default
+                         * @description An id from /input/devices (input_N) or a device name, or `system` for what the
+                         *     computer plays (see /input/system); otherwise the selected input, else the
+                         *     default
                          * @example input_1
                          */
                         device?: string;
@@ -1913,7 +1954,10 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Unknown device, or it cannot record at the rate */
+                /**
+                 * @description Unknown device, it cannot record at the rate, or Audio Ninja plays on the output it
+                 *     would capture
+                 */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4041,6 +4085,419 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/receivers/{id}/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `sendspin`: the other receivers have no pairing */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair a server with a receiver, and choose whether others may play
+         * @description `open` accepts pairing for five minutes: pair in the server then, and type the `code` from the receiver's `pairing` into it. What servers that are not paired send is silent meanwhile. `unpaired_access` is saved.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `sendspin`: the other receivers have no pairing */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description true: accept pairing; false: stop */
+                        open?: boolean;
+                        /** @description Whether servers that are not paired may play */
+                        unpaired_access?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The receiver */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Receiver"];
+                    };
+                };
+                /** @description No such receiver, or it has no pairing */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The receiver is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receivers/{id}/pairing/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `sendspin` */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The receiver's pairing token
+         * @description A server that is given it pairs without a code, at any time. Keep it as secret as a password.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `sendspin` */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The token */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            token: string;
+                        };
+                    };
+                };
+                /** @description No such receiver, or it has no pairing */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The receiver is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receivers/{id}/pairing/{server}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `sendspin` */
+                id: string;
+                /** @description The `id` of a paired server */
+                server: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a paired server
+         * @description It is disconnected, and is then a server like any other.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description `sendspin` */
+                    id: string;
+                    /** @description The `id` of a paired server */
+                    server: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The receiver */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Receiver"];
+                    };
+                };
+                /** @description No such receiver or server, or the receiver has no pairing */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The receiver is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sendspin/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The players of the daemon's Sendspin server, and how pairing them goes
+         * @description Each is also the output `sendspin:<id>`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The players */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Whether the daemon runs a Sendspin server (`--sendspin-port`) */
+                            enabled: boolean;
+                            players: components["schemas"]["SendspinPlayer"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sendspin/players/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The player's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Give up the pairing with a player
+         * @description The player is told, if it is connected.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The player's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description It is not paired any more */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description It was not paired */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The Sendspin server is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sendspin/players/{id}/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The player's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair a player
+         * @description With an empty body the player is asked for a code; once its `pairing` is `enter_code`, send the `code`. With its `token` no code is needed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The player's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The player's pairing token */
+                        token?: string;
+                        /**
+                         * @description The digits it shows or that are printed on it
+                         * @example 123-456
+                         */
+                        code?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The player */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SendspinPlayer"];
+                    };
+                };
+                /** @description No such player */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It cannot be paired this way or not now, or the Sendspin server is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Stop pairing a player */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The player's id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stopped, or it was not being paired */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The Sendspin server is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dlna": {
         parameters: {
             query?: never;
@@ -5888,6 +6345,23 @@ export interface components {
             /** @example true */
             available: boolean;
         };
+        SystemAudio: {
+            available: boolean;
+            /**
+             * @description virtual_output: an output of Audio Ninja's own, there while it is captured (Linux).
+             *     loopback: what the default output plays, which plays on (Windows).
+             *     virtual_device: a virtual device that is installed, such as BlackHole (macOS)
+             * @enum {string|null}
+             */
+            method: "virtual_output" | "loopback" | "virtual_device" | null;
+            /**
+             * @description The output that is captured
+             * @example Audio Ninja
+             */
+            device: string | null;
+            /** @description What is left for the user to do, or why it is not available, to show as it is */
+            guidance: string;
+        };
         OutputDeviceInfo: {
             /** @example output_0 */
             id: string;
@@ -6153,6 +6627,67 @@ export interface components {
             warning?: string;
             /** @description Why it could not start */
             last_error?: string;
+            pairing?: components["schemas"]["ReceiverPairing"];
+        };
+        /** @description Only for `sendspin`. How pairing it with servers stands. */
+        ReceiverPairing: {
+            /** @description Whether servers that are not paired may play */
+            unpaired_access: boolean;
+            /** @description It accepts pairing now */
+            open: boolean;
+            /**
+             * @description The six digits to type into the server that asked for them
+             * @example 123456
+             */
+            code?: string;
+            /** @description How often a wrong code was typed since it opened */
+            wrong_codes: number;
+            /** @description A server that asked to pair while it was not open */
+            waiting?: string;
+            /** @description The server paired last */
+            just_paired?: string;
+            /** @description The paired servers; empty while the receiver is off */
+            servers: {
+                id: string;
+                /** @example Music Assistant */
+                name: string;
+                connected: boolean;
+            }[];
+        };
+        SendspinPlayer: {
+            id: string;
+            /** @example Kitchen */
+            name: string;
+            connected: boolean;
+            paired: boolean;
+            /** @description It does not know its pairing any more */
+            forgot: boolean;
+            /** @description It also plays for servers that are not paired */
+            unpaired_access: boolean;
+            /** @description It can be paired with a code that it shows or that is printed on it */
+            takes_code: boolean;
+            /** @description It can be paired with its token */
+            takes_token: boolean;
+            /** @description While it is being paired, and after that failed */
+            pairing?: {
+                /**
+                 * @description waiting: for the player, or for someone to do what `message` says. enter_code: for the code.
+                 * @enum {string}
+                 */
+                state: "waiting" | "enter_code" | "checking" | "failed";
+                /** @description From the player */
+                message?: string;
+                /**
+                 * @description How long the code is
+                 * @example 6
+                 */
+                digits?: number;
+                /** @description true: the player shows or speaks the code now; false: it is printed on it */
+                dynamic?: boolean;
+                wrong_codes?: number;
+                /** @description Why it failed */
+                reason?: string;
+            };
         };
         ReceiversView: {
             policy: components["schemas"]["TakeoverPolicy"];

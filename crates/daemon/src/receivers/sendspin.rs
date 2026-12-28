@@ -4,9 +4,9 @@
 //! such as Music Assistant, find over mDNS and connect to. The protocol is
 //! `audio_ninja::receiver::sendspin`.
 //!
-//! Servers do not pair with it, so any server on the local network can
-//! play to it while it is on, like the senders of the other receivers.
-//! Connections from elsewhere are closed, and so are those of browsers.
+//! While it is on, any server on the local network can play to it, like the
+//! senders of the other receivers, until the user says that only paired
+//! ones may ([`super::pairing`]). Connections from elsewhere are closed, and so are those of browsers.
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::{Arc, Mutex};
@@ -20,8 +20,10 @@ use tracing::{debug, info, warn};
 
 use audio_ninja::receiver::is_local_network;
 use audio_ninja::receiver::sendspin::{self, Player, DEFAULT_PORT};
-use audio_ninja::sink::sendspin::Identity;
+use audio_ninja::sink::sendspin::trust::TrustStore;
+use audio_ninja::sink::sendspin::{pairing, proto, Identity};
 
+use super::pairing::{PairedServer, PairingView, Pairs};
 use super::playout::Playout;
 use super::raop::{keep_announced, raised};
 use super::{lock, Receiver, ReceiverConfig, Running};
@@ -32,6 +34,8 @@ pub const ID: &str = "sendspin";
 /// The player's key, next to the setup file. (`sendspin-key` is the
 /// server's.)
 const KEY_FILE: &str = "sendspin-player-key";
+/// The servers it is paired with, and its pairing key, beside that.
+const PAIRINGS_FILE: &str = "sendspin-player-pairings";
 const MAX_CONNECTIONS: usize = 8;
 const END_WAIT: Duration = Duration::from_secs(3);
 /// How often a change of the server that last played is looked for.
@@ -44,6 +48,8 @@ pub struct SendspinReceiver {
 }
 
 struct Server {
+    player: Arc<Player>,
+    trust: Arc<TrustStore>,
     address: SocketAddr,
     warning: Option<String>,
     closing: watch::Sender<bool>,
@@ -74,13 +80,23 @@ impl SendspinReceiver {
             // Nothing is kept: servers see a new player each time.
             None => Identity::generate(),
         };
+        let pairings = state.setup_path().map(|p| p.with_file_name(PAIRINGS_FILE));
+        let trust = TrustStore::open(pairings.clone())
+            .map(Arc::new)
+            .map_err(|e| {
+                let file = pairings.unwrap_or_default();
+                format!("the pairings in {}: {e}", file.display())
+            })?;
         let listener = TcpListener::bind(bind)
             .await
             .map_err(|e| format!("cannot listen on {bind}: {e}"))?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
         let name = config.display_name().to_string();
         let clock = state.engine.read().await.audio().clock();
-        let player = Arc::new(Player::new(clock, identity, &name, config.last_server));
+        let player = Player::new(clock, identity, &name, config.last_server);
+        let player = Arc::new(player.with_trust(trust.clone()));
+        let open = config.unpaired_access != Some(false);
+        player.set_unpaired_access(open);
         let (closing, closed) = watch::channel(false);
 
         let mut warning = None;
@@ -105,10 +121,16 @@ impl SendspinReceiver {
             w
         });
         info!(
-            "Sendspin receiver \"{name}\" on {address}: Sendspin servers on the local network \
-             can play to it"
+            "Sendspin receiver \"{name}\" on {address}: {} on the local network can play to it",
+            if open {
+                "Sendspin servers"
+            } else {
+                "paired Sendspin servers"
+            }
         );
         *lock(&self.running) = Some(Server {
+            player: player.clone(),
+            trust,
             address,
             warning,
             closing,
@@ -161,6 +183,72 @@ impl Receiver for SendspinReceiver {
             warning: s.warning.clone(),
             ..Running::default()
         })
+    }
+
+    fn pairs(&self) -> Option<&dyn Pairs> {
+        Some(self)
+    }
+}
+
+impl Pairs for SendspinReceiver {
+    fn view(&self) -> PairingView {
+        let running = lock(&self.running);
+        let Some(s) = running.as_ref() else {
+            return PairingView::default();
+        };
+        let now = s.player.pairing();
+        PairingView {
+            open: now.open,
+            code: now.code,
+            wrong_codes: now.wrong_codes,
+            waiting: now.waiting,
+            just_paired: now.paired,
+            servers: s
+                .trust
+                .records()
+                .into_iter()
+                .map(|r| PairedServer {
+                    connected: s.player.is_connected(&r.id),
+                    id: r.id,
+                    name: r.name,
+                })
+                .collect(),
+            ..PairingView::default()
+        }
+    }
+
+    fn open(&self, open: bool) -> Option<()> {
+        let running = lock(&self.running);
+        let player = &running.as_ref()?.player;
+        if open {
+            player.open_pairing();
+        } else {
+            player.cancel_pairing();
+        }
+        Some(())
+    }
+
+    fn set_unpaired_access(&self, allowed: bool) {
+        if let Some(s) = lock(&self.running).as_ref() {
+            s.player.set_unpaired_access(allowed);
+        }
+    }
+
+    fn token(&self) -> Option<Result<String, String>> {
+        let running = lock(&self.running);
+        let s = running.as_ref()?;
+        let key = proto::key_from_b64url(&s.player.client_id())?;
+        let psk = s.trust.pairing_psk();
+        Some(
+            psk.map(|psk| pairing::token(&key, &psk))
+                .map_err(|e| format!("the pairing key could not be saved: {e}")),
+        )
+    }
+
+    fn forget(&self, server: &str) -> Option<Result<bool, String>> {
+        let running = lock(&self.running);
+        let removed = running.as_ref()?.trust.remove(server);
+        Some(removed.map_err(|e| format!("the pairing could not be removed: {e}")))
     }
 }
 
