@@ -10,7 +10,7 @@
 - **Every page carried over**: a script compared the words of each page with the VuePress build. Only the two
   lists of pages that VuePress made by itself (`/spatial/`, `/processing/`) differ, in their order.
 - **The app's look** from the app's own `tokens.css` and `fonts.css`; the homepage has a room plan.
-- **43 old addresses** lead to their pages, with 98 renamed headings.
+- **44 old addresses** lead to their pages, with 99 renamed headings.
 - **CI**: the Docs Site job stops a merge on a broken link, a Markdown lint error, an old address without a page or an
   accessibility problem.
 - **Docs**: `docs-site/README.md` rewritten, references to the old paths updated.

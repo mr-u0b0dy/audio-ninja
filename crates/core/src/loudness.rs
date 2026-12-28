@@ -4,6 +4,11 @@
 //!
 //! This module implements ITU-R BS.1770 loudness measurement and normalization,
 //! along with headroom management and Dynamic Range Control (DRC).
+//!
+//! The gates and channel weights are the ones published in ITU-R BS.1770. The
+//! standard gives the K-weighting filter for 48 kHz only; [`KWeighting`] uses
+//! libebur128's formulas and constants for any rate (Copyright (c) 2011 Jan
+//! Kokemüller, MIT: `crates/core/licenses/libebur128.txt`).
 
 use crate::layout::{Label, Layer};
 use crate::AudioBlock;
@@ -342,7 +347,8 @@ impl DynamicRangeControl {
 
 /// The K-weighting filter of ITU-R BS.1770: a high shelf (+4 dB above
 /// about 1.7 kHz, for the head) then a high-pass (the RLB curve), as two
-/// biquads designed for any sample rate.
+/// biquads designed for any sample rate, with libebur128's formulas (MIT; see
+/// the module's documentation).
 #[derive(Clone, Debug)]
 pub struct KWeighting {
     /// (b0, b1, b2, a1, a2) per stage.

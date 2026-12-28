@@ -1,0 +1,26 @@
+# Which crates end up in the list of third-party licences, and under which licences:
+# used by scripts/third-party-licenses.sh. The list has every crate in any program we
+# ship on any system, so one file fits all packages. Whether a licence is allowed at all is
+# decided in deny.toml; keep the two lists the same.
+
+accepted = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSD-3-Clause-Clear",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+# Tools that build or test the programs are not in them.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

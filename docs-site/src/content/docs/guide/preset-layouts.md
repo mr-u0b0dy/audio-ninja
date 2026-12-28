@@ -30,10 +30,9 @@ fourth, speakers below ear level.
 
 - **`9.1.4` or `9.1.4-screen`**: the first has wide speakers at 60°, between the fronts and
   the sides; the second is BS.2051's system G, with two extra speakers at the edges of the screen.
-- **The `-height` layouts** have each height speaker straight above one at ear level, in the
-  style of Auro-3D: 9.1 has them above the fronts and surrounds, 10.1 adds one overhead,
-  11.1 one above the centre, and 13.1 a rear pair at ear level. They are not certified or
-  endorsed by the format's owner.
+- **The `-height` layouts** have each height speaker straight above one at ear level: 9.1
+  has them above the fronts and surrounds, 10.1 adds one overhead, 11.1 one above the centre,
+  and 13.1 a rear pair at ear level.
 - **Other names** work too: `2.0` for `stereo`, `4.0` for `quad`, `1.0` for `mono`, and the
   standard's own, like `4+5+0` for `5.1.4` or `9+10+3` for `22.2`.
 

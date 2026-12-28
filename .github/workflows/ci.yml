@@ -6,7 +6,8 @@ name: CI
 #   app's UI (crates/gui/ui/) or the API description its types come from
 #   (crates/daemon/openapi.yaml) changed, App End to End when the app, the daemon
 #   or the core changed, Docs Site only when docs-site/, or the app's colours or
-#   font, which it uses, changed.
+#   font, which it uses, changed, Licences when a dependency, vendored code or a
+#   licence rule changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
@@ -54,6 +55,7 @@ jobs:
       nightly: ${{ steps.pick.outputs.nightly }}
       ui: ${{ steps.pick.outputs.ui }}
       e2e: ${{ steps.pick.outputs.e2e }}
+      licences: ${{ steps.pick.outputs.licences }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -68,20 +70,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true true true ;;
+            workflow_dispatch) pick true true true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false false false
+                pick false false false false false false false
               fi
-              pick true true false true true true
+              pick true true false true true true true
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -94,7 +96,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false true true
+            pick true true true false true true true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -115,20 +117,21 @@ jobs:
           site=$(any '^docs-site/|^crates/gui/ui/src/(styles/(tokens|fonts)\.css$|assets/fonts/)|^\.markdownlint\.json$|^\.github/workflows/ci\.yml$')
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
+          licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false ui=false e2e=false
+              lint=false test=false ui=false e2e=false licences=false
             fi
           fi
-          pick "$lint" "$test" "$site" false "$ui" "$e2e"
+          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -226,8 +229,8 @@ jobs:
         run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
 
   # The app's UI (crates/gui/ui/, roadmap J1): tests and production build on
-  # every system the app ships on. Lint, formatting and the npm licence check
-  # (scripts/check-licenses.mjs; A6 can fold it into its licence job) run once.
+  # every system the app ships on. Lint and formatting run once; the licences of
+  # its npm packages are checked in Licences below.
   ui:
     name: UI (${{ matrix.os }})
     needs: changes
@@ -260,10 +263,6 @@ jobs:
       - name: Format
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: npm run format:check
-
-      - name: Licences
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: npm run licenses
 
       # src/api/schema.d.ts is generated from crates/daemon/openapi.yaml (J2).
       - name: API types are current
@@ -343,6 +342,44 @@ jobs:
           path: crates/gui/ui/e2e-results
           retention-days: 7
 
+  # Every dependency may ship in an Apache-2.0 program (deny.toml, and
+  # check-licenses.mjs for npm), and the list of their licences that goes into
+  # the packages can be made (roadmap A6). Cargo.lock isn't committed, so a crate
+  # can change its licence without a change here: the nightly run finds that.
+  licences:
+    name: Licences
+    needs: changes
+    if: needs.changes.outputs.licences == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-about
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Crates
+        run: cargo deny check licenses bans sources
+
+      - name: npm packages
+        if: ${{ !cancelled() }}
+        run: node crates/gui/ui/scripts/check-licenses.mjs
+
+      - name: List of third-party licences
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
+          scripts/third-party-licenses.sh
+
   # Builds the site (docs-site/README.md) and checks it: links, Markdown, and the
   # pages in a browser. A push to main publishes what this job built.
   docs-site:
@@ -415,7 +452,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, ui, e2e, docs-site]
+    needs: [changes, lint, test, ui, e2e, licences, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -432,6 +469,7 @@ jobs:
               and (.test.result == "success" or ($c.outputs.test == "false" and .test.result == "skipped"))
               and (.ui.result == "success" or ($c.outputs.ui == "false" and .ui.result == "skipped"))
               and (.e2e.result == "success" or ($c.outputs.e2e == "false" and .e2e.result == "skipped"))
+              and (.licences.result == "success" or ($c.outputs.licences == "false" and .licences.result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 

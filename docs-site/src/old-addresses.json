@@ -15,8 +15,9 @@
       "_4-install-systemd-service": "4-install-systemd-service",
       "_5-verify-installation": "5-verify-installation",
       "workflow-2-5-1-surround-setup-with-calibration": "workflow-2-51-surround-setup-with-calibration",
-      "workflow-3-immersive-7-1-4-atmos-setup": "workflow-3-immersive-714-atmos-setup",
-      "daemon-won-t-start": "daemon-wont-start"
+      "workflow-3-iamf-on-a-7-1-4-room": "workflow-3-iamf-on-a-714-room",
+      "daemon-won-t-start": "daemon-wont-start",
+      "workflow-3-immersive-7-1-4-atmos-setup": "workflow-3-iamf-on-a-714-room"
     }
   },
   "api/events.html": {
@@ -188,6 +189,9 @@
       "_5-calibration": "5-calibration",
       "tui-won-t-start": "tui-wont-start"
     }
+  },
+  "legal.html": {
+    "to": "legal/"
   },
   "processing/bass_management.html": {
     "to": "processing/bass_management/",

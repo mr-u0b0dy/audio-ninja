@@ -146,6 +146,7 @@ export default defineConfig({
           ],
         },
         { label: 'Roadmap', slug: 'todo' },
+        { label: 'Legal', slug: 'legal' },
       ],
     }),
     oldAddresses(),

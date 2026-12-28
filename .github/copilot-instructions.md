@@ -26,7 +26,9 @@ This repo is an OSS wireless immersive audio platform (IAMF-first) with flexible
 - Calibration flow: measure → solve delays/trims/EQ → apply via DSP configs (e.g., CamillaDSP/BruteFIR).
 
 ## Licensing
-- SPDX: Apache-2.0 in sources; LICENSE file present. Avoid adding other licensed code without notice.
+- SPDX: Apache-2.0 in sources; LICENSE file present. No GPL/LGPL code, copied or linked, and no FFmpeg.
+- Proprietary formats and codecs that need a licence are out of scope.
+- New dependencies must pass `make licences` (deny.toml); third-party code and images go into NOTICE. See CONTRIBUTING.md, "Licences".
 
 ## Testing
 - Add unit tests for serialization, transport, renderer mappings, and calibration math
@@ -134,9 +136,6 @@ A merge to `main` that changes the site publishes it to GitHub Pages.
 
 ### Format Support & Codecs
 - Wire the libiamf decoder into playback
-- Add FFmpeg bindings for AC-3, E-AC-3, TrueHD decoding (licensing permitting)
-- Dolby Atmos metadata parser for object positioning and mix presentations
-- Support additional codecs: Opus, AAC, FLAC beyond PCM
 - Add bitstream validation and conformance tests
 
 ### Spatial Renderer & Object Positioning
@@ -316,14 +315,7 @@ A merge to `main` that changes the site publishes it to GitHub Pages.
    - Support headphone and speaker detection
    - Estimated effort: 20-30 hours
 
-4. **FFmpeg Codec Support**
-   - Add `ffmpeg-next` or `ffmpeg4-rust` bindings
-   - Codec support: Opus, AAC, FLAC, AC-3, E-AC-3, TrueHD
-   - Streaming demux/decode with frame-accurate seeking
-   - Format auto-detection and negotiation
-   - Estimated effort: 25-35 hours
-
-5. **Testing & Optimization**
+4. **Testing & Optimization**
    - Unit tests for each backend (ALSA, PulseAudio, CoreAudio)
    - Integration tests with real devices
    - Latency profiling and optimization
@@ -331,10 +323,10 @@ A merge to `main` that changes the site publishes it to GitHub Pages.
    - Performance targets: <50ms latency, 99% reliability
    - Estimated effort: 15-20 hours
 
-**Total Phase 3 Effort**: 95-135 hours (3-4 months with 1-2 developers)
+**Total Phase 3 Effort**: 70-100 hours (3-4 months with 1-2 developers)
 
 **Implementation Notes**:
-- Start with Linux (ALSA + FFmpeg) as it has most documentation
+- Start with Linux (ALSA) as it has most documentation
 - Use conditional compilation (`#[cfg(target_os)]`) for platform-specific code
 - Maintain trait abstractions for future backend additions
 - Each backend is independent; can be implemented in parallel

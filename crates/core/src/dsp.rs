@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Filters: biquads for EQ and crossovers, and FIR taps.
+//!
+//! Coefficients follow Robert Bristow-Johnson's Audio EQ Cookbook, which gives
+//! the formulas, not code.
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BiquadCoefficients {
     pub b0: f32,
