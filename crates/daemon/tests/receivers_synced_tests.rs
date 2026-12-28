@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
@@ -51,6 +51,18 @@ async fn rig_in(dir: tempfile::TempDir) -> Rig {
         .route(
             "/api/v1/receivers/{id}",
             get(receivers::get_one).post(receivers::update),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing",
+            post(receivers::pairing::update),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/token",
+            get(receivers::pairing::token),
+        )
+        .route(
+            "/api/v1/receivers/{id}/pairing/{server}",
+            delete(receivers::pairing::forget),
         )
         .route("/api/v1/transport/load-file", post(api::load_audio_file))
         .route("/api/v1/transport/play", post(api::transport_play))
@@ -633,4 +645,105 @@ async fn sendspin_plays_from_a_server() {
     );
     rig.set("sendspin", json!({ "enabled": true })).await;
     assert_eq!(rig.player_id(), id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sendspin_pairs_and_keeps_strangers_out() {
+    let rig = rig().await;
+    let pairing = "/api/v1/receivers/sendspin/pairing";
+    // Only what pairs, and only while it runs.
+    let open = || Some(json!({ "open": true }));
+    let (code, _) = rig
+        .api("POST", "/api/v1/receivers/dlna/pairing", open())
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    assert_eq!(
+        rig.api("POST", pairing, open()).await.0,
+        StatusCode::CONFLICT
+    );
+    let addr = rig.sendspin().await;
+    let v = rig.one("sendspin").await;
+    assert_eq!(
+        v["pairing"],
+        json!({ "unpaired_access": true, "open": false, "wrong_codes": 0, "servers": [] })
+    );
+
+    // Paired with the token.
+    let (code, v) = rig.api("GET", &format!("{pairing}/token"), None).await;
+    assert_eq!(code, StatusCode::OK);
+    let token = v["token"].as_str().unwrap().to_string();
+    let id = rig.player_id();
+    let music = Music::new(addr, "Music box");
+    let connected = |m: &Music| m.server.player_infos().iter().any(|p| p.connected);
+    rig.until("connected", |_| connected(&music)).await;
+    music.server.start_pairing(&id, Some(&token)).unwrap();
+    let paired = |m: &Music| m.server.player_infos().iter().any(|p| p.paired);
+    rig.until("paired", |_| paired(&music)).await;
+    let mut v = Value::Null;
+    for _ in 0..200 {
+        v = rig.one("sendspin").await["pairing"].clone();
+        if v["servers"][0]["connected"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(v["just_paired"], "Music box", "{v}");
+    assert_eq!(v["servers"][0]["name"], "Music box");
+    assert_eq!(v["servers"][0]["id"], music.server.server_id());
+
+    // Nobody else plays now, also after a restart.
+    let (code, v) = rig
+        .api("POST", pairing, Some(json!({ "unpaired_access": false })))
+        .await;
+    assert_eq!(
+        (code, &v["pairing"]["unpaired_access"]),
+        (StatusCode::OK, &json!(false))
+    );
+    let playing = music.play(&id).await;
+    rig.playing_live().await;
+    rig.play_file().await;
+    drop((playing, music));
+    rig.set("sendspin", json!({ "enabled": false })).await;
+    rig.set("sendspin", json!({ "enabled": true })).await;
+    let v = rig.one("sendspin").await;
+    assert_eq!(v["pairing"]["unpaired_access"], false);
+    let server = v["pairing"]["servers"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let saved = rig.state.config_view().unwrap().config.receivers;
+    assert_eq!(saved.get("sendspin").unpaired_access, Some(false));
+    let stranger = Music::new(addr, "Stranger");
+    rig.until("connected", |_| connected(&stranger)).await;
+    let _playing = stranger.play(&id).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(rig.audio.snapshot().file.is_some(), "not taken over");
+    let name = stranger.server.players()[0].name.clone();
+    assert!(name.contains("needs pairing"), "{name}");
+
+    // The stranger asks, and gets a code once the user wants it to.
+    stranger.server.start_pairing(&id, None).unwrap();
+    for _ in 0..200 {
+        if rig.one("sendspin").await["pairing"]["waiting"] == "Stranger" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(rig.api("POST", pairing, open()).await.0, StatusCode::OK);
+    let mut code = Value::Null;
+    for _ in 0..200 {
+        code = rig.one("sendspin").await["pairing"]["code"].clone();
+        if code.is_string() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(code.as_str().map(str::len), Some(6), "{code}");
+    let stop = json!({ "open": false });
+    rig.api("POST", pairing, Some(stop)).await;
+
+    let forget = format!("{pairing}/{server}");
+    assert_eq!(rig.api("DELETE", &forget, None).await.0, StatusCode::OK);
+    let (code, _) = rig.api("DELETE", &forget, None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
 }

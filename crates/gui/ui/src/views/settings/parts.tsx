@@ -71,8 +71,18 @@ export function Switch({
   );
 }
 
+/** Digits to type somewhere else, in two groups. */
+export function PairingCode({ code }: { code: string }) {
+  const half = Math.ceil(code.length / 2);
+  return (
+    <p className="settings__digits">
+      {code.slice(0, half)}-{code.slice(half)}
+    </p>
+  );
+}
+
 /** Puts `text` on the clipboard, or selects it where the browser doesn't allow that. */
-export function CopyCode({ text }: { text: string }) {
+export function CopyCode({ text, what = 'code' }: { text: string; what?: string }) {
   const code = useRef<HTMLElement>(null);
   const [said, setSaid] = useState('');
 
@@ -94,7 +104,7 @@ export function CopyCode({ text }: { text: string }) {
       </code>
       <div className="settings__buttons">
         <button type="button" className="button" onClick={() => void copy()}>
-          Copy code
+          Copy {what}
         </button>
         <span role="status">{said}</span>
       </div>

@@ -73,10 +73,14 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
   any device on the local network can play to it and set the volume. It fetches nothing,
   answers local-network addresses only, takes packets only from the address that opened the
   session, and understands only RTSP, which web pages cannot send. It holds no key of Apple's.
-- The Sendspin receiver encrypts what it is sent, but does not check who sends it: pairing is not
-  built yet. While it is on, any device on the local network can play to it and set the volume.
-  It answers local-network addresses only and refuses web pages. Its key is kept in
-  `sendspin-player-key` next to the setup file, readable by its owner only.
+- The Sendspin receiver encrypts what it is sent. Unless it is limited to paired servers
+  (**Only paired servers can play** in the app's Settings, or `audio-ninja receivers only-paired
+  on`), any device on the local network can play to it and set the volume while it is on.
+  It pairs only while someone has opened pairing (five minutes, 20 wrong codes at most), or with
+  its token, which is as good as a password. It answers local-network addresses only and refuses web
+  pages. Its key, and its pairings with the token, are kept in `sendspin-player-key` and
+  `sendspin-player-pairings` next to the setup file, readable by their owner only on Unix. The
+  Sendspin server keeps `sendspin-key` and `sendspin-pairings` the same way.
 - The Snapcast receiver plays what its server sends, and lets it set the volume. Snapcast has no
   encryption or authentication. Without a set `server` it connects to the first one announced on
   the local network, which any device there can be; set `server` to choose.

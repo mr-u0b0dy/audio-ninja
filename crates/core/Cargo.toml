@@ -51,6 +51,10 @@ snow = "0.10.3"
 tokio-tungstenite = "0.30.0"
 base64 = "0.22"
 sha2 = "0.10"
+# C6: Sendspin pairing (CPace). The curve crates are the ones `snow` uses.
+hmac = "0.12"
+curve25519-dalek = "5.1"
+fiat-crypto = { version = "0.3", default-features = false }
 futures-util = "0.3"
 # C2: Google Cast devices speak TLS. On `ring`, see sink/cast/channel.rs.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

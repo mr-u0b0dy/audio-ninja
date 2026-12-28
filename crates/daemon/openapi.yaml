@@ -2079,6 +2079,214 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /receivers/{id}/pairing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: "`sendspin`: the other receivers have no pairing"
+        schema:
+          type: string
+    post:
+      summary: Pair a server with a receiver, and choose whether others may play
+      description: >
+        `open` accepts pairing for five minutes: pair in the server
+        then, and type the `code` from the receiver's `pairing` into it. What
+        servers that are not paired send is silent meanwhile.
+        `unpaired_access` is saved.
+      tags: [Receivers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                open: { type: boolean, description: "true: accept pairing; false: stop" }
+                unpaired_access: { type: boolean, description: Whether servers that are not paired may play }
+      responses:
+        '200':
+          description: The receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receiver' }
+        '404':
+          description: No such receiver, or it has no pairing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The receiver is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /receivers/{id}/pairing/token:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: "`sendspin`"
+        schema:
+          type: string
+    get:
+      summary: The receiver's pairing token
+      description: >
+        A server that is given it pairs without a code, at any time. Keep it
+        as secret as a password.
+      tags: [Receivers]
+      responses:
+        '200':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+        '404':
+          description: No such receiver, or it has no pairing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The receiver is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /receivers/{id}/pairing/{server}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: "`sendspin`"
+        schema:
+          type: string
+      - name: server
+        in: path
+        required: true
+        description: The `id` of a paired server
+        schema:
+          type: string
+    delete:
+      summary: Forget a paired server
+      description: It is disconnected, and is then a server like any other.
+      tags: [Receivers]
+      responses:
+        '200':
+          description: The receiver
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receiver' }
+        '404':
+          description: No such receiver or server, or the receiver has no pairing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The receiver is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /sendspin/players:
+    get:
+      summary: The players of the daemon's Sendspin server, and how pairing them goes
+      description: Each is also the output `sendspin:<id>`.
+      tags: [Streams]
+      responses:
+        '200':
+          description: The players
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, players]
+                properties:
+                  enabled: { type: boolean, description: Whether the daemon runs a Sendspin server (`--sendspin-port`) }
+                  players:
+                    type: array
+                    items: { $ref: '#/components/schemas/SendspinPlayer' }
+
+  /sendspin/players/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The player's id
+        schema:
+          type: string
+    delete:
+      summary: Give up the pairing with a player
+      description: The player is told, if it is connected.
+      tags: [Streams]
+      responses:
+        '204':
+          description: It is not paired any more
+        '404':
+          description: It was not paired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The Sendspin server is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /sendspin/players/{id}/pairing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The player's id
+        schema:
+          type: string
+    post:
+      summary: Pair a player
+      description: >
+        With an empty body the player is asked for a code; once its `pairing`
+        is `enter_code`, send the `code`. With its `token` no code is needed.
+      tags: [Streams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string, description: The player's pairing token }
+                code: { type: string, description: The digits it shows or that are printed on it, example: 123-456 }
+      responses:
+        '200':
+          description: The player
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SendspinPlayer' }
+        '404':
+          description: No such player
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: It cannot be paired this way or not now, or the Sendspin server is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      summary: Stop pairing a player
+      tags: [Streams]
+      responses:
+        '204':
+          description: Stopped, or it was not being paired
+        '409':
+          description: The Sendspin server is off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /dlna:
     get:
       summary: The DLNA/UPnP renderers (Sonos included) found or saved
@@ -4343,6 +4551,58 @@ components:
         last_error:
           type: string
           description: Why it could not start
+        pairing: { $ref: '#/components/schemas/ReceiverPairing' }
+
+    ReceiverPairing:
+      type: object
+      description: Only for `sendspin`. How pairing it with servers stands.
+      required: [unpaired_access, open, wrong_codes, servers]
+      properties:
+        unpaired_access: { type: boolean, description: Whether servers that are not paired may play }
+        open: { type: boolean, description: It accepts pairing now }
+        code: { type: string, description: The six digits to type into the server that asked for them, example: '123456' }
+        wrong_codes: { type: integer, description: How often a wrong code was typed since it opened }
+        waiting: { type: string, description: A server that asked to pair while it was not open }
+        just_paired: { type: string, description: The server paired last }
+        servers:
+          type: array
+          description: The paired servers; empty while the receiver is off
+          items:
+            type: object
+            required: [id, name, connected]
+            properties:
+              id: { type: string }
+              name: { type: string, example: Music Assistant }
+              connected: { type: boolean }
+
+    SendspinPlayer:
+      type: object
+      required: [id, name, connected, paired, forgot, unpaired_access, takes_code, takes_token]
+      properties:
+        id: { type: string }
+        name: { type: string, example: Kitchen }
+        connected: { type: boolean }
+        paired: { type: boolean }
+        forgot: { type: boolean, description: It does not know its pairing any more, and has to be paired again }
+        unpaired_access: { type: boolean, description: It also plays for servers that are not paired }
+        takes_code: { type: boolean, description: It can be paired with a code that it shows or that is printed on it }
+        takes_token: { type: boolean, description: It can be paired with its token }
+        pairing:
+          type: object
+          description: While it is being paired, and after that failed
+          required: [state]
+          properties:
+            state:
+              type: string
+              enum: [waiting, enter_code, checking, failed]
+              description: >
+                waiting: for the player, or for someone to do what `message`
+                says. enter_code: for the code.
+            message: { type: string, description: From the player }
+            digits: { type: integer, description: How long the code is, example: 6 }
+            dynamic: { type: boolean, description: "true: the player shows or speaks the code now; false: it is printed on it" }
+            wrong_codes: { type: integer }
+            reason: { type: string, description: Why it failed }
 
     ReceiversView:
       type: object
