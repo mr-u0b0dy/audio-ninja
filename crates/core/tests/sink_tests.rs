@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use audio_ninja::sink::{list_sinks, open_sink, probe_sink, SinkError, SinkKind};
 
@@ -10,12 +10,16 @@ fn test_null_sink_paces_in_real_time() {
     let mut sink = open_sink("null", 48_000).unwrap();
     let queued = vec![0.1f32; 24_000 * 2]; // 500 ms
     assert_eq!(sink.write_interleaved(&queued), 24_000);
+    let started = Instant::now();
     sink.shared().running.store(true, Ordering::Release);
     std::thread::sleep(Duration::from_millis(300));
     let played = sink.shared().frames_played.load(Ordering::Relaxed);
+    // A busy computer sleeps longer than it was told to.
+    let elapsed = started.elapsed();
+    let expect = ((elapsed.as_secs_f64() * 48_000.0) as u64).min(24_000);
     assert!(
-        (9_600..=19_200).contains(&played),
-        "played {played} frames in 300 ms"
+        played.abs_diff(expect) <= 4_800,
+        "played {played} frames in {elapsed:?}"
     );
 }
 

@@ -59,6 +59,10 @@ pub(crate) struct StartArgs {
     /// Sweep level in dBFS, −40 to −3 (default −12)
     #[arg(long, allow_hyphen_values = true)]
     level_db: Option<f64>,
+    /// Sweeps of each speaker to average, 1–5 (default 3). From 3 on, one
+    /// that a sudden noise spoils is left out
+    #[arg(long)]
+    repeats: Option<usize>,
     /// Return once the measurement has started instead of waiting for it
     #[arg(long)]
     no_wait: bool,
@@ -123,6 +127,9 @@ async fn start(client: &ApiClient, args: StartArgs) -> Result<()> {
     if let Some(l) = args.level_db {
         body["level_db"] = json!(l);
     }
+    if let Some(n) = args.repeats {
+        body["repeats"] = json!(n);
+    }
     let status = client.post("/calibration/start", Some(body)).await?;
     let speakers = list(&status["speakers"]);
     eprintln!(
@@ -149,7 +156,7 @@ async fn start(client: &ApiClient, args: StartArgs) -> Result<()> {
         }
         let line = progress_line(&status);
         if line != last {
-            eprint!("\r{line:<40}");
+            eprint!("\r{line:<56}");
             last = line;
         }
         tokio::time::sleep(POLL).await;
@@ -162,10 +169,16 @@ async fn start(client: &ApiClient, args: StartArgs) -> Result<()> {
             Ok(())
         }
         Some("cancelled") => bail!("calibration was cancelled"),
-        _ => bail!(
-            "calibration failed: {}",
-            status["error"].as_str().unwrap_or("unknown error")
-        ),
+        _ => bail!("calibration failed: {}", failure(&status)),
+    }
+}
+
+/// Why it failed, and what to try.
+fn failure(status: &Value) -> String {
+    let error = status["error"].as_str().unwrap_or("unknown error");
+    match status["louder_db"].as_f64() {
+        Some(db) => format!("{error}\nTo measure louder, add --level-db {db:.0}"),
+        None => error.to_string(),
     }
 }
 
@@ -173,6 +186,12 @@ fn progress_line(status: &Value) -> String {
     let pct = (status["progress"].as_f64().unwrap_or(0.0) * 100.0).round();
     match (status["state"].as_str(), status["current_speaker"].as_str()) {
         (Some("analyzing"), _) => format!("Analysing… {pct:.0}%"),
+        (_, Some(speaker)) if status["step"] == "noise" => {
+            let noise = status["mic"]["noise_db"]
+                .as_f64()
+                .map_or(String::new(), |db| format!(" (room noise {db:.0} dBFS)"));
+            format!("Listening before {speaker}… {pct:.0}%{noise}")
+        }
         (_, Some(speaker)) => format!("Measuring {speaker}… {pct:.0}%"),
         _ => format!("Starting… {pct:.0}%"),
     }
@@ -216,10 +235,7 @@ pub(crate) fn describe(status: &Value) -> String {
             return out;
         }
         "failed" => {
-            out.push_str(&format!(
-                "Calibration failed: {}\n",
-                status["error"].as_str().unwrap_or("unknown error")
-            ));
+            out.push_str(&format!("Calibration failed: {}\n", failure(status)));
             return out;
         }
         "cancelled" => {
@@ -263,6 +279,17 @@ pub(crate) fn describe(status: &Value) -> String {
             }
         ));
     }
+    let repeats = status["request"]["repeats"].as_u64().unwrap_or(1);
+    for r in status["results"].as_array().into_iter().flatten() {
+        let used = r["sweeps_used"].as_u64().unwrap_or(repeats);
+        if used < repeats {
+            out.push_str(&format!(
+                "{}: {} of {repeats} sweeps left out, spoiled by a sudden noise\n",
+                r["speaker_id"].as_str().unwrap_or("?"),
+                repeats - used
+            ));
+        }
+    }
     if let Some(d) = status["drift_ppm"].as_f64() {
         out.push_str(&format!(
             "Clock drift between microphone and outputs: {d:.1} ppm\n"
@@ -286,11 +313,11 @@ mod tests {
         let status = json!({
             "state": "done", "running": false, "progress": 1.0,
             "drift_ppm": 0.4, "warnings": ["speaker SR is barely above the noise"],
-            "applied": false,
+            "applied": false, "request": { "repeats": 3 },
             "results": [
-                { "speaker_id": "FL", "delay_ms": 2.5, "trim_db": -3.0, "snr_db": 58.2,
+                { "speaker_id": "FL", "delay_ms": 2.5, "trim_db": -3.0, "snr_db": 58.2, "sweeps_used": 2,
                   "peq": [{ "freq_hz": 59.9, "gain_db": -7.5, "q": 4.32 }] },
-                { "speaker_id": "FR", "delay_ms": 0.0, "trim_db": 0.0, "snr_db": null, "peq": [] }
+                { "speaker_id": "FR", "delay_ms": 0.0, "trim_db": 0.0, "snr_db": null, "sweeps_used": 3, "peq": [] }
             ]
         });
         let text = describe(&status);
@@ -304,6 +331,11 @@ mod tests {
         );
         assert!(text.contains("0.4 ppm"));
         assert!(text.contains("Warning: speaker SR"));
+        assert!(
+            text.contains("FL: 1 of 3 sweeps left out, spoiled by a sudden noise\n"),
+            "{text}"
+        );
+        assert!(!text.contains("FR: "), "{text}");
     }
 
     #[test]
@@ -315,6 +347,21 @@ mod tests {
         );
         let running = json!({ "state": "measuring", "progress": 0.42, "current_speaker": "C" });
         assert_eq!(describe(&running), "Measuring C… 42%\n");
+        let running = json!({
+            "state": "measuring", "progress": 0.42, "current_speaker": "C", "step": "noise",
+            "mic": { "level_db": -61.7, "noise_db": -61.7 }
+        });
+        assert_eq!(
+            describe(&running),
+            "Listening before C… 42% (room noise -62 dBFS)\n"
+        );
+        let noisy = json!({ "state": "failed", "error": "too noisy below 200 Hz. Is a fan or \
+                            dishwasher running?", "louder_db": -6.0 });
+        assert_eq!(
+            describe(&noisy),
+            "Calibration failed: too noisy below 200 Hz. Is a fan or dishwasher running?\n\
+             To measure louder, add --level-db -6\n"
+        );
     }
 
     #[test]

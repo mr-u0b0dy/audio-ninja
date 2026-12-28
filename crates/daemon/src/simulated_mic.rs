@@ -30,22 +30,29 @@ impl Recorder for SimulatedMic {
 
     fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError> {
         self.audio.set_tap(None);
-        let data = self.tap.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.read_from(0)
+    }
+
+    fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError> {
+        let data = self.tap.lock().unwrap_or_else(|e| e.into_inner());
         let channels = data.sinks.iter().flat_map(|(_, channels)| channels);
-        Ok(hear(channels.map(Vec::as_slice), self.rate))
+        Ok(hear(channels.map(Vec::as_slice), from, self.rate))
     }
 }
 
-/// What the channels sound like together at the seat.
-fn hear<'a>(channels: impl Iterator<Item = &'a [f32]>, rate: u32) -> Vec<f32> {
+/// What the channels sound like together at the seat, from sample `from` to
+/// the end of what they have played.
+fn hear<'a>(channels: impl Iterator<Item = &'a [f32]>, from: usize, rate: u32) -> Vec<f32> {
     let mut mic = Vec::new();
     for (i, samples) in channels.enumerate() {
         let delay = (NEAREST_MS + i * STEP_MS) * rate as usize / 1000;
         let gain = 0.5 * STEP_GAIN.powi(i as i32);
-        if mic.len() < delay + samples.len() {
-            mic.resize(delay + samples.len(), 0.0);
+        if mic.len() < samples.len().saturating_sub(from) {
+            mic.resize(samples.len() - from, 0.0);
         }
-        for (m, s) in mic[delay..].iter_mut().zip(samples) {
+        let silent = delay.saturating_sub(from);
+        let heard = samples.get((from + silent) - delay..).unwrap_or_default();
+        for (m, s) in mic.iter_mut().skip(silent).zip(heard) {
             *m += s * gain;
         }
     }
@@ -71,14 +78,18 @@ mod tests {
 
     #[test]
     fn hears_each_channel_later_and_quieter() {
-        let click = [1.0f32];
-        let mic = hear([&click[..], &click[..]].into_iter(), 48_000);
-        let heard: Vec<(usize, f32)> = mic
-            .iter()
-            .copied()
-            .enumerate()
-            .filter(|(_, s)| *s != 0.0)
-            .collect();
-        assert_eq!(heard, [(240, 0.5), (336, 0.4)]);
+        let mut click = vec![0.0f32; 400];
+        click[0] = 1.0;
+        let hear_from = |from| {
+            hear([&click[..], &click[..]].into_iter(), from, 48_000)
+                .into_iter()
+                .enumerate()
+                .filter(|(_, s)| *s != 0.0)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(hear_from(0), [(240, 0.5), (336, 0.4)]);
+        assert_eq!(hear_from(240), [(0, 0.5), (96, 0.4)]);
+        assert_eq!(hear_from(300), [(36, 0.4)]);
+        assert_eq!(hear_from(500), []);
     }
 }

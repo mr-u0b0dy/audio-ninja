@@ -527,7 +527,7 @@ fn official_vectors_play_as_the_reference() {
     wrong.sort();
     println!("{totals:#?}");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    // The figures in docs-site/src/processing/iamf.md. They also show that
+    // The figures in docs-site/src/content/docs/processing/iamf.md. They also show that
     // nothing was missing from the folder.
     assert_eq!(
         totals,
