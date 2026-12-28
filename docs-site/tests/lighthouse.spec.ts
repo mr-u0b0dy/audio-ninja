@@ -28,8 +28,7 @@ for (const address of ['', 'api/reference/']) {
           .filter((a) => a.score !== null && a.score < 0.9)
           .map((a) => `${a.id}: ${a.displayValue ?? a.title}`);
         expect(scores.accessibility, low.join('\n')).toBeGreaterThanOrEqual(95);
-        // 95 is the aim for the published site, which GitHub Pages compresses and this server doesn't.
-        expect(scores.performance, low.join('\n')).toBeGreaterThanOrEqual(90);
+        expect(scores.performance, low.join('\n')).toBeGreaterThanOrEqual(95);
       } finally {
         await browser.close();
       }

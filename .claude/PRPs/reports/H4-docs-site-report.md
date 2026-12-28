@@ -19,8 +19,8 @@
 
 - Tech, look, migration, CI: done. Edit links point at `main`.
 - No VuePress files or packages: done.
-- Lighthouse in CI, performance and accessibility: homepage 100 and 100, API reference 95 and 100, the same in both
-  themes. CI asks for 90 in performance, because its server doesn't compress and GitHub Pages does.
+- Lighthouse in CI: 95 or more for performance and accessibility on the homepage and the API reference, in both
+  themes. The tests serve the site compressed, as GitHub Pages does.
 - WCAG AA: axe finds nothing on any page in either theme.
 - Live components: not used. The room plan is plain SVG.
 

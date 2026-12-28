@@ -10,7 +10,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   webServer: {
-    command: 'npm run preview -- --port 4330',
+    command: 'node tests/serve.mjs 4330',
     url: server,
     reuseExistingServer: !process.env.CI,
   },
