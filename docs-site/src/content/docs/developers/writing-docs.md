@@ -74,6 +74,7 @@ A page's folder is its section, and the sections follow what people want to do.
 | Speakers | `speakers/` | Everything that sound can go to |
 | Sound | `sound/` | Processing, headphones, noise |
 | Android app | `android/` | The Android app |
+| Home Assistant | `home-assistant.md`, `home-assistant/` | Audio Ninja in Home Assistant |
 | Reference | `reference/`, `api/` | Complete lists |
 | Developers | `developers/`, `design/` | Working on Audio Ninja |
 
