@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Speakers pages checked against the code (roadmap H6)**: every page of the Speakers section is rewritten, one task per
+  page, and its commands were run. New pages: what a stereo zone plays, how to measure sync, and the network protocols
+  in one place. Corrected: how to get surround from one output on Linux, how older Snapcast clients take the address, that
+  channels count from 0 on the command line and from 1 in the app, how to give the daemon the clock ports for AES67, and
+  where to put the computer's address in a stream's link.
 - **"Sound" pages rewritten (roadmap H6)**: how to make titles equally loud, bring quiet parts up and listen on headphones,
   each with the steps, a check and what to do when it goes wrong. New: everything that happens to the sound, in order.
   The three pages that compared VBAP, HOA and HRTF as features are gone: the player uses pairwise panning, and "Use the
