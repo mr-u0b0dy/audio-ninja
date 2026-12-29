@@ -349,10 +349,18 @@
     "to": "listen/formats/"
   },
   "processing/drc.html": {
-    "to": "sound/drc/"
+    "to": "sound/drc/",
+    "headings": {
+      "presets": "the-presets",
+      "turning-it-on": "turn-it-on"
+    }
   },
   "processing/drc/index.html": {
-    "to": "sound/drc/"
+    "to": "sound/drc/",
+    "headings": {
+      "presets": "the-presets",
+      "turning-it-on": "turn-it-on"
+    }
   },
   "processing/firmware_update.html": {
     "to": "speakers/"
@@ -370,10 +378,18 @@
     "to": "sound/"
   },
   "processing/loudness.html": {
-    "to": "sound/loudness/"
+    "to": "sound/loudness/",
+    "headings": {
+      "what-is-loudness": "how-it-works",
+      "normalizing-playback": "turn-it-on"
+    }
   },
   "processing/loudness/index.html": {
-    "to": "sound/loudness/"
+    "to": "sound/loudness/",
+    "headings": {
+      "what-is-loudness": "how-it-works",
+      "normalizing-playback": "turn-it-on"
+    }
   },
   "processing/sync.html": {
     "to": "speakers/sync/"
@@ -381,32 +397,107 @@
   "processing/sync/index.html": {
     "to": "speakers/sync/"
   },
+  "sound/comparison/index.html": {
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
+  },
+  "sound/hoa/index.html": {
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
+  },
+  "sound/vbap/index.html": {
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
+  },
   "spatial/comparison.html": {
-    "to": "sound/comparison/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
   },
   "spatial/comparison/index.html": {
-    "to": "sound/comparison/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
   },
   "spatial/hoa.html": {
-    "to": "sound/hoa/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
   },
   "spatial/hoa/index.html": {
-    "to": "sound/hoa/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
   },
   "spatial/hrtf.html": {
-    "to": "sound/headphones/"
+    "to": "sound/headphones/",
+    "headings": {
+      "overview": "headphones-on-the-daemons-computer",
+      "how-it-works": "how-it-works",
+      "limits": "how-it-works",
+      "library-use": "how-it-works"
+    }
   },
   "spatial/hrtf/index.html": {
-    "to": "sound/headphones/"
+    "to": "sound/headphones/",
+    "headings": {
+      "overview": "headphones-on-the-daemons-computer",
+      "how-it-works": "how-it-works",
+      "limits": "how-it-works",
+      "library-use": "how-it-works"
+    }
   },
   "spatial/index.html": {
     "to": "sound/"
   },
   "spatial/overview.html": {
-    "to": "sound/rendering/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "hoa-higher-order-ambisonics": "sounds-that-arent-channels",
+      "hrtf-head-related-transfer-function": "on-headphones",
+      "vbap-vector-based-amplitude-panning": "between-two-speakers"
+    }
   },
   "spatial/overview/index.html": {
-    "to": "sound/rendering/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "hoa-higher-order-ambisonics": "sounds-that-arent-channels",
+      "hrtf-head-related-transfer-function": "on-headphones",
+      "vbap-vector-based-amplitude-panning": "between-two-speakers"
+    }
   },
   "spatial/position.html": {
     "to": "room/any-mix/",
@@ -421,9 +512,21 @@
     }
   },
   "spatial/vbap.html": {
-    "to": "sound/vbap/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
   },
   "spatial/vbap/index.html": {
-    "to": "sound/vbap/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
   }
 }

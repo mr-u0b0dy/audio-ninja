@@ -1,77 +1,56 @@
 ---
-title: Binaural rendering (headphones)
+title: Listen on headphones
 ---
 
-## Overview
+Audio Ninja can play each channel as if it came from a speaker in front of you or around you, mixed down to two ears. So
+you hear all of a film in surround, not only its front channels.
 
-With binaural rendering on, Audio Ninja plays each channel of the file from a
-virtual loudspeaker in front of or around the listener. It mixes them down to two
-ears, so stereo and surround mixes keep their direction on headphones.
+:::caution[Status: tested in simulation only]
+Checked by calculation, not by ear. Left and right are clear. Front, back and height are weak, because the
+[model of the head](headphone-model.md) is simple.
+:::
+
+## Headphones on the daemon's computer
+
+Connect them to the output that your front speakers play on, or choose their output under **Settings → Outputs and
+inputs**. Then, in the app, open **Sound** and tick **Headphones mode** under **Output**. On the command line:
 
 ```bash
 audio-ninja processing set --binaural true
+audio-ninja processing set --binaural false   # back to the speakers
 ```
 
-That changes what the daemon's own outputs play. To listen on headphones while the room's
-speakers play on, start a [network speaker with `--mode
-binaural`](../speakers/network-speakers.md#headphones-and-stereo-mixes) instead: it renders the
-layout's speakers from where they stand, heights included, and leaves the room alone.
+**Everything plays the headphone mix now**, also speakers and stereo zones. Turn it off to hear the room again.
+
+## Headphones while the room plays
+
+To leave the room alone, start a network speaker that asks for a headphone mix, on any computer with headphones. The
+daemon has to accept [network speakers](../speakers/network-speakers.md), which is off unless you turn it on.
+
+```bash
+audio-ninja-speaker --id my-headphones --mode binaural
+```
+
+It plays the speakers of your layout from where they stand. In the app, it shows up under **Headphones** in the **Room**
+view while it is connected.
+
+## Check it worked
+
+Play stereo with a sound on the far left. It is loud in the left ear, and also there in the right one, a little later and
+duller. Without the headphone mix, the right ear hears nothing of it.
+
+`audio-ninja processing show` says `Binaural:  on` for the first way. For the second, `audio-ninja sinks list` shows the
+headphones apart from the outputs of the room.
+
+## If something is wrong
+
+- **A film with 6.1 sound comes from the middle only** → a known fault of Headphones mode with 7 channels → use a network
+  speaker with `--mode binaural`, or turn Headphones mode off.
+- **The speakers sound thin or wrong** → Headphones mode is still on → turn it off.
+- **Too little bass from films** → the headphones get the LFE channel without the
+  [10 dB](../room/how-bass-works.md) that speakers get → there is no setting for it yet.
 
 ## How it works
 
-Each ear hears each virtual speaker through a *spherical-head model* (the structural
-model of Brown and Duda, 1998):
-
-- **Interaural delay:** sound reaches the far ear later. The delay follows Woodworth's
-  formula for an 8.75 cm head radius: about 0.27 ms for a speaker 30° to one side, and
-  up to 0.66 ms.
-- **Head shadow:** the head blocks high frequencies on the far side. A first-order
-  filter per ear passes low frequencies unchanged. It boosts high frequencies up to
-  +6 dB for sound arriving straight into the ear and cuts them down to −20 dB from the
-  far side.
-
-Virtual speaker directions of the usual channel orders:
-
-| Channels | Virtual speakers |
-|---|---|
-| 1 | centre |
-| 2 | L/R at ±30° |
-| 3 | L, R, C |
-| 4 | quad at ±45°, ±135° |
-| 5 | L, R, C, surrounds at ±110° |
-| 6 (5.1) | L, R, C, LFE, surrounds at ±110° |
-| 8 (7.1) | L, R, C, LFE, backs at ±150°, sides at ±90° |
-
-The channels of any other mix play from the place their label gives, such as 7.1.4 and the
-layouts IAMF files are rendered to. Channels with no known place play from the centre. The
-LFE goes to both ears at −6 dB. The limiter (`--headroom`) runs after the binaural mix.
-
-An IAMF mix made for headphones plays as it is
-(see [IAMF on headphones](../processing/iamf.md#headphones)).
-
-## Limits
-
-- There is no pinna (outer ear) or room model. Sources move clearly left and right,
-  but front and back, elevation and the sense of sound outside the head are weak
-  compared with measured HRTFs. No measured HRTF data is bundled. Loading measured
-  ones (SOFA files) is planned: [roadmap](../todo/index.md) task I1.
-- The headphone profiles (Flat, ClosedBack, OpenBack, IEM) are accepted but apply no
-  equalization yet.
-
-## Library use
-
-```rust
-use audio_ninja::hrtf::SphericalHeadVirtualizer;
-
-let mut v = SphericalHeadVirtualizer::new(48_000);
-let left = vec![0.5f32; 512];
-let right = vec![0.0f32; 512];
-// One slice per channel, in the orders above; call once per block.
-let (left_ear, right_ear) = v.process(&[left, right]);
-```
-
-## See Also
-
-- [VBAP (3D Panning)](vbap.md)
-- [HOA (Ambisonics)](hoa.md)
-- [Algorithm Comparison](comparison.md)
+[How the headphone sound is made](headphone-model.md) says how, and what the model can't do. A mix that was made for
+headphones, which some IAMF files have, plays as it is.
