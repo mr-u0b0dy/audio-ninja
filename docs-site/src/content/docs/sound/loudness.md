@@ -1,67 +1,82 @@
 ---
-title: Loudness and ITU-R BS.1770
+title: Play everything equally loud
 ---
 
-Audio Ninja measures loudness as ITU-R BS.1770-4 defines it, and can bring playback
-to a target loudness.
+One song is quiet, the next one is loud, and you reach for the volume. Audio Ninja can measure how loud each title is and
+bring them all to the same loudness.
 
-## What is loudness?
+:::caution[Status: tested in simulation only]
+Checked with test signals and calculated loudness, not by ear. One fault is known: **a change of the volume makes the sound
+jump** for a few seconds. See [If something is wrong](#if-something-is-wrong).
+:::
 
-Loudness is measured in **LUFS** (Loudness Units relative to Full Scale). The signal
-is K-weighted, which boosts high frequencies a little for the head and cuts the
-lowest bass, then averaged in 400 ms blocks. Surround channels count 1.5 dB more,
-and the LFE does not count. Blocks quieter than −70 LUFS are ignored, as are blocks
-more than 10 LU below the average of the rest. Silence and quiet passages therefore
-do not drag the result down.
+## Turn it on
+
+In the app, open **Sound** and tick **Same loudness for every title**. **Target** says how loud, from −31 to −10 LUFS.
+Closer to 0 is louder. The listening modes Movie, Night and Clear dialogue turn it on too, at −23 LUFS.
+
+On the command line:
+
+```bash
+audio-ninja processing set --loudness streaming_music   # a name from the table
+audio-ninja processing set --loudness -18               # or a number, −40 to 0
+audio-ninja processing set --loudness off
+```
+
+| Name | LUFS | Meant for |
+|---|---|---|
+| `television` | −23 | Broadcast (EBU R 128) |
+| `streaming_music` | −14 | Music, as streaming services do |
+| `film_theatrical` | −27 | Films at cinema level |
+| `film_home` | −20 | Films at home |
+
+A lower target sounds quieter, so turn the volume up to match. It also leaves more room for loud moments.
+
+## What you will hear
+
+- **The gain settles in the first seconds** of a title, because it is measured while it plays. The first second or two can
+  be louder or quieter than the rest.
+- **Quiet passages stay quiet.** The gain settles on one value for the title and doesn't follow the music.
+- **An IAMF file is right from the start** if it says how loud it is. With [compression](drc.md) on, it is measured like
+  the others.
+- **Very quiet titles stay a little quieter**: it turns up by at most 12 dB, and down by at most 24 dB.
 
 ## Measuring a file
 
+To see how loud a file is, you don't need the daemon:
+
 ```bash
-audio-ninja loudness song.flac --target streaming_music
+audio-ninja loudness song.wav --target streaming_music
 ```
 
 ```text
-song.flac (44100 Hz, 2 ch, 214.3 s)
-Integrated:     -9.8 LUFS
-Loudest 400 ms: -6.1 LUFS
-Sample peak:    -0.1 dBFS
-Gain to -14.0 LUFS: -4.2 dB
+song.wav (48000 Hz, 2 ch, 20.0 s)
+Integrated:     -12.8 LUFS
+Loudest 400 ms: -12.8 LUFS
+Sample peak:    -12.0 dBFS
+Gain to -14.0 LUFS: -1.2 dB
 ```
 
-This works without the daemon. `--json` prints the same figures as JSON.
+`--json` prints the first four as JSON.
 
-## Normalizing playback
+## Check it worked
 
 ```bash
-audio-ninja processing set --loudness streaming_music   # or television, -18, off
+audio-ninja processing show
 ```
 
-| Target | LUFS | Use |
-|--------|------|-----|
-| `television` | −23 | Broadcast (EBU R 128) |
-| `streaming_music` | −14 | Music streaming services |
-| `film_theatrical` | −27 | Cinema mixes |
-| `film_home` | −20 | Home film |
+The first line names the target. Then play a quiet and a loud title one after the other: after the first seconds, both are
+about as loud.
 
-The daemon measures each file as it plays and sets the gain that brings it to the
-target:
+## If something is wrong
 
-- The gain follows the measurement quickly for the first few seconds, then slowly.
-  It settles on one value for the track instead of riding the music's dynamics, so
-  quiet passages stay quiet.
-- Silence does not move the gain.
-- The gain is held between −24 dB and +12 dB. The limiter (`--headroom`) catches
-  peaks a boost pushes too high.
+- **The sound jumps when you change the volume**, up to as much as the gain, and settles again in a few seconds → a known
+  fault: any change of the volume or in the Sound view starts the measurement again → set the volume before you play, or
+  turn this setting off.
+- **A title is still too quiet** → it would need more than 12 dB → raise the target, or [make quiet parts louder](drc.md).
+- **Loud titles sound squashed** → the target is so high that the [limiter](processing-order.md#limiter-and-headroom) works
+  all the time → lower it, and turn the volume up instead.
 
-The measurement starts again for each file. The first second or two of a track
-can be louder or quieter than the rest while the gain settles. An IAMF file usually
-states its loudness; then the gain is right from the start and nothing is measured,
-unless a compression preset is on, which changes the loudness.
+## How it works
 
-Channels count as BS.1770-4 says: those at your sides (60° to 120°) 1.5 dB more, the LFE
-not at all.
-
-## See also
-
-- [DRC (Dynamic Range Control)](drc.md)
-- [Configuration Guide](../reference/configuration.md)
+[What happens to the sound, in order](processing-order.md#loudness) says how loudness is measured.
