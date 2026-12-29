@@ -89,7 +89,7 @@ move between speakers. In a phone-sized window the plan has no labels.
 Playing something now puts it after what is playing, so the rest of the queue still follows.
 
 **Files from your device** are sent to the computer running Audio Ninja, kept there for
-[a while](../listen/music-library.md#where-uploads-go-and-for-how-long), and added to the queue. You can
+[a while](../listen/send-files.md#where-uploads-go-and-for-how-long), and added to the queue. You can
 open another view while they are on their way, but closing the app or the page stops them. In a
 browser you can also drop files on the page. In the desktop app on the computer that runs Audio
 Ninja, files play from where they are, without a copy, whether you open or drop them. In the
