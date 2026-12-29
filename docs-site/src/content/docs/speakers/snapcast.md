@@ -1,13 +1,23 @@
 ---
-title: Snapcast speakers
+title: Add Snapcast speakers
 ---
 
-Audio Ninja can act as a Snapcast server. Each speaker running a Snapcast client
-(`snapclient` on a Raspberry Pi or a Linux box, or one of the ESP32 ports) plays one
-channel of your layout, next to whatever is wired to the computer itself.
+Audio Ninja can be a Snapcast server. Each Snapcast client, such as `snapclient` on a Raspberry Pi, plays one speaker
+of your layout, in time with the others.
 
-To play *from* a Snapcast server instead, see
-[Play from Music Assistant or Snapcast](../listen/music-servers.md).
+To play what *another* Snapcast server sends, see [Play from Music Assistant or Snapcast](../listen/music-servers.md).
+
+:::caution[Status: tested in simulation only]
+Tested with the standard `snapclient` 0.27.0 (all formats) and 0.35.0 (PCM) on one Linux computer, without real
+speakers. The clients that other projects make for the ESP32 have not been tried.
+:::
+
+## What you need
+
+- `snapclient` on each speaker. Many Linux distributions have a package for it
+- A firewall on the daemon's computer that lets in TCP port 1704, and UDP port 5353 so that clients find it by
+  themselves
+- A network you trust. Anyone on it can connect a client and listen: there is no password
 
 ## Start the server
 
@@ -15,11 +25,7 @@ To play *from* a Snapcast server instead, see
 audio-ninja-daemon --snapcast-port 1704
 ```
 
-The server listens on every network interface (`--snapcast-bind` changes that) and
-announces itself over mDNS as `_snapcast._tcp`, so clients can find it on their own.
-Use `--no-mdns` to turn the announcement off.
-
-Your firewall must let speakers reach TCP port 1704 (and UDP 5353 for mDNS).
+The daemon doesn't remember this option, so give it each time you start it.
 
 ## Connect each speaker
 
@@ -29,21 +35,21 @@ On each speaker, start the client with a name that stays the same:
 snapclient --hostID living-left tcp://192.168.1.20:1704
 ```
 
-`--hostID` sets the client id. Without it, the client uses its MAC address, which changes
-if the speaker switches from Ethernet to Wi-Fi. If the speaker runs Avahi (or Bonjour), you
-can leave out the address and it finds the server by itself.
-
-Connected clients appear as outputs named after the speaker's host name, with ids like
-`snapcast:living-left`:
+Before version 0.32, `snapclient` takes the address in another way. Ubuntu 24.04 has such a version:
 
 ```bash
-audio-ninja sinks list
+snapclient --hostID living-left --host 192.168.1.20
 ```
+
+Without `--hostID`, the client uses its network card's address, which changes between cable and Wi-Fi. Without the
+server's address, it looks for one by itself. On Linux that needs the Avahi service.
 
 ## Assign speakers
 
-In the app, open **Room**, press what a speaker plays on and pick the client.
-From the command line, a Snapcast client always uses channel 0:
+In the app, open **Room**, press what a speaker plays on, choose the client and press **Save wiring**. The app shows
+clients by their computer's name.
+
+On the command line, a client is always on channel 0:
 
 ```bash
 audio-ninja layout set 5.1
@@ -52,58 +58,52 @@ audio-ninja routing set \
   SL=snapcast:living-left@0 SR=snapcast:living-right@0
 ```
 
-The wiring is saved. A speaker that is switched off keeps its place: Audio Ninja drops
-its audio until it reconnects, then it plays again.
+Take the names of the computer's own outputs from `audio-ninja sinks list`: `cpal:default` is one on Linux.
+
+The wiring is saved. A speaker that you switch off keeps its place, and plays again when it comes back.
+
+## Check it worked
+
+```bash
+audio-ninja sinks list
+```
+
+lists `snapcast:living-left`. Pause the music, then `audio-ninja routing tone SL` plays a tone on that speaker only.
 
 ## Save bandwidth: FLAC and Opus
 
-Each client gets uncompressed audio (PCM) unless you choose otherwise. On busy Wi-Fi,
-pick a compressed format for that client:
+A client gets uncompressed sound (PCM) unless you choose something else for it, in the app with **Sent as** in its
+wiring, or:
 
 ```bash
 audio-ninja sinks codec snapcast:living-left opus
 ```
 
-| Codec | Per client, 48 kHz | Sound |
+| Codec | For each client, at 48 kHz | Sound |
 |---|---|---|
-| `pcm` (default) | about 780 kbit/s | lossless |
-| `flac` | about 500 kbit/s, less for quiet music | lossless |
-| `opus` | about 110 kbit/s | lossy, 96 kbit/s for one channel |
+| `pcm`, the default | About 780 kbit/s | Lossless |
+| `flac` | About 500 kbit/s, less for quiet music | Lossless |
+| `opus` | About 110 kbit/s | Lossy, 96 kbit/s for one channel |
 
-The numbers include Snapcast's own headers and were measured in a test with music-like
-sound. The choice is saved, works for a client that is switched off, and takes effect while
-playing after a short gap. `pcm` goes back.
+The numbers were measured in a test with music-like sound. You can change the codec while music plays, after a short
+gap.
 
-Opus always runs at 48 kHz: audio at another rate is converted for that client only. A
-client on Opus plays in step with the others, because its audio is stamped earlier by exactly
-the time the codec needs (6.5 ms).
+## Set the level and the delay
 
-## Timing and sync
+- **Level**: set the speaker's trim in **Room**. Audio Ninja sends every client full volume and ignores what a client
+  reports.
+- **A speaker that sounds late**, because its amplifier takes time: tell the client with `snapclient --latency <ms>`,
+  or delay the other speakers in **Room**. [Measure it](measure-sync.md) to know by how much.
 
-Audio Ninja is the clock for every Snapcast client. Each client keeps its own clock in
-step with the daemon's through the Snapcast protocol. Every block of audio is stamped
-with the moment the local outputs play it, so all speakers play it together.
+## If something is wrong
 
-- Audio is sent 250 ms before it is due, so playback starts about 270 ms after you
-  press Play.
-- Pausing, seeking and stopping drop the audio already sent, so the speakers stop at once.
-- If a speaker sounds late because of its own amplifier or DSP, delay the other speakers
-  with each route's `delay`, or tell the client with `snapclient --latency <ms>`.
+- **The client isn't in `sinks list`** → it can't reach the daemon → try it with the server's address, and check the
+  firewall.
+- **"BrowseAvahi - Failed to create client: Daemon not running"** → the client looks for a server but Avahi doesn't
+  run, or the client is older than 0.32 and ignored the address → give the address with `--host`.
+- **You want a stereo pair from one computer** → a client plays one channel → start it twice, the second time with
+  `--instance 2`. That one is called `snapcast:living-left#2`.
+- **Snapweb, or Home Assistant's Snapcast integration, doesn't work** → Audio Ninja doesn't have Snapcast's control
+  interface → use the app, or [Home Assistant](../home-assistant.md) with Audio Ninja itself.
 
-The target is speakers within 5 ms of each other on a wired network. It has not yet been
-measured on real hardware: check yours with `audio-ninja measure-sync` (see
-[Sync](sync.md)).
-
-## Limits
-
-- **One channel per client.** A stereo speaker pair needs two clients (two devices, or two
-  instances with `--instance`).
-- **Volume is fixed at 100 %.** Audio Ninja sends every client full volume and does not
-  act on volume reports from clients. Set levels with each route's `trim`.
-- **No control API.** Snapcast's JSON-RPC control (Snapweb, the Home Assistant
-  integration) is not provided: Audio Ninja's own API controls everything.
-- **No authentication.** Anyone on the network can connect a client. Only start the server
-  on networks you trust.
-
-Tested with snapclient 0.35.0 (PCM) and 0.27.0 (PCM, FLAC and Opus) on Linux, on one
-machine. ESP32 clients have not been tested yet.
+[Network protocols](protocols.md#snapcast) has the details of what is supported.

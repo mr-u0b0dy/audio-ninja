@@ -1,15 +1,33 @@
 ---
-title: Network speakers
+title: Add network speakers
 ---
 
-`audio-ninja-speaker` turns any computer with an audio output into a speaker for Audio
-Ninja: a Raspberry Pi with a DAC, an old laptop, a mini PC behind an amplifier. Each one
-plays one channel of your layout, in time with every other speaker and with whatever is
-wired to the daemon's computer. It can also [ask for more](#headphones-and-stereo-mixes): the
-whole room on headphones, or a stereo mix.
+`audio-ninja-speaker` turns any computer with an audio output into a speaker: a Raspberry Pi with a DAC, an old
+laptop, a mini PC behind an amplifier. Each one plays one speaker of your layout, in time with the others. It can also
+play [the whole room on headphones, or a stereo mix](#headphones-and-stereo-mixes).
 
-It is Audio Ninja's own protocol, built for speakers you set up yourself. To use
-Snapcast clients you already have, see [Snapcast speakers](snapcast.md).
+:::caution[Status: tested in simulation only]
+Tested with the program itself, on one computer. It has not been tried on real speakers, on a Raspberry Pi or over
+Wi-Fi.
+:::
+
+If you already have Snapcast clients, you can [use those](snapcast.md) instead.
+
+## What you need
+
+- The daemon on one computer, and a second computer with an audio output for each speaker
+- Both on the same network. A firewall on the daemon's computer must let in UDP ports 4850 and 4851, and 5353 so that
+  speakers find it by themselves
+- A network you trust. Anyone on it can connect a speaker and listen: there is no password and no encryption
+
+## Put the program on the speaker's computer
+
+There is no package yet. [Build it from source](../get-started/install.md) on that computer. The speaker program
+doesn't need Node.js or the app, so after the `git clone` this is enough:
+
+```bash
+cargo install --path crates/speaker
+```
 
 ## Start the daemon
 
@@ -17,15 +35,8 @@ Snapcast clients you already have, see [Snapcast speakers](snapcast.md).
 audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 ```
 
-- `--speaker-port` is where speakers say hello. Audio goes out from the same port.
-- `--timesync-port` is the clock service speakers keep in step with. It is required.
-
-Both listen on every network interface (`--speaker-bind` changes that). The HTTP API
-stays on `--bind` (127.0.0.1 by default). The daemon announces the speaker port over mDNS
-as `_audio-ninja._udp`, so speakers find it by themselves; `--no-mdns` turns the
-announcement off.
-
-Your firewall must let speakers reach UDP 4850 and 4851 (and UDP 5353 for mDNS).
+It needs both: speakers say hello on the first port and keep their clocks in step on the second. The daemon doesn't
+remember these options, so give them each time you start it.
 
 ## Start each speaker
 
@@ -33,32 +44,25 @@ Your firewall must let speakers reach UDP 4850 and 4851 (and UDP 5353 for mDNS).
 audio-ninja-speaker --id living-left --name "Living room left"
 ```
 
-- `--id` must stay the same: the daemon lists the speaker as `rtp:living-left` and saved
-  wiring refers to it. It defaults to the machine's name. Use letters, digits, `-`, `_`
-  and `.`.
-- `--server 192.168.1.20` skips the mDNS search (port 4850 unless you add `:port`).
-- `--output` picks the local output: `audio-ninja-speaker --list-outputs` lists them.
-  The default is the system's default output. On a stereo output, both sides play the
-  channel.
-
-Every 10 seconds the speaker logs how it is doing:
+It looks for the daemon, and says when it has found it:
 
 ```text
-connected; clock in step (round trip 0.6 ms); playing opus, timing +0.12 ms;
-4210 packets, 0 late, 0 frames lost, 0 underruns, 1 corrections, 12 frames slipped
+found Audio Ninja on den at 192.168.1.20:4850
+speaker living-left started; the daemon lists it as rtp:living-left
 ```
+
+- `--id` is what your wiring refers to, so keep it the same. Without it, the speaker uses the computer's name.
+  Letters, digits, `-`, `_` and `.` are allowed.
+- `--server 192.168.1.20` goes to that daemon without searching.
+- `--output` chooses the output to play on. `audio-ninja-speaker --list-outputs` lists them. Without it, the speaker
+  uses the system's default output. On a stereo output, both sides play the same channel.
 
 ## Assign speakers
 
-Speakers appear as outputs once they have said hello:
+In the app, open **Room**, press what a speaker of your layout plays on, choose the network speaker and press **Save
+wiring**.
 
-```bash
-audio-ninja sinks list
-```
-
-In the app, open **Room**, press what a speaker of your layout plays on and pick the network
-speaker. From the
-command line, a network speaker always uses channel 0:
+On the command line, a network speaker is always on channel 0:
 
 ```bash
 audio-ninja layout set 5.1
@@ -67,12 +71,30 @@ audio-ninja routing set \
   SL=rtp:living-left@0 SR=rtp:living-right@0
 ```
 
-The wiring is saved. A speaker that is switched off keeps its place and plays again
-when it comes back.
+Take the names of the computer's own outputs from `audio-ninja sinks list`: `cpal:default` is one on Linux.
+
+The wiring is saved. A speaker that you switch off keeps its place, and plays again when it comes back.
+
+## Check it worked
+
+```bash
+audio-ninja sinks list
+```
+
+lists `rtp:living-left`. Pause the music, then `audio-ninja routing tone SL` plays a tone on that speaker only.
+
+While music plays, the speaker says every 10 seconds how it is doing:
+
+```text
+connected; clock in step (round trip 0.1 ms); playing pcm, timing +0.19 ms; 1449 packets, 0 late, 0 frames lost, …
+```
+
+`timing` is how far it is from the moment the sound should be heard, as far as its sound card reports. To check it
+with a microphone, [measure it](measure-sync.md).
 
 ## Headphones and stereo mixes
 
-A speaker can ask for what it plays, and needs no wiring then:
+A speaker can ask for what it plays. It needs no wiring then:
 
 ```bash
 audio-ninja-speaker --id my-headphones --mode binaural
@@ -80,134 +102,60 @@ audio-ninja-speaker --id my-headphones --mode binaural
 
 | `--mode` | You hear |
 |---|---|
-| `binaural` | the whole layout on headphones: every speaker from its own direction |
-| `stereo_zone` | a stereo mix of the whole layout, for a pair of speakers in another room |
-| `channel:SL` | the channel of one layout speaker, here `SL` |
-| none | the channel you wire to it, as above |
+| `binaural` | The whole layout on headphones, every speaker from its own direction |
+| `stereo_zone` | A [stereo mix](stereo-zones.md) of the whole layout, for a pair of speakers |
+| `channel:SL` | One speaker of the layout, here `SL` |
+| none | The channel you wire to it, as above |
 
-- Headphones and stereo mixes join and leave while the room plays, and the room does not
-  notice. Sound from a file starts within a second or so. A live input restarts once, with a
-  short gap, when the first network speaker joins.
-- A single channel is a speaker of the room, so it follows
-  [bass management](../room/bass-management.md): `channel:LFE` makes a network subwoofer that
-  also gets the bass of small speakers. Headphones and stereo mixes keep the whole sound.
-- `--facing 90` turns the mix for somebody who faces 90 degrees to the right of the layout's
-  front; negative is to the left. The default is the front.
-- The daemon makes a mix only while somebody asks for it.
-- Nothing is saved on the daemon. The speaker asks again each time it starts.
-- A mix goes before wiring: a wired speaker that asks for one stops playing its channel, and
-  gets it back when you start it without `--mode`. For a single channel it is the other way
-  round: wiring goes first, because it has the trim and delay.
-- Mixes follow the volume, loudness and DRC settings. Trim, delay and EQ of the room's speakers
-  are left out, and calibration signals are not sent to them.
-- If the room itself plays the headphone render (`processing set --binaural true`), both mixes
-  pass that on.
+- **Joining and leaving**: it can come and go while the room plays. A live input restarts once, with a short gap, when
+  the first speaker joins.
+- **Which way you face**: `--facing 90` turns a mix for somebody who looks 90 degrees to the right of the layout's
+  front, and `--facing -90` to the left.
+- **What it follows**: the volume, loudness and dynamic range settings, but not the trim, delay and correction of the
+  room's speakers. Calibration sounds are left out of the mixes.
+- **A single channel is a speaker of the room**, so it follows [bass management](../room/bass-management.md):
+  `channel:LFE` makes a network subwoofer that also gets the bass of small speakers.
+- **If the speaker is also wired**: a mix goes first, and the wired channel comes back when you start the speaker
+  without `--mode`. With `channel:`, the wiring goes first.
 
-`audio-ninja sinks list` shows these speakers apart from the room's outputs. The headphone mix
-uses the same simple head model as [binaural rendering](../sound/headphones.md): left and right are
-clear, front, back and height are weak.
+Nothing about this is saved in the daemon, so start the speaker with the same `--mode` each time. The app shows these
+speakers under **Room**, in the lists **Headphones** and **Speakers that choose for themselves**. The headphone mix
+uses the same [simple model of a head](../sound/headphones.md) as the rest of Audio Ninja: left and right are clear,
+and front, back and height are weak.
 
 ## Save bandwidth: Opus
 
-A speaker gets uncompressed audio (PCM) unless you choose Opus for it:
+A speaker gets uncompressed sound (PCM) unless you choose Opus for it, in the app with **Sent as** in its wiring, or:
 
 ```bash
 audio-ninja sinks codec rtp:living-left opus
 ```
 
-| Codec | Per speaker, 48 kHz | Sound |
+| Codec | For each speaker, at 48 kHz | Sound |
 |---|---|---|
-| `pcm` (default) | about 820 kbit/s | lossless |
-| `opus` | about 120 kbit/s | lossy, 96 kbit/s for one channel |
+| `pcm`, the default | About 820 kbit/s | Lossless |
+| `opus` | About 120 kbit/s | Lossy, 96 kbit/s for one channel |
 
-The numbers include network headers and were measured in a test with music-like sound. Use
-Opus for speakers on busy Wi-Fi, or when you have many of them; keep PCM on a cable. A stereo
-or headphone mix takes about twice as much. The
-choice is saved, works for a speaker that is switched off, and takes effect while playing
-after a short gap. `pcm` goes back.
-
-- Opus always runs at 48 kHz. Audio at another rate is converted for that speaker only.
-- Speakers on Opus and on PCM play together: Opus audio is stamped earlier by exactly the
-  time the codec needs (6.5 ms).
-- `audio-ninja-speaker` from before Opus support keeps getting PCM. `audio-ninja sinks list`
-  then says so; update the speaker to use Opus.
+The numbers were measured in a test and include what the network adds. A stereo or headphone mix takes about twice as
+much. Use Opus on busy Wi-Fi or for many speakers, and PCM on a cable. You can change it while music plays, after a
+short gap, and speakers on Opus stay in time with those on PCM.
 
 ## Timing and sync
 
-The daemon is the clock. Each speaker:
+Every packet of sound says when it must be heard, and each speaker follows the daemon's clock. [How speakers stay in
+time](sync.md) explains it.
 
-1. keeps an estimate of the daemon's clock from the time-sync service (one exchange a
-   second, fastest round trips only);
-2. receives each packet (10 ms of PCM, 5 ms of a stereo mix, or 20 ms of Opus) about 150 ms before it is
-   due, stamped with the moment
-   it must be heard;
-3. starts its output so the first frame is heard on time, then checks every 50 ms when
-   frames are actually heard. If that is more than 1 ms off, it skips or holds back
-   that much audio at once. Smaller, steady differences (an output whose clock runs a
-   little fast or slow) are followed by skipping or repeating single samples, at most
-   4 every 50 ms, once the averaged difference passes 0.2 ms.
+## If something is wrong
 
-Pausing, seeking and stopping restart the stream: speakers drop what they have queued
-and stop at once. A lost packet is filled in just before it is due, with silence for PCM and
-with a guess at the missing sound for Opus. A packet that comes too late is dropped.
-
-In the test suite, two speakers on one machine follow a daemon clock that is 3.7 s off
-and 50 ppm fast. Both play every frame within 1 ms of when it is due (p95). The target on
-real networks is 5 ms between speakers when wired and 10 ms on Wi-Fi. That has **not yet
-been measured on real hardware**: check yours with `audio-ninja measure-sync` (see
-[Sync](sync.md)).
-
-## Limits
-
-- **Large timing fixes are audible.** Drift is followed one sample at a time, which is
-  hard to hear, but a jump of over 1 ms (after a stall or a clock step) skips or holds
-  back that much audio at once.
-- **One wired channel per speaker.** For a stereo pair in your layout, run two speakers
-  (`--id`, `--output`) on one machine or use two machines.
-- **No authentication or encryption.** Anyone on the network can connect a speaker, ask for a
-  mix of what is playing, or listen to a stream. Only turn the speaker port on in a network
-  you trust.
+- **"no daemon found yet"** → the daemon runs without the two ports, or something between the two computers blocks the
+  search → start the daemon as above, then try `--server` with its address.
+- **The speaker isn't in `sinks list`** → it hasn't been heard from for 5 seconds → check that it runs and that the
+  firewall lets it through.
+- **"clock not in step yet"** doesn't go away → the time port is blocked → let in UDP port 4851.
+- **`packets … late` grows** → the network is too slow or busy → choose Opus, or use a cable.
+- **You want a stereo pair from one computer** → a speaker plays one wired channel → start the program twice, with a
+  different `--id` and `--output`.
 
 ## Protocol
 
-Version 1, all UDP. A speaker sends a `hello` every second to the speaker port. It is a
-6-byte header (`ANSP`, version 1, 0) and JSON:
-
-```json
-{"type": "hello", "id": "living-left", "name": "Living room left", "version": "0.1.0",
- "codecs": ["pcm", "opus"]}
-```
-
-`codecs` lists what the speaker decodes. It is optional: without it, or without `opus` in it,
-the speaker gets PCM.
-
-Two more optional fields ask for what the speaker plays: `"mode"` is `"channel:<speaker id>"`,
-`"stereo_zone"` or `"binaural"`, and `"facing"` is a whole number of degrees to the right of
-the layout's front. Without `mode`, the speaker plays the channel wired to it.
-
-The daemon answers `{"type": "welcome", "timesync_port": 4851, "sample_rate": 48000}`, with
-the `mode` it understood added. A daemon from before modes ignores the request and leaves
-`mode` out. A speaker that sends nothing for 5 seconds is gone; `{"type": "bye", "id": "..."}`
-leaves at once.
-
-Audio is RTP, the RTP timestamp counting frames. The payload type says what is inside:
-
-- 96: one channel, 16-bit big-endian PCM.
-- 97: one channel, one Opus packet (RFC 6716).
-- 98: left and right interleaved, 16-bit big-endian PCM.
-- 99: left and right, one Opus packet.
-
-The sample rate of Opus is always 48000. Types 98 and 99 go only to speakers that ask for
-`stereo_zone` or `binaural`. When the codec changes, the epoch changes too: drop what is queued
-and start a new decoder. Do the same when the SSRC changes: that is a new stream.
-Each packet carries a one-byte header extension (RFC 8285, `0xBEDE`) with
-element 1, 16 bytes, big-endian:
-
-| bytes | field |
-|---|---|
-| 0–7 | when the first frame must be heard (daemon clock, ns) |
-| 8–11 | sample rate |
-| 12–13 | epoch: changes when queued audio must be dropped |
-| 14–15 | reserved, zero |
-
-The clock service is described in [Sync](sync.md#time-sync-for-network-speakers).
+To write a speaker of your own, see [Network protocols](protocols.md#the-audio-ninja-speaker-protocol).

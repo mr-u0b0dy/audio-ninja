@@ -1,67 +1,61 @@
 ---
-title: HTTP audio streams
+title: Play on anything that opens a web address
 ---
 
-Audio Ninja can serve what it plays as an HTTP stream: a URL that a player fetches. Use it
-for speakers and apps that can only pull a stream, such as VLC, `ffplay` or a smart speaker
-that plays internet radio. [DLNA and Sonos speakers](dlna.md) and
-[Google Cast speakers](google-cast.md) use the same stream.
+Audio Ninja can offer what it plays as a web address. Any player that opens one can then join in: VLC, a phone, or a
+speaker for internet radio. It is a [stereo zone](stereo-zones.md): it plays a stereo mix of the whole room, about a
+second behind it.
 
-:::tip[Tested in simulation / loopback only]
-The stream is tested with `curl`, `ffprobe` and decoders on the same machine. It has not been
-measured on real speakers yet.
+For [DLNA and Sonos](dlna.md) and [Google Cast](google-cast.md) speakers you don't need this page: Audio Ninja starts
+those by itself.
+
+:::caution[Status: tested in simulation only]
+Tested with `curl`, `ffprobe` and decoders on the same computer, not with real speakers.
 :::
 
 ## What you need
 
-- A running daemon that the player can reach: start it with `--bind 0.0.0.0` (or the
-  computer's address) so other devices on your network can connect. That turns on remote
-  access: API calls from other devices, `/api/v1/streams` and `/api/v1/zones` included, then
-  need the API token (see [Remote access](../reference/configuration.md#remote-access-and-the-api-token)).
-  Stream URLs don't: players use the stream token in the URL.
-- A player that can open an HTTP URL (WAV, FLAC or raw 16-bit PCM).
+- A player that opens a web address with WAV or FLAC
+- `curl`, because neither the app nor the command line shows the addresses yet
+- If the player is on another device, a daemon that other devices can reach. The steps below start one. Other devices
+  then need [the API token](../reference/configuration.md#remote-access-and-the-api-token) to control Audio Ninja, but
+  not to listen to a stream
 
-## Make a stream
+## 1. Make a stream
 
-Give the daemon a stream name when it starts:
+Give it a name when you start the daemon:
 
 ```bash
 audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
 ```
 
-or make one through the API (it is then saved in your setup):
+Or make one while it runs, which is then saved with your setup:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/streams \
   -H 'Content-Type: application/json' -d '{"name": "kitchen"}'
 ```
 
-The stream is a new output, `http:kitchen`.
+## 2. Turn it on
 
-## Play your room on it (a stereo zone)
-
-An HTTP stream is a **stereo zone**: it carries your whole layout folded into two channels,
-so a speaker that can only play stereo still plays everything. You don't route speakers to
-it one by one; you add it to the zones:
+In the app, open **Room** and turn **kitchen** on under **Stereo zones**. Or:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/v1/zones \
   -H 'Content-Type: application/json' -d '{"zones": ["http:kitchen"]}'
 ```
 
-The front speakers go to their own side at full level; the centre, surrounds and heights go
-to their side at −3 dB; the LFE channel is left out. Your other outputs keep playing as
-before.
+This replaces the list of zones, so name all that you want.
 
-## Open the stream in a player
+## 3. Open it in the player
 
-List the stream's URLs (each carries a token):
+On the daemon's computer, list the addresses:
 
 ```bash
 curl http://127.0.0.1:8080/api/v1/streams
 ```
 
-Then open one of the `urls` in your player, for example:
+Take one from `urls`, and put the computer's own address in place of `127.0.0.1`:
 
 ```bash
 ffplay "http://192.168.1.20:8080/stream/http:kitchen.flac?t=4f1c…"
@@ -69,33 +63,22 @@ ffplay "http://192.168.1.20:8080/stream/http:kitchen.flac?t=4f1c…"
 
 | Ending | What you get |
 |---|---|
-| `.wav` | 16-bit WAV, the most widely supported |
-| `.flac` | 16-bit FLAC, about half the bandwidth |
-| `.l16` | raw 16-bit PCM (`audio/L16`), for DLNA renderers |
+| `.wav` | 16-bit WAV, which most players know |
+| `.flac` | 16-bit FLAC, about half the data |
+| `.l16` | Raw 16-bit PCM, for DLNA renderers |
 
-While nothing plays, the stream carries silence, so the player stays connected. If the
-player drops, it can open the same URL again. When the daemon switches sample rate (a file
-at another rate), the connection ends and the player has to reconnect.
+There is no MP3.
 
-## Delay
+:::note[Treat the address like a password]
+Whoever has it can listen. The part after `t=` changes each time the daemon starts, so a player that has saved the
+address needs the new one then.
+:::
 
-Players buffer what they fetch before they play it, so a stream is heard later than your
-other outputs. Tell the daemon how much the player buffers (`buffer_ms`, default 1000 ms)
-when you make the stream:
+This ends a stream that you made with `curl`:
 
-```json
-{ "name": "kitchen", "buffer_ms": 2000 }
+```bash
+curl -X DELETE http://127.0.0.1:8080/api/v1/streams/kitchen
 ```
-
-Audio goes out up to 200 ms early to make up for part of it. `GET /api/v1/streams` shows
-the rest as `latency_ms`: how long after your other outputs the stream is heard. The same
-number is the sink's `device_latency_ms` in `GET /api/v1/sinks`.
-
-## Who can listen
-
-Anyone with a stream URL can listen: the token in the URL is the only check. Treat a URL like
-a password, and remove the stream (`DELETE /api/v1/streams/kitchen`) to stop it. The token
-changes each time the daemon starts.
 
 ## Check it worked
 
@@ -103,11 +86,25 @@ changes each time the daemon starts.
 ffprobe "http://127.0.0.1:8080/stream/http:kitchen.wav?t=4f1c…"
 ```
 
-shows `pcm_s16le, 48000 Hz, stereo` (or the rate of what is playing). In
-`GET /api/v1/streams`, `clients` counts the players connected now.
+shows a stream of `pcm_s16le, 48000 Hz, 2 channels`, or the rate of what plays. While nothing plays, the stream is
+silent but goes on. In the list of streams, `clients` says how many players are connected.
 
-## Limits
+## Set the delay
 
-- MP3 is not offered: there is no permissively licensed MP3 encoder.
-- Only 200 ms of a player's buffering is made up for; with longer buffers, the stream plays
-  behind the rest of the room by `latency_ms`.
+Players store some sound before they play it. Audio Ninja assumes one second, sends 0.2 seconds of that early, and
+shows the rest as the delay. It can't make the player faster. If yours stores more, say so when you make the stream,
+and the number you see is right:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/v1/streams \
+  -H 'Content-Type: application/json' -d '{"name": "garden", "buffer_ms": 2000}'
+```
+
+## If something is wrong
+
+- **The player can't connect** → the daemon listens on its own computer only, or a firewall is in between → start it
+  with `--bind 0.0.0.0`, and let in TCP port 8080.
+- **"the stream token is missing, wrong or expired"** → the daemon was started again → list the addresses again.
+- **The player stops between two songs** → the sample rate changed, which ends the connection → open the address
+  again.
+- **The stream is silent** → its zone is off, or nothing plays → turn it on as in step 2.

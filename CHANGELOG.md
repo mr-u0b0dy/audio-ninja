@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Speakers pages checked against the code (roadmap H6)**: every page of the Speakers section is rewritten, one task per
+  page, and its commands were run. New pages: what a stereo zone plays, how to measure sync, and the network protocols
+  in one place. Corrected: how to get surround from one output on Linux, how older Snapcast clients take the address, that
+  channels count from 0 on the command line and from 1 in the app, how to give the daemon the clock ports for AES67, and
+  where to put the computer's address in a stream's link.
 - **Documentation by task (roadmap H5)**: the docs site has new sections that follow what you want to do (Get started, Listen,
   Your room, Speakers, Sound, Android app, Home Assistant, Reference, Developers), and a page that says "Planned" for
   every feature on the roadmap that isn't built. The homepage says only what works today and what was tested. New
