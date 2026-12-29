@@ -60,7 +60,7 @@ to the computer or be other devices on your network, and it keeps them in time w
 | [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/guide/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
 | [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/guide/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/guide/dlna/) | A stereo mix of the whole room | Simulated devices |
 
-### Is controlled your way
+### You control it
 
 From [the app](https://mr-u0b0dy.github.io/audio-ninja/guide/gui-quick-reference/), on the
 desktop or in a browser, from the [command line](https://mr-u0b0dy.github.io/audio-ninja/guide/cli-tui/), from
@@ -78,8 +78,8 @@ through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
 
 ## Try it
 
-Audio Ninja runs on Linux, macOS and Windows. Its tests pass on all three, but the app has only been used on
-Linux.
+Audio Ninja is made for Linux, macOS and Windows. Its tests pass on all three, but outside the tests it has only
+run on Linux.
 
 You need [Rust](https://rustup.rs) 1.88 or newer, [Node.js](https://nodejs.org) 22.12 or newer, CMake 3.16 or
 newer and a C and C++ compiler. On Debian or Ubuntu, this installs what's needed besides Rust and Node.js:
