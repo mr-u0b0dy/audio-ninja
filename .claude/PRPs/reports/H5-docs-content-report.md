@@ -49,7 +49,7 @@
 - `reference/command-line.md` and `reference/terminal-ui.md` say much of the same.
 - `reference/configuration.md`, "Standard layouts": 9 of the 27.
 - Status notes in the old form on the feature pages.
-- Outside the site: `crates/daemon/README.md` links to files that don't exist and lists endpoints by hand.
+- Outside the site: `crates/daemon/README.md` lists endpoints by hand.
 
 ## Decisions and deviations
 
