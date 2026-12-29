@@ -23,7 +23,8 @@ export function fileLinks({ base, repository }) {
     }
     const inside = (folder) => target.startsWith(folder + path.sep);
     const relativeTo = (folder) => path.relative(folder, target).split(path.sep).join('/');
-    if (inside(PAGES)) {
+    // A file whose name starts with an underscore isn't a page (the templates).
+    if (inside(PAGES) && !path.basename(target).startsWith('_')) {
       const page = relativeTo(PAGES).replace(/(^|\/)index\.mdx?$/, '$1').replace(/\.mdx?$/, '/');
       return base + page + rest;
     }

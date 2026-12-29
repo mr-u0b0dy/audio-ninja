@@ -353,8 +353,8 @@ cargo test test_name
 - Keep docs synchronized with code
 
 **Project Documentation**
-- Update README.md for user-facing changes
-- Add module-specific docs in `docs/`
+- Update the page of the docs site for user-facing changes, following
+  [Write documentation](docs-site/src/content/docs/developers/writing-docs.md)
 - Include usage examples
 - Document breaking changes
 

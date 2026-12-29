@@ -1,23 +1,32 @@
 {
   "api/api_usage.html": {
-    "to": "api/api_usage/",
-    "headings": {
-      "status-info": "status--info",
-      "javascript-node-js-with-fetch": "javascriptnodejs-with-fetch"
-    }
+    "to": "api/"
+  },
+  "api/api_usage/index.html": {
+    "to": "api/"
   },
   "api/daemon_workflow.html": {
-    "to": "api/daemon_workflow/",
+    "to": "get-started/install/",
     "headings": {
-      "_1-create-system-user": "1-create-system-user",
-      "_2-create-directories": "2-create-directories",
-      "_3-install-configuration": "3-install-configuration",
-      "_4-install-systemd-service": "4-install-systemd-service",
-      "_5-verify-installation": "5-verify-installation",
-      "workflow-2-5-1-surround-setup-with-calibration": "workflow-2-51-surround-setup-with-calibration",
-      "workflow-3-iamf-on-a-7-1-4-room": "workflow-3-iamf-on-a-714-room",
-      "daemon-won-t-start": "daemon-wont-start",
-      "workflow-3-immersive-7-1-4-atmos-setup": "workflow-3-iamf-on-a-714-room"
+      "deployment": "start-it-with-the-computer",
+      "production-deployment-systemd": "start-it-with-the-computer",
+      "systemd-service-with-restart-policy": "start-it-with-the-computer",
+      "installation": "build-it",
+      "building-from-source": "build-it",
+      "prerequisites": "what-you-need",
+      "_4-install-systemd-service": "start-it-with-the-computer"
+    }
+  },
+  "api/daemon_workflow/index.html": {
+    "to": "get-started/install/",
+    "headings": {
+      "deployment": "start-it-with-the-computer",
+      "production-deployment-systemd": "start-it-with-the-computer",
+      "4-install-systemd-service": "start-it-with-the-computer",
+      "systemd-service-with-restart-policy": "start-it-with-the-computer",
+      "installation": "build-it",
+      "building-from-source": "build-it",
+      "prerequisites": "what-you-need"
     }
   },
   "api/events.html": {
@@ -99,7 +108,7 @@
     }
   },
   "api/release.html": {
-    "to": "api/release/",
+    "to": "developers/releasing/",
     "headings": {
       "_1-update-version-numbers": "1-update-version-numbers",
       "_2-update-changelog": "2-update-changelog",
@@ -108,17 +117,26 @@
       "_5-release-notes": "5-release-notes"
     }
   },
+  "api/release/index.html": {
+    "to": "developers/releasing/"
+  },
   "design/ui-spec.html": {
     "to": "design/ui-spec/"
   },
   "guide/aes67.html": {
-    "to": "guide/aes67/"
+    "to": "speakers/aes67/"
+  },
+  "guide/aes67/index.html": {
+    "to": "speakers/aes67/"
   },
   "guide/bluetooth.html": {
-    "to": "guide/bluetooth/"
+    "to": "speakers/bluetooth/"
+  },
+  "guide/bluetooth/index.html": {
+    "to": "speakers/bluetooth/"
   },
   "guide/cli-tui.html": {
-    "to": "guide/cli-tui/",
+    "to": "reference/command-line/",
     "headings": {
       "tui-won-t-start": "tui-wont-start",
       "app-state-app-rs": "app-state-apprs",
@@ -126,69 +144,166 @@
       "input-handler-handler-rs": "input-handler-handlerrs"
     }
   },
+  "guide/cli-tui/index.html": {
+    "to": "reference/command-line/"
+  },
   "guide/configuration.html": {
-    "to": "guide/configuration/"
+    "to": "reference/configuration/"
+  },
+  "guide/configuration/index.html": {
+    "to": "reference/configuration/"
   },
   "guide/dlna.html": {
-    "to": "guide/dlna/"
+    "to": "speakers/dlna/"
+  },
+  "guide/dlna/index.html": {
+    "to": "speakers/dlna/"
   },
   "guide/google-cast.html": {
-    "to": "guide/google-cast/"
+    "to": "speakers/google-cast/"
+  },
+  "guide/google-cast/index.html": {
+    "to": "speakers/google-cast/"
   },
   "guide/gui-quick-reference.html": {
-    "to": "guide/gui-quick-reference/"
+    "to": "get-started/the-app/"
+  },
+  "guide/gui-quick-reference/index.html": {
+    "to": "get-started/the-app/"
   },
   "guide/home-assistant.html": {
-    "to": "guide/home-assistant/"
+    "to": "home-assistant/"
+  },
+  "guide/home-assistant/index.html": {
+    "to": "home-assistant/"
   },
   "guide/http-stream.html": {
-    "to": "guide/http-stream/"
+    "to": "speakers/http-stream/"
+  },
+  "guide/http-stream/index.html": {
+    "to": "speakers/http-stream/"
+  },
+  "guide/index.html": {
+    "to": "get-started/",
+    "headings": {
+      "architecture": "how-it-fits-together",
+      "key-concepts": "words-you-will-meet",
+      "speaker-layouts": "words-you-will-meet"
+    }
   },
   "guide/installation.html": {
-    "to": "guide/installation/",
+    "to": "get-started/install/",
     "headings": {
-      "linux-ubuntu-20-04-debian-11": "linux-ubuntu-2004-debian-11",
-      "macos-intel-apple-silicon": "macos-intel--apple-silicon"
+      "system-requirements": "what-you-need",
+      "clone-repository": "build-it",
+      "build-from-source": "build-it",
+      "release-build-optimized": "build-it",
+      "development-build": "build-it",
+      "install-system-wide-linux": "put-it-on-your-path",
+      "install-as-systemd-service-linux": "start-it-with-the-computer",
+      "verify-installation": "check-it-worked",
+      "linux-ubuntu-20-04-debian-11": "linux",
+      "macos-intel-apple-silicon": "macos"
+    }
+  },
+  "guide/installation/index.html": {
+    "to": "get-started/install/",
+    "headings": {
+      "system-requirements": "what-you-need",
+      "linux-ubuntu-2004-debian-11": "linux",
+      "macos-intel--apple-silicon": "macos",
+      "clone-repository": "build-it",
+      "build-from-source": "build-it",
+      "release-build-optimized": "build-it",
+      "development-build": "build-it",
+      "install-system-wide-linux": "put-it-on-your-path",
+      "install-as-systemd-service-linux": "start-it-with-the-computer",
+      "verify-installation": "check-it-worked"
     }
   },
   "guide/live-input.html": {
-    "to": "guide/live-input/",
+    "to": "listen/live-input/",
     "headings": {
       "the-computer-s-own-audio": "what-the-computer-plays"
     }
   },
+  "guide/live-input/index.html": {
+    "to": "listen/live-input/"
+  },
   "guide/music-library.html": {
-    "to": "guide/music-library/"
+    "to": "listen/music-library/"
+  },
+  "guide/music-library/index.html": {
+    "to": "listen/music-library/"
   },
   "guide/music-servers.html": {
-    "to": "guide/music-servers/"
+    "to": "listen/music-servers/"
+  },
+  "guide/music-servers/index.html": {
+    "to": "listen/music-servers/"
   },
   "guide/network-speakers.html": {
-    "to": "guide/network-speakers/"
+    "to": "speakers/network-speakers/"
+  },
+  "guide/network-speakers/index.html": {
+    "to": "speakers/network-speakers/"
   },
   "guide/preset-layouts.html": {
-    "to": "guide/preset-layouts/"
+    "to": "room/preset-layouts/"
+  },
+  "guide/preset-layouts/index.html": {
+    "to": "room/preset-layouts/"
   },
   "guide/quick-start.html": {
-    "to": "guide/quick-start/"
+    "to": "get-started/quick-start/",
+    "headings": {
+      "start-the-daemon": "1-start-the-daemon",
+      "check-status": "check-it-worked",
+      "open-the-app": "2-open-the-app",
+      "next-steps": "next"
+    }
+  },
+  "guide/quick-start/index.html": {
+    "to": "get-started/quick-start/",
+    "headings": {
+      "start-the-daemon": "1-start-the-daemon",
+      "check-status": "check-it-worked",
+      "open-the-app": "2-open-the-app",
+      "next-steps": "next"
+    }
   },
   "guide/receivers.html": {
-    "to": "guide/receivers/"
+    "to": "listen/receivers/"
+  },
+  "guide/receivers/index.html": {
+    "to": "listen/receivers/"
   },
   "guide/saved-layouts.html": {
-    "to": "guide/saved-layouts/"
+    "to": "room/saved-layouts/"
+  },
+  "guide/saved-layouts/index.html": {
+    "to": "room/saved-layouts/"
   },
   "guide/sendspin.html": {
-    "to": "guide/sendspin/"
+    "to": "speakers/sendspin/"
+  },
+  "guide/sendspin/index.html": {
+    "to": "speakers/sendspin/"
   },
   "guide/snapcast.html": {
-    "to": "guide/snapcast/"
+    "to": "speakers/snapcast/"
+  },
+  "guide/snapcast/index.html": {
+    "to": "speakers/snapcast/"
   },
   "guide/streams-and-queue.html": {
-    "to": "guide/streams-and-queue/"
+    "to": "listen/streams-and-queue/"
+  },
+  "guide/streams-and-queue/index.html": {
+    "to": "listen/streams-and-queue/"
   },
   "guide/tui.html": {
-    "to": "guide/tui/",
+    "to": "reference/terminal-ui/",
     "headings": {
       "_1-dashboard": "1-dashboard",
       "_2-speakers": "2-speakers",
@@ -198,35 +313,44 @@
       "tui-won-t-start": "tui-wont-start"
     }
   },
+  "guide/tui/index.html": {
+    "to": "reference/terminal-ui/"
+  },
   "legal.html": {
     "to": "legal/"
   },
   "processing/bass_management.html": {
-    "to": "processing/bass_management/",
+    "to": "room/bass-management/",
     "headings": {
       "what-isn-t-changed": "what-isnt-changed"
     }
   },
+  "processing/bass_management/index.html": {
+    "to": "room/bass-management/"
+  },
   "processing/calibration.html": {
-    "to": "processing/calibration/"
+    "to": "room/calibration/"
+  },
+  "processing/calibration/index.html": {
+    "to": "room/calibration/"
   },
   "processing/codecs.html": {
-    "to": "processing/codecs/"
+    "to": "listen/formats/"
+  },
+  "processing/codecs/index.html": {
+    "to": "listen/formats/"
   },
   "processing/drc.html": {
-    "to": "processing/drc/"
+    "to": "sound/drc/"
+  },
+  "processing/drc/index.html": {
+    "to": "sound/drc/"
   },
   "processing/firmware_update.html": {
-    "to": "processing/firmware_update/",
-    "headings": {
-      "_1-update-manager-daemon": "1-update-manager-daemon",
-      "_2-update-agent-on-device": "2-update-agent-on-device",
-      "_3-rest-api-endpoints": "3-rest-api-endpoints",
-      "_4-update-transport-protocol": "4-update-transport-protocol",
-      "_1-cryptographic-verification": "1-cryptographic-verification",
-      "_2-secure-download": "2-secure-download",
-      "_3-update-policies": "3-update-policies"
-    }
+    "to": "speakers/"
+  },
+  "processing/firmware_update/index.html": {
+    "to": "speakers/"
   },
   "processing/iamf.html": {
     "to": "processing/iamf/"
@@ -234,28 +358,58 @@
   "processing/iamf_decoder.html": {
     "to": "processing/iamf/"
   },
+  "processing/index.html": {
+    "to": "sound/"
+  },
   "processing/loudness.html": {
-    "to": "processing/loudness/"
+    "to": "sound/loudness/"
+  },
+  "processing/loudness/index.html": {
+    "to": "sound/loudness/"
   },
   "processing/sync.html": {
-    "to": "processing/sync/"
+    "to": "speakers/sync/"
+  },
+  "processing/sync/index.html": {
+    "to": "speakers/sync/"
   },
   "spatial/comparison.html": {
-    "to": "spatial/comparison/"
+    "to": "sound/comparison/"
+  },
+  "spatial/comparison/index.html": {
+    "to": "sound/comparison/"
   },
   "spatial/hoa.html": {
-    "to": "spatial/hoa/"
+    "to": "sound/hoa/"
+  },
+  "spatial/hoa/index.html": {
+    "to": "sound/hoa/"
   },
   "spatial/hrtf.html": {
-    "to": "spatial/hrtf/"
+    "to": "sound/headphones/"
+  },
+  "spatial/hrtf/index.html": {
+    "to": "sound/headphones/"
+  },
+  "spatial/index.html": {
+    "to": "sound/"
   },
   "spatial/overview.html": {
-    "to": "spatial/overview/"
+    "to": "sound/rendering/"
+  },
+  "spatial/overview/index.html": {
+    "to": "sound/rendering/"
   },
   "spatial/position.html": {
-    "to": "spatial/position/"
+    "to": "room/any-mix/"
+  },
+  "spatial/position/index.html": {
+    "to": "room/any-mix/"
   },
   "spatial/vbap.html": {
-    "to": "spatial/vbap/"
+    "to": "sound/vbap/"
+  },
+  "spatial/vbap/index.html": {
+    "to": "sound/vbap/"
   }
 }

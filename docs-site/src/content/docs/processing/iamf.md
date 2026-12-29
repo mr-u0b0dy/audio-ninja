@@ -22,7 +22,7 @@ says exactly what that covers. Nobody has listened to it on real speakers yet.
 | AAC-LC audio elements | No: the stream is refused with an "unsupported codec" error |
 | Channel-based, scene-based (ambisonics) and object-based elements | Rendered by libiamf to the layout nearest to yours |
 | Output layouts | Mono, stereo, 5.1, 5.1.2, 5.1.4, 7.1, 7.1.2, 7.1.4, 3.1.2, 9.1.4, 9.1.6, 7.1.5.4, 22.2 and ITU-R BS.2051 systems E and F |
-| Binaural output from libiamf | No: libiamf's binaural renderer is not built. Headphones use the engine's [own model](../spatial/hrtf.md); mixes made for headphones play as they are |
+| Binaural output from libiamf | No: libiamf's binaural renderer is not built. Headphones use the engine's [own model](../sound/headphones.md); mixes made for headphones play as they are |
 | Loudness normalisation, peak limiter, mix presentation choice | Yes, as decoder settings |
 
 AAC-LC is missing because libiamf decodes it with the Fraunhofer FDK AAC library,
@@ -91,13 +91,13 @@ audio-ninja transport play
 ## Fitted to your speakers
 
 An IAMF file holds channel beds, ambisonics and objects with a position. They are rendered
-when the file plays, for the [layout](../guide/preset-layouts.md) you have set:
+when the file plays, for the [layout](../room/preset-layouts.mdx) you have set:
 
 - **A standard room** (stereo, 5.1, 5.1.2, 5.1.4, 7.1, 7.1.2, 7.1.4, 9.1.6, 22.2 and so on)
   gets exactly its layout. A 7.1.4 bed on 5.1 or stereo is mixed down the way the file
   describes. An object plays from the speakers around its position.
 - **Any other room**: objects and ambisonics are rendered to the standard layout nearest to
-  your speakers, and that is placed on them [by position](../spatial/position.md). Beds are
+  your speakers, and that is placed on them [by position](../room/any-mix.md). Beds are
   placed by position as they were made. A sound that moves between two rendered channels can
   then be up to about 2 dB louder where both share one of your speakers.
 - **Without a layout**, the file is rendered for the speakers the output usually has: stereo,
@@ -118,7 +118,7 @@ audio-ninja transport load-file film.iamf --mix 12
 
 ### Loudness
 
-Each mix says how loud it is on common layouts. With [loudness normalisation](loudness.md)
+Each mix says how loud it is on common layouts. With [loudness normalisation](../sound/loudness.md)
 on, that value sets the gain, so it is right from the first sample instead of settling over
 the first seconds. If the file doesn't say, or a compression preset is on, the loudness is
 measured while playing, as for other files.
@@ -190,4 +190,4 @@ repository's `NOTICE` file.
 
 ## See Also
 
-- [Audio Codecs](codecs.md)
+- [Audio Codecs](../listen/formats.md)

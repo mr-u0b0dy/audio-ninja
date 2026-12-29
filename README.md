@@ -27,44 +27,44 @@ to the computer or be other devices on your network, and it keeps them in time w
 - [IAMF](https://mr-u0b0dy.github.io/audio-ninja/processing/iamf/), the open format for 3D audio, with
   the reference decoder of the Alliance for Open Media. All 298 of its test streams that can be compared
   on speakers match
-- [Internet radio, and a queue](https://mr-u0b0dy.github.io/audio-ninja/guide/streams-and-queue/)
-- [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/guide/music-library/), and files sent from
+- [Internet radio, and a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/streams-and-queue/)
+- [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/listen/music-library/), and files sent from
   a browser
-- [A line in, a microphone, or whatever the computer plays](https://mr-u0b0dy.github.io/audio-ninja/guide/live-input/).
+- [A line in, a microphone, or whatever the computer plays](https://mr-u0b0dy.github.io/audio-ninja/listen/live-input/).
   The computer's own sound has only run on Linux so far
-- [What apps send it over DLNA, or programs over AirPlay 1](https://mr-u0b0dy.github.io/audio-ninja/guide/receivers/).
+- [What apps send it over DLNA, or programs over AirPlay 1](https://mr-u0b0dy.github.io/audio-ninja/listen/receivers/).
   AirPlay works only without encryption, so iPhones, iPads and Macs may not work
-- [What a Snapcast or Sendspin server plays](https://mr-u0b0dy.github.io/audio-ninja/guide/music-servers/)
+- [What a Snapcast or Sendspin server plays](https://mr-u0b0dy.github.io/audio-ninja/listen/music-servers/)
 
 ### Fits it to your room
 
-- [27 speaker layouts](https://mr-u0b0dy.github.io/audio-ninja/guide/preset-layouts/) to start from, and
-  [your own](https://mr-u0b0dy.github.io/audio-ninja/guide/saved-layouts/) with each speaker where it stands
-- [Any recording on any layout](https://mr-u0b0dy.github.io/audio-ninja/spatial/position/), placed by position
-- [Calibration with a microphone](https://mr-u0b0dy.github.io/audio-ninja/processing/calibration/): the delay,
+- [27 speaker layouts](https://mr-u0b0dy.github.io/audio-ninja/room/preset-layouts/) to start from, and
+  [your own](https://mr-u0b0dy.github.io/audio-ninja/room/saved-layouts/) with each speaker where it stands
+- [Any recording on any layout](https://mr-u0b0dy.github.io/audio-ninja/room/any-mix/), placed by position
+- [Calibration with a microphone](https://mr-u0b0dy.github.io/audio-ninja/room/calibration/): the delay,
   level and bass correction of each speaker
-- [Bass management](https://mr-u0b0dy.github.io/audio-ninja/processing/bass_management/) for up to four subwoofers
-- Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/processing/loudness/),
-  [compression](https://mr-u0b0dy.github.io/audio-ninja/processing/drc/) for quiet listening, and a limiter
-- [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/spatial/hrtf/), from a calculated head model
+- [Bass management](https://mr-u0b0dy.github.io/audio-ninja/room/bass-management/) for up to four subwoofers
+- Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/sound/loudness/),
+  [compression](https://mr-u0b0dy.github.io/audio-ninja/sound/drc/) for quiet listening, and a limiter
+- [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from a calculated head model
 
 ### Uses many kinds of speakers at once
 
 | Speakers | What each one plays | Tested with |
 | --- | --- | --- |
-| Outputs of the computer: analogue, USB, HDMI | One speaker of your layout per channel | Simulated and virtual outputs |
-| [Another computer](https://mr-u0b0dy.github.io/audio-ninja/guide/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
-| [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/guide/snapcast/) | One speaker | The standard client, on one computer |
-| [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/guide/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
-| [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/guide/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
-| [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/guide/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
-| [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/guide/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/guide/dlna/) | A stereo mix of the whole room | Simulated devices |
+| [Outputs of the computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/wired/): analogue, USB, HDMI | One speaker of your layout per channel | Simulated and virtual outputs |
+| [Another computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
+| [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
+| [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
+| [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
+| [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/speakers/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
+| [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/speakers/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/speakers/dlna/) | A stereo mix of the whole room | Simulated devices |
 
 ### You control it
 
-From [the app](https://mr-u0b0dy.github.io/audio-ninja/guide/gui-quick-reference/), on the
-desktop or in a browser, from the [command line](https://mr-u0b0dy.github.io/audio-ninja/guide/cli-tui/), from
-[Home Assistant](https://mr-u0b0dy.github.io/audio-ninja/guide/home-assistant/), or from your own programs
+From [the app](https://mr-u0b0dy.github.io/audio-ninja/get-started/the-app/), on the
+desktop or in a browser, from the [command line](https://mr-u0b0dy.github.io/audio-ninja/reference/command-line/), from
+[Home Assistant](https://mr-u0b0dy.github.io/audio-ninja/home-assistant/), or from your own programs
 through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
 
 ### What it doesn't do
@@ -106,11 +106,11 @@ cargo run -p audio-ninja-cli --release -- status
 ```
 
 - **From a phone**: other devices can't reach it until you
-  [allow it](https://mr-u0b0dy.github.io/audio-ninja/guide/configuration/#remote-access-and-the-api-token).
+  [allow it](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/#remote-access-and-the-api-token).
 - **As a desktop app**: `make run-gui`, while the daemon runs. On Linux it also needs `libwebkit2gtk-4.1-dev`
   and `libgtk-3-dev`.
 - **Windows, and more ways to install**: see the
-  [installation guide](https://mr-u0b0dy.github.io/audio-ninja/guide/installation/).
+  [installation guide](https://mr-u0b0dy.github.io/audio-ninja/get-started/install/).
 
 ## How it works
 

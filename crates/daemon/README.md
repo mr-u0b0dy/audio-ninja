@@ -10,9 +10,9 @@ The app and the CLI use it for everything. It also serves the app to browsers at
 ## API Documentation
 
 - **[API reference](https://mr-u0b0dy.github.io/audio-ninja/api/reference/)**: every endpoint
-- **[Usage examples](https://mr-u0b0dy.github.io/audio-ninja/api/api_usage/)**: the API from curl, Python, JavaScript and Rust
-- **[Daemon workflow](https://mr-u0b0dy.github.io/audio-ninja/api/daemon_workflow/)**: running and watching the daemon
-- **[Calibration](https://mr-u0b0dy.github.io/audio-ninja/processing/calibration/)**: measuring the room
+- **[HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/)**: how to call it, with examples
+- **[Settings](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/)**: every option, remote access and the setup file
+- **[Calibration](https://mr-u0b0dy.github.io/audio-ninja/room/calibration/)**: measuring the room
 - **OpenAPI Spec**: See [openapi.yaml](openapi.yaml) for machine-readable API specification
 - **CLI Usage**: See [../cli/README.md](../cli/README.md) for command-line interface
 
@@ -159,7 +159,7 @@ with `audio-ninja token show`, change it with `audio-ninja token rotate`. Reques
 this computer don't need it unless you pass `--require-token-for-loopback` (do that
 behind a reverse proxy on the same machine). The API is plain HTTP, so use remote access
 only on a trusted network. See
-[Remote access and the API token](../../docs-site/src/content/docs/guide/configuration.md#remote-access-and-the-api-token).
+[Remote access and the API token](../../docs-site/src/content/docs/reference/configuration.md#remote-access-and-the-api-token).
 
 ## Development
 

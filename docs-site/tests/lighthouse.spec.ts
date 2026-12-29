@@ -4,7 +4,7 @@ import lighthouse from 'lighthouse';
 const PORT = 9333;
 
 /** The least each page may score for speed. The API reference is several times longer than any other page. */
-const pages = { '': 95, 'guide/configuration/': 95, 'api/reference/': 85 };
+const pages = { '': 95, 'reference/configuration/': 95, 'api/reference/': 85 };
 
 for (const [address, speed] of Object.entries(pages)) {
   for (const theme of ['light', 'dark']) {

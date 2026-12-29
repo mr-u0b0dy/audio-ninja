@@ -210,4 +210,4 @@ audio-ninja transport --help
 ## What comes next
 
 See the [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/). For the terminal interface, see the
-[TUI guide](https://mr-u0b0dy.github.io/audio-ninja/guide/tui/).
+[TUI guide](https://mr-u0b0dy.github.io/audio-ninja/reference/terminal-ui/).
