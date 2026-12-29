@@ -9,9 +9,10 @@ The app and the CLI use it for everything. It also serves the app to browsers at
 
 ## API Documentation
 
-- **[HTTP API](../../docs-site/src/content/docs/api/index.md)**: how to call it, with examples
-- **[API reference](../../docs-site/src/content/docs/api/reference.md)**: every endpoint
-- **[Calibration](../../docs-site/src/content/docs/room/calibration.md)**: measuring and correcting the room
+- **[API reference](https://mr-u0b0dy.github.io/audio-ninja/api/reference/)**: every endpoint
+- **[HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/)**: how to call it, with examples
+- **[Settings](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/)**: every option, remote access and the setup file
+- **[Calibration](https://mr-u0b0dy.github.io/audio-ninja/room/calibration/)**: measuring the room
 - **OpenAPI Spec**: See [openapi.yaml](openapi.yaml) for machine-readable API specification
 - **CLI Usage**: See [../cli/README.md](../cli/README.md) for command-line interface
 
@@ -181,18 +182,9 @@ curl http://127.0.0.1:8080/api/v1/status
 curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
-## Future Plans
+## What comes next
 
-### Phase 3: Audio Backend Implementation (3-4 months)
-The daemon currently supports the architecture layer. Phase 3 adds real audio I/O backends:
-
-**ALSA** (Linux): Real PCM I/O via ALSA device drivers  
-**PulseAudio**: System audio routing and app-specific routing  
-**CoreAudio** (macOS): Native macOS audio system integration  
-
-These bindings will connect to the existing `InputManager`/`OutputManager` traits in `crates/core/`.
-
-See [../../.github/copilot-instructions.md](../../.github/copilot-instructions.md#phase-3-backend-audio-io-implementation-production-ready) for detailed breakdown.
+See the [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/).
 
 ## License
 

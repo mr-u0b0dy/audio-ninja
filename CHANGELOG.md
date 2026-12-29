@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates. The list of preset layouts is made from the file the daemon reads. Three pages are gone because they
   described things that don't exist: firmware updates, "Daemon workflow" (options, zones and metrics that the daemon
   never had) and "API usage examples" (calls that it doesn't answer). Old addresses lead to the new pages.
+- **README and roadmap that match the code (roadmap H1)**: the README says what works today, how each kind of
+  speaker was tested, what Audio Ninja doesn't do, and how to build it. Gone are a setup script that doesn't
+  exist and an old number of tests. The roadmap page is rewritten in plain words and takes the status of
+  each item from the plan; a docs change can't merge while the two differ.
 - **The documentation site in the app's look (roadmap H4)**: rebuilt with Astro and Starlight, with the app's
   colours and font, light and dark themes, search that runs in the browser, and a room plan on the homepage.
   Every page is carried over with its text unchanged, and links to the addresses pages had before lead to

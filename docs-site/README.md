@@ -14,7 +14,7 @@ npm ci
 npm run dev       # http://localhost:4321/audio-ninja/, follows your changes
 npm run build     # the site, in dist/; stops on a broken link
 npm run preview   # serves dist/, with search
-npm run lint      # markdownlint
+npm run lint      # markdownlint, and that the roadmap page matches the plan
 ```
 
 `npm test` opens the built site in a browser. It checks every page for accessibility problems in both
@@ -71,6 +71,12 @@ Tested in simulation only.
 **When you move, rename or remove a page**, keep its old address working: in `src/old-addresses.json`, change `to`
 where it names the page, and add the address it had (`speakers/dlna/index.html`). List a heading under
 `headings` when its name changes. The build checks that every page and heading in the list exists.
+
+## The roadmap page
+
+`src/content/docs/todo/index.md` takes the status of each row from the table in
+`.claude/PRPs/prds/v0.2-platform-roadmap.prd.md`. After changing that table, run `npm run roadmap`. A new item
+needs a row, written for people who don't know the plan.
 
 ## Look
 
