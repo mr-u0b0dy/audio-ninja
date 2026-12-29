@@ -1,281 +1,402 @@
 ---
-title: CLI Terminal User Interface (TUI)
+title: Command line
 ---
 
-The Audio Ninja CLI includes an interactive Terminal User Interface (TUI) built with **Ratatui 0.28**
-for easy system control from the terminal.
-
-## Quick Start
-
-```bash
-# Start the daemon (Terminal 1)
-cargo run -p audio-ninja-daemon --release
-
-# Launch the TUI (Terminal 2)
-cargo run -p audio-ninja-cli --release -- tui
-
-# Or use the binary
-./target/release/audio-ninja tui
-```
-
-## Commands
-
-Besides the TUI, every engine setting has a command. `--daemon <URL>` picks the daemon
-(default `http://127.0.0.1:8080`), and `--token <TOKEN>` (or `AUDIO_NINJA_TOKEN`) gives
-the API token a daemon on another computer asks for; `audio-ninja <command> --help`
-explains each one.
-
-| Command | What it does |
-|---|---|
-| `transport load-file <path>` (`--mix <id>` for an IAMF file with several mixes), `play`, `pause`, `stop`, `seek <frames>`, `status` | Playback |
-| `transport load-input [--device D] [--rate R]` | Play a live input (line in, a microphone, or `--device system` for what the computer plays) instead of a file; then `transport play` |
-| `layout set <preset>`, `layout get`, `layout presets` | Speaker layout (`stereo`, `5.1`, `7.1.4`, …) and the list of [presets](../room/preset-layouts.mdx) |
-| `layout list`, `save <name>`, `new <preset> <name>`, `use <layout>`, `rename`, `delete`, `export <layout> [file]`, `import <file>` | [Saved layouts](../room/saved-layouts.md): keep several, switch between them, share them as files |
-| `library list [path]`, `queue <path> [--play]`, `upload <file> [--queue] [--play]`, `delete <name>` | [Music library](../listen/music-library.md): browse and play what is on the daemon's computer, send it a file |
-| `library folders`, `add <folder> [--name N]`, `remove <id>`, `rescan`, `uploads [--accept on\|off] [--max-file MB] [--max-total MB] [--keep-days N]` | The library's folders, and how uploads are kept |
-| `sinks list` | Outputs that can be opened; `*` marks the default, `>` the open ones |
-| `sinks default <sink>` | The sink auto routing plays to |
-| `sinks use <sink> <speakers\|stereo-zone\|one-speaker\|auto>` | How an output of this computer is used, with `--bluetooth yes\|no\|auto` and `--latency <ms\|auto>`; see [Bluetooth speakers](../speakers/bluetooth.md) |
-| `sinks codec <sink> <pcm\|flac\|opus>` | What a network speaker or Snapcast client is sent |
-| `routing show` | Which speaker plays on which sink channel |
-| `routing set SPEAKER=SINK@CHANNEL[,trim=DB][,delay=MS] ...` | Wire speakers by hand, replacing the current routes |
-| `routing load <file.json>` | Routes from a file (a list, or saved `routing show --json`) |
-| `routing auto` | Drop the routes: everything plays to the default sink |
-| `routing tone <speaker>`, `routing tone-off` | 1 kHz test tone on one speaker |
-| `processing show`, `processing set [--volume DB] [--loudness ...] [--drc ...] [--headroom DB] [--binaural BOOL] [--spread front\|fill]`, `processing off` | Volume (−80 silent … 0 full), loudness, DRC, headroom, binaural, and whether stereo fills the room. `set` changes only what you pass |
-| `levels [--watch]` | Peak and RMS per speaker, with a bar |
-| `latency` | Each sink's latency budget and the timeline error |
-| `aes67` | The AES67 stream and its PTP clock; `--sdp` prints only the SDP for a receiver |
-| `volume [DB]` | Show or set the playback volume: `volume -12`, `volume mute`, `volume 0` |
-| `loudness FILE [--target T] [--json]` | A file's integrated loudness (BS.1770), loudest 400 ms and peak; works without a daemon |
-| `config [--json]` | Where the setup is saved, what it holds, and any warnings |
-| `token show [--file F]`, `token rotate` | The API token other devices need (read from this computer), or a new one that retires the old (see [Remote access](configuration.md#remote-access-and-the-api-token)) |
-| `bass show [--json]`, `bass set [--small IDS\|all] [--large IDS\|all] [--crossover HZ] [--lfe-gain DB]` | [Bass management](../room/bass-management.md): which speakers are small, their crossover, and the LFE gain (0 when an AV receiver adds it) |
-| `measure-sync generate`, `measure-sync analyze` | Click-track sync measurement; works without a daemon (see [Sync](../speakers/sync.md)) |
+Every command of `audio-ninja`. The list below comes from the program, and `audio-ninja <command> --help` prints the
+same.
 
 ```bash
 audio-ninja layout set 5.1
-audio-ninja routing set FL=cpal:hdmi:CARD=PCH,DEV=0@0 FR=cpal:hdmi:CARD=PCH,DEV=0@1,trim=-1.5
-audio-ninja levels --watch
+audio-ninja transport load-file /home/you/Music/song.flac
+audio-ninja transport play
+audio-ninja volume -12
 ```
 
-Sink ids can contain colons and commas, so the channel follows the last `@`, and the
-options come after the channel.
-
-## Features
-
-- **5 Interactive Screens**: Dashboard, Speakers, Layout, Transport, Calibration
-- **Real-time Data**: Live daemon status and statistics
-- **Keyboard Navigation**: Arrow keys, vim keybindings (hjkl), intuitive shortcuts
-- **Professional UI**: Color-coded with cyan, green, yellow accents
-- **Responsive**: 250ms event loop with immediate visual feedback
-
-## Keyboard Controls
-
-### Navigation
-
-| Key | Action |
-|-----|--------|
-| `←` or `p` | Previous screen |
-| `→` or `n` | Next screen |
-| `↑` or `k` | Previous item |
-| `↓` or `j` | Next item |
-
-### Operations
-
-| Key | Action |
-|-----|--------|
-| `r` | Refresh data |
-| `d` | Discover speakers |
-| `c` | Start calibration |
-| `a` | Apply calibration |
-| `p` | Play |
-| `s` | Stop |
-
-### Exit
-
-| Key | Action |
-|-----|--------|
-| `q` or `Esc` | Quit |
-
-## Screen Guide
-
-### Dashboard
-
-The main overview screen showing:
-
-- **Daemon Status**: Current health, version, and uptime
-- **Statistics**: System-wide metrics and audio information
-
-### Speakers
-
-Speaker management interface:
-
-- List of connected speakers with details
-- Speaker capabilities and status
-- Network speakers join by themselves; `audio-ninja sinks list` shows them
-
-### Layout
-
-Speaker layout configuration:
-
-- Current layout display (stereo, 5.1, 7.1, etc.)
-- Available presets for quick setup
-- Visual speaker configuration
-
-### Transport
-
-Playback control and monitoring:
-
-- Current playback status
-- Play, pause, and stop controls
-- Stream timing information
-
-### Calibration
-
-Room calibration status and controls:
-
-- Current calibration state
-- Measurement and solving progress
-- Apply calibration filters to speakers
-
-## Advanced Usage
-
-### Custom Daemon URL
+The commands go to the [daemon](../get-started/quick-start.md), which has to be running. It is looked for on the same
+computer unless you say otherwise. A daemon on another computer needs its address and its
+[API token](configuration.md#remote-access-and-the-api-token):
 
 ```bash
-# Connect to remote daemon (with its API token from `audio-ninja token show`)
-audio-ninja --daemon http://192.168.1.100:8080 --token <token> tui
-
-# Or use hostname
-audio-ninja --daemon http://audio-server:8080 tui
+export AUDIO_NINJA_TOKEN=paste-the-token-here
+audio-ninja --daemon http://192.168.1.20:8080 status
 ```
 
-### Color Scheme
+Three commands work without a daemon: `loudness`, `measure-sync` and `token show`.
 
-- **Cyan**: Borders and screen titles
-- **Green**: Section headers and emphasis
-- **Yellow**: Highlights and keyboard hints
-- **White**: Default text
-- **Red**: Error messages
-
-## Troubleshooting
-
-### TUI Won't Start
-
-**Problem**: Connection refused or daemon not found
-
-**Solution**: Ensure daemon is running on the specified address:
+In the lists, `<…>` has to be given and `[…]` can be left out. Commands use the API's words: a *sink* is an output, and
+a *route* is a speaker's wiring to one of its channels. The number after the `@` is the channel, counted from 0:
 
 ```bash
-# Terminal 1
-cargo run -p audio-ninja-daemon --release
-
-# Terminal 2 (after daemon starts)
-audio-ninja tui
+audio-ninja routing set FL=null:8@0 FR=null:8@1,trim=-1.5
 ```
 
-### Garbled Display
+## What does nothing yet
 
-**Problem**: Terminal colors or characters look wrong
+- **`speaker`**: its list is always empty. Network speakers are outputs, so look in `sinks list`.
+- **`transport mode`** changes a word in the daemon's status, not what plays.
 
-**Solution**:
+## All commands
 
-- Ensure terminal supports 256 colors
-- Try setting terminal type: `TERM=xterm-256color audio-ninja tui`
-- Check terminal window is at least 80x24 characters
+<!-- From the program, by crates/cli/src/docs.rs -->
+<!-- markdownlint-disable MD013 -->
 
-### Keyboard Not Responding
+These go before the command:
 
-**Problem**: Keys don't seem to work
+- `-d, --daemon <DAEMON>`: Daemon API URL. Default: `http://127.0.0.1:8080`
+- `--token <TOKEN>`: API token, needed when the daemon is on another computer [default: the daemon's token file, for a daemon on this computer]. Also read from `AUDIO_NINJA_TOKEN`
 
-**Solution**:
+### status
 
-- Press `[q]` to quit and restart
-- Make sure no other programs are capturing input
-- Try a different terminal emulator
+- **`status`**: Show daemon status
 
-## Performance
+### info
 
-- **Memory**: ~5-10 MB
-- **CPU**: <1% idle usage
-- **Refresh Rate**: 60 FPS capable (100ms input poll)
-- **Updates**: live from the daemon's [event stream](../api/events.md); the footer shows `live`, or
-  `polling` (every 2 s) while the stream is down
-- **Network**: Non-blocking async API calls
+- **`info`**: Show daemon information
 
-## Architecture
+### tui
 
-The TUI is built with three main components:
+- **`tui`**: Interactive terminal UI dashboard
 
-### App State (`app.rs`)
+### speaker
 
-- Manages current screen and navigation
-- Holds API response data
-- Tracks user selection and error messages
+Speaker management.
 
-### UI Rendering (`ui.rs`)
+- **`speaker list`**: List all speakers
+- **`speaker discover`**: Show how network speakers join
+- **`speaker get <ID>`**: Get information about a specific speaker
+  - `<ID>`: Speaker ID (UUID)
+- **`speaker remove <ID>`**: Remove a speaker
+  - `<ID>`: Speaker ID (UUID)
+- **`speaker stats <ID>`**: Show speaker statistics
+  - `<ID>`: Speaker ID (UUID)
 
-- Draws the interface using Ratatui widgets
-- Manages layout and constraints
-- Renders per-screen content
+### layout
 
-### Input Handler (`handler.rs`)
+Layout configuration.
 
-- Polls keyboard events asynchronously
-- Processes keybindings
-- Updates application state
+- **`layout get`**: Show current layout
+- **`layout set <PRESET>`**: Set layout from preset
+  - `<PRESET>`: Layout preset (stereo, 5.1, …; see `layout presets`)
+- **`layout list`**: List the saved layouts
+  - `--json`: Print JSON instead of a table
+- **`layout presets`**: List the ready-made layouts, by group
+  - `--json`: Print JSON instead of tables
+- **`layout save <NAME>`**: Save the layout in use under a name
+- **`layout new <PRESET> <NAME>`**: Save a copy of a preset under a name, to change later
+  - `<PRESET>`: Layout preset (stereo, 5.1, …; see `layout presets`)
+- **`layout use <LAYOUT>`**: Switch to a saved layout (also while audio plays)
+  - `<LAYOUT>`: Saved layout: its name or id
+- **`layout rename <LAYOUT> <NAME>`**: Rename a saved layout (its id stays)
+  - `<LAYOUT>`: Saved layout: its name or id
+- **`layout delete <LAYOUT>`**: Delete a saved layout
+  - `<LAYOUT>`: Saved layout: its name or id
+- **`layout export <LAYOUT> [FILE]`**: Write a saved layout to a file, to share it
+  - `<LAYOUT>`: Saved layout: its name or id
+  - `[FILE]`: File to write (`-` for standard output) [default: the id and `.layout.json`]
+- **`layout import <FILE>`**: Save the layout in an exported file
 
-## Future Enhancements
+### transport
 
-Potential additions for future versions:
+Transport control.
 
-- Latency graphs and visualizations
-- Level metering displays
-- Interactive speaker configuration
-- Mouse support
-- Settings/preferences panel
-- Real-time daemon logging
-- Custom theme support
+- **`transport play`**: Start playback
+- **`transport pause`**: Pause playback
+- **`transport stop`**: Stop playback
+- **`transport status`**: Show transport status
+- **`transport load-file <FILE_PATH>`**: Load audio file for playback
+  - `<FILE_PATH>`: Path to audio file
+  - `--mix <ID>`: IAMF files: the mix presentation to play (an id from the load response) instead of the one that fits your speakers best
+- **`transport load-input`**: Play a live input (line in, a microphone, or what the computer plays) instead of a file; then `transport play`
+  - `--device <DEVICE>`: An id from `input list` (input_N) or a device name, or `system` for what the computer plays; default: the selected input, else the system default
+  - `--rate <RATE>`: Capture rate (default: 48000, else 44100)
+- **`transport seek <FRAMES>`**: Jump to a position, in frames from the start
+  - `<FRAMES>`: Position in frames (sample rate × seconds)
+- **`transport mode <MODE>`**: Set transport mode (file/stream/mixed)
+  - `<MODE>`: Transport mode: file (file playback only), stream (live input only), mixed (both)
 
-## Development
+### input
 
-### Building
+Input device management.
 
-```bash
-# Build the CLI with TUI support
-cargo build -p audio-ninja-cli --release
+- **`input list`**: List all input devices
+- **`input select <SOURCE_ID>`**: Select input source (system audio or external device)
+  - `<SOURCE_ID>`: Source ID (system or device name)
+- **`input status`**: Show current input status
+- **`input system`**: Show whether what the computer plays can be captured, and how
 
-# Run tests
-cargo test -p audio-ninja-cli
-```
+### output
 
-### Testing
+Output device management.
 
-The TUI state machine has comprehensive tests:
+- **`output list`**: List all output devices
+- **`output select <DEVICE_ID>`**: Select output device (speaker or headphones)
+  - `<DEVICE_ID>`: Device ID
+- **`output status`**: Show current output status
 
-```bash
-# Run CLI tests
-cargo test -p audio-ninja-cli
+### calibration
 
-# Run with daemon for integration testing
-cargo run -p audio-ninja-daemon --release &
-cargo test -p audio-ninja-cli --test e2e_daemon_cli
-```
+Calibration: measure the speakers with a microphone and correct them.
 
-### Contributing
+- **`calibration start`**: Measure every speaker with a microphone at the listening position
+  - `--speakers <SPEAKERS>`: Speakers to measure, in order, comma separated (default: every speaker in the layout)
+  - `--input <INPUT>`: Input device: an id from `input list` or a device name (default: the system's default input)
+  - `--sweep-seconds <SWEEP_SECONDS>`: Length of each sweep, 1–10 s (default 3); longer is less noisy
+  - `--level-db <LEVEL_DB>`: Sweep level in dBFS, −40 to −3 (default −12)
+  - `--repeats <REPEATS>`: Sweeps of each speaker to average, 1–5 (default 3). From 3 on, one that a sudden noise spoils is left out
+  - `--no-wait`: Return once the measurement has started instead of waiting for it
+- **`calibration status`**: Show progress, or the results of the last measurement
+  - `--json`: Print the daemon's JSON instead of a table
+- **`calibration cancel`**: Stop a running measurement
+- **`calibration apply`**: Write the measured delay, trim and EQ into the routes
+- **`calibration export`**: Write the measured corrections as a CamillaDSP configuration
+  - `--sink <SINK>`: Sink whose channels the configuration covers (default: the one with the most measured speakers)
+  - `-o, --output <OUTPUT>`: File to write (default: standard output)
 
-When extending the TUI:
+### stats
 
-1. Keep screen components in separate functions
-2. Add keyboard hints to the footer help text
-3. Follow the color scheme for consistency
-4. Test on minimal terminal sizes (80x24)
-5. Use async/await patterns for I/O
-6. Document new shortcuts in this guide
+- **`stats`**: Show statistics
 
-## See Also
+### measure-sync
 
-- [Installation](../get-started/install.md) - Setup guide
-- [Quick Start](../get-started/quick-start.md) - Getting started
-- [API Documentation](../api/reference.md) - REST API reference
+Measure speaker sync acoustically with a click track (works offline).
+
+- **`measure-sync generate <OUTPUT>`**: Write a click-track WAV in which each channel clicks in turn
+  - `<OUTPUT>`: Output WAV file
+  - `--channels <CHANNELS>`: Number of channels (speakers) in the track. Default: `2`
+  - `--spacing-ms <SPACING_MS>`: Time between consecutive clicks, in ms; offsets must be under half. Default: `500`
+  - `--rounds <ROUNDS>`: How many times each channel clicks. Default: `8`
+  - `--rate <RATE>`: Sample rate of the track. Default: `48000`
+- **`measure-sync analyze <RECORDING>`**: Report each channel's offset from channel 0 in a recording of the track
+  - `<RECORDING>`: Recording WAV file (start recording before playback)
+  - `--channels <CHANNELS>`: Number of channels (speakers) in the track. Default: `2`
+  - `--spacing-ms <SPACING_MS>`: Time between consecutive clicks, in ms; offsets must be under half. Default: `500`
+  - `--rounds <ROUNDS>`: How many times each channel clicks. Default: `8`
+  - `--input-channel <INPUT_CHANNEL>`: Channel of the recording to analyse. Default: `0`
+  - `--json`: Print JSON instead of a table
+
+### sinks
+
+Output sinks.
+
+- **`sinks list`**: List the sinks that can be opened
+  - `--json`: Print JSON instead of a table
+- **`sinks default <SINK_ID>`**: Choose the sink auto routing plays to
+  - `<SINK_ID>`: Sink id, e.g. `cpal:default` or `null:8`
+- **`sinks codec <SINK_ID> <CODEC>`**: Choose what a network speaker or Snapcast client is sent. Opus takes about an eighth of the bandwidth of PCM, FLAC (Snapcast only) about two thirds without losing anything. Changing it restarts that speaker's stream.
+  - `<SINK_ID>`: Sink id: `rtp:<speaker>` or `snapcast:<client>`
+  - `<CODEC>`: pcm, flac or opus
+- **`sinks use <SINK_ID> [USE_AS]`**: Choose how an output of this computer is used. A Bluetooth speaker plays a stereo mix of everything (a stereo zone), a little behind the room. As one speaker it can be wired to a single speaker of the layout instead: everything else then plays later to stay in time with it (about 200 ms), and its sync can wander. Any other output with two channels can be made a stereo zone too.
+  - `<SINK_ID>`: Sink id, e.g. `cpal:JBL Flip 5`
+  - `[USE_AS]`: speakers, stereo-zone, one-speaker, or auto. One of `speakers`, `stereo-zone`, `one-speaker`, `auto`
+  - `--bluetooth <BLUETOOTH>`: Whether it is a Bluetooth output: yes, no, or auto (on Linux this cannot always be told). One of `yes`, `no`, `auto`
+  - `--latency <LATENCY>`: Time in ms from sending it audio until it is heard, 0-350, or auto
+  - `-y, --yes`: Don't ask before everything else is made to wait for it
+
+### routing
+
+Speaker-to-sink wiring, trims, delays and test tone.
+
+- **`routing show`**: Show which speaker plays on which sink channel
+  - `--json`: Print JSON instead of a table
+- **`routing set <ROUTE>...`**: Wire speakers to sink channels, replacing the current routes. Each route is `SPEAKER=SINK@CHANNEL`, optionally followed by `,trim=DB` and `,delay=MS`, e.g. `FL=null:8@0,trim=-3,delay=1.5`.
+- **`routing load <FILE>`**: Replace the routes with those in a JSON file (`[{"speaker_id": ...}]`)
+- **`routing auto`**: Drop all routes: play to the default sink
+- **`routing tone <SPEAKER_ID>`**: Play a 1 kHz test tone on one speaker
+- **`routing tone-off`**: Stop the test tone
+
+### dlna
+
+DLNA/UPnP renderers (Sonos included) as stereo zones.
+
+- **`dlna list`**: List the renderers the daemon has found
+  - `--json`: Print JSON instead of a table
+- **`dlna search`**: Search the network now (takes a few seconds)
+- **`dlna add <RENDERER>`**: Play the whole layout on a renderer as a stereo zone
+  - `<RENDERER>`: Renderer: its name, UDN or `dlna:<udn>` sink id
+- **`dlna remove <RENDERER>`**: Take a renderer out of the stereo zones (it stops)
+  - `<RENDERER>`: Renderer: its name, UDN or `dlna:<udn>` sink id
+- **`dlna delay <RENDERER> <MS>`**: Set how much the renderer buffers, in ms: its delay behind the other outputs, beyond the 200 ms sent early
+  - `<RENDERER>`: Renderer: its name, UDN or `dlna:<udn>` sink id
+  - `<MS>`: Buffering in ms (0-30000)
+- **`dlna format <RENDERER> <FORMAT>`**: Choose the stream format: flac, wav, l16 or auto
+  - `<RENDERER>`: Renderer: its name, UDN or `dlna:<udn>` sink id
+- **`dlna volume <RENDERER> [VOLUME]`**: Show or set the renderer's volume (0-100)
+  - `<RENDERER>`: Renderer: its name, UDN or `dlna:<udn>` sink id
+
+### cast
+
+Google Cast speakers and speaker groups as stereo zones.
+
+- **`cast list`**: List the devices and groups the daemon has found
+  - `--json`: Print JSON instead of a table
+- **`cast search`**: Listen for devices now (takes a few seconds)
+- **`cast add <DEVICE>`**: Play the whole layout on a device as a stereo zone
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+- **`cast remove <DEVICE>`**: Take a device out of the stereo zones (it stops)
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+- **`cast start <DEVICE>`**: Play on a device in the zones again, after something else took it
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+- **`cast delay <DEVICE> <MS>`**: Set how much the device buffers, in ms: its delay behind the other outputs, beyond the 200 ms sent early
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+  - `<MS>`: Buffering in ms (0-30000)
+- **`cast format <DEVICE> <FORMAT>`**: Choose the stream format: wav, flac or auto (wav)
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+- **`cast volume <DEVICE> [VOLUME]`**: Show or set the device's volume (0-100)
+  - `<DEVICE>`: Device: its name, its id or `cast:<id>`
+
+### receivers
+
+Let phones, apps and music servers play to Audio Ninja (DLNA/UPnP, AirPlay 1, Snapcast, Sendspin).
+
+- **`receivers list`**: List the receivers and who is sending
+  - `--json`: Print JSON instead of a table
+- **`receivers enable <RECEIVER>`**: Turn a receiver on: apps on the local network can then play to it
+  - `<RECEIVER>`: Receiver: `dlna`, `airplay`, `snapcast` or `sendspin` (Music Assistant)
+  - `--name <NAME>`: Name the apps show
+  - `--port <PORT>`: Port it listens on; for `snapcast`, the server's port
+  - `--server <SERVER>`: For `snapcast`: the server to play from, HOST or HOST:PORT [default: the first one found on the network]. "" looks for one again
+- **`receivers disable <RECEIVER>`**: Turn a receiver off
+  - `<RECEIVER>`: Receiver: `dlna`, `airplay`, `snapcast` or `sendspin`
+- **`receivers policy <POLICY>`**: What happens when a sender starts while something is playing
+  - `<POLICY>`: One of `last-wins`, `keep-playing`
+- **`receivers pair`**: Pair a Sendspin server, such as Music Assistant, with this player. Start pairing in the server and choose the code; it is shown here. What servers play is silent meanwhile.
+  - `--show-token`: Print the pairing token instead, for servers that take one. Whoever has it can pair at any time
+- **`receivers only-paired <ONLY>`**: Let only paired Sendspin servers play, or any on the network again
+  - `<ONLY>`: One of `on`, `off`
+- **`receivers forget <SERVER>`**: Forget a paired Sendspin server
+  - `<SERVER>`: The server: its name, or the start of its id
+
+### sendspin
+
+Sendspin players that Audio Ninja plays on, and pairing them.
+
+- **`sendspin list`**: List the players, and whether they are paired
+  - `--json`: Print JSON instead of a table
+- **`sendspin pair <PLAYER>`**: Pair with a player, so that both know who the other is. The player shows or speaks a code, or has one printed on it: type it here when asked. With --pairing-token, no code is needed.
+  - `<PLAYER>`: The player: its name, or the start of its id
+  - `--pairing-token <TOKEN>`: The player's pairing token (it starts with SP:0)
+- **`sendspin unpair <PLAYER>`**: Give up the pairing with a player
+  - `<PLAYER>`: The player: its name, or the start of its id
+
+### mqtt
+
+Show Audio Ninja in Home Assistant, through an MQTT broker.
+
+- **`mqtt status`**: Show the broker and whether the daemon is connected to it
+  - `--json`: Print JSON
+- **`mqtt connect <BROKER>`**: Connect to the MQTT broker that Home Assistant uses
+  - `<BROKER>`: The broker, HOST or HOST:PORT [default port: 1883]
+  - `-u, --username <USERNAME>`: User name at the broker. The password is asked for, or read from standard input when that is not a terminal
+  - `--base-topic <TOPIC>`: What the topics start with [default: audio-ninja]. Two daemons on one broker need different ones
+  - `--discovery-prefix <PREFIX>`: Home Assistant's discovery prefix [default: homeassistant]
+- **`mqtt off`**: Disconnect, and take Audio Ninja out of Home Assistant
+
+### library
+
+Music on the daemon's computer, and files sent to it.
+
+- **`library list [PATH]`**: List a library folder, or the library's folders
+  - `[PATH]`: Library path, like `music/An Album` (see the list above it)
+  - `--json`: Print JSON instead of a table
+- **`library queue <PATH>`**: Add a track, or every track in a folder, to the queue
+  - `<PATH>`: Library path of a track or folder
+  - `--play`: Play it now
+- **`library upload <FILE>`**: Send an audio file from this computer to the daemon
+  - `--queue`: Add it to the queue
+  - `--play`: Add it to the queue and play it now
+- **`library delete <NAME>`**: Delete an uploaded file
+  - `<NAME>`: Its name in `library list uploads`
+- **`library folders`**: Show the folders in the library, and the upload limits
+  - `--json`: Print JSON
+- **`library add <PATH>`**: Add a folder of the daemon's computer to the library
+  - `<PATH>`: The folder; a full path if the daemon is on another computer
+  - `--name <NAME>`: What to call it [default: the folder's name]
+- **`library remove <ID>`**: Take a folder out of the library (its files stay)
+  - `<ID>`: Its id in `library folders`
+- **`library uploads`**: Change how uploads are kept
+  - `--accept <ACCEPT>`: Accept uploads: `on` or `off`
+  - `--max-file <MB>`: Largest file accepted, in MB
+  - `--max-total <MB>`: Largest size of all uploads; the oldest are deleted to make room
+  - `--keep-days <DAYS>`: Delete uploads after this many days; 0 keeps them
+- **`library rescan`**: Read the tags of new and changed files now
+
+### processing
+
+Volume, loudness, DRC, headroom and binaural settings.
+
+- **`processing show`**: Show the processing settings
+- **`processing set`**: Change some settings; the others stay as they are
+  - `--loudness <LOUDNESS>`: television, streaming_music, film_theatrical, film_home, a target in LUFS (e.g. -18), or off
+  - `--drc <DRC>`: speech, music, cinema or off
+  - `--headroom <HEADROOM>`: Limiter headroom below full scale, in dB
+  - `--binaural <BINAURAL>`: Binaural downmix for headphones. One of `true`, `false`
+  - `--volume <VOLUME>`: Playback volume in dB, -80 (silent) to 0 (full)
+  - `--spread <SPREAD>`: Where stereo and mono play: front (front speakers only) or fill (every speaker). One of `front`, `fill`
+- **`processing off`**: Turn loudness, DRC and binaural off
+
+### bass
+
+Bass management: small speakers, crossovers and the LFE gain.
+
+- **`bass show`**: Show which speakers are small, their crossovers and the subwoofers
+  - `--json`: Print JSON instead of a table
+- **`bass set`**: Change some settings; the others stay as they are. A subwoofer's level and delay are its route's: `routing set` takes them as `,trim=DB,delay=MS`, and calibration fills them in.
+  - `--small <SMALL>`: Speakers whose bass goes to the subwoofers, e.g. `SL,SR`, or `all`
+  - `--large <LARGE>`: Speakers that play their own bass, e.g. `FL,FR`, or `all`
+  - `--crossover <CROSSOVER>`: Crossover in Hz, 40 to 250, for the speakers in --small, or without it for every small speaker
+  - `--lfe-gain <LFE_GAIN>`: Gain of the LFE channel in dB, -20 to 15 (10 is standard; 0 when an AV receiver adds it)
+
+### levels
+
+- **`levels`**: Live levels per speaker (or per output channel)
+  - `-w, --watch`: Keep refreshing until interrupted
+
+### latency
+
+- **`latency`**: Output latency budget and timeline error
+
+### volume
+
+- **`volume [DB]`**: Show or set the playback volume in dB (-80 is silent, 0 is full)
+  - `[DB]`: New volume, e.g. -12; `mute` for silence. Omit to show it
+
+### loudness
+
+- **`loudness <FILE>`**: Measure a file's loudness (ITU-R BS.1770); works without a daemon
+  - `<FILE>`: Audio file (WAV, FLAC, ...)
+  - `--target <TARGET>`: Also show the gain to reach this target: television, streaming_music, film_theatrical, film_home or a LUFS value
+  - `--json`: Print JSON
+
+### aes67
+
+- **`aes67`**: The AES67 stream, its PTP clock and SDP
+  - `--json`: Print JSON
+  - `--sdp`: Print only the SDP, to give to a receiver
+
+### config
+
+- **`config`**: The stored setup and where the daemon keeps it
+  - `--json`: Print JSON
+
+### token
+
+The API token other devices need to reach the daemon.
+
+- **`token show`**: Print the API token other devices need (read from this computer)
+  - `--file <FILE>`: Token file [default: next to the daemon's default setup file]
+- **`token rotate`**: Make a new API token on the daemon; the old one stops working
+
+<!-- markdownlint-enable MD013 -->
+<!-- By hand from here -->
+
+## More about them
+
+- [Preset layouts](../room/preset-layouts.mdx), [saved layouts](../room/saved-layouts.md) and
+  [wiring speakers](configuration.md#setting-things-up)
+- [Bass management](../room/bass-management.md) and [calibration](../room/calibration.md)
+- [Music library and uploads](../listen/music-library.md), [live input](../listen/live-input.md) and
+  [music servers](../listen/music-servers.md)
+- [Bluetooth](../speakers/bluetooth.md), [DLNA and Sonos](../speakers/dlna.md),
+  [Google Cast](../speakers/google-cast.md) and [how speakers stay in time](../speakers/sync.md)
+- [Home Assistant](../home-assistant.md)
+- [Terminal screens](terminal-ui.md), which `audio-ninja tui` opens

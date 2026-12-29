@@ -1,80 +1,45 @@
 ---
-title: Audio Ninja Daemon API Documentation
+title: API reference
 ---
 
-## OpenAPI Specification
+Every address of the HTTP API of version 0.1. [HTTP API](index.md) shows how to call it, from this computer and from
+others, and what goes wrong when.
 
-See [openapi.yaml](../../../../../crates/daemon/openapi.yaml) for the complete OpenAPI 3.0 specification.
+The addresses here go after `http://127.0.0.1:8080/api/v1`, or after your daemon's own address. Under *Send*, `{…}` is
+part of the address, `?…` goes behind it, and everything else is a field of a JSON body. A field can be left out unless
+it says *required*. What to send and the answers come from the [OpenAPI
+file](../../../../../crates/daemon/openapi.yaml); the examples and the notes under them are written by hand.
 
-## Base URL
+Some words mean the same everywhere:
 
-```text
-http://127.0.0.1:8080/api/v1
-```
+- A **sink** is an output, named by an id: `cpal:default` or `cpal:hdmi:CARD=PCH,DEV=0` for a device of the computer,
+  `null:8` for one with 8 channels that makes no sound, `rtp:…`, `snapcast:…`, `sendspin:…`, `aes67`, `http:…`,
+  `dlna:…` and `cast:…` for the others.
+- **Positions and lengths** of audio are in frames: one sample of every channel. 48000 frames are a second at 48 kHz.
+- **Levels** are in dBFS: 0 is the loudest there is, and −120 is silence.
+- **Angles** are in degrees, positive to the right and up.
 
-## Authentication
+## Status & info
 
-The daemon listens on `127.0.0.1` unless remote access is on (`--bind`, or `bind` under
-`[api]` in the setup file; see [Remote access](../reference/configuration.md#remote-access-and-the-api-token)).
+### `GET /status`
 
-- Requests from **other devices** must send the API token:
-  `Authorization: Bearer <token>`. Show it on the daemon computer with
-  `audio-ninja token show`.
-- Requests from the **daemon's own computer** need no token, unless the daemon runs with
-  `--require-token-for-loopback` (or `require_token_for_loopback = true` under `[api]`).
-- A request without the token where one is needed, or with a wrong one, gets
-  `401 Unauthorized` with `WWW-Authenticate: Bearer` and an `error` message.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-```bash
-curl -H "Authorization: Bearer $AUDIO_NINJA_TOKEN" http://192.168.1.20:8080/api/v1/status
-```
+Get daemon status.
 
-Browsers can't set `Authorization` on a WebSocket, so the live events stream
-(`/api/v1/events`, and no other route) also takes the token as `?access_token=<token>` or
-as a `bearer.<token>` entry in `Sec-WebSocket-Protocol`. HTTP audio streams under
-`/stream/` don't use the API token: each stream URL carries its own stream token, because
-speakers that pull them can't send headers.
-
-### `POST /auth/token/rotate`
-
-Make a new token. The old one stops working at once, and the new one is saved to the
-`api-token` file next to the setup file.
-
-**Response:**
+<!-- By hand from here -->
 
 ```json
-{
-  "token": "3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c",
-  "saved": true
-}
+{ "status": "running", "version": "0.1.0", "uptime_secs": 3600 }
 ```
 
-`saved` is `false` when the daemon runs with `--no-config`: the token then lasts until
-the daemon stops.
+### `GET /info`
 
-## Endpoints
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Status & Info
+Get daemon information.
 
-#### `GET /status`
-
-Get daemon runtime status.
-
-**Response:**
-
-```json
-{
-  "status": "running",
-  "version": "0.1.0",
-  "uptime_secs": 3600
-}
-```
-
-#### `GET /info`
-
-Get daemon capabilities and features.
-
-**Response:**
+<!-- By hand from here -->
 
 ```json
 {
@@ -84,148 +49,165 @@ Get daemon capabilities and features.
 }
 ```
 
-#### `GET /config`
+`features` is a fixed list of names. It says nothing about what this daemon was built or started with.
 
-The setup the daemon keeps on disk, where it is kept, and any problems with it. See the
-[configuration guide](../reference/configuration.md#the-setup-file).
+### `GET /config`
 
-**Response:**
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get the stored setup, where it is kept, and any problems.
+
+<!-- By hand from here -->
 
 ```json
 {
-  "path": "/home/me/.config/audio-ninja/daemon.toml",
+  "path": "/home/you/.config/audio-ninja/daemon.toml",
   "persistent": true,
   "config": {
-    "version": 1,
+    "version": 3,
     "default_sink": "null:8",
-    "processing": { "loudness": null, "drc": "music", "headroom_db": 3.0, "binaural": false },
-    "layout": { "name": "5.1", "speakers": [ ... ] },
-    "routes": [ { "speaker_id": "FL", "sink_id": "null:8", "channel": 0, "trim_db": 0.0, "delay_ms": 0.0 } ]
+    "processing": {
+      "loudness": null, "drc": "music", "headroom_db": 3.0, "binaural": false, "volume_db": 0.0, "spread": "front"
+    }
   },
   "warnings": []
 }
 ```
 
-- `config` is the setup as you chose it. It can differ from what is playing: a route
-  to an unplugged device stays here (with a warning) while the engine falls back to auto.
-- `persistent` is `false` when changes are not saved: the file is newer than this
-  daemon, or could not be read. With `--no-config`, `path` and `config` are `null`.
-- Layout, routing, default sink (including `POST /output/select`) and processing
-  changes are saved as they are made.
+- `config` has the parts of the [setup file](../reference/configuration.md#the-setup-file) that are set. It is the setup
+  as you chose it, which can differ from what plays: the wiring to an unplugged device stays here, with a warning.
+- `persistent` is `false` when changes aren't saved, because a newer version wrote the file or it can't be read. With
+  `--no-config`, `path` and `config` are `null`.
 
-### Speaker Management
+### `POST /auth/token/rotate`
 
-#### `GET /speakers`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-List all discovered speakers.
+Make a new API token; the old one stops working at once. Saved to the token file next to the setup file (owner-only on
+Unix). With `--no-config` the new token lives only until the daemon stops.
 
-**Response:**
+| Answer | Meaning |
+| --- | --- |
+| `200` | The new token |
+| `401` | The token is missing or wrong |
+| `500` | The new token could not be saved; the old one still works |
 
-```json
-[
-  {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "name": "Left Speaker",
-    "address": "192.168.1.100",
-    "position": {
-      "azimuth": -30.0,
-      "elevation": 0.0,
-      "distance": 2.0
-    },
-    "online": true
-  }
-]
-```
-
-#### `POST /speakers/discover`
-
-Deprecated: does nothing. Network speakers join by themselves once they are running and
-appear in `GET /sinks`. The route stays so that existing clients don't get an error.
-
-**Response:** `202 Accepted`
-
-#### `GET /speakers/{id}`
-
-Get information about a specific speaker.
-
-**Parameters:**
-
-- `id` (UUID): Speaker ID
-
-**Response:**
+<!-- By hand from here -->
 
 ```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Left Speaker",
-  "address": "192.168.1.100",
-  "position": {
-    "azimuth": -30.0,
-    "elevation": 0.0,
-    "distance": 2.0
-  },
-  "online": true
-}
+{ "token": "3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c", "saved": true }
 ```
 
-**Error:** `404 Not Found` if speaker doesn't exist
+`saved` is `false` with `--no-config`.
 
-#### `DELETE /speakers/{id}`
+## Speaker management
 
-Remove a speaker from the system.
+:::note[These lists are always empty]
+Nothing in version 0.1 adds a speaker here. Network speakers are outputs: see [`GET /sinks`](#get-sinks).
+:::
 
-**Parameters:**
+### `GET /speakers`
 
-- `id` (UUID): Speaker ID
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:** `204 No Content`
+List all speakers.
 
-**Error:** `404 Not Found` if speaker doesn't exist
+<!-- By hand from here -->
 
-#### `GET /speakers/{id}/stats`
+### `POST /speakers/discover`
 
-Get statistics for a specific speaker.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Parameters:**
+Deprecated, does nothing. Network speakers join by themselves and appear in `GET /sinks`. The route stays so that
+existing clients don't get an error.
 
-- `id` (UUID): Speaker ID
+| Answer | Meaning |
+| --- | --- |
+| `202` | Accepted; nothing is started. No body. |
 
-**Response:**
+<!-- By hand from here -->
 
-```json
-{
-  "packets_sent": 10000,
-  "packets_lost": 5,
-  "latency_ms": 12.5,
-  "jitter_ms": 2.1,
-  "buffer_fill": 0.75
-}
-```
+### `GET /speakers/{id}`
 
-**Error:** `404 Not Found` if speaker doesn't exist
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Layout Configuration
+Get speaker information.
 
-A layout is a list of speakers. Each speaker has:
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Speaker UUID |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Speaker information |
+| `404` | Speaker not found |
+
+<!-- By hand from here -->
+
+### `DELETE /speakers/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Remove speaker.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Speaker UUID |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Speaker removed. No body. |
+| `404` | Speaker not found |
+
+<!-- By hand from here -->
+
+### `GET /speakers/{id}/stats`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get speaker statistics.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Speaker UUID |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Speaker statistics |
+| `404` | Speaker not found |
+
+<!-- By hand from here -->
+
+## Layout configuration
+
+A layout is a list of 1 to 64 speakers. Each one has:
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable key, chosen by you: 1–64 letters, digits, `-`, `_` or `.`, starting with a letter or digit. Routes, calibration and meters refer to it, so it stays the same when you rename or move the speaker. |
-| `name` | Display name (defaults to the id). |
-| `label` | Optional ITU-R BS.2051 position label: `M+030` (ear height, 30° left), `U-045` (upper layer, 45° right), `T+000` (overhead), `B+000` (below), `LFE1`–`LFE4`. Each label once per layout. |
-| `kind` | `full_range` or `subwoofer`. A speaker labelled `LFE…` is a subwoofer. |
-| `azimuth` | Degrees from straight ahead, **positive to the right**, −180 to 180. Note that BS.2051 labels count the other way: `M+030` is at azimuth −30. |
-| `elevation` | Degrees, positive up, −90 to 90. |
-| `distance` | Metres from the listening position, above 0 and at most 100. |
-| `max_spl_db`, `latency` | Maximum level and fixed latency (seconds). |
+| `id` | You choose it, and it never changes: 1 to 64 letters, digits, `-`, `_` or `.`, starting with a letter or digit. Wiring, calibration and meters go by it |
+| `name` | The name to show. The `id` if left out |
+| `label` | The place in the words of ITU-R BS.2051: `M+030` (at ear height, 30° to the left), `U-045` (above, 45° to the right), `T+000` (overhead), `B+000` (below), `LFE1` to `LFE4`. Each one once in a layout |
+| `kind` | `full_range` or `subwoofer`. A speaker labelled `LFE…` is a subwoofer |
+| `azimuth` | From straight ahead, −180 to 180, positive to the right. BS.2051 counts the other way: `M+030` is at −30 |
+| `elevation` | −90 to 90, positive up |
+| `distance` | Metres from where you listen, above 0 and at most 100 |
+| `max_spl_db`, `latency` | The loudest it can play, 110 if left out, and a fixed delay of its own in seconds |
 
-A layout holds 1 to 64 speakers. `based_on` names the preset it started from, if any.
+A speaker needs an `azimuth` or a `label`. With only a label it is put at the label's usual place: ear height is 0° up,
+above 30°, overhead 90°, below −30°.
 
-#### `GET /layout`
+### `GET /layout`
 
-Get the current speaker layout.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:**
+Get current layout.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Current layout |
+| `404` | No layout configured |
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -243,42 +225,61 @@ Get the current speaker layout.
       "max_spl_db": 110.0,
       "latency": 0.0,
       "role": "FrontLeft",
-      "position": { "x": -0.5, "y": 0.866, "z": 0.0 }
+      "position": { "x": -0.5, "y": 0.8660254, "z": 0.0 }
     }
   ]
 }
 ```
 
-`role` and the Cartesian `position` (x right, y front, z up, in metres) are derived from
-the fields above and kept for clients written before layout model v2. Custom speakers
-without a standard label report `{"Custom": "<id>"}` as their role.
+`role` and `position` (metres to the right, to the front and up) are worked out from the other fields, for older
+clients.
 
-**Error:** `404 Not Found` if no layout is configured
+### `POST /layout`
 
-#### `POST /layout`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Set the speaker layout from a preset or from your own speakers. The answer is the new
-layout, as `GET /layout` returns it. It is not a [saved layout](#saved-layouts), so none
-is active afterwards.
+Set speaker layout. From a preset, or from your own speakers (1 to 64). Routes are keyed by speaker id, so renaming,
+moving or relabelling a speaker keeps its routes; routes for ids no longer in the layout are dropped. The v0.1 shape
+(`speaker_id` instead of `id`) is still accepted.
 
-**From a preset:**
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `preset` | text | Use this preset, by an id or alias from `GET /layouts/presets`; with `speakers`, the same as `based_on` |
+| `name` | text | Layout name (defaults to the preset name, or "custom") |
+| `based_on` | text | Preset the speakers started from |
+| `speakers` | list, at most 64 |  |
+| `speakers[].id` | text |  |
+| `speakers[].speaker_id` | text | v0.1 spelling of `id` |
+| `speakers[].name` | text |  |
+| `speakers[].label` | text |  |
+| `speakers[].kind` | `full_range` or `subwoofer` |  |
+| `speakers[].azimuth` | number |  |
+| `speakers[].elevation` | number, default 0 |  |
+| `speakers[].distance` | number, default 1 |  |
+| `speakers[].max_spl_db` | number |  |
+| `speakers[].latency` | number, default 0 | Seconds |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The new layout |
+| `400` | Unknown preset or invalid layout (the message says why); nothing changed |
+
+<!-- By hand from here -->
+
+A preset, by an id or alias from [`GET /layouts/presets`](#get-layoutspresets):
 
 ```json
 { "preset": "5.1" }
 ```
 
-`preset` is an id or alias from [`GET /layouts/presets`](#get-layoutspresets), like
-`stereo`, `7.1.4` or `22.2`. Speaker ids (`FL`, `C`, `LFE`, `TFL`…) mean the same place in
-every preset, so routes survive a change of preset. An optional `name` renames the layout.
-
-**Your own speakers** (optionally `based_on` a preset, to record where you started):
+Or your own speakers:
 
 ```json
 {
   "name": "Living room",
   "based_on": "5.1",
   "speakers": [
-    { "id": "left", "name": "Bookshelf left", "label": "M+030", "azimuth": -28.0, "elevation": 0.0, "distance": 2.6 },
+    { "id": "left", "name": "Bookshelf left", "label": "M+030", "azimuth": -28.0, "distance": 2.6 },
     { "id": "right", "name": "Bookshelf right", "label": "M-030", "azimuth": 31.0, "distance": 2.5 },
     { "id": "sub", "label": "LFE1", "distance": 2.8 },
     { "id": "kitchen", "name": "Kitchen", "azimuth": 135.0, "distance": 5.5 }
@@ -286,32 +287,18 @@ every preset, so routes survive a change of preset. An optional `name` renames t
 }
 ```
 
-A speaker needs an `azimuth` or a `label`; with only a label it is placed at the label's
-nominal position (ear height 0°, upper layer 30°, overhead 90°, below −30°). `elevation`
-defaults to 0, `distance` to 1 m, `max_spl_db` to 110 and `latency` to 0. Azimuths outside −180..180 are
-wrapped (330 becomes
-−30).
+The answer is the new layout, as `GET /layout` gives it. It isn't a [saved layout](#saved-layouts), so none is active
+afterwards. The same place has the same id in every preset (`FL`, `C`, `LFE`, `TFL`), so wiring survives a change from
+one to another.
 
-Routes are keyed by speaker id: renaming, moving or relabelling a speaker keeps its
-routes. Routes for ids that are no longer in the layout are dropped.
+### `GET /layouts/presets`
 
-The v0.1 request shape is still accepted: `speaker_id` instead of `id`, which then also
-becomes the name.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:** `200 OK` with the layout
+Ready-made layouts and their groups. Any `id` or alias here works as the `preset` of `POST /layout` and `POST
+/layouts`. The list is the same for as long as the daemon runs.
 
-**Error:** `400 Bad Request` with an `error` message for an unknown preset, more than 64
-speakers, a repeated id or label, an invalid id or label, an `LFE` label on a full-range
-speaker, a speaker with neither azimuth nor label, or a position out of range. The
-current layout is left as it was.
-
-#### `GET /layouts/presets`
-
-The ready-made layouts, in the order to show them, and the groups to show them in. A preset
-can be in several groups. The list stays the same while the daemon runs. What each one is
-for: [Preset speaker layouts](../room/preset-layouts.mdx).
-
-**Response:**
+<!-- By hand from here -->
 
 ```json
 {
@@ -325,135 +312,234 @@ for: [Preset speaker layouts](../room/preset-layouts.mdx).
       "aliases": ["4+5+0"],
       "groups": ["iamf", "bs2051"],
       "source": "BS.2051 sound system D (4+5+0)",
-      "speakers": [
-        {
-          "id": "FL",
-          "name": "Front left",
-          "label": "M+030",
-          "kind": "full_range",
-          "azimuth": -30.0,
-          "elevation": 0.0,
-          "distance": 1.0,
-          "max_spl_db": 110.0,
-          "latency": 0.0,
-          "role": "FrontLeft",
-          "position": { "x": -0.5, "y": 0.866, "z": 0.0 }
-        }
-      ]
+      "speakers": [{ "id": "FL", "name": "Front left", "…": "as in GET /layout" }]
     }
   ]
 }
 ```
 
-An `id` never changes. `aliases` are other names the `preset` of a request takes, `source`
-says where the angles come from, and `speakers` are what `POST /layout` would set.
+A preset can be in several groups. [Preset layouts](../room/preset-layouts.mdx) says what each one is for.
 
-### Saved Layouts
+## Saved layouts
 
-Named layouts to switch between. The *active* one is the saved layout in use, the one
-`GET /layout` shows. How wiring follows a switch, and the file format:
-[Saved speaker layouts](../room/saved-layouts.md).
+Layouts with a name, to switch between. The *active* one is the saved layout in use. How wiring follows a switch is in
+[Saved layouts](../room/saved-layouts.md).
 
-#### `GET /layouts`
+### `GET /layouts`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Saved layouts and which one is active.
+
+<!-- By hand from here -->
 
 ```json
 {
   "active": "living-room",
   "layouts": [
     { "id": "living-room", "name": "Living room", "based_on": "5.1", "speaker_count": 6, "active": true },
-    { "id": "desk", "name": "Desk", "speaker_count": 2, "active": false }
+    { "id": "desk", "name": "Desk", "based_on": "stereo", "speaker_count": 2, "active": false }
   ]
 }
 ```
 
-`active` is `null` when the layout in use is not a saved one.
+### `POST /layouts`
 
-#### `POST /layouts`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Save a layout without playing on it. The body is that of [`POST /layout`](#post-layout):
-`{ "preset": "5.1", "name": "Living room" }` saves a copy of a preset to change later. With
-only a `name` (or an empty object) it saves the layout in use, which becomes the active
-one.
+Save a layout. A copy of a preset, your own speakers, or, with neither, the layout in use (which becomes the active
+one). Otherwise what plays does not change.
 
-**Response:** `201 Created` with the saved layout: the fields of `GET /layout` plus `id`
-(made from the name, unique, never changed) and `active`
+| Send | Value | Meaning |
+| --- | --- | --- |
+| the body | as for `POST /layout` |  |
 
-**Error:** `400` for an invalid layout, `409` if there is no layout in use to save or 100
-are saved already
+| Answer | Meaning |
+| --- | --- |
+| `201` | The saved layout |
+| `400` | Unknown preset or invalid layout |
+| `409` | No layout is in use to save, or 100 are saved already |
 
-#### `GET /layouts/:id`
+<!-- By hand from here -->
 
-One saved layout. `404` if there is none with this id; the same holds for the calls below.
+A copy of a preset, to change later:
 
-#### `PUT /layouts/:id`
+```json
+{ "preset": "5.1", "name": "Living room" }
+```
 
-Change a saved layout: `speakers` (or a `preset`) replaces its speakers, a `name` alone
-renames it. The body may be what `GET /layouts/:id` returned, edited. A change to the active
-layout applies at once and answers like `activate`.
+The answer is the layout as in `GET /layout`, with its `id`, made from the name, and `active`.
 
-#### `DELETE /layouts/:id`
+### `GET /layouts/{id}`
 
-`204 No Content`. Deleting the active layout changes nothing that plays.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /layouts/:id/activate`
+One saved layout.
 
-Play on a saved layout. While audio plays, the sound fades out and in again instead of
-clicking.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The saved layout's id |
 
-**Response:** the saved layout, with
+| Answer | Meaning |
+| --- | --- |
+| `200` | The saved layout |
+| `404` | No saved layout with this id |
+
+<!-- By hand from here -->
+
+### `PUT /layouts/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Change or rename a saved layout. `speakers` (or a `preset`) replaces the speakers; a `name` alone renames the layout.
+A change to the active layout applies at once.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The saved layout's id |
+| the body | as for `POST /layout` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The changed layout |
+| `400` | Invalid layout; nothing changed |
+| `404` | No saved layout with this id |
+| `409` | The active layout cannot change now (a calibration runs, or an output cannot open) |
+
+<!-- By hand from here -->
+
+The body may be what `GET /layouts/{id}` gave you, edited. For the active layout the answer has the same extra fields as
+[`activate`](#post-layoutsidactivate).
+
+### `DELETE /layouts/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Delete a saved layout. Deleting the active layout changes nothing that plays.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The saved layout's id |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Deleted. No body. |
+| `404` | No saved layout with this id |
+
+<!-- By hand from here -->
+
+### `POST /layouts/{id}/activate`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Play on a saved layout. Speakers whose ids match keep their routes; the others get the routes they had when this
+layout was last in use. While audio plays, the sound fades out and in again instead of clicking.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The saved layout's id |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The layout now in use, with routing_mode and needs_wiring |
+| `404` | No saved layout with this id |
+| `409` | A calibration runs, or an output cannot open; the old layout plays on |
+
+<!-- By hand from here -->
+
+The answer is the layout, and with it:
 
 ```json
 { "active": true, "routing_mode": "manual", "needs_wiring": ["SR"] }
 ```
 
-`needs_wiring` lists the speakers that play nothing until you [route](#post-routing) them,
-including those whose output is missing right now. It is empty when auto routing plays the
-layout, unless the speakers were wired by hand before the switch.
+`needs_wiring` has the speakers that stay silent until you [wire them](#post-routing), those whose output is missing
+right now included.
 
-**Error:** `409` while a calibration runs or if an output cannot open; the old layout plays
-on
+### `GET /layouts/{id}/export`
 
-#### `GET /layouts/:id/export`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-The layout as a [versioned JSON file](../room/saved-layouts.md#the-file), named
-`<id>.layout.json`.
+A saved layout as a file.
 
-#### `POST /layouts/import`
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The saved layout's id |
 
-Save the layout in an exported file, sent as the body. It is always a new saved layout, with
-a new id if the name's is taken.
+| Answer | Meaning |
+| --- | --- |
+| `200` | The file, as an attachment |
+| `404` | No saved layout with this id |
 
-**Response:** `201 Created` with the saved layout
+<!-- By hand from here -->
 
-**Error:** `400` with a message for another kind of file, a file from a newer version, or an
-invalid layout; `409` if 100 are saved already
+The file is named `<id>.layout.json`. [Saved layouts](../room/saved-layouts.md#the-file) describes what is in it.
 
-### Transport Control
+### `POST /layouts/import`
 
-Positions and lengths are in **frames** (one sample per channel).
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /transport/load-file`
+Save the layout in an exported file. Always adds a saved layout; what plays does not change.
 
-Open an audio file for playback. WAV (PCM or float), FLAC, MP3, AAC-LC (`.m4a`, `.aac`),
-Ogg Vorbis, Opus, ALAC and IAMF (standalone `.iamf` or IAMF in MP4; Opus, FLAC or LPCM
-inside) are supported (see [Audio Codecs](../listen/formats.md)). The format is
-recognised from the file's contents. Loading stops playback of any previous file.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `format` (required) | `audio-ninja-layout` |  |
+| `version` (required) | whole number |  |
+| `layout` (required) | object |  |
+| `layout.name` (required) | text |  |
+| `layout.based_on` | text |  |
+| `layout.speakers` (required) | list, at most 64 |  |
+| `layout.speakers[].id` (required) | text |  |
+| `layout.speakers[].name` | text |  |
+| `layout.speakers[].label` | text |  |
+| `layout.speakers[].kind` | `full_range` or `subwoofer` |  |
+| `layout.speakers[].azimuth` | number |  |
+| `layout.speakers[].elevation` | number |  |
+| `layout.speakers[].distance` | number |  |
+| `layout.speakers[].max_spl_db` | number |  |
+| `layout.speakers[].latency` | number |  |
 
-**Request:**
+| Answer | Meaning |
+| --- | --- |
+| `201` | The saved layout |
+| `400` | Not a layout file, a file from a newer version, or an invalid layout |
+| `409` | 100 layouts are saved already |
+
+<!-- By hand from here -->
+
+Send the exported file as the body. The layout gets a new id if its own is taken.
+
+## Transport control
+
+### `POST /transport/load-file`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Load audio file for playback.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `file_path` (required) | text |  |
+| `mix_presentation_id` | whole number, or `null` | IAMF: the mix to play, instead of the one that fits the speakers best |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | File loaded successfully |
+| `400` | File missing or not a supported format (WAV, FLAC, MP3, AAC-LC, Vorbis, Opus, ALAC, IAMF; IAMF with AAC-LC audio is refused), or no such mix presentation |
+
+<!-- By hand from here -->
 
 ```json
-{ "file_path": "/home/me/music/track.flac" }
+{ "file_path": "/home/you/Music/song.flac" }
 ```
 
-For an IAMF file, `mix_presentation_id` picks one of its mixes; without it the one that fits
-your speakers best plays.
-
-**Response:** `200 OK`
+The path is on the daemon's computer. The kind of file is found out from its contents, and
+[Audio formats](../listen/formats.md) lists what can be played. The answer:
 
 ```json
 {
   "success": true,
-  "file": "/home/me/music/track.flac",
+  "file": "/home/you/Music/song.flac",
   "status": "loaded",
   "sample_rate": 48000,
   "channels": 6,
@@ -464,15 +550,11 @@ your speakers best plays.
 }
 ```
 
-`channel_labels` says what each channel is, as an ITU-R BS.2051 label. The channels play on
-the speakers at those positions (see [Any mix on any room](../room/any-mix.md)). It is
-empty when the file's channel count has no usual meaning.
+`channel_labels` says where each channel belongs, and it plays on [the speakers there](../room/any-mix.md). It is empty
+when a file has a number of channels without a usual meaning.
 
-For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`. `channels` and
-`channel_labels` are what the stream is rendered to for your speakers, and change with the
-layout and with binaural processing (see
-[Fitted to your speakers](../processing/iamf.md#fitted-to-your-speakers)). `iamf` says
-how it is rendered:
+For an IAMF file, `channels` and `channel_labels` are what the file is rendered to for your speakers, and `iamf` says
+how:
 
 ```json
 {
@@ -486,31 +568,34 @@ how it is rendered:
 }
 ```
 
-`layout` is `binaural` for a mix made for headphones. `loudness_lkfs` is `null` when the
-file doesn't say.
+It changes with your layout: see [IAMF](../processing/iamf.md#fitted-to-your-speakers).
 
-`400 Bad Request` with `{"error": "..."}` if the file is missing or not a supported format
-(including IAMF streams with AAC-LC audio), or has no mix with the given id.
+### `POST /transport/load-url`
 
-#### `POST /transport/load-url`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Play an HTTP(S) or Icecast stream (internet radio), or an audio file served over HTTP, in
-any format `load-file` takes. The daemon fetches it, asking for ICY metadata, and the
-call returns once the buffer has filled (or a few seconds after that, if the stream is
-slow). Loading stops any file, input or other stream. Then call `POST /transport/play`.
+Play an HTTP(S) or Icecast stream, or an audio file over HTTP. Returns once the buffer has filled. A dropped
+connection is retried (0.5 s doubling to 8 s, five attempts in a row); a stream with a Content-Length ends at its end.
+Then call /transport/play.
 
-**Request:**
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `url` (required) | text | http or https only |
+| `buffer_ms` | whole number, 200 to 30000, default 2000 | Audio buffered before playing, and again after the buffer runs dry |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Stream loaded |
+| `400` | Not an http/https URL, or buffer_ms out of range |
+| `502` | The server can't be reached, answers with an error, or sends something that isn't audio |
+
+<!-- By hand from here -->
 
 ```json
 { "url": "https://radio.example/stream.mp3", "buffer_ms": 2000 }
 ```
 
-| Field | Meaning |
-|-------|---------|
-| `url` | `http` or `https` only |
-| `buffer_ms` | Audio buffered before playing, and again after the buffer runs dry; 200–30000, default 2000 |
-
-**Response:** `200 OK`
+The answer:
 
 ```json
 {
@@ -536,19 +621,18 @@ slow). Loading stops any file, input or other stream. Then call `POST /transport
 }
 ```
 
-`400 Bad Request` for a URL that isn't `http`/`https` or a `buffer_ms` out of range;
-`502 Bad Gateway` when the server can't be reached, answers with an error, or sends
-something that isn't audio. A dropped connection is retried (0.5 s, doubling up to 8 s,
-five attempts in a row); a stream with a `Content-Length` ends at its end instead. A
-stream can't seek (`POST /transport/seek` returns `400`). See
-[Internet radio and the play queue](../listen/streams-and-queue.md).
+A stream can't seek. Some files that play from disk don't play from an address: IAMF, and `.m4a` or `.mp4` files with their
+index at the end ([which formats play](../listen/formats.md)). More is in
+[Internet radio](../listen/streams-and-queue.md).
 
-#### `GET /input/system`
+### `GET /input/system`
 
-Whether what the computer plays can be captured on the daemon's computer, and what is left
-for the user to do. To play it, load the input `system`.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:** `200 OK`
+Whether what the computer plays can be captured, and how. To play it, call /transport/load-input with the device
+`system`.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -559,33 +643,40 @@ for the user to do. To play it, load the input `system`.
 }
 ```
 
-| `method` | Meaning |
-|----------|---------|
+| `method` | How it is captured |
+|---|---|
 | `virtual_output` | An output of Audio Ninja's own, there while it is captured (Linux) |
-| `loopback` | What the default output plays; it goes on playing (Windows) |
+| `loopback` | What the default output plays, which goes on playing (Windows) |
 | `virtual_device` | A virtual device that is installed, such as BlackHole (macOS) |
-| `null` | It can't be captured; `device` is `null` too, and `guidance` says why |
+| `null` | Not at all, and `guidance` says why |
 
-See [What the computer plays](../listen/live-input.md#what-the-computer-plays).
+See [Live input](../listen/live-input.md#what-the-computer-plays).
 
-#### `POST /transport/load-input`
+### `POST /transport/load-input`
 
-Play a live input instead of a file: a line in, a turntable preamp, or what the computer
-plays (the device `system`, see [`GET /input/system`](#get-inputsystem)). Loading stops any file. Then
-call `POST /transport/play`.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request** (all fields optional):
+Play a live input (line in, a microphone, or what the computer plays).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `device` | text | An id from /input/devices (input_N) or a device name, or `system` for what the computer plays (see /input/system); otherwise the selected input, else the default |
+| `sample_rate` | whole number | Capture rate; otherwise 48000, else 44100 |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Live input loaded; call /transport/play to start |
+| `400` | Unknown device, it cannot record at the rate, or Audio Ninja plays on the output it would capture |
+
+<!-- By hand from here -->
 
 ```json
-{ "device": "input_1", "sample_rate": 48000 }
+{ "device": "system" }
 ```
 
-| Field | Meaning |
-|-------|---------|
-| `device` | An id from `GET /input/devices` (`input_N`) or a device name, or `system`; otherwise the source chosen with `POST /input/select`, else the default input |
-| `sample_rate` | Capture rate; otherwise 48 kHz, else 44.1 kHz (for `system`, also 96, 192 and 88.2 kHz) |
+The list of devices doesn't show the `input_N` ids: [`GET /input/devices`](#get-inputdevices) says how to count them.
 
-**Response:** `200 OK`
+The answer:
 
 ```json
 {
@@ -598,79 +689,157 @@ call `POST /transport/play`.
 }
 ```
 
-`400 Bad Request` with `{"error": "..."}` if the device is unknown, cannot record at the
-rate, or hears an output that Audio Ninja plays on. Up to 8 channels are captured (stereo preferred).
+`latency_ms` is held between the input and the outputs, whose own delay comes on top. While an input plays, seeking is
+refused, and `GET /transport/playback-status` has a `live` object with `device`, `backlog_ms`, `overruns`, `underflows`,
+`slipped_frames` and `error`. An input and the outputs have clocks of their own, so single frames are dropped or
+repeated (`slipped_frames`) to keep the delay steady.
 
-While a live input plays:
+### `GET /input/devices`
 
-- About 30 ms of audio is held between capture and output, plus the sinks' own latency
-  (network sinks add their lead time).
-- `GET /transport/playback-status` shows `"file": null` and a `live` object with
-  `device`, `backlog_ms`, `overruns`, `underflows`, `slipped_frames` and `error`.
-  `position` counts frames since playback started.
-- Seeking is refused (`400`). Pause and stop hold the outputs; Play starts again with the
-  newest audio.
-- The input device and the outputs run on different clocks. The latency is kept steady by
-  dropping or repeating single frames (`slipped_frames`).
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /transport/play`
+List all input devices.
 
-Start or resume playback. After the end of a file, Play starts again from the top.
+<!-- By hand from here -->
 
-**Response:** `200 OK`, or `409 Conflict` with `{"error": "..."}` when no file is
-loaded or the routed sinks cannot open (at the file's sample rate or any fallback rate).
+```json
+[
+  {
+    "id": "System Audio Loopback (loopback)", "name": "System Audio Loopback", "device_type": "loopback",
+    "max_channels": 2, "available": false
+  },
+  { "id": "USB Audio (usb-audio)", "name": "USB Audio", "device_type": "usb-audio", "max_channels": 2, "available": true }
+]
+```
 
-#### `POST /transport/pause`
+The first entry is what the computer plays, which the other calls name `system`. For any other device give them its
+`name`, or `input_0` for the first device after that entry, `input_1` for the next, and so on.
 
-Pause playback, keeping the position.
+:::caution[Not the `id`]
+No other call takes the `id` in this list, and a `name` is cut short where it has a bracket: use `input_…` for such a
+device. `max_channels` is always 2, whatever the device has.
+:::
 
-**Response:** `200 OK`
+### `POST /input/select`
 
-#### `POST /transport/stop`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Select input source.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `source_id` (required) | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Input source selected |
+| `404` | Input source not found |
+
+<!-- By hand from here -->
+
+`system`, or `input_0`, `input_1` and so on, as in [`GET /input/devices`](#get-inputdevices). It becomes the default of
+`POST /transport/load-input`, and plays nothing by itself.
+
+### `GET /input/status`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get current input status.
+
+<!-- By hand from here -->
+
+What `POST /input/select` chose:
+
+```json
+{ "active": true, "source_type": "system", "device": "System Audio Loopback" }
+```
+
+### `POST /transport/play`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Start or resume playback (restarts from the top after the end).
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Playback started. No body. |
+| `409` | No file loaded, or the output device cannot open at the file's sample rate |
+
+<!-- By hand from here -->
+
+### `POST /transport/pause`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Pause playback.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Playback paused. No body. |
+
+<!-- By hand from here -->
+
+### `POST /transport/stop`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
 Stop playback and rewind to the start.
 
-**Response:** `200 OK`
+| Answer | Meaning |
+| --- | --- |
+| `200` | Playback stopped. No body. |
 
-#### `POST /transport/seek`
+<!-- By hand from here -->
 
-Jump to a frame position (clamped to the file length).
+### `POST /transport/seek`
 
-**Request:**
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Seek to position in loaded file.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `position` (required) | whole number | Target position in frames (clamped to the file length) |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Seek successful. No body. |
+| `400` | No file loaded or invalid position |
+
+<!-- By hand from here -->
 
 ```json
 { "position": 1440000 }
 ```
 
-**Response:** `200 OK`, or `400 Bad Request` if no file is loaded.
+### `GET /transport/status`
 
-#### `GET /transport/status`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Get transport state.
+Get transport status.
 
-**Response:**
+<!-- By hand from here -->
 
 ```json
-{
-  "state": "Playing",
-  "file": "/home/me/music/track.flac",
-  "live": null
-}
+{ "state": "Playing", "file": "/home/you/Music/song.flac", "live": null }
 ```
 
-States: `Stopped`, `Playing`, `Paused`. `file` is the loaded file and `live` the live input
-device (see `POST /transport/load-input`); at most one is set.
+`state` is `Stopped`, `Playing` or `Paused`.
 
-#### `GET /transport/playback-status`
+### `GET /transport/playback-status`
 
-Get the loaded file and the audible position.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:**
+Get playback status.
+
+<!-- By hand from here -->
 
 ```json
 {
   "mode": "FilePlayback",
-  "file": "/home/me/music/track.flac",
+  "file": "/home/you/Music/song.flac",
+  "live": null,
+  "stream": null,
   "position": 480000,
   "total_samples": 14400000,
   "sample_rate": 48000,
@@ -678,33 +847,45 @@ Get the loaded file and the audible position.
   "iamf": null,
   "transport_state": "Playing",
   "underruns": 0,
-  "output": "cpal: Built-in Audio",
-  "timeline_error_ms": 0.6,
+  "output": "null:8, http:kitchen",
+  "timeline_error_ms": 0.02,
   "last_error": null
 }
 ```
 
-While a network stream is loaded, `stream` holds its state as in the `load-url` response
-(`state` is `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed`),
-and `total_samples` is `0`; otherwise `stream` is `null`.
+- At most one of `file`, `live` and `stream` is set. `stream` is as in the answer of `load-url`, and its `state` is
+  `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed`.
+- `position` is what the output has really played, so it follows what you hear.
+- `last_error` is the last thing that went wrong, and that can be a refused request.
 
-`iamf` says how an IAMF file is rendered, as in the `load-file` response; `null` for anything
-else.
+### `POST /transport/mode`
 
-`position` counts frames the output has actually played, so it tracks what you hear.
-`total_samples` is the length in frames. `underruns` counts times the output ran out of audio.
-`timeline_error_ms` is how far playback is behind its schedule (see `GET /stats/latency`); `null` unless
-playing.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Processing
+Set transport mode.
 
-#### `GET /processing`
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `mode` (required) | `file`, `stream` or `mixed` |  |
 
-Get the processing chain settings. Processing runs in this order: DRC → loudness → binaural → placing
-the channels on the speakers → limiter (headroom) → volume → [bass management](#bass-management) for the
-room's own speakers.
+| Answer | Meaning |
+| --- | --- |
+| `200` | Transport mode set |
+| `400` | Invalid mode |
 
-**Response:**
+<!-- By hand from here -->
+
+It changes `mode` in `GET /transport/playback-status`, and nothing else. Loading something sets it again.
+
+## Processing
+
+### `GET /processing`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get processing chain settings.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -717,54 +898,68 @@ room's own speakers.
 }
 ```
 
-#### `POST /processing`
+Sound goes through these in order: dynamic range, loudness, headphones, placing the channels on the speakers, limiter,
+volume, and then [bass management](#bass-management).
 
-Replace the settings. Omitted fields take their defaults (shown above), so send `volume_db` too unless
-you mean full volume. Changes apply to playing audio immediately.
+### `POST /processing`
 
-**Request:**
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Replace processing settings (omitted fields take defaults).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `loudness` | `television`, `streaming_music`, `film_theatrical` or `film_home`, or object | Loudness normalization target, or null to disable |
+| `drc` | `speech`, `music`, `cinema` or `null` |  |
+| `headroom_db` | number, 0.1 to 20, default 3 |  |
+| `binaural` | `true` or `false`, default `false` |  |
+| `volume_db` | number, −80 to 0, default 0 | Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration. |
+| `spread` | `front` or `fill`, default `front` | Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy. |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Settings applied |
+| `400` | A value is out of range |
+
+<!-- By hand from here -->
 
 ```json
-{
-  "loudness": "streaming_music",
-  "drc": "music",
-  "headroom_db": 6.0,
-  "binaural": true,
-  "volume_db": -12.0,
-  "spread": "fill"
-}
+{ "loudness": "streaming_music", "drc": "music", "volume_db": -12.0, "spread": "fill" }
 ```
 
-| Field | Values |
-|---|---|
-| `loudness` | `null`, `"television"` (−23 LUFS), `"streaming_music"` (−14), `"film_theatrical"` (−27), `"film_home"` (−20), or `{"custom": {"lufs": -16.0}}` (−40…0) |
-| `drc` | `null`, `"speech"`, `"music"`, `"cinema"` |
-| `headroom_db` | 0.1…20.0 |
-| `binaural` | `true` downmixes to binaural stereo for headphones |
-| `volume_db` | −80…0: playback volume, ramped over one block. −80 is silent. It comes after the limiter, and the test tone and calibration sweeps ignore it |
-| `spread` | `"front"` plays stereo and mono on the front speakers only, `"fill"` on every speaker at the same total energy (see [Any mix on any room](../room/any-mix.md#stereo-in-a-surround-room)) |
+Send `volume_db` every time: without it the volume goes to full. The answer has all settings as they are now, and they
+hold at once.
 
-**Response:** `200 OK` with the applied settings, or `400 Bad Request` with `{"error": "..."}`.
+- `loudness` aims at −23 LUFS for `television`, −14 for `streaming_music`, −27 for `film_theatrical` and −20 for
+  `film_home`. Your own target, −40 to 0, is `{ "custom": { "lufs": -16.0 } }`.
+- `binaural` is for headphones, and `spread` is explained in
+  [Any mix on any room](../room/any-mix.md#stereo-in-a-surround-room).
 
-### Bass Management
+## Bass management
 
-Which speakers are small, their crossovers, and the gain of the LFE channel. What it does and how to
-choose is in [Bass management](../room/bass-management.md).
+What it does and how to choose is in [Bass management](../room/bass-management.md).
 
-#### `GET /bass`
+### `GET /bass`
 
-**Response:**
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Bass management of the layout in use. Which speakers are small, their crossovers, the LFE gain, the subwoofers, and
+which speakers play the bass right now.
+
+<!-- By hand from here -->
 
 ```json
 {
   "lfe_gain_db": 10.0,
   "speakers": [
-    {"id": "FL", "name": "Front left", "size": "large", "crossover_hz": 80.0, "crossed_over": false},
-    {"id": "SL", "name": "Side left", "size": "small", "crossover_hz": 100.0, "crossed_over": true}
+    { "id": "FL", "name": "Front left", "size": "large", "crossover_hz": 80.0, "crossed_over": false },
+    { "id": "SL", "name": "Side left", "size": "small", "crossover_hz": 100.0, "crossed_over": true }
   ],
   "subwoofers": [
-    {"id": "LFE", "name": "Subwoofer", "level_db": -3.0, "delay_ms": 4.5,
-     "levels": {"peak_db": -18.2, "rms_db": -24.1, "clipped": false}}
+    {
+      "id": "LFE", "name": "Subwoofer", "level_db": -3.0, "delay_ms": 4.5,
+      "levels": { "peak_db": -18.2, "rms_db": -24.1, "clipped": false }
+    }
   ],
   "plays_on": ["LFE"],
   "other_speakers": []
@@ -774,42 +969,48 @@ choose is in [Bass management](../room/bass-management.md).
 | Field | Meaning |
 |---|---|
 | `speakers` | The main speakers of the layout in use. `crossed_over` is true while the bass of a small one goes elsewhere |
-| `subwoofers` | `level_db` and `delay_ms` are its route's `trim_db` and `delay_ms` (set them with [`POST /routing`](#post-routing) or calibration); `null` while it is not wired by hand. `levels` is `null` while nothing is metered |
-| `plays_on` | The speakers that play the LFE and the small speakers' bass right now: the subwoofers with an output, or without one the large front speakers. Empty when nothing is loaded, without a layout, with the headphone render, or when no speaker can take the bass |
+| `subwoofers` | `level_db` and `delay_ms` are the trim and delay of its [wiring](#post-routing), or `null` while it isn't wired. `levels` is `null` while nothing is measured |
+| `plays_on` | The speakers that play the bass right now: the subwoofers with an output, or without one the large front speakers. Empty while nothing is loaded, without a layout, and for headphones |
 | `other_speakers` | Settings of speakers that are only in other layouts |
 
-#### `POST /bass`
+### `POST /bass`
 
-Change some settings; what you leave out stays. They are saved, and go by speaker id, so they hold for
-that speaker in every layout. A change while audio plays does not click.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request:**
+Change bass management (saved). What is left out stays as it is. Settings go by speaker id, as wiring does, so they
+hold for that speaker in every layout. A change while audio plays does not click.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `lfe_gain_db` | number, −20 to 15, default 10 | Gain of the LFE channel in dB. It is recorded 10 dB low, so 10 is standard. Use 0 when an AV receiver after Audio Ninja adds it. |
+| `speakers` | list |  |
+| `speakers[].id` (required) | text | A main speaker of the layout in use or of a saved one |
+| `speakers[].size` | `large` or `small`, default `large` | A small speaker's bass below its crossover goes to the subwoofers |
+| `speakers[].crossover_hz` | number, 40 to 250, default 80 | Hz; used while the speaker is small |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The settings now |
+| `400` | A value out of range, an unknown speaker, or a subwoofer among the speakers |
+
+<!-- By hand from here -->
 
 ```json
-{
-  "lfe_gain_db": 10,
-  "speakers": [
-    {"id": "SL", "size": "small", "crossover_hz": 100},
-    {"id": "SR", "size": "small"}
-  ]
-}
+{ "speakers": [{ "id": "SL", "size": "small", "crossover_hz": 100 }, { "id": "SR", "size": "small" }] }
 ```
 
-| Field | Values |
-|---|---|
-| `lfe_gain_db` | −20…15, default 10. Use 0 when an AV receiver after Audio Ninja adds the 10 dB |
-| `speakers[].id` | A main speaker of the layout in use or of a saved one |
-| `speakers[].size` | `"large"` (default) or `"small"` |
-| `speakers[].crossover_hz` | 40…250, default 80 |
+The answer is that of `GET /bass`.
 
-**Response:** `200 OK` as `GET /bass`, or `400 Bad Request` with `{"error": "..."}` for a value out of
-range, an unknown speaker, or a subwoofer among `speakers`.
+## Now playing
 
-### Now Playing
+### `GET /now-playing`
 
-#### `GET /now-playing`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-What is loaded, whatever it comes from:
+Title, artist, album and cover of what is loaded. From a file's tags, a station's titles, or what a phone, an app or a
+server says it sends. The `now_playing` event carries the same.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -825,58 +1026,83 @@ What is loaded, whatever it comes from:
 }
 ```
 
-`kind` is `file`, `stream`, `input` or `receiver` (a phone, an app or a music server). `title` is always
-there while something is loaded: when nothing gives the track a name, it is the file's name, the
-station's or the input's. A name given in the [play queue](#play-queue) goes before a file's own title.
-What is not known is `null`, and so is everything when nothing is loaded. The `now_playing`
-[live event](events.md) carries the same.
+`kind` is `file`, `stream`, `input` or `receiver`. While something is loaded there is always a `title`: when nothing
+names the track, it is the name of the file, the station or the input. A title given in the [play queue](#play-queue)
+goes first.
 
-| Source | Title, artist, album | Cover |
+| From | Title, artist, album | Cover |
 |---|---|---|
-| Files | tags (not IAMF) | in the file: FLAC, MP3, MP4/M4A, Ogg |
-| Internet radio | the station's titles, or the tags in the audio | no |
-| DLNA | from the app, or the tags in the audio | from the address the app gives, or in the audio |
-| AirPlay | from the sender | from the sender |
-| Sendspin (Music Assistant) | from the server | from the server |
-| Snapcast | no | no |
-| Live inputs | no | no |
+| Files | The tags, not for IAMF | In FLAC, MP3, M4A and Ogg files |
+| Internet radio | The station's titles, or the tags in the audio | No |
+| DLNA | From the app, or the tags in the audio | From the address the app gives, or in the audio |
+| AirPlay, Sendspin | From the sender | From the sender |
+| Snapcast, live inputs | No | No |
 
-#### `GET /now-playing/artwork`
+### `GET /now-playing/artwork`
 
-The cover itself: a JPEG, PNG or WebP picture of at most 8 MiB and 5000 pixels a side. It needs the
-API token like the rest, so a web page has to fetch it with the `Authorization` header and not name it in
-an `<img>`. `?id=` asks for one picture: the answer never changes and can be kept. `404` when there
-is no cover, or once another one plays.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Calibration
+The cover of what is loaded. A JPEG, PNG or WebP picture of at most 8 MiB and 5000 pixels a side. `artwork.url` in
+`/now-playing` is this address with the picture's id.
 
-Put a measurement microphone at the listening position, at ear height, pointing up. For each speaker
-in turn, calibration listens to the room for 2 s and plays a log sweep a few times, then plays the
-first speaker once more, while it records. The repeated sweeps show how far the microphone's clock
-drifts from the outputs', and that drift is removed. The routes' trim, delay and EQ are bypassed while measuring, so the
-bare speakers are measured.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?id` | text | The picture meant. Once another one plays, the answer is `404`. |
 
-#### `POST /calibration/start`
+| Answer | Meaning |
+| --- | --- |
+| `200` | The picture |
+| `404` | No cover, or not this one any more |
 
-Starts measuring in the background. Every field is optional:
+<!-- By hand from here -->
+
+It needs the token like everything else, so a web page has to fetch it with the header, and can't put it in an `<img>`.
+With `?id` the answer never changes, and may be kept.
+
+## Calibration
+
+How to measure a room is in [Calibration](../room/calibration.md). While it runs, the trim, delay and EQ of the wiring
+are left out, so that the bare speakers are measured.
+
+### `POST /calibration/start`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Measure the speakers with a microphone. Listens to the room for 2 s, then plays a log sweep `repeats` times, on each
+speaker in turn (then once on the first again, to correct for clock drift between microphone and outputs) while
+recording from an input device, with the routes' trim, delay and EQ bypassed. Sweeps spoiled by a sudden noise are
+left out, the others averaged. Stops early, with an `error` and maybe a `louder_db`, when the room is too noisy. Runs
+in the background; poll /calibration/status.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `speakers` | list of text | Speakers to measure, in order; every layout speaker by default |
+| `input_device` | text | An id from /input/devices (input_N) or a device name; the default input otherwise |
+| `sweep_seconds` | number, 1 to 10, default 3 |  |
+| `level_db` | number, −40 to −3, default −12 | Sweep level in dBFS |
+| `repeats` | whole number, 1 to 5, default 3 | Sweeps of each speaker, to average. Leaving out a spoiled one takes at least 3 |
+
+| Answer | Meaning |
+| --- | --- |
+| `202` | Calibration started |
+| `400` | Unknown or repeated speaker, a value out of range, or more than 10 minutes of sweeps |
+| `409` | No layout, playback running, or a calibration already running |
+
+<!-- By hand from here -->
 
 ```json
-{ "speakers": ["FL", "FR", "C", "LFE"], "input_device": "input_0", "sweep_seconds": 3, "level_db": -12, "repeats": 3 }
+{ "speakers": ["FL", "FR", "C", "LFE"], "input_device": "input_0", "level_db": -12, "repeats": 3 }
 ```
 
-| Field | Values |
-|---|---|
-| `speakers` | Layout speakers, in measuring order; all of them by default |
-| `input_device` | An id from `GET /input/devices` (`input_N`) or a device name; the default input otherwise. It must record at the outputs' sample rate |
-| `sweep_seconds` | 1–10, default 3. Longer sweeps lift quiet speakers further out of the noise |
-| `level_db` | −40 to −3 dBFS, default −12 |
-| `repeats` | 1–5, default 3: sweeps of each speaker, to average. From 3 on, one spoiled by a sudden noise is left out |
+The microphone has to record at the sample rate of the outputs. The answer is that of `GET /calibration/status`.
 
-**Response:** `202 Accepted` with the status. `409` if there is no layout, playback is running,
-or a calibration is already running. `400` for an unknown or repeated speaker, a value out of
-range, or a run of more than 10 minutes.
+### `GET /calibration/status`
 
-#### `GET /calibration/status`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get calibration status.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -910,73 +1136,97 @@ range, or a run of more than 10 minutes.
 }
 ```
 
-`state` is `idle`, `measuring`, `analyzing`, `done`, `failed` (see `error`) or `cancelled`.
+`state` is `idle`, `measuring`, `analyzing`, `done`, `failed` (see `error`) or `cancelled`. While it measures:
 
-While it measures:
+- `step` is `noise` while it listens to the room, `sweep` while a speaker plays (`sweep` counts them from 1), and
+  `check` while the first speaker plays once more.
+- `mic` is what the microphone hears: `level_db` now, and `noise_db` for the room alone.
 
-- `step` is `noise` (listening to the room before `current_speaker` plays), `sweep` (`sweep` says which
-  one, from 1) or `check` (the first speaker once more).
-- `mic` is what the microphone hears, in dBFS (RMS): `level_db` now, and `noise_db`, the room alone.
+In a room that is too noisy, it stops after the first speaker that is lost in the noise. If louder sweeps could help,
+`louder_db` is the level to try: send `request` again with it as `level_db`.
 
-`request` is what the run was started with, defaults filled in. When the room is too noisy, the run
-stops after the first speaker that is lost in it, with the reason in `error`. If louder sweeps could
-help, `louder_db` is the level to try: send `request` again with that `level_db`. It is at most 6 dB
-more, never above −3 dBFS, and leaves the microphone 1 dB of headroom.
+What the results mean:
 
-The results give, for each speaker:
+- `delay_ms` brings the speaker in line with the farthest one. `arrival_ms` counts from no particular moment, so only
+  the differences between speakers mean something.
+- `trim_db` brings it down to the quietest one. It never makes a speaker louder.
+- `peq` cuts peaks of the room between 20 and 500 Hz, for a subwoofer up to 150 Hz. Dips are left alone.
+- `bands` says how far the speaker stood out of the noise. The bands that the corrections use need 15 dB.
+- `response` is the smoothed response before correction.
 
-- `delay_ms` lines it up with the farthest speaker.
-- `trim_db` brings it down to the quietest speaker; it is never a boost.
-- `peq` cuts room peaks between 20 and 500 Hz (20–150 Hz for the LFE). Dips are left alone.
-- `bands` has the signal-to-noise ratio by band: the speaker's level over the most that noise adds to
-  its response there, after averaging. The bands the corrections use need 15 dB.
-- `sweeps_used` counts the sweeps that were averaged. A sudden noise spoiled the others.
+### `POST /calibration/apply`
 
-`arrival_ms` counts from an arbitrary common origin, so only differences between speakers mean
-anything. `response` is the smoothed frequency response before correction. `warnings` names
-speakers that were barely heard, and a first speaker that sounded different at the end.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /calibration/apply`
+Write the corrections into the routes. Sets trim, delay and PEQ on the measured speakers' routes. With auto routing,
+each layout speaker is first routed to the same channel of the output it plays on.
 
-Writes `delay_ms`, `trim_db` and `peq` into the measured speakers' routes and saves them. With
-auto routing, each layout speaker is first routed to the same channel of the output it plays on.
+| Answer | Meaning |
+| --- | --- |
+| `200` | The new routing |
+| `409` | No finished calibration, or a measured speaker has no route |
 
-**Response:** `200 OK` with the routing (as `GET /routing`). `409` if no calibration has finished
-or a measured speaker has no route.
+<!-- By hand from here -->
 
-#### `GET /calibration/export`
+The answer is the wiring, as in [`GET /routing`](#get-routing).
 
-The last result as a CamillaDSP configuration (`application/yaml`), for the speakers that play on
-one output: `?sink=<id>`, or the one most measured speakers play on. `404` if no speaker plays on
-that output, `409` as for `apply`.
+### `GET /calibration/export`
 
-#### `POST /calibration/cancel`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Stops a running calibration and silences the speakers. **Response:** `200 OK` with the status,
-`409` if none is running.
+The corrections as a CamillaDSP configuration. One filter per EQ band, trim and delay for the speakers that play on
+one output. The capture and playback devices in it are placeholders.
 
-### Statistics
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?sink` | text | The output to export; the one most measured speakers play on by default |
 
-#### `GET /stats`
+| Answer | Meaning |
+| --- | --- |
+| `200` | The configuration |
+| `404` | No speaker is routed to this output |
+| `409` | No finished calibration, or a measured speaker has no route |
 
-Get system-wide statistics.
+<!-- By hand from here -->
 
-**Response:**
+The answer is YAML (`application/yaml`).
+
+### `POST /calibration/cancel`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Stop a running calibration.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Cancelling |
+| `409` | No calibration is running |
+
+<!-- By hand from here -->
+
+## Statistics
+
+### `GET /stats`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get system statistics.
+
+<!-- By hand from here -->
 
 ```json
-{
-  "total_speakers": 6,
-  "online_speakers": 5,
-  "transport_state": "Playing",
-  "has_layout": true
-}
+{ "total_speakers": 0, "online_speakers": 0, "transport_state": "Playing", "has_layout": true }
 ```
 
-#### `GET /stats/audio-levels`
+The two counts are always 0, as [`GET /speakers`](#speaker-management) is always empty.
 
-Live levels measured by the engine, in dBFS. Silence (or nothing playing) reads `-120.0`.
+### `GET /stats/audio-levels`
 
-**Response:**
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get real-time audio levels measured by the engine.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1002,33 +1252,34 @@ Live levels measured by the engine, in dBFS. Silence (or nothing playing) reads 
 }
 ```
 
-The `*_db_*` fields and `per_speaker_db` are **peak** levels; a −20 dBFS sine reads −20.0
-peak and about −23.0 RMS. `input` is the decoded file; `channels` are the channels of the
-master sink, after processing and routing.
+- `input_channels` is the file as it was decoded, and `channels` the first open output after everything is done.
+- `speakers` and `per_speaker_db` go in the order of the layout. For speakers that are wired by hand they are measured
+  after trim and delay. Without a layout, `per_speaker_db` has the channels of the output.
+- The fields with `_db_` and `per_speaker_db` are peaks. A sine wave at −20 reads −20 as a peak and about −23 as RMS.
 
-Once a layout is set, `speakers` and `per_speaker_db` have one entry per layout speaker,
-in layout order. With manual routing they are measured after the speaker's trim and delay.
-Without a layout, `per_speaker_db` falls back to one entry per output channel.
+### `GET /stats/latency`
 
-#### `GET /stats/latency`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Where the time goes between decoding audio and hearing it.
+Get the output latency budget and timeline error.
 
-**Response:**
+<!-- By hand from here -->
+
+How long sound takes from the file to the speaker.
 
 ```json
 {
-  "output_latency_ms": 72.4,
-  "timeline_error_ms": 0.6,
+  "output_latency_ms": 254.3,
+  "timeline_error_ms": 0.02,
   "sinks": [
     {
-      "id": "cpal:default",
+      "id": "null:8",
       "master": true,
-      "total_ms": 72.4,
+      "total_ms": 254.3,
       "stages": [
         { "name": "block", "ms": 21.3 },
-        { "name": "queue", "ms": 41.1 },
-        { "name": "device", "ms": 10.0 }
+        { "name": "queue", "ms": 233.0 },
+        { "name": "device", "ms": 0.0 }
       ]
     }
   ],
@@ -1037,48 +1288,76 @@ Where the time goes between decoding audio and hearing it.
 }
 ```
 
-- `stages` per sink: one engine block, the audio queued for the sink, `wait` (queued only to stay in
-  time with a Bluetooth output that is one speaker), and the latency the device reports for its own
-  buffer, or the one a Bluetooth output is taken to have. Network sinks will add their own stages.
-- `output_latency_ms` is the master sink's total; `null` until a sink is open.
-- `timeline_error_ms` is how far the master is behind (+) or ahead (−) of when its audio
-  was due, while playing; `null` otherwise. Each sink's start is aligned when a run begins,
-  and after that its drift is walked back by skipping or repeating single frames once it
-  passes 0.3 ms, so a local device reads within a fraction of a millisecond. The sinks in
-  `GET /sinks` (`active`) carry their own `timeline_error_ms` and `slipped_frames`.
-- `min_ms`…`speaker_count` summarise network speakers' reported latencies; they stay zero
-  until network sinks exist.
+- The stages of each open output are the block being worked on, what waits in its queue, `wait` where it waits for a
+  Bluetooth output that is one speaker, and what the device needs itself.
+- `output_latency_ms` is the total of the master, the output that sets the pace.
+- `timeline_error_ms` is how far the master is behind (+) or ahead (−) of the moment the sound was due. It is `null`
+  unless something plays.
+- The fields from `min_ms` on are always 0 and empty.
 
-### Sinks & Routing
+### `GET /stats/daemon`
 
-A **sink** is a destination for audio, named by a stable id:
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-| Id | Sink |
-|---|---|
-| `null` | Discards 2 channels at real-time pace |
-| `null:<n>` | Discards `n` channels (1–64) at real-time pace; useful for testing a layout |
-| `cpal:<device name>` | A local audio device, e.g. `cpal:default` or `cpal:hdmi:CARD=PCH,DEV=0` |
+Get daemon process statistics.
 
-**Routing** decides which sink channel each layout speaker plays on:
+<!-- By hand from here -->
 
-- **Auto** (no routes): everything plays on the *default sink*. One with 1 to 8 channels is taken to
-  have the usual speakers in WAVE order (5.1 is L R C LFE Ls Rs, 7.1 has its backs before
-  its sides), and each layout speaker plays on its own channel there. A layout with other
-  speakers goes in order, speaker 1 on channel 1. A 5.1 file on a stereo device folds down
-  to stereo.
-- **Manual**: each speaker is wired to a channel of a sink, with its own trim and delay.
-  Speakers without a route are silent. Several sinks can be used at once; the first sink
-  named in the routes is the *master*, which paces playback and defines the position.
+```json
+{ "cpu_percent": 3.1, "memory_mb": 35.3, "uptime_secs": 3600, "pid": 28725, "version": "0.1.0" }
+```
 
-Sinks open when a file is loaded or a test tone starts. A device opens with its default
-channel count, or wider when routes use higher channels (an HDMI output defaults to 2
-channels but opens with 6 when a 5.1 layout is routed to it).
+`cpu_percent` is since the last time you asked. It and `memory_mb` are measured on Linux only, and 0 on other systems.
 
-#### `GET /sinks`
+### `GET /stats/network`
 
-Sinks that can be opened, the default sink, and the sinks currently open.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Response:**
+Get network bandwidth statistics.
+
+<!-- By hand from here -->
+
+:::caution[Not measured]
+These numbers are worked out from the sample rate while something plays, whether or not anything goes over the network.
+The packet counts are always 0. For what an output really does, use [`GET /sinks/active`](#get-sinksactive).
+:::
+
+### `GET /stats/sync`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get speaker synchronization statistics.
+
+<!-- By hand from here -->
+
+```json
+{ "speakers": [], "overall_status": "no_speakers" }
+```
+
+Always this answer, as [`GET /speakers`](#speaker-management) is always empty. How far each output is off is
+`timeline_error_ms` in [`GET /sinks/active`](#get-sinksactive).
+
+## Sinks & routing
+
+*Routing* says which channel of which sink each speaker of the layout plays on.
+
+- **Automatic**, while there are no routes: everything plays on the default sink. If it has 1 to 8 channels, they are
+  taken for the usual speakers in the usual order (for 5.1: left, right, centre, LFE, left surround, right surround),
+  and each speaker of the layout plays on its own. A layout with other speakers goes in order, the first speaker on
+  channel 0. A 5.1 file is folded down for a stereo device.
+- **By hand**: each speaker has a sink, a channel, a trim and a delay. One without a route is silent. Several sinks can
+  play at once, and the first in the list is the *master*, which sets the pace.
+
+Sinks are opened when something is loaded or a test tone starts. A device is opened with its usual number of channels,
+or with more when a route needs them.
+
+### `GET /sinks`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+List sinks, the default sink and the open sinks.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1090,73 +1369,64 @@ Sinks that can be opened, the default sink, and the sinks currently open.
       "channels": 2,
       "capabilities": {
         "discrete_channels": true,
+        "stereo_zone": false,
         "max_channels": 8,
         "sample_rates": [44100, 48000, 88200, 96000, 192000]
       },
       "clock_domain": "cpal:hdmi:CARD=PCH,DEV=0",
-      "is_default": false
+      "is_default": false,
+      "local": { "bluetooth": false, "use_as": "speakers", "expected_latency_ms": 0 }
     }
   ],
   "default_sink": "cpal:default",
+  "active": [],
+  "added_delay_ms": 0.0,
+  "listeners": []
+}
+```
+
+- `kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67`, `http_stream`, `dlna` or `cast`.
+- `channels` is the usual number of channels. Routes may use up to `max_channels`.
+- `stereo_zone` is `true` for sinks that play a stereo mix of the whole layout. They go into [`POST /zones`](#post-zones),
+  not into routes.
+- `local` is on outputs of this computer only, and says how one [is used](../speakers/bluetooth.md).
+- `codec` is on network speakers and Snapcast clients only: what was chosen, what is really sent, and what the speaker
+  takes, as in [`POST /sinks/codec`](#post-sinkscodec).
+- Snapcast clients, network speakers and Sendspin players have one channel, and are listed while they are connected.
+  Their routes are kept while they are away.
+
+The other three fields are those of `GET /sinks/active`.
+
+### `GET /sinks/active`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The open sinks with their counters. Unlike `GET /sinks` it doesn't look for devices, so it can be read every second or
+two.
+
+<!-- By hand from here -->
+
+```json
+{
   "active": [
     {
-      "id": "cpal:hdmi:CARD=PCH,DEV=0",
-      "channels": 6,
+      "id": "null:8",
+      "channels": 8,
       "sample_rate": 48000,
-      "queued_frames": 4800,
+      "queued_frames": 11183,
       "underruns": 0,
       "overruns": 0,
       "device_errors": 0,
       "master": true,
-      "timeline_error_ms": 0.1,
-      "slipped_frames": 12
+      "timeline_error_ms": 0.02,
+      "slipped_frames": 0,
+      "behind_ms": 0.0,
+      "device_latency_ms": 0.0,
+      "total_latency_ms": 254.3,
+      "latency": [{ "name": "block", "ms": 21.3 }, { "name": "queue", "ms": 233.0 }, { "name": "device", "ms": 0.0 }]
     }
-  ]
-}
-```
-
-`channels` is the default channel count; routes may use up to `capabilities.max_channels`.
-Sinks with the same `clock_domain` share a clock. `underruns` counts times a sink ran out of
-audio; `overruns` counts frames dropped because a non-master sink was full.
-`slipped_frames` is the number of single frames skipped (+) or repeated (−) in this run to
-keep the sink on schedule as its clock drifts; `timeline_error_ms` is `null` unless playing.
-
-`kind` is `local_device`, `null`, `snapcast`, `network_speaker`, `sendspin`, `aes67`,
-`http_stream`, `dlna` or `cast`. `capabilities.stereo_zone` is `true` for sinks that play a stereo downmix of
-the whole layout (HTTP streams, DLNA renderers, Google Cast devices, Bluetooth outputs); add those to
-[`POST /zones`](#post-zones), not to routes.
-A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>`) or a
-Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
-connected; routes to it are accepted while it is away, and it plays again when it
-reconnects. The AES67 stream (`aes67`) has one channel per stream channel. See
-[Snapcast speakers](../speakers/snapcast.md), [Network speakers](../speakers/network-speakers.md),
-[Sendspin players](../speakers/sendspin.md) and [AES67 stream](../speakers/aes67.md).
-
-Outputs of this computer also carry `local`: whether it is a Bluetooth output, how it is used
-(`speakers`, `stereo_zone` or `one_speaker`), and the latency assumed for it.
-
-```json
-{ "id": "cpal:JBL Flip 5", "local": { "bluetooth": true, "use_as": "stereo_zone", "expected_latency_ms": 200 } }
-```
-
-`added_delay_ms`, next to `active`, is how much later everything plays to stay in time with a
-Bluetooth output that is [one speaker](../speakers/bluetooth.md#as-one-speaker). An open sink's
-`behind_ms` is how far a Bluetooth zone plays behind the room on purpose; its `timeline_error_ms` is
-measured from there, so both show live drift only.
-
-Network speakers and Snapcast clients also carry `codec`: what was chosen, what is really
-sent, and what the speaker takes. `active` is `pcm` when a speaker cannot decode the chosen
-codec.
-
-```json
-{ "id": "rtp:living-left", "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] } }
-```
-
-Network speakers that ask for what they hear (`audio-ninja-speaker --mode`) are listed in
-`listeners`, apart from the room's outputs, while they are connected:
-
-```json
-{
+  ],
+  "added_delay_ms": 0.0,
   "listeners": [
     {
       "id": "rtp:phone",
@@ -1171,115 +1441,159 @@ Network speakers that ask for what they hear (`audio-ninja-speaker --mode`) are 
 }
 ```
 
-`mode` is `binaural` (the whole layout on headphones), `stereo_zone` (a stereo mix of it) or
-`channel:<speaker id>`. `facing` is how far the listener is turned to the right of the front, in
-degrees. `problem` says why it does not hear what it asked for, for example because the layout
-has no such speaker. While a speaker asks for a mix, its sink has two channels and
-`discrete_channels` is `false` (`stereo_zone` is `true` for a stereo mix only): it cannot be
-wired to a layout speaker, and a route it already had waits. The `sinks` event carries
-`listeners` too, without the counters. See
-[Headphones and stereo mixes](../speakers/network-speakers.md#headphones-and-stereo-mixes).
+- `underruns` counts how often a sink ran out of sound, and `overruns` the frames dropped because it was full.
+- `timeline_error_ms` is how far it is behind (+) or ahead (−) of the schedule, and `null` unless something plays.
+  `slipped_frames` counts the single frames skipped (+) or repeated (−) to keep it there: see
+  [How speakers stay in time](../speakers/sync.md).
+- `behind_ms` is how far a Bluetooth zone plays behind the room on purpose, and `added_delay_ms` how much later
+  everything plays to wait for a Bluetooth output that is [one speaker](../speakers/bluetooth.md#as-one-speaker).
+- `listeners` are network speakers that ask for what they hear, for
+  [headphones or a stereo mix](../speakers/network-speakers.md#headphones-and-stereo-mixes). `mode` is `binaural`,
+  `stereo_zone` or `channel:<speaker id>`, `facing` is how far the listener is turned to the right, and `problem` says
+  why one doesn't hear what it asked for. While it asks for a mix, it can't be wired to a speaker of the layout.
 
-#### `GET /sinks/active`
+### `POST /sinks/default`
 
-Only `active`, `added_delay_ms` and `listeners` of [`GET /sinks`](#get-sinks). It doesn't look for devices, so it is
-cheap enough to read every second or two, as the app's Health view does.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Choose the sink auto routing plays to.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `sink_id` (required) | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Default sink changed |
+| `404` | Unknown sink |
+| `409` | The sink cannot open at the current sample rate |
+
+<!-- By hand from here -->
 
 ```json
-{ "active": [{ "id": "cpal:default", "timeline_error_ms": 0.1, "underruns": 0 }], "listeners": [] }
+{ "sink_id": "null:8" }
 ```
 
-`active` is empty while no sink is open.
+The answer is `{ "default_sink": "null:8" }`.
 
-#### `POST /sinks/use`
+### `POST /sinks/use`
 
-Choose how an output of this computer is used. See [Bluetooth speakers](../speakers/bluetooth.md).
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request Body:** fields that are left out stay as they are; `null` leaves them to the daemon.
+Choose how an output of this computer is used. A Bluetooth output is a stereo zone unless it is made one speaker; then
+everything else plays later to stay in time with it, which `warning` says. Any other output with two channels can be
+made a stereo zone. Fields that are left out stay as they are; null leaves them to the daemon. An output that becomes
+one speaker leaves the zones. The choice is saved.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `sink_id` (required) | text |  |
+| `use_as` | `speakers`, `stereo_zone`, `one_speaker` or `null` |  |
+| `bluetooth` | `true` or `false`, or `null` | Whether it is a Bluetooth output, where the daemon cannot tell |
+| `latency_ms` | whole number, 0 to 350, or `null` | Time from sending it audio until it is heard |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The output as it is used now |
+| `400` | The output cannot be used like this |
+| `404` | Unknown output |
+| `409` | Speakers are wired to it, or it cannot be opened again |
+
+<!-- By hand from here -->
 
 ```json
 { "sink_id": "cpal:JBL Flip 5", "use_as": "one_speaker", "bluetooth": true, "latency_ms": 240 }
 ```
 
-- `use_as`: `speakers`, `stereo_zone` (Bluetooth outputs, and others with one or two channels) or
-  `one_speaker` (Bluetooth outputs only).
-- `bluetooth`: whether it is one, where the daemon cannot tell.
-- `latency_ms`: from sending it audio until it is heard, 0 to 350.
-
-**Response:** the output as in `GET /sinks`, and for one speaker what that costs:
+`stereo_zone` is for Bluetooth outputs and others with one or two channels, and `one_speaker` for Bluetooth outputs
+only. The answer has the sink as in `GET /sinks`, and a `warning` that says what one speaker costs:
 
 ```json
 {
-  "sink": { "id": "cpal:JBL Flip 5", "local": { "bluetooth": true, "use_as": "one_speaker", "latency_ms": 240, "expected_latency_ms": 240 } },
+  "sink": {
+    "id": "cpal:JBL Flip 5",
+    "local": { "bluetooth": true, "use_as": "one_speaker", "latency_ms": 240, "expected_latency_ms": 240 }
+  },
   "warning": "While JBL Flip 5 is one speaker, everything plays about 240 ms later to stay in time with it, and its sync can wander."
 }
 ```
 
-Takes effect at once, with a short gap if the output is open. An output that becomes one speaker
-leaves the zones. Returns `400` if it cannot be used like this, `404` if it is not there, and `409`
-while speakers are wired to an output that is to be a zone. The choice is saved.
+### `POST /sinks/codec`
 
-#### `POST /sinks/codec`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Choose what a network speaker or Snapcast client is sent: `pcm` (the default), `flac`
-(Snapcast only) or `opus`. The speaker need not be connected. While playing, its stream
-restarts with the new codec after a short gap. The choice is saved.
+Choose what a network speaker or Snapcast client is sent.
 
-**Request Body:**
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `sink_id` (required) | text |  |
+| `codec` (required) | `pcm`, `flac` or `opus` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Codec chosen; an open sink changes over with the next audio |
+| `400` | The sink does not take this codec, or has none to choose |
+| `404` | Unknown sink, or that kind of speaker is off in this daemon |
+
+<!-- By hand from here -->
 
 ```json
 { "sink_id": "rtp:living-left", "codec": "opus" }
 ```
 
-**Response:**
+The speaker needn't be connected, and the choice is saved. `flac` is for Snapcast only. The answer:
 
 ```json
-{
-  "sink_id": "rtp:living-left",
-  "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] }
-}
+{ "sink_id": "rtp:living-left", "codec": { "selected": "opus", "active": "opus", "available": ["pcm", "opus"] } }
 ```
 
-Returns `400` for a codec the sink does not take or a sink without a choice of codec, and
-`404` for an unknown sink or when that kind of speaker is off in this daemon. See
-[Network speakers](../speakers/network-speakers.md#save-bandwidth-opus) and
-[Snapcast speakers](../speakers/snapcast.md#save-bandwidth-flac-and-opus).
+`active` is `pcm` when the speaker can't play what was chosen.
 
-#### `POST /sinks/default`
+### `GET /routing`
 
-Choose the sink auto routing plays to. `POST /output/select` also sets it, to the selected
-device.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request Body:**
+Get speaker routing.
 
-```json
-{ "sink_id": "cpal:default" }
-```
-
-Returns `404` for an unknown sink and `409` if it cannot open at the current sample rate
-(the previous sink stays in use).
-
-#### `GET /routing`
-
-**Response:**
+<!-- By hand from here -->
 
 ```json
 {
   "mode": "manual",
   "routes": [
-    { "speaker_id": "SL", "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 4, "trim_db": -2.0, "delay_ms": 3.5 }
+    { "speaker_id": "SL", "sink_id": "null:8", "channel": 4, "trim_db": -2.0, "delay_ms": 3.5 }
   ],
   "speakers": ["FL", "FR", "C", "LFE", "SL", "SR"],
-  "default_sink": "cpal:default"
+  "default_sink": "null"
 }
 ```
 
-#### `POST /routing`
+### `POST /routing`
 
-Replace all routes. An empty list returns to auto routing. Changes apply while playing,
-keeping the position.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request Body:**
+Replace all routes (empty list = auto routing).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `routes` (required) | list |  |
+| `routes[].speaker_id` (required) | text |  |
+| `routes[].sink_id` (required) | text |  |
+| `routes[].channel` (required) | whole number, 0 or more |  |
+| `routes[].trim_db` | number, −60 to 12, default 0 |  |
+| `routes[].delay_ms` | number, 0 to 500, default 0 |  |
+| `routes[].peq` | list, at most 10 | Parametric EQ applied before trim and delay; omitted when empty |
+| `routes[].peq[].freq_hz` (required) | number, 20 to 20000 |  |
+| `routes[].peq[].gain_db` (required) | number, −24 to 12 |  |
+| `routes[].peq[].q` (required) | number, 0.1 to 20 |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Routing applied |
+| `400` | Invalid route (unknown speaker or sink, channel or value out of range, speaker routed twice) |
+| `409` | No layout is set, or a sink cannot open |
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1290,69 +1604,145 @@ keeping the position.
 }
 ```
 
-| Field | Values |
-|---|---|
-| `speaker_id` | A speaker in the current layout; each speaker at most once |
-| `sink_id` | A sink from `GET /sinks` |
-| `channel` | Zero-based, below the sink's `max_channels` |
-| `trim_db` | −60 to +12, default 0 |
-| `delay_ms` | 0 to 500, default 0 |
-| `peq` | Optional list of up to 10 EQ bands `{ "freq_hz": 63, "gain_db": -6.5, "q": 4 }`: frequency 20–20 000 Hz, gain −24 to +12 dB, Q 0.1–20. Applied before trim and delay; omitted when empty |
+Channels count from 0. The answer is that of `GET /routing`. Changes hold while something plays, and it keeps its
+position. A new layout drops the routes of speakers it doesn't have.
 
-Returns the new routing. `400` for an invalid route (with the reason in `error`), `409` if no
-layout is set or a sink cannot open. Setting a new layout drops routes for speakers it no
-longer has.
+### `POST /routing/test-tone`
 
-#### `POST /routing/test-tone`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Play a 1 kHz tone at −20 dBFS on one speaker, through its route (trim and delay included),
-to check the wiring. Send `null` to stop it. A loaded file keeps its position.
+Play a 1 kHz, -20 dBFS tone on one speaker (null stops it).
 
-**Request Body:**
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `speaker_id` | text, or `null` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Tone started or stopped |
+| `400` | Auto routing has no channel for this speaker |
+| `404` | Speaker not in the layout |
+| `409` | Playback is running |
+
+<!-- By hand from here -->
 
 ```json
 { "speaker_id": "SL" }
 ```
 
-Returns `404` for a speaker not in the layout, `409` while playing, and `400` in auto mode
-when the speaker's index has no channel on the default sink.
+The tone goes through the speaker's route, trim and delay included. A loaded file keeps its position.
 
-### Live Events
+### `GET /output/devices`
 
-#### `GET /api/v1/events` (WebSocket)
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Upgrades to a WebSocket that pushes state changes as JSON events with `type` and `seq`:
-`transport`, `position` (≤ 4 Hz while playing), `meters` (1–20 Hz, opt-in), `sinks`,
-`speakers`, `calibration`, `config`, `queue`, `receivers` and `now_playing`. Each topic's
-current state is sent on subscribe.
+List all output devices.
 
-**Query Parameters:**
+<!-- By hand from here -->
 
-- `topics` (optional): comma-separated topics; default is all but `meters`
-- `meter_hz` (optional): meter rate, 1–20, default 10
+The audio devices of the daemon's computer.
+
+```json
+[
+  {
+    "id": "output_0", "name": "Built-in Audio", "device_type": "speaker",
+    "max_channels": 2, "available": true, "is_default": true
+  }
+]
+```
+
+`max_channels` is always 2, and `is_default` always the first: [`GET /sinks`](#get-sinks) has the real ones.
+
+### `POST /output/select`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Select output device.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `device_id` (required) | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Output device selected |
+| `404` | Output device not found |
+
+<!-- By hand from here -->
+
+It makes a device the default sink, by its `id` in [`GET /output/devices`](#get-outputdevices). Ask for that list
+first, because the daemon knows no device before. `engine_output` in the answer is `false` when the device couldn't be
+opened, and then the default sink stays. [`POST /sinks/default`](#post-sinksdefault) does the same for every kind of
+sink.
+
+### `GET /output/status`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Get current output status.
+
+<!-- By hand from here -->
+
+What `POST /output/select` chose since the daemon started. It says nothing about what plays:
+[`GET /sinks/active`](#get-sinksactive) does.
+
+```json
+{ "active": false, "device": null, "device_type": null, "channels": 0 }
+```
+
+## Live events
+
+### `GET /events`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Live events over a WebSocket. Upgrades to a WebSocket (send the usual `Upgrade: websocket` headers). The daemon sends
+JSON events (see `Event`): first `hello`, then the current state of each subscribed topic, then changes. Topics:
+`transport` (same data as `/transport/playback-status`), `position` (at most 4 Hz while playing), `meters` (same data
+as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `calibration` (same data as
+`/calibration/status`), `config` and `now_playing` (same data as `/now-playing`). Control messages: `hello`,
+`subscribed`, `heartbeat` (every 15 s), `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
+
+Change topics by sending `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`. OpenAPI 3.0 cannot describe
+WebSocket messages; see the Live Events page in the docs for every event.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?topics` | text | Comma-separated topics. Default is every topic except `meters`. |
+| `?meter_hz` | whole number, 1 to 20, default 10 | Meter events per second |
+
+| Answer | Meaning |
+| --- | --- |
+| `101` | Switching to the WebSocket protocol |
+| `400` | Unknown topic or meter_hz out of range |
+| `503` | Too many event clients |
+
+<!-- By hand from here -->
+
+[Live events](events.md) describes every topic and message.
 
 ```json
 { "type": "transport", "seq": 42, "ts_ms": 1767225600123, "data": { "transport_state": "Playing" } }
 ```
 
-Change topics with `{"type": "subscribe", "topics": ["transport", "meters"], "meter_hz": 20}`.
-An unknown topic or `meter_hz` in the query returns `400`; more than 64 clients get `503`. A
-`heartbeat` arrives every 15 s. See [Live Events](events.md) for every event and message.
+## Play queue
 
-### Play queue
+Files and streams that play one after another. A radio station never ends, so the queue stays there until you skip it.
+What `load-file`, `load-url` and `load-input` load isn't part of the queue. It is saved, and doesn't start by itself
+after a restart.
 
-Files and stream URLs played one after another. When an item the queue started reaches
-its end, the next one loads and plays; a radio station never ends, so the queue stays on
-it until you skip. Something loaded with `load-file`, `load-url` or `load-input` is not
-part of the queue. The queue is kept in the setup file and survives a restart, without
-starting to play.
+### `GET /queue`
 
-#### `GET /queue`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The play queue.
+
+<!-- By hand from here -->
 
 ```json
 {
   "items": [
-    { "id": "5bf4571a-…", "file": "/home/me/music/one.flac", "title": "One" },
+    { "id": "5bf4571a-…", "file": "/home/you/Music/one.flac", "title": "One" },
     { "id": "9bcd12c4-…", "url": "https://radio.example/stream.mp3" },
     { "id": "c0a1f2c4-…", "library": "music/An Album/01 Song.flac", "title": "Song" }
   ],
@@ -1361,51 +1751,155 @@ starting to play.
 }
 ```
 
-#### `POST /queue`
+### `POST /queue`
 
-Add a file (a path on the daemon's computer) or an `http`/`https` URL. Exactly one of
-`file` and `url`; `title` is optional, `position` (0 = first) defaults to the end.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Add a file or URL to the queue.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `file` | text | A path on the daemon's computer |
+| `url` | text | http or https |
+| `title` | text |  |
+| `position` | whole number, 0 or more | 0 = first; default: the end |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Added |
+| `400` | Not exactly one of file and url, or not an http/https URL |
+| `409` | The queue is full (10000 items) |
+
+<!-- By hand from here -->
 
 ```json
 { "url": "https://radio.example/stream.mp3", "title": "Morning radio", "position": 0 }
 ```
 
-`201 Created` with `{"item": …, "queue": …}`; `400` without exactly one of `file` and
-`url`, or for a URL that isn't `http`/`https`; `409` past 10000 items. A missing file is
-only found when it is played.
+The answer is `{ "item": …, "queue": … }`. A missing file is found only when it is its turn.
 
-#### `DELETE /queue/{id}`
+### `DELETE /queue`
 
-Remove an item; `404` if there is none. Removing the current item lets it play on, and
-the queue doesn't move on from it. `DELETE /queue` clears the whole queue.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /queue/move`
+Clear the queue.
+
+<!-- By hand from here -->
+
+### `DELETE /queue/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Remove an item (the current one plays on, and the queue does not move on from it).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The queue |
+| `404` | No such item |
+
+<!-- By hand from here -->
+
+### `POST /queue/move`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Move an item to another position.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `id` (required) | text |  |
+| `to` (required) | whole number, 0 or more | Past the end means last |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The queue |
+| `404` | No such item |
+
+<!-- By hand from here -->
 
 ```json
 { "id": "9bcd12c4-…", "to": 0 }
 ```
 
-Moves the item to position `to` (past the end means last); `404` for an unknown id.
+### `POST /queue/play`
 
-#### `POST /queue/play`, `POST /queue/next`, `POST /queue/previous`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Load and play an item: `play` takes an optional `{"id": "…"}` (default: the current item,
-else the first), `next` the one after the current item, `previous` the one before (the
-first plays again). They answer `{"playing": item, "queue": …}`, `409` when there is no
-such item (an empty queue, or `next` at the end), `404` for an unknown `id`, and `502`
-when the item can't be loaded (a missing file, an unreachable stream).
+Load and play an item (default the current one, else the first).
 
-### Music library
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `id` | text |  |
 
-Folders of the daemon's computer to browse, and files sent to it. See
+| Answer | Meaning |
+| --- | --- |
+| `200` | The item is loaded and playing |
+| `404` | No such item |
+| `409` | No such item (an empty queue, or next at the end) |
+| `502` | The item can't be loaded (a missing file, an unreachable stream) |
+
+<!-- By hand from here -->
+
+The answer is `{ "playing": …, "queue": … }`, also for `next` and `previous`.
+
+### `POST /queue/next`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Load and play the item after the current one.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The item is loaded and playing |
+| `409` | No such item (an empty queue, or next at the end) |
+| `502` | The item can't be loaded (a missing file, an unreachable stream) |
+
+<!-- By hand from here -->
+
+### `POST /queue/previous`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Load and play the item before the current one (the first plays again).
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The item is loaded and playing |
+| `409` | No such item (an empty queue, or next at the end) |
+| `502` | The item can't be loaded (a missing file, an unreachable stream) |
+
+<!-- By hand from here -->
+
+## Music library
+
+Folders of the daemon's computer to look through, and files sent to it. See
 [Music library and uploads](../listen/music-library.md).
 
-Files are named by **library path**: `<folder id>/<sub folder>/<file>`, as answers give it.
-`uploads` is the uploads folder. A path of the daemon's file system, `..`, or a hidden name is
-`400`; anything not in the library, or that a symbolic link leads out of its folder, is `404`.
-A queued library track is checked again when it plays.
+### `GET /library`
 
-#### `GET /library?path=music/An Album`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The folders and tracks at a library path. A library path is `<folder id>/<sub folder>/<file>`, as answers give it;
+`uploads` is the uploads folder. Paths of the daemon's file system are not accepted, and nothing outside the library's
+folders is reachable, through symbolic links neither.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?path` | text | Default: the library's folders |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | What is there |
+| `400` | Not a library path (`..`, a hidden name, a full path) |
+| `404` | Not in the library, or not available now |
+
+<!-- By hand from here -->
+
+`GET /library?path=music/An%20Album`:
 
 ```json
 {
@@ -1435,50 +1929,106 @@ A queued library track is checked again when it plays.
 }
 ```
 
-Without `path`, the library's folders. `title` is the file's name when it has no title tag.
-`status` is `unread` when the tags are not read yet (a very large folder during the first
-scan: ask again) and `unreadable` when the file does not open as audio. `truncated` is true
-when a folder holds more than 10000 folders or tracks.
+`status` is `unread` while the tags of a large folder are still being read, so ask again, and `unreadable` when a file
+doesn't open as audio. `truncated` is `true` when a folder has more than 10000 entries, and the rest is left out.
 
-#### `POST /library/queue`
+### `POST /library/queue`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Queue a track, or every track in a folder and the folders inside it.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `path` (required) | text | Library path |
+| `position` | whole number, 0 or more | 0 = first; default: the end |
+| `play` | `true` or `false`, default `false` | Play the first of them now |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Queued |
+| `400` | Not a library path |
+| `404` | Not in the library, or a folder without tracks |
+| `409` | More than 1000 tracks, or the queue is full |
+| `415` | The file does not open as audio |
+| `502` | Queued, but the first one could not be played |
+
+<!-- By hand from here -->
 
 ```json
-{ "path": "music/An Album", "position": 0, "play": true }
+{ "path": "music/An Album", "play": true }
 ```
 
-Queue a track, or every track in a folder and the folders inside it. `position` defaults to
-the end; `play` starts the first of them. `201 Created` with `{"items": […], "queue": …}`;
-`409` for more than 1000 tracks or a full queue, `415` for a file that does not open as audio,
-`502` when they are queued but the first can't be played.
+The answer is `{ "items": […], "queue": … }`.
 
-#### `POST /library/upload?name=song.flac`
+### `POST /library/upload`
 
-The body is the file itself (`application/octet-stream`), not a form. `201 Created` with
-`{"track": …}`, whose `path` can be queued. A name that is taken gets a number.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-| Answer | Why |
-|---|---|
-| `400` | `name` is not a plain file name, or the upload broke off |
-| `403` | Uploads are off, or the daemon has no folder for them (`--no-config`) |
+Send an audio file to the daemon. The body is the file itself, not a form. It is stored in the uploads folder once it
+has arrived whole and opens as audio. Compressed bodies are refused.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?name` (required) | text | The file's name with its extension; one that is taken gets a number |
+| the body | `application/octet-stream` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Stored |
+| `400` | Not a plain file name, or the upload broke off |
+| `403` | Uploads are off, or the daemon has no folder for them |
 | `408` | Nothing arrived for 30 seconds |
-| `413` | Larger than `max_file_mb`. With a `Content-Length`, this is answered before the body is read, and the connection closes: check the size first |
-| `415` | Not an accepted extension, not audio inside, a compressed body (`Content-Encoding`), or a form |
+| `413` | Larger than `max_file_mb` |
+| `415` | Another file type, not audio inside, a compressed body or a form |
 | `429` | Four uploads are running already |
-| `507` | No room: the other uploads are in the queue or playing, or the disk is full |
+| `507` | No room: the other uploads are all in the queue or playing, or the disk is full |
 
-`DELETE /library/uploads/{name}` deletes an upload: `204`, or `409` while it is playing or in
-the queue.
+<!-- By hand from here -->
 
-#### `GET /library/folders`
+```bash
+curl -X POST --data-binary @song.flac -H 'Content-Type: application/octet-stream' \
+  'http://127.0.0.1:8080/api/v1/library/upload?name=song.flac'
+```
+
+The answer is `{ "track": … }`, whose `path` can be queued. A file that is too large is refused before it is read, and
+the connection closes.
+
+### `DELETE /library/uploads/{name}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Delete an uploaded file.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{name}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Deleted. No body. |
+| `400` | Not a file name |
+| `404` | No such upload |
+| `409` | It is playing or in the queue |
+
+<!-- By hand from here -->
+
+### `GET /library/folders`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The library's folders and the upload settings.
+
+<!-- By hand from here -->
 
 ```json
 {
   "folders": [
-    { "id": "music", "name": "Music", "path": "/home/me/Music", "available": true },
-    { "id": "usb", "name": "USB", "path": "/media/me/USB/music", "available": false, "error": "…" }
+    { "id": "music", "name": "Music", "path": "/home/you/Music", "available": true },
+    { "id": "usb", "name": "USB", "path": "/media/you/USB/music", "available": false, "error": "…" }
   ],
   "uploads": {
-    "enabled": true, "available": true, "path": "/home/me/.local/share/audio-ninja/uploads",
+    "enabled": true, "available": true, "path": "/home/you/.local/share/audio-ninja/uploads",
     "max_file_mb": 500, "max_total_mb": 5000, "keep_days": 30,
     "files": 3, "used_bytes": 94371840,
     "extensions": ["aac", "flac", "iamf", "m4a", "mp3", "mp4", "oga", "ogg", "opus", "wav"]
@@ -1487,72 +2037,150 @@ the queue.
 }
 ```
 
-#### `POST /library/folders`
+### `POST /library/folders`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Add a folder of the daemon's computer. The daemon only reads it.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `path` (required) | text | A full path on the daemon's computer; `~/` is its user's home folder |
+| `name` | text, at most 64 characters | Default: the folder's own name |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Added |
+| `400` | Not a full path, not a readable folder, or a whole drive |
+| `409` | It overlaps a folder that is in the library |
+
+<!-- By hand from here -->
 
 ```json
-{ "path": "/home/me/Music", "name": "Music" }
+{ "path": "/home/you/Music", "name": "Music" }
 ```
 
-Add a folder of the daemon's computer; `name` is optional. `201 Created` with the folder and
-its `id`; `400` unless it is the full path of a readable folder that is not a whole drive;
-`409` when it overlaps one that is there. `DELETE /library/folders/{id}` takes it out (its
-files stay). The `config` event follows both.
+The answer is the folder with its `id`, the first part of its library paths.
 
-#### `POST /library/uploads`
+### `DELETE /library/folders/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Take a folder out of the library (its files stay).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Removed. No body. |
+| `404` | No such folder |
+
+<!-- By hand from here -->
+
+### `POST /library/uploads`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Change how uploads are kept. What is left out stays as it is. Applies to the files there at once.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` or `false` |  |
+| `max_file_mb` | whole number, 1 or more |  |
+| `max_total_mb` | whole number, 1 or more | At least max_file_mb |
+| `keep_days` | whole number, 0 or more | 0 keeps them |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The settings now |
+| `400` | Limits that make no sense |
+
+<!-- By hand from here -->
 
 ```json
-{ "enabled": true, "max_file_mb": 200, "max_total_mb": 2000, "keep_days": 0 }
+{ "max_file_mb": 200, "keep_days": 0 }
 ```
 
-Change what you send; the rest stays. Answers like `GET /library/folders`. The uploads folder
-itself can only be moved in the setup file.
+The answer is that of `GET /library/folders`. The folder itself can be changed only in the
+[setup file](../reference/configuration.md#what-is-in-it).
 
-#### `POST /library/rescan`
+### `POST /library/rescan`
 
-Read the tags of new and changed files now: `202 Accepted`. The daemon does this by itself at
-start and when a folder is added.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Streams & stereo zones
+Read the tags of new and changed files now.
 
-A **stereo zone** is a sink that can only play stereo (an HTTP stream, a DLNA renderer
-or a Google Cast device). It never gets speakers routed to it one by one: it always plays the whole
-layout folded into two channels (fronts at full level, centre and same-side surrounds and
-heights at −3 dB, subwoofers left out). Each speaker's side and level come from its
-BS.2051 label, or from its position when it has none, so custom speaker ids work too. Zones play next to
-the routed speakers, or next to the
-default sink in auto routing. See [HTTP audio streams](../speakers/http-stream.md).
+| Answer | Meaning |
+| --- | --- |
+| `202` | Started. No body. |
 
-#### `GET /zones`
+<!-- By hand from here -->
+
+The daemon does this by itself when it starts and when a folder is added.
+
+## Streams & stereo zones
+
+A *stereo zone* is a sink that plays the whole layout folded into two channels: an HTTP audio stream, a DLNA renderer,
+a Google Cast device or a Bluetooth output. The front speakers go in at full level, the centre, sides and heights at
+−3 dB, and the subwoofers are left out. Which side a speaker goes to comes from its label, or from its position if it
+has none. See [HTTP audio streams](../speakers/http-stream.md).
+
+### `GET /zones`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Stereo-zone sinks playing a downmix of the whole layout.
+
+<!-- By hand from here -->
 
 ```json
 { "zones": ["http:kitchen"] }
 ```
 
-#### `POST /zones`
+### `POST /zones`
 
-Replace the zones (an empty list removes them all). Applies while playing.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-**Request Body:**
+Replace the stereo-zone sinks (empty list = none). Each sink must report `capabilities.stereo_zone`. Zones play next
+to the routed speakers (or the default sink in auto routing) and always carry the whole layout folded into stereo;
+speakers are never routed to them one by one.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `zones` (required) | list of text |  |
+| `warnings` | list of text | Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or a Cast device that has not been seen lately). Absent when empty. |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Zones applied |
+| `400` | Unknown sink, a sink that is not a stereo zone, or a sink listed twice |
+| `409` | A sink cannot open |
+
+<!-- By hand from here -->
 
 ```json
 { "zones": ["http:kitchen"] }
 ```
 
-Returns `400` for an unknown sink, a sink that is not a stereo zone, or one listed twice,
-and `409` if a sink cannot open. Saved in the setup, with any DLNA renderers and
-Google Cast devices in the zones.
-
-Both answers add `warnings` when a zone may not play:
+The answer, as that of `GET /zones`, has `warnings` when a zone may not play:
 
 ```json
-{ "zones": ["dlna:RINCON_000E58A0B1C201400_MR"],
-  "warnings": ["Kitchen: the daemon listens on this computer only, so the renderer cannot fetch the stream; …"] }
+{
+  "zones": ["dlna:RINCON_000E58A0B1C201400_MR"],
+  "warnings": ["Kitchen: the daemon listens on this computer only, so the renderer cannot fetch the stream; …"]
+}
 ```
 
-#### `GET /streams`
+### `GET /streams`
 
-The HTTP audio streams (`http:<name>` sinks). Each lists its paths with the stream's share
-token, and full URLs built from the request's `Host` header. Anyone with a URL can listen.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+List the HTTP audio streams (http:\<name> sinks). Each stream lists its paths with the stream's share token, and full
+URLs built from the request's Host header. Anyone with a URL can listen, so treat it like a password.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1569,63 +2197,105 @@ token, and full URLs built from the request's `Host` header. Anyone with a URL c
       "disconnects": 2,
       "in_use": true,
       "formats": ["wav", "l16", "flac"],
-      "paths": {
-        "wav": "/stream/http:kitchen.wav?t=4f1c…",
-        "l16": "/stream/http:kitchen.l16?t=4f1c…",
-        "flac": "/stream/http:kitchen.flac?t=4f1c…"
-      },
+      "paths": { "wav": "/stream/http:kitchen.wav?t=4f1c…", "l16": "…", "flac": "…" },
       "urls": { "wav": "http://192.168.1.20:8080/stream/http:kitchen.wav?t=4f1c…", "l16": "…", "flac": "…" }
     }
   ]
 }
 ```
 
-`buffer_ms` is how much the players are expected to buffer. Audio goes out up to 200 ms
-early to make up for it (`compensated_ms`); the rest, `latency_ms`, is how long after the
-other outputs the stream is heard. The open sink reports the same value as its
-`device_latency_ms` in `GET /sinks` (`active`).
+`buffer_ms` is how much the players are expected to hold back. Sound is sent up to 200 ms early to make up for it
+(`compensated_ms`). The rest, `latency_ms`, is how much later than the other outputs the stream is heard.
 
-#### `POST /streams`
+### `POST /streams`
 
-Make a stream; saved in the setup.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Make an HTTP audio stream (saved in the setup).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `name` (required) | text | 1-32 of a-z, 0-9, '-' and '_'; the sink id is http:\<name> |
+| `buffer_ms` | whole number, default 1000 | How much the players are expected to buffer (0-30000) |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Stream made |
+| `400` | Invalid name or buffer_ms |
+| `409` | A stream with that name exists |
+
+<!-- By hand from here -->
 
 ```json
 { "name": "kitchen", "buffer_ms": 1000 }
 ```
 
-`name` is 1–32 of `a-z`, `0-9`, `-` and `_`; `buffer_ms` is 0–30000 (default 1000).
-Returns `201` with the stream, `400` for an invalid name or buffer, `409` if the name exists.
+The answer is the stream as in `GET /streams`.
 
-#### `DELETE /streams/{name}`
+### `DELETE /streams/{name}`
 
-Remove a stream; it leaves the zones and its listeners' connections end. `204`, or `404`.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `GET /stream/{sink-id}.{wav|l16|flac}?t=<token>`
+Remove an HTTP audio stream (and take it out of the zones).
 
-The stream itself, outside `/api/v1`. The stream token `t` is its only access check (no
-bearer token), so speakers the daemon instructs can fetch it; `403` for a missing, wrong or
-expired token, `404` for an unknown stream or format. `HEAD` returns the headers only.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{name}` | text |  |
 
-| Format | `Content-Type` | Contents |
+| Answer | Meaning |
+| --- | --- |
+| `204` | Removed; its listeners' connections end. No body. |
+| `404` | No such stream |
+
+<!-- By hand from here -->
+
+### `GET /stream/{file}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The audio stream itself. `{file}` is `<sink-id>.<ext>`: `wav` (16-bit PCM, sizes unknown), `l16` (`audio/L16`,
+big-endian, no header) or `flac`. The stream token `t` is the only access check (no bearer token), so renderers the
+daemon instructs can fetch it. While nothing plays, the stream carries silence. HEAD returns the headers only. A
+sample-rate change ends the connection; reconnect to get the new rate.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{file}` | text |  |
+| `?t` (required) | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | An endless audio stream |
+| `403` | Missing, wrong or expired stream token |
+| `404` | No such stream, or an unknown format |
+
+<!-- By hand from here -->
+
+This address goes after `http://127.0.0.1:8080`, without `/api/v1`. Take it, with its token, from
+[`GET /streams`](#get-streams).
+
+| Format | `Content-Type` | What is in it |
 |---|---|---|
-| `wav` | `audio/wav` | 16-bit PCM WAV; the sizes are set to "unknown" |
-| `l16` | `audio/L16;rate=48000;channels=2` | raw 16-bit big-endian PCM, no header |
+| `wav` | `audio/wav` | 16-bit PCM. The sizes in the header say "unknown" |
+| `l16` | `audio/L16;rate=48000;channels=2` | Raw 16-bit PCM, big-endian, without a header |
 | `flac` | `audio/flac` | 16-bit FLAC |
 
-While nothing plays the stream carries silence, so players keep the connection. When the
-engine changes sample rate, connections end and players reconnect at the new rate. MP3 is
-not offered: there is no permissively licensed encoder.
+There is no MP3.
 
-### DLNA renderers
+## DLNA renderers
 
-DLNA/UPnP renderers (Sonos included) found by SSDP, or saved in the setup, are stereo-zone
-sinks `dlna:<udn>` (kind `dlna`). Put one in the zones to play the layout on it: the daemon
-points it at its own HTTP stream with `SetAVTransportURI` and `Play`, and sends `Stop` a few
-seconds after the zone closes. Renderers on other devices can only fetch their stream when
-the daemon listens beyond loopback (`--bind 0.0.0.0`). See
-[DLNA and Sonos speakers](../speakers/dlna.md). Tested in simulation only.
+DLNA and UPnP renderers, Sonos included. Each is the stereo zone `dlna:<udn>`: put it into the [zones](#post-zones) to
+play on it. See [DLNA and Sonos](../speakers/dlna.md). Tested in simulation only.
 
-#### `GET /dlna`
+### `GET /dlna`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The DLNA/UPnP renderers (Sonos included) found or saved. Each renderer is the stereo-zone sink dlna:\<udn>; put it in
+the zones to play the layout on it. Renderers on other devices can only fetch their streams when the daemon listens
+beyond loopback (--bind 0.0.0.0).
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1639,7 +2309,7 @@ the daemon listens beyond loopback (`--bind 0.0.0.0`). See
       "name": "Kitchen",
       "manufacturer": "Sonos, Inc.",
       "model": "Sonos One",
-      "address": "192.168.1.20",
+      "address": "192.168.1.30",
       "online": true,
       "buffer_ms": 2000,
       "latency_ms": 1800,
@@ -1656,44 +2326,121 @@ the daemon listens beyond loopback (`--bind 0.0.0.0`). See
 }
 ```
 
-`state` is `idle`, `starting`, `playing` or `error` (with `last_error`). `buffer_ms` is how
-much the renderer buffers (default 2000); `latency_ms` is the part not made up by sending
-early, as for streams. `warning` appears when the daemon listens on loopback only.
+`state` is `idle`, `starting`, `playing` or `error`, with the reason in `last_error`. There is a `warning` while the
+daemon listens on its own computer only, because renderers can't fetch their stream then.
 
-#### `POST /dlna/search`
+### `POST /dlna/search`
 
-Search now (about 3 s) and return the same as `GET /dlna`. `409` if DLNA is off.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `GET /dlna/{udn}`
+Search for renderers now (SSDP; takes about 3 s).
 
-One renderer; `404` if unknown.
+| Answer | Meaning |
+| --- | --- |
+| `200` | Renderers after the search |
+| `409` | DLNA is off in this daemon |
 
-#### `POST /dlna/{udn}`
+<!-- By hand from here -->
 
-Set its buffering or format; saved in the setup. A renderer in use reopens with the new
-latency, or restarts with the new format.
+The answer is that of `GET /dlna`.
+
+### `GET /dlna/{udn}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+One renderer.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{udn}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The renderer |
+| `404` | No such renderer |
+
+<!-- By hand from here -->
+
+### `POST /dlna/{udn}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Set a renderer's buffering (its delay) or stream format (saved).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{udn}` | text |  |
+| `buffer_ms` | whole number | 0-30000 |
+| `format` | `flac`, `wav`, `l16` or `auto` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The renderer |
+| `400` | Bad buffer_ms or format |
+| `404` | No such renderer |
+
+<!-- By hand from here -->
 
 ```json
 { "buffer_ms": 2500, "format": "wav" }
 ```
 
-`buffer_ms` is 0–30000; `format` is `flac`, `wav`, `l16` or `auto`. `400` otherwise.
+A renderer that is playing starts again with the new setting.
 
-#### `GET /dlna/{udn}/volume`, `POST /dlna/{udn}/volume`
+### `GET /dlna/{udn}/volume`
 
-The renderer's own volume, 0–100 (UPnP RenderingControl): `{ "volume": 40 }`. `400` above
-100, `502` if the renderer does not answer or has no volume control.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Google Cast devices
+The renderer's volume (RenderingControl).
 
-Google Cast speakers, displays and speaker groups found by mDNS, or saved in the setup, are
-stereo-zone sinks `cast:<device_id>` (kind `cast`). Put one in the zones to play the layout on it: the
-daemon starts Google's Default Media Receiver there and has it load its own HTTP stream, and
-stops it a few seconds after the zone closes. Devices can only fetch their stream when the
-daemon listens beyond loopback (`--bind 0.0.0.0`). See
-[Google Cast speakers](../speakers/google-cast.md). Tested in simulation only.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{udn}` | text |  |
 
-#### `GET /cast`
+| Answer | Meaning |
+| --- | --- |
+| `200` | Volume |
+| `502` | The renderer did not answer, or has no volume control |
+
+<!-- By hand from here -->
+
+```json
+{ "volume": 40 }
+```
+
+### `POST /dlna/{udn}/volume`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Set the renderer's volume.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{udn}` | text |  |
+| `volume` (required) | whole number, 0 to 100 |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Volume set |
+| `400` | Volume above 100 |
+| `502` | The renderer did not answer, or has no volume control |
+
+<!-- By hand from here -->
+
+## Google Cast devices
+
+Google Cast speakers, displays and speaker groups. Each is the stereo zone `cast:<device_id>`: put it into the
+[zones](#post-zones) to play on it. See [Google Cast](../speakers/google-cast.md). Tested in simulation only.
+
+### `GET /cast`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The Google Cast devices and speaker groups found or saved. Each device is the stereo-zone sink cast:\<id>; put it in
+the zones to play the layout on it. Devices can only fetch their streams when the daemon listens beyond loopback
+(--bind 0.0.0.0).
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1707,7 +2454,7 @@ daemon listens beyond loopback (`--bind 0.0.0.0`). See
       "name": "Den",
       "model": "Nest Mini",
       "group": false,
-      "address": "192.168.1.30:8009",
+      "address": "192.168.1.31:8009",
       "online": true,
       "buffer_ms": 3000,
       "latency_ms": 2800,
@@ -1722,53 +2469,139 @@ daemon listens beyond loopback (`--bind 0.0.0.0`). See
 }
 ```
 
-`state` is `idle`, `starting`, `playing`, `paused` (from another app), `taken_over` (something else
-plays on it, or it was stopped from another app) or `error`; the last two come with `last_error`.
-`buffer_ms` is how much the device buffers (default 3000, a guess); `latency_ms` is the part not
-made up by sending early, as for streams. `warning` appears when the daemon listens on loopback
-only.
+`state` is `idle`, `starting`, `playing`, `paused` (from another app), `taken_over` (something else plays on it, or
+another app stopped it) or `error`. The last two come with a `last_error`. `warning` is as for DLNA.
 
-#### `POST /cast/search`
+### `POST /cast/search`
 
-Listen for devices now (about 3 s) and return the same as `GET /cast`. `409` if Google Cast is off.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `GET /cast/{device_id}`
+Listen for devices now (mDNS; takes about 3 s).
 
-One device; `404` if unknown.
+| Answer | Meaning |
+| --- | --- |
+| `200` | Devices after the search |
+| `409` | Google Cast is off in this daemon |
 
-#### `POST /cast/{device_id}`
+<!-- By hand from here -->
 
-Set its buffering or format; saved in the setup. A device in use reopens with the new latency,
-or loads the stream again in the new format.
+The answer is that of `GET /cast`.
+
+### `GET /cast/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+One device.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The `device_id` |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The device |
+| `404` | No such device |
+
+<!-- By hand from here -->
+
+### `POST /cast/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Set a device's buffering (its delay) or stream format (saved).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The `device_id` |
+| `buffer_ms` | whole number | 0-30000 |
+| `format` | `wav`, `flac` or `auto` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The device |
+| `400` | Bad buffer_ms or format |
+| `404` | No such device |
+
+<!-- By hand from here -->
 
 ```json
 { "buffer_ms": 4500, "format": "flac" }
 ```
 
-`buffer_ms` is 0–30000; `format` is `wav`, `flac` or `auto` (WAV). `400` otherwise.
+### `POST /cast/{id}/start`
 
-#### `POST /cast/{device_id}/start`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Play on a device in the zones again, in place of whatever runs on it now. This is the way back
-from `taken_over`; taking the device out of the zones and putting it back does the same. `409` if
-it is not in the zones, or nothing has played yet.
+Play on a device again, in place of whatever runs on it now. Someone may cast something else to a device in the zones,
+or stop it from their phone. The daemon then leaves it alone (state taken_over) until this call, or until the device
+is put in the zones again.
 
-#### `GET /cast/{device_id}/volume`, `POST /cast/{device_id}/volume`
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The `device_id` |
 
-The device's own volume, 0–100: `{ "volume": 40 }`. `400` above 100, `502` if the device does not
-answer or its volume is fixed.
+| Answer | Meaning |
+| --- | --- |
+| `200` | The device |
+| `404` | No such device |
+| `409` | The device is not in a stereo zone, or nothing has played yet |
 
-### Receivers
+<!-- By hand from here -->
 
-What phones and apps can play to. All are off until turned on. A receiver listens on a port of
-its own, without a token, for devices on the local network; the API is not on that port. The
-ones so far are `dlna` (a UPnP MediaRenderer), `airplay` (an AirPlay 1 speaker, unencrypted
-senders only), `sendspin` (a player for Sendspin servers such as Music Assistant) and
-`snapcast` (a client of a Snapcast server; it connects to the server and does not listen). See
-[Play from your phone](../listen/receivers.md) and
-[Play from Music Assistant or Snapcast](../listen/music-servers.md). Tested in simulation only.
+### `GET /cast/{id}/volume`
 
-#### `GET /receivers`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The device's own volume.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The `device_id` |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Volume |
+| `502` | The device did not answer |
+
+<!-- By hand from here -->
+
+```json
+{ "volume": 40 }
+```
+
+### `POST /cast/{id}/volume`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Set the device's own volume.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The `device_id` |
+| `volume` (required) | whole number, 0 to 100 |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Volume set |
+| `400` | Volume above 100 |
+| `502` | The device did not answer, or its volume is fixed |
+
+<!-- By hand from here -->
+
+## Receivers
+
+What phones, apps and music servers can play to. See [Play from your phone](../listen/receivers.md) and
+[Music Assistant and Snapcast](../listen/music-servers.md). Tested in simulation only.
+
+### `GET /receivers`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+What phones and apps can play to, who is sending, and the policy. Receivers are off until turned on. Each listens on a
+port of its own for devices on the local network, without the API token; the API is not on that port. `snapcast` does
+not listen: it connects to a Snapcast server.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1788,71 +2621,105 @@ senders only), `sendspin` (a player for Sendspin servers such as Music Assistant
       "port": 49210,
       "address": "0.0.0.0:49210"
     },
-    {
-      "id": "airplay",
-      "label": "AirPlay 1",
-      "enabled": false,
-      "state": "off",
-      "name": "Audio Ninja",
-      "port": 49220
-    }
+    { "id": "airplay", "label": "AirPlay 1", "enabled": false, "state": "off", "name": "Audio Ninja", "port": 49220 }
   ]
 }
 ```
 
-`active` is who sends what is playing or paused, or `null`. `sender.name` and the track's
-fields are there when the app gives them. `state` is `off`, `waiting` (on, nobody is sending),
-`active` or `error` (on, but it could not start: see `last_error`). `warning` appears when it
-runs but apps may not find it, or when the last AirPlay sender could not play (it wanted
-encryption, for example), or while `snapcast` is not connected to its server.
+- `active` is who sends what plays or is paused, or `null`. What the app doesn't say is missing.
+- `state` is `off`, `waiting` (on, and nobody sends), `active`, or `error` (on, but it couldn't start: see
+  `last_error`).
+- `warning` says why apps may not find it, why the last sender couldn't play, or why `snapcast` isn't connected.
+- `snapcast` has `server`, if one is set, and `connected_to`. Its `port` is the server's.
 
-`snapcast` also has `server`, the server it is set to play from (absent when it looks for one on
-the network), and `connected_to`, the one it is connected to now. It has no `address`, and its
-`port` is the server's.
+### `POST /receivers`
 
-#### `POST /receivers`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-What happens when a sender starts while something plays: `last_wins` (it takes over, the
-default) or `keep_playing` (it is refused). Saved; returns the same as `GET /receivers`.
+Set what happens when a sender starts while something plays (saved).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `policy` (required) | `last_wins` or `keep_playing` | last_wins: a new sender takes over whatever plays. keep_playing: it is refused until that is paused, stopped or over. |
+
+<!-- By hand from here -->
 
 ```json
 { "policy": "keep_playing" }
 ```
 
-#### `GET /receivers/{id}`
+### `GET /receivers/{id}`
 
-One receiver; `404` if there is no such receiver.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `POST /receivers/{id}`
+One receiver.
 
-Turn it on or off, or change its name, port or server. Every field is optional, and all are
-saved. A change of name, port or server restarts it, which stops what it plays.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | `dlna`, `airplay`, `snapcast` or `sendspin` |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The receiver |
+| `404` | No such receiver |
+
+<!-- By hand from here -->
+
+### `POST /receivers/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Turn a receiver on or off, or change its name, port or server (saved). A new name, port or server restarts it, which
+stops what it plays.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | `dlna`, `airplay`, `snapcast` or `sendspin` |
+| `enabled` | `true` or `false` |  |
+| `name` | text, at most 64 characters | What senders call it |
+| `port` | whole number, 1 to 65535 | The port it listens on; for `snapcast` the server's |
+| `server` | text | Only for `snapcast`: the server to play from, `host` or `host:port`. Empty looks for one on the network. |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The receiver |
+| `400` | Bad name, port or server |
+| `404` | No such receiver |
+| `409` | It cannot listen on the port; everything stays as it was |
+
+<!-- By hand from here -->
 
 ```json
 { "enabled": true, "name": "Living room", "port": 49210 }
 ```
 
-`server` is only for `snapcast`: the server to play from, as `host` or `host:port`. An empty one
-makes it look for a server on the network.
+### `POST /receivers/{id}/pairing`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Pair a server with a receiver, and choose whether others may play. `open` accepts pairing for five minutes: pair in
+the server then, and type the `code` from the receiver's `pairing` into it. What servers that are not paired send is
+silent meanwhile. `unpaired_access` is saved.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | `sendspin`: the other receivers have no pairing |
+| `open` | `true` or `false` | true: accept pairing; false: stop |
+| `unpaired_access` | `true` or `false` | Whether servers that are not paired may play |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The receiver |
+| `404` | No such receiver, or it has no pairing |
+| `409` | The receiver is off |
+
+<!-- By hand from here -->
 
 ```json
-{ "enabled": true, "server": "192.168.1.5" }
+{ "open": true }
 ```
 
-Returns the receiver. `400` for a name that is empty or over 64 characters, port 0, a `server`
-that is not a host, or one for another receiver; `409` if it cannot start (it cannot listen on
-the port, for example), and everything stays as it was.
-
-#### `POST /receivers/{id}/pairing`
-
-Pair a server with `sendspin`, or choose whether servers that are not paired may play (saved).
-Both fields are optional. `404` for a receiver without pairing, `409` while it is off.
-
-```json
-{ "open": true, "unpaired_access": false }
-```
-
-Returns the receiver, which has `pairing` (also in the `receivers` event):
+The answer is the receiver. Its `pairing` says how it goes:
 
 ```json
 {
@@ -1864,25 +2731,62 @@ Returns the receiver, which has `pairing` (also in the `receivers` event):
 }
 ```
 
-`open` lasts five minutes, or until a server is paired; `false` stops it. `code` is there once a
-server asks for it: type it into the server. After a wrong one it changes and `wrong_codes` goes
-up. `waiting` names a server that asked while pairing was not open, and `just_paired` the one
-paired last. `servers` is empty while the receiver is off.
+`code` is there once a server asks for it. After a wrong one it changes, and `wrong_codes` goes up. `waiting` names a
+server that asked while pairing wasn't open, and `just_paired` the last one that was paired.
 
-#### `GET /receivers/{id}/pairing/token`
+### `GET /receivers/{id}/pairing/token`
 
-`{ "token": "SP:0…" }`: a server that is given it pairs without a code, at any time.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `DELETE /receivers/{id}/pairing/{server}`
+The receiver's pairing token. A server that is given it pairs without a code, at any time. Keep it as secret as a
+password.
 
-Forget a paired server, by the `id` in `servers`. Returns the receiver.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | `sendspin` |
 
-### Home Assistant (MQTT)
+| Answer | Meaning |
+| --- | --- |
+| `200` | The token |
+| `404` | No such receiver, or it has no pairing |
+| `409` | The receiver is off |
 
-The connection to the MQTT broker that Home Assistant uses. Off until a broker is set. See
-[Home Assistant](../home-assistant.md).
+<!-- By hand from here -->
 
-#### `GET /mqtt`
+```json
+{ "token": "SP:0…" }
+```
+
+### `DELETE /receivers/{id}/pairing/{server}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Forget a paired server. It is disconnected, and is then a server like any other.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | `sendspin` |
+| `{server}` | text | The `id` of a paired server |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The receiver |
+| `404` | No such receiver or server, or the receiver has no pairing |
+| `409` | The receiver is off |
+
+<!-- By hand from here -->
+
+## Home Assistant (MQTT)
+
+See [Home Assistant](../home-assistant.md).
+
+### `GET /mqtt`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The MQTT broker for Home Assistant, and whether the daemon is connected.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -1896,78 +2800,47 @@ The connection to the MQTT broker that Home Assistant uses. Off until a broker i
 }
 ```
 
-`state` is `off`, `connecting` (it keeps trying; `last_error` says why it failed last) or `connected`.
-The password is never shown, only whether there is one.
+### `POST /mqtt`
 
-#### `POST /mqtt`
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Set the broker and the login; saved in the setup, the password in a file of its own. What is left out
-stays as it is, and an empty text sets a value back to its default. Returns the same as `GET /mqtt`, at
-first `connecting`.
+Set the broker and the login, or turn it off (saved). What is left out stays as it is; an empty text sets a value back
+to its default, and an empty `broker` turns it off. The stored password is forgotten when the broker or the user name
+changes, unless a new one is given.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `broker` | text | `host` or `host:port` (default port 1883) |
+| `username` | text |  |
+| `password` | text | Never shown again |
+| `base_topic` | text | What every topic starts with |
+| `discovery_prefix` | text | Home Assistant's discovery prefix |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The connection, usually still `connecting` |
+| `400` | An address, topic or login that cannot be used |
+| `500` | The password could not be saved |
+
+<!-- By hand from here -->
 
 ```json
-{ "broker": "homeassistant.local:1883", "username": "audio-ninja", "password": "…" }
+{ "broker": "homeassistant.local", "username": "audio-ninja", "password": "…" }
 ```
 
-`"broker": ""` turns it off and takes the device out of Home Assistant. When the broker or the user name
-changes, the stored password is forgotten unless a new one is given. `400` for an address, topic or
-login that cannot be used, and for a password without a user name; `500` if the password could not be
-saved.
+The answer is that of `GET /mqtt`.
 
-## Audio Output
+## Sendspin players
 
-The daemon plays to the sinks chosen by routing (see [Sinks & Routing](#sinks--routing)).
-`--output` picks the default sink at startup:
+The players of the daemon's own [Sendspin server](../speakers/sendspin.md), which `--sendspin-port` turns on.
 
-```bash
-audio-ninja-daemon --output auto   # the default device, or the null sink if it cannot open (default)
-audio-ninja-daemon --output cpal   # the default device; loading fails if it cannot open
-audio-ninja-daemon --output null   # the null sink (headless, testing)
-```
+### `GET /sendspin/players`
 
-### Time sync for network speakers
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-`--timesync-port <port>` answers clock-sync requests on that UDP port (on the `--bind`
-address, or on `--speaker-bind` when `--speaker-port` is given). It is off by default. Network speakers
-use it to learn the daemon's clock, so
-they can play each block at its presentation time. See [Sync](../speakers/sync.md).
+The players of the daemon's Sendspin server, and how pairing them goes. Each is also the output `sendspin:<id>`.
 
-```bash
-audio-ninja-daemon --timesync-port 9123
-```
-
-### Snapcast speakers
-
-`--snapcast-port <port>` makes the daemon a Snapcast server (on `--snapcast-bind`,
-`0.0.0.0` by default, so speakers on the network can reach it). Each snapclient that
-connects is a one-channel sink. The server is announced over mDNS unless `--no-mdns` is
-given. See [Snapcast speakers](../speakers/snapcast.md).
-
-```bash
-audio-ninja-daemon --snapcast-port 1704
-```
-
-### Network speakers
-
-`--speaker-port <port>` accepts `audio-ninja-speaker` speakers on that UDP port (on
-`--speaker-bind`, `0.0.0.0` by default). It needs `--timesync-port`. Each speaker is a
-one-channel sink `rtp:<speaker id>`. The port is announced over mDNS as
-`_audio-ninja._udp` unless `--no-mdns` is given. See
-[Network speakers](../speakers/network-speakers.md).
-
-```bash
-audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
-```
-
-### Sendspin players
-
-`--sendspin-port <port>` makes the daemon a Sendspin server on that TCP port (on
-`--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
-See [Sendspin players](../speakers/sendspin.md).
-
-#### `GET /sendspin/players`
-
-The players, and how pairing them goes. `enabled` is `false` without `--sendspin-port`.
+<!-- By hand from here -->
 
 ```json
 {
@@ -1988,54 +2861,81 @@ The players, and how pairing them goes. `enabled` is `false` without `--sendspin
 }
 ```
 
-`forgot`: the player no longer knows its pairing. `pairing` is there while it is being paired:
-`waiting` (perhaps with a `message` from the player), `enter_code`, `checking` or `failed` with a
-`reason`. `dynamic` codes are shown or spoken by the player now, others are printed on it.
+`pairing` is there while a player is being paired. Its `state` is `waiting`, `enter_code`, `checking` or `failed`, with
+a `reason`. A `dynamic` code is shown or spoken by the player now, and any other is printed on it.
 
-#### `POST /sendspin/players/{id}/pairing`
+### `POST /sendspin/players/{id}/pairing`
 
-`{}` asks the player for a code; then send it as `{ "code": "123-456" }`. `{ "token": "SP:0…" }`
-needs no code. Returns the player. `409` when it can't be paired that way or not now.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-#### `DELETE /sendspin/players/{id}/pairing`
+Pair a player. With an empty body the player is asked for a code; once its `pairing` is `enter_code`, send the `code`.
+With its `token` no code is needed.
 
-Stop pairing it. `204`.
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The player's id |
+| `token` | text | The player's pairing token |
+| `code` | text | The digits it shows or that are printed on it |
 
-#### `DELETE /sendspin/players/{id}`
+| Answer | Meaning |
+| --- | --- |
+| `200` | The player |
+| `404` | No such player |
+| `409` | It cannot be paired this way or not now, or the Sendspin server is off |
 
-Give up its pairing. `204`, or `404` if it was not paired.
+<!-- By hand from here -->
 
-### HTTP audio streams
+`{}` asks the player for a code. Then send it:
 
-`--http-stream <name>` (repeatable) serves the stereo-zone sink `http:<name>` at
-`/stream/http:<name>.wav|.l16|.flac`; the URL with its token is logged at startup. Streams
-made with `POST /streams` are saved in the setup instead. See
-[HTTP audio streams](../speakers/http-stream.md).
-
-```bash
-audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
+```json
+{ "code": "123-456" }
 ```
 
-### DLNA renderers
+### `DELETE /sendspin/players/{id}/pairing`
 
-The daemon searches for DLNA/UPnP renderers with SSDP when it starts and every minute;
-`--no-dlna-search` turns that off (saved renderers still work). See
-[DLNA and Sonos speakers](../speakers/dlna.md).
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-### Google Cast devices
+Stop pairing a player.
 
-The daemon looks for Google Cast devices with mDNS while it runs; `--no-cast-search` turns that
-off (saved devices still work). See [Google Cast speakers](../speakers/google-cast.md).
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The player's id |
 
-### AES67 stream
+| Answer | Meaning |
+| --- | --- |
+| `204` | Stopped, or it was not being paired. No body. |
+| `409` | The Sendspin server is off |
 
-`--aes67-dest <group:port>` sends the AES67 stream, the sink `aes67`. See
-[AES67 stream](../speakers/aes67.md).
+<!-- By hand from here -->
 
-#### `GET /aes67`
+### `DELETE /sendspin/players/{id}`
 
-The stream and its PTP clock. When the daemon was started without `--aes67-dest`, the
-response is only `{"enabled": false}`.
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Give up the pairing with a player. The player is told, if it is connected.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | The player's id |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | It is not paired any more. No body. |
+| `404` | It was not paired |
+| `409` | The Sendspin server is off |
+
+<!-- By hand from here -->
+
+## AES67 stream
+
+### `GET /aes67`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The AES67 stream and its PTP clock. `enabled` is false (and nothing else is returned) when the daemon was started
+without `--aes67-dest`.
+
+<!-- By hand from here -->
 
 ```json
 {
@@ -2056,153 +2956,17 @@ response is only `{"enabled": false}`.
     "offset_ms": 1734911234567.89,
     "path_delay_us": 85.0
   },
-  "sdp": "v=0\r\no=- 3975785412 1 IN IP4 192.168.1.20\r\n..."
+  "sdp": "v=0\r\no=- 3975785412 1 IN IP4 192.168.1.20\r\n…"
 }
 ```
 
-`ptp.role` is `listening` (no time yet), `leading` (this daemon is the grandmaster) or
-`following`. While it is not synced, the stream sends nothing.
+`role` is `listening` (no time yet), `leading` (this daemon gives the time) or `following`. While it isn't `synced`, the
+stream sends nothing. See [AES67](../speakers/aes67.md).
 
-Building with device support on Linux needs the ALSA headers (`libasound2-dev` on Debian/Ubuntu,
-`alsa-lib-devel` on Fedora). Build without it using `cargo build -p audio-ninja-daemon --no-default-features`.
+## Known limits
 
-### Known limitations
-
-- When a sink cannot run at the file's sample rate (AES67 runs only at 48 or 96 kHz, Sendspin at 44.1 or
-  48 kHz), the file is resampled to the first of 48, 44.1 and 96 kHz that every routed sink accepts. The
-  open sinks' `sample_rate` shows the rate in use. Files play at their own rate whenever the sinks allow it.
-- Sinks on different devices run on different clocks and drift apart over long playback; the master sink
-  paces playback and the others drop audio when full (counted as `overruns`). Each sink follows the
-  schedule by skipping or repeating single frames (`slipped_frames`), at most 4 every 100 ms; a slip is
-  a one-sample discontinuity, much quieter than a dropout but not the seamless correction resampling at
-  a varying ratio would give.
-- Files with a channel count that has no usual meaning (9 channels, say) have no positions: channel 1
-  plays on the layout's first speaker, and so on. Without a layout, the same goes for sinks with more
-  than 8 channels, as long as the file fits.
-- Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
-- Loudness normalization measures each file as it plays: the gain settles within a few seconds of the
-  start of a track (see [Loudness](../sound/loudness.md)).
-- A live input is captured from a device or an output, not from one application. It has not
-  been tested with real capture hardware yet.
-- Binaural rendering uses a spherical-head model, not measured HRTFs: left and right are clear,
-  front/back and elevation are weak (see [Binaural rendering](../sound/headphones.md)).
-
-## Error Responses
-
-All endpoints may return standard HTTP error codes:
-
-- `400 Bad Request`: Invalid request parameters
-- `401 Unauthorized`: The API token is missing or wrong (see [Authentication](#authentication))
-- `404 Not Found`: Resource not found
-- `409 Conflict`: The request conflicts with the engine's state (e.g. Play with no file loaded)
-- `500 Internal Server Error`: Server error
-- `501 Not Implemented`: Feature not yet implemented
-
-Error response format:
-
-```json
-{
-  "error": "Error description"
-}
-```
-
-## CORS
-
-Requests from the daemon's own computer don't need the token by default, so browsers are limited to
-known origins. Requests from the desktop app (`tauri://localhost`, or `http://tauri.localhost` on
-Windows) and from native clients that send no `Origin` header, such as the CLI or `curl`, are accepted.
-So are requests from the app that the daemon serves at `/`: their `Origin` is the address they are sent
-to. That address has to be an IP address or a local name (no dot, or ending in `.local`, `.localhost`,
-`.lan`, `.internal` or `.home.arpa`), so that a public web site can't pretend to be the daemon with a
-DNS record that points at it. A request from any other web page gets `403 Forbidden`.
-
-To call the API from another browser origin, such as a local dev server, start the daemon with
-`--allow-origin`, once per origin:
-
-```bash
-audio-ninja-daemon --allow-origin http://localhost:5173
-```
-
-## Content Type
-
-All requests and responses use `application/json` unless otherwise specified.
-
-## Examples
-
-### Using curl
-
-```bash
-# Get daemon status
-curl http://127.0.0.1:8080/api/v1/status
-
-# List the outputs, network speakers included
-curl http://127.0.0.1:8080/api/v1/sinks
-
-# Set stereo layout
-curl -X POST http://127.0.0.1:8080/api/v1/layout \
-  -H "Content-Type: application/json" \
-  -d '{"preset": "stereo"}'
-
-# Load a file and start playback
-curl -X POST http://127.0.0.1:8080/api/v1/transport/load-file \
-  -H "Content-Type: application/json" \
-  -d '{"file_path": "/path/to/track.wav"}'
-curl -X POST http://127.0.0.1:8080/api/v1/transport/play
-
-# Route a 5.1 layout to the first six channels of a device, then check SL
-curl -X POST http://127.0.0.1:8080/api/v1/layout \
-  -H "Content-Type: application/json" -d '{"preset": "5.1"}'
-curl http://127.0.0.1:8080/api/v1/sinks
-curl -X POST http://127.0.0.1:8080/api/v1/routing \
-  -H "Content-Type: application/json" \
-  -d '{"routes": [
-        {"speaker_id": "FL",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 0},
-        {"speaker_id": "FR",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 1},
-        {"speaker_id": "C",   "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 2},
-        {"speaker_id": "LFE", "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 3},
-        {"speaker_id": "SL",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 4},
-        {"speaker_id": "SR",  "sink_id": "cpal:hdmi:CARD=PCH,DEV=0", "channel": 5}
-      ]}'
-curl -X POST http://127.0.0.1:8080/api/v1/routing/test-tone \
-  -H "Content-Type: application/json" -d '{"speaker_id": "SL"}'
-curl -X POST http://127.0.0.1:8080/api/v1/routing/test-tone \
-  -H "Content-Type: application/json" -d '{"speaker_id": null}'
-
-# Watch position and levels
-curl http://127.0.0.1:8080/api/v1/transport/playback-status
-curl http://127.0.0.1:8080/api/v1/stats/audio-levels
-
-# Get statistics
-curl http://127.0.0.1:8080/api/v1/stats
-```
-
-### Using the CLI
-
-```bash
-audio-ninja status
-audio-ninja sinks list
-audio-ninja layout set stereo
-audio-ninja transport play
-audio-ninja stats
-```
-
-### Using JavaScript/fetch
-
-```javascript
-// Get daemon status
-const response = await fetch('http://127.0.0.1:8080/api/v1/status');
-const status = await response.json();
-console.log(status);
-
-// Set layout
-await fetch('http://127.0.0.1:8080/api/v1/layout', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ preset: 'stereo' })
-});
-
-// Start playback
-await fetch('http://127.0.0.1:8080/api/v1/transport/play', {
-  method: 'POST'
-});
-```
+- **Sample rates**: a file plays at its own rate if every sink in use can. If not, it is converted to the first of 48,
+  44.1 and 96 kHz that all of them take. `sample_rate` in [`GET /sinks/active`](#get-sinksactive) shows which.
+- **Device names**: a device is known by its name, and on Linux that can change when hardware does.
+- **Channels without a meaning**: a file with 9 channels, for example, says nothing about where they belong. Channel 1
+  plays on the first speaker of the layout, and so on.

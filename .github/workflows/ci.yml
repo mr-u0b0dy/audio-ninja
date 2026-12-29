@@ -5,8 +5,8 @@ name: CI
 # - Pull request: Lint and Test on the code that changed, UI only when the
 #   app's UI (crates/gui/ui/) or the API description its types come from
 #   (crates/daemon/openapi.yaml) changed, App End to End when the app, the daemon
-#   or the core changed, Docs Site only when docs-site/, or the app's colours or
-#   font, which it uses, changed, Licences when a dependency, vendored code or a
+#   or the core changed, Docs Site only when docs-site/, the API description, or
+#   the app's colours or font, which it uses, changed, Licences when a dependency, vendored code or a
 #   licence rule changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
@@ -113,8 +113,9 @@ jobs:
           # nothing to say about it.
           ui_dir='^crates/gui/ui/'
 
-          # The site has the app's colours and font.
-          site=$(any '^docs-site/|^crates/gui/ui/src/(styles/(tokens|fonts)\.css$|assets/fonts/)|^\.markdownlint\.json$|^\.github/workflows/ci\.yml$')
+          # The site has the app's colours and font, and its API reference is
+          # made from the API description.
+          site=$(any '^docs-site/|^crates/daemon/openapi\.yaml$|^crates/gui/ui/src/(styles/(tokens|fonts)\.css$|assets/fonts/)|^\.markdownlint\.json$|^\.github/workflows/ci\.yml$')
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')

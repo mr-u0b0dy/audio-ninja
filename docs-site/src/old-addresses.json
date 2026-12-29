@@ -72,29 +72,29 @@
       "post-sinks-codec": "post-sinkscodec",
       "post-sinks-default": "post-sinksdefault",
       "post-routing-test-tone": "post-routingtest-tone",
-      "get-api-v1-events-websocket": "get-apiv1events-websocket",
+      "get-api-v1-events-websocket": "get-events",
       "delete-queue-id": "delete-queueid",
       "post-queue-move": "post-queuemove",
-      "post-queue-play-post-queue-next-post-queue-previous": "post-queueplay-post-queuenext-post-queueprevious",
-      "get-library-path-music-an-album": "get-librarypathmusican-album",
+      "post-queue-play-post-queue-next-post-queue-previous": "post-queueplay",
+      "get-library-path-music-an-album": "get-library",
       "post-library-queue": "post-libraryqueue",
-      "post-library-upload-name-song-flac": "post-libraryuploadnamesongflac",
+      "post-library-upload-name-song-flac": "post-libraryupload",
       "get-library-folders": "get-libraryfolders",
       "post-library-folders": "post-libraryfolders",
       "post-library-uploads": "post-libraryuploads",
       "post-library-rescan": "post-libraryrescan",
       "streams-stereo-zones": "streams--stereo-zones",
       "delete-streams-name": "delete-streamsname",
-      "get-stream-sink-id-wav-l16-flac-t-token": "get-streamsink-idwavl16flacttoken",
+      "get-stream-sink-id-wav-l16-flac-t-token": "get-streamfile",
       "post-dlna-search": "post-dlnasearch",
       "get-dlna-udn": "get-dlnaudn",
       "post-dlna-udn": "post-dlnaudn",
-      "get-dlna-udn-volume-post-dlna-udn-volume": "get-dlnaudnvolume-post-dlnaudnvolume",
+      "get-dlna-udn-volume-post-dlna-udn-volume": "get-dlnaudnvolume",
       "post-cast-search": "post-castsearch",
-      "get-cast-device-id": "get-castdevice_id",
-      "post-cast-device-id": "post-castdevice_id",
-      "post-cast-device-id-start": "post-castdevice_idstart",
-      "get-cast-device-id-volume-post-cast-device-id-volume": "get-castdevice_idvolume-post-castdevice_idvolume",
+      "get-cast-device-id": "get-castid",
+      "post-cast-device-id": "post-castid",
+      "post-cast-device-id-start": "post-castidstart",
+      "get-cast-device-id-volume-post-cast-device-id-volume": "get-castidvolume",
       "get-receivers-id": "get-receiversid",
       "post-receivers-id": "post-receiversid",
       "post-receivers-id-pairing": "post-receiversidpairing",
@@ -103,8 +103,7 @@
       "get-sendspin-players": "get-sendspinplayers",
       "post-sendspin-players-id-pairing": "post-sendspinplayersidpairing",
       "delete-sendspin-players-id-pairing": "delete-sendspinplayersidpairing",
-      "delete-sendspin-players-id": "delete-sendspinplayersid",
-      "using-javascript-fetch": "using-javascriptfetch"
+      "delete-sendspin-players-id": "delete-sendspinplayersid"
     }
   },
   "api/release.html": {
@@ -158,10 +157,7 @@
   "guide/cli-tui.html": {
     "to": "reference/command-line/",
     "headings": {
-      "tui-won-t-start": "tui-wont-start",
-      "app-state-app-rs": "app-state-apprs",
-      "ui-rendering-ui-rs": "ui-rendering-uirs",
-      "input-handler-handler-rs": "input-handler-handlerrs"
+      "commands": "all-commands"
     }
   },
   "guide/cli-tui/index.html": {
@@ -441,12 +437,9 @@
   "guide/tui.html": {
     "to": "reference/terminal-ui/",
     "headings": {
-      "_1-dashboard": "1-dashboard",
-      "_2-speakers": "2-speakers",
-      "_3-layout": "3-layout",
-      "_4-transport": "4-transport",
-      "_5-calibration": "5-calibration",
-      "tui-won-t-start": "tui-wont-start"
+      "keyboard-reference": "keys",
+      "screen-descriptions": "screens",
+      "troubleshooting": "if-something-is-wrong"
     }
   },
   "guide/tui/index.html": {

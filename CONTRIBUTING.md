@@ -111,13 +111,15 @@ Feature requests are welcome! Please:
 | UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
 | Licences | PRs that change a `Cargo.toml`, `package-lock.json`, vendored code or a licence rule; nightly | Linux | Every crate and npm package has a licence we can ship, and the list of them for packages can be made: see [Licences](#licences) |
-| Docs Site | PRs that change `docs-site/`, the app's colours or font, or the workflow | Linux | The site builds without a broken link, markdownlint, the roadmap page has the statuses of the plan, and the pages in a browser: accessibility in both themes, phone width, search, old addresses, Lighthouse. See [docs-site/README.md](docs-site/README.md) |
+| Docs Site | PRs that change `docs-site/`, `crates/daemon/openapi.yaml`, the app's colours or font, or the workflow | Linux | The site builds without a broken link, markdownlint, the roadmap page has the statuses of the plan, the API reference has what `openapi.yaml` says, and the pages in a browser: accessibility in both themes, phone width, search, old addresses, Lighthouse. See [docs-site/README.md](docs-site/README.md) |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
 
 `.github/workflows/iamf-conformance.yml` compares IAMF playback with AOM's 333 test streams, a 5 GB download. It runs only on PRs that change the IAMF code (`crates/iamf`, `crates/iamf-sys`, `crates/core/src/decode`) and by hand. It isn't a required check, so look at it before merging such a PR.
 
+- The lists of commands and options in the documentation come from the programs. A test fails when they differ, and
+  says which command writes them again.
 - A PR that changes only Markdown, `docs-site/`, `.claude/` or `assets/` skips Lint and Test.
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.

@@ -6,6 +6,9 @@
 //! a REST API for control and monitoring, which the app and the CLI use. It also
 //! serves the app to browsers.
 
+#[cfg(test)]
+mod docs;
+
 use anyhow::Result;
 use axum::{
     routing::{delete, get, post},
