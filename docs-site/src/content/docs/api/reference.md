@@ -621,7 +621,9 @@ The answer:
 }
 ```
 
-A stream can't seek. More is in [Internet radio and the queue](../listen/streams-and-queue.md).
+A stream can't seek. Some files that play from disk don't play from an address: IAMF, and `.m4a` or `.mp4` files with their
+index at the end ([which formats play](../listen/formats.md)). More is in
+[Internet radio](../listen/streams-and-queue.md).
 
 ### `GET /input/system`
 
@@ -671,6 +673,8 @@ Play a live input (line in, a microphone, or what the computer plays).
 ```json
 { "device": "system" }
 ```
+
+The list of devices doesn't show the `input_N` ids: [`GET /input/devices`](#get-inputdevices) says how to count them.
 
 The answer:
 
