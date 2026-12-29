@@ -1,0 +1,45 @@
+---
+// The preset layouts by group, from the file the daemon reads them from.
+import { parse } from 'smol-toml';
+import file from '../../../crates/core/presets/layouts.toml?raw';
+
+type Speaker = string | { id: string };
+type Preset = { id: string; aliases?: string[]; groups: string[]; speakers: Speaker[] };
+type Library = { groups: { id: string; name: string; description: string }[]; presets: Preset[] };
+
+const { groups, presets } = parse(file) as unknown as Library;
+const id = (speaker: Speaker) => (typeof speaker === 'string' ? speaker.split(' ')[0]! : speaker.id);
+---
+
+{
+  groups.map((group) => (
+    <>
+      <h3 id={group.id}>{group.name}</h3>
+      <p>{group.description}</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Speakers</th>
+            <th scope="col">Which ones</th>
+            <th scope="col">Also called</th>
+          </tr>
+        </thead>
+        <tbody>
+          {presets
+            .filter((preset) => preset.groups.includes(group.id))
+            .map((preset) => (
+              <tr>
+                <td>
+                  <code>{preset.id}</code>
+                </td>
+                <td>{preset.speakers.length}</td>
+                <td>{preset.speakers.map(id).join(', ')}</td>
+                <td>{preset.aliases?.join(', ')}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </>
+  ))
+}

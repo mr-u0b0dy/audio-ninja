@@ -1,6 +1,6 @@
 # Audio Ninja app
 
-One app for the desktop and the browser. [The App](../../docs-site/src/content/docs/guide/gui-quick-reference.md) says
+One app for the desktop and the browser. [The App](../../docs-site/src/content/docs/get-started/the-app.md) says
 how to open and use it; its design is in `docs-site/src/content/docs/design/ui-spec.md`.
 
 - **`ui/`**: the UI, a React + Vite + TypeScript project built into `ui/dist/`. All of the app is here.

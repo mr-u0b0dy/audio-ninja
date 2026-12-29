@@ -20,7 +20,7 @@ of them LGPL, such as ALSA's and, for the desktop app, GTK. They are not part of
 
 ## Audio formats
 
-[Audio codecs](processing/codecs.md) lists what plays. All of it is decoded by open-source software.
+[Audio codecs](listen/formats.md) lists what plays. All of it is decoded by open-source software.
 
 Formats that need a proprietary decoder or a licence from their owner are not supported and not
 planned. That includes Dolby Digital, Dolby TrueHD, Dolby Atmos and DTS. A layout name such as 7.1.4

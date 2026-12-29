@@ -1,0 +1,29 @@
+---
+title: Your room
+---
+
+Audio Ninja needs to know which speakers you have and where they stand. From that it works out where each sound belongs.
+Do these in order. The first one is enough to start.
+
+1. **[Choose a layout](preset-layouts.mdx)**: 27 are ready, from one speaker to 22.2.
+2. **[Make it yours](saved-layouts.md)**: move the speakers to where they stand, and keep a layout for each way you
+   listen.
+3. **[Set up your subwoofers](bass-management.md)**: tell it which speakers are small, and their bass goes to the
+   subwoofers.
+4. **[Calibrate](calibration.md)**: a microphone at your seat measures level, delay and the peaks that the room adds.
+
+[Any mix on any room](any-mix.md) explains how a 7.1 mix plays on five speakers, or stereo on nine.
+
+:::caution[Status: tested in simulation only]
+Layouts, bass management and calibration were tested with calculated rooms and a simulated microphone, not in a real
+room.
+:::
+
+## Planned
+
+| What | Roadmap task |
+|---|---|
+| [Measure where speakers stand](measured-positions.md) | L6 |
+| [Calibrate with your phone](phone-microphone.md) | L7 |
+| [Place speakers automatically](auto-place.md) | L8 |
+| [Follow where you sit](follow-the-listener.md) | L9 |

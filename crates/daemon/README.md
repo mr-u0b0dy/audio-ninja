@@ -159,7 +159,7 @@ with `audio-ninja token show`, change it with `audio-ninja token rotate`. Reques
 this computer don't need it unless you pass `--require-token-for-loopback` (do that
 behind a reverse proxy on the same machine). The API is plain HTTP, so use remote access
 only on a trusted network. See
-[Remote access and the API token](../../docs-site/src/content/docs/guide/configuration.md#remote-access-and-the-api-token).
+[Remote access and the API token](../../docs-site/src/content/docs/reference/configuration.md#remote-access-and-the-api-token).
 
 ## Development
 

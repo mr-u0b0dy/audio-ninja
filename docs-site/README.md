@@ -29,8 +29,10 @@ docs-site/
 ├── public/                 Files served as they are: favicon, design mockups
 ├── tests/                  Checks of the built site (npm test)
 └── src/
-    ├── content/docs/       The pages. A file's path is its address: guide/dlna.md is /guide/dlna/
-    ├── components/         The homepage's top with the room plan, the footer, and the page's head
+    ├── content/docs/       The pages, a folder per section. A file's path is its address:
+    │                       speakers/dlna.md is /speakers/dlna/
+    ├── components/         The homepage's top with the room plan, the footer, the page's head, and the
+    │                       list of preset layouts, made from crates/core/presets/layouts.toml
     ├── styles/theme.css    The app's look, given to Starlight
     ├── old-addresses.json  Addresses pages used to have, and where they lead now
     └── plugins/            Links between files, and the pages at old addresses
@@ -38,7 +40,11 @@ docs-site/
 
 ## Write a page
 
-1. Make a Markdown file in `src/content/docs/`, starting with its title:
+[Write documentation](src/content/docs/developers/writing-docs.md) is the style guide: what goes in which section, how
+pages are worded, and how they show what is tested and what is only planned.
+
+1. Copy the template that fits from `src/content/docs/developers/` (`_template-….md`) into the section's folder, and
+   change its title:
 
    ```markdown
    ---
@@ -46,8 +52,8 @@ docs-site/
    ---
    ```
 
-   The title is the page's top heading, so start the text without one.
-2. Add it to `sidebar` in `astro.config.mjs`.
+   The title is the page's top heading, so start the text without one. A file whose name starts with `_` isn't a page.
+2. Add it to `sidebar` in `astro.config.mjs`, with `badge: planned` if it only says what is planned.
 3. Run `npm run build` and `npm run lint`. CI runs both, and a broken link or a lint error stops the merge.
 
 **Links** go to the file, so they also work on GitHub: `[Loudness](../processing/loudness.md#target)`. The
@@ -62,8 +68,8 @@ Tested in simulation only.
 :::
 ```
 
-**When you move or rename a page**, keep its old address working: in `src/old-addresses.json`, change `to`
-where it names the page, and add the address it had (`guide/dlna/index.html`). List a heading under
+**When you move, rename or remove a page**, keep its old address working: in `src/old-addresses.json`, change `to`
+where it names the page, and add the address it had (`speakers/dlna/index.html`). List a heading under
 `headings` when its name changes. The build checks that every page and heading in the list exists.
 
 ## Look

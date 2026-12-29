@@ -1,123 +1,99 @@
 ---
 title: Audio Ninja
+description: Open-source software that plays music on the speakers you have as one surround system.
 template: splash
 hero:
-  tagline: Wireless Immersive Audio Platform with IAMF Support
+  tagline: Open-source software that plays music on the speakers you have as one surround system.
   actions:
     - text: Get started
-      link: /audio-ninja/guide/
-    - text: Spatial audio guide
-      link: /audio-ninja/spatial/
+      link: /audio-ninja/get-started/
+    - text: Which speakers work
+      link: /audio-ninja/speakers/
       variant: secondary
     - text: GitHub
       link: https://github.com/mr-u0b0dy/audio-ninja
       variant: secondary
 ---
 
-<div class="home-columns">
+:::caution[Early version, tested with simulated sound]
+You build it from source: there is no release or installer yet. Nearly everything on this page was tested with
+simulated or virtual sound only, not with real speakers, microphones, phones, or Bluetooth, Cast and DLNA devices.
+Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/audio-ninja/issues).
+:::
 
-**IAMF**<br />
-Beds, objects and ambisonics rendered for your speakers with the AOM reference decoder (libiamf)
+![The app's Now playing screen: a track with its play button and volume on the left, and a plan of a 5.1 room on the right.](../../../../crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
 
-**3D Spatial Audio**<br />
-VBAP, HOA (Ambisonics), and HRTF binaural rendering for immersive audio experiences
-
-**Network Transport**<br />
-Native RTP speakers, Snapcast, Sendspin and AES67 outputs kept in time by one clock, with mDNS discovery
-
-**Room Calibration**<br />
-Automatic measurement, impulse response analysis, and EQ filter generation
-
-**Flexible Layouts**<br />
-Support for arbitrary speaker layouts from 2.0 stereo through 9.1.6+ configurations
-
-**REST API**<br />
-Complete REST API on port 8080 for daemon control and monitoring
-
-</div>
+## What it does today
 
 <div class="home-columns">
 
 <div>
 
-## Key Capabilities
+### Plays what you have
 
-- **Daemon-first architecture** with thin client design
-- **250+ tests** with comprehensive test coverage
-- **Performance benchmarks** for VBAP, HOA, and HRTF
-- **Cross-platform CI** with automated releases
-- **DSP Pipeline** with loudness (ITU-R BS.1770) and dynamic range control
-
-</div>
-
-<div>
-
-## Production Ready
-
-- Optimized binaries (2-6 MB)
-- Automated deployment with systemd
-- Real-time audio sync across speakers
-- Zero-downtime firmware updates
-- Comprehensive error handling and logging
-- Full API documentation with examples
+- [Files](listen/formats.md) in FLAC, WAV, MP3, AAC, Ogg Vorbis, Opus and ALAC, and surround mixes in
+  [IAMF](processing/iamf.md)
+- Your [music folders](listen/music-library.md) and [internet radio](listen/streams-and-queue.md)
+- [A line input, or what the computer plays](listen/live-input.md)
+- What [music apps](listen/receivers.md) and [Music Assistant or Snapcast](listen/music-servers.md) send it
 
 </div>
 
 <div>
 
-## Active Development
+### Fits your room
 
-- Regular security and performance updates
-- Community-driven feature requests
-- Open source (Apache 2.0 licensed)
-- Extensive documentation and examples
-- Responsive issue tracking and support
-- Roadmap transparency and planning
+- [27 ready-made layouts](room/preset-layouts.mdx), from one speaker to 22.2, or
+  [your own](room/saved-layouts.md)
+- Each channel is [placed where it belongs](room/any-mix.md), whatever speakers you have
+- [Subwoofers](room/bass-management.md) take the bass that small speakers can't play
+- [Calibration](room/calibration.md) with a microphone sets level, delay and EQ
+
+</div>
+
+<div>
+
+### Uses many kinds of speakers
+
+- [Wired ones](speakers/wired.md), and [other computers](speakers/network-speakers.md) such as a Raspberry Pi
+- [Snapcast](speakers/snapcast.md), [Sendspin](speakers/sendspin.md) and [AES67](speakers/aes67.md) devices
+- [DLNA and Sonos](speakers/dlna.md), [Google Cast](speakers/google-cast.md) and
+  [Bluetooth](speakers/bluetooth.md), which play a stereo mix of everything
+
+</div>
+
+<div>
+
+### Is yours to control
+
+- [One app](get-started/the-app.md), in a window or in a browser, also on your phone
+- [Home Assistant](home-assistant.md), a [command line](reference/command-line.md) and an [API](api/index.md)
+- It runs on your own computer, without an account
+- Free under the [Apache 2.0 licence](legal.md)
 
 </div>
 
 </div>
 
-## Quick Links
+## What it doesn't do
 
-**[Documentation](guide/index.md)** • **[Installation](guide/installation.md)** •
-**[API Reference](api/index.md)** • **[GitHub](https://github.com/mr-u0b0dy/audio-ninja)**
+- **Surround over Bluetooth, Cast, DLNA or Sonos.** They get a stereo mix, and play later than the other speakers.
+  A Bluetooth speaker can also be [one speaker of the room](speakers/bluetooth.md#as-one-speaker).
+- **Different music in different rooms.** Everything plays the same thing.
+- **Dolby Atmos, TrueHD or DTS.** They need a licence, so they are [not planned](legal.md#audio-formats).
+- **AirPlay from every device.** iPhones, iPads and Macs
+  [may not work](listen/receivers.md#which-airplay-senders-work).
 
-## Latest Features
+Installers, an Android app and Spotify Connect are planned. The [roadmap](todo/index.md) says what comes next.
 
-### Version 0.1.0 Release
+## Find your page
 
-- ✅ VBAP 3D spatial rendering
-- ✅ HOA (Higher-Order Ambisonics) decoder
-- ✅ HRTF binaural processing
-- ✅ REST API daemon service
-- ✅ CLI tool for command-line control
-- ✅ One app for the desktop and the browser
-- ✅ Room calibration system
-- ✅ Network transport with sync
-
-## Documentation Structure
-
-- **[Getting Started](guide/index.md)** - Installation, quick start, and configuration
-- **[Spatial Audio](spatial/index.md)** - VBAP, HOA, and HRTF rendering guides
-- **[Audio Processing](processing/index.md)** - Loudness, DRC, calibration, codecs
-- **[Deployment](api/index.md)** - Daemon, CLI, API, firmware updates, releases
-
-## Try It Out
-
-```bash
-# Clone the repository
-git clone https://github.com/mr-u0b0dy/audio-ninja.git
-cd audio-ninja
-
-# Build in release mode
-cargo build --workspace --release
-
-# Start the daemon
-cargo run -p audio-ninja-daemon --release
-
-# Query status via CLI
-cargo run -p audio-ninja-cli --release -- status
-```
-
-See [Installation Guide](guide/installation.md) for detailed setup instructions.
+| You want to | Go to |
+|---|---|
+| Install it and hear the first sound | [Get started](get-started/index.md) |
+| Play music from somewhere | [Listen](listen/index.md) |
+| Tell it where your speakers stand, or calibrate | [Your room](room/index.md) |
+| Add a speaker | [Speakers](speakers/index.md) |
+| Change how it sounds, or use headphones | [Sound](sound/index.md) |
+| Look up a command, a setting or an API call | [Reference](reference/index.md) |
+| Work on Audio Ninja | [Developers](developers/index.md) |

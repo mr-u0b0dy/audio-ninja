@@ -15,7 +15,7 @@ http://127.0.0.1:8080/api/v1
 ## Authentication
 
 The daemon listens on `127.0.0.1` unless remote access is on (`--bind`, or `bind` under
-`[api]` in the setup file; see [Remote access](../guide/configuration.md#remote-access-and-the-api-token)).
+`[api]` in the setup file; see [Remote access](../reference/configuration.md#remote-access-and-the-api-token)).
 
 - Requests from **other devices** must send the API token:
   `Authorization: Bearer <token>`. Show it on the daemon computer with
@@ -87,7 +87,7 @@ Get daemon capabilities and features.
 #### `GET /config`
 
 The setup the daemon keeps on disk, where it is kept, and any problems with it. See the
-[configuration guide](../guide/configuration.md#the-setup-file).
+[configuration guide](../reference/configuration.md#the-setup-file).
 
 **Response:**
 
@@ -309,7 +309,7 @@ current layout is left as it was.
 
 The ready-made layouts, in the order to show them, and the groups to show them in. A preset
 can be in several groups. The list stays the same while the daemon runs. What each one is
-for: [Preset speaker layouts](../guide/preset-layouts.md).
+for: [Preset speaker layouts](../room/preset-layouts.mdx).
 
 **Response:**
 
@@ -352,7 +352,7 @@ says where the angles come from, and `speakers` are what `POST /layout` would se
 
 Named layouts to switch between. The *active* one is the saved layout in use, the one
 `GET /layout` shows. How wiring follows a switch, and the file format:
-[Saved speaker layouts](../guide/saved-layouts.md).
+[Saved speaker layouts](../room/saved-layouts.md).
 
 #### `GET /layouts`
 
@@ -415,7 +415,7 @@ on
 
 #### `GET /layouts/:id/export`
 
-The layout as a [versioned JSON file](../guide/saved-layouts.md#the-file), named
+The layout as a [versioned JSON file](../room/saved-layouts.md#the-file), named
 `<id>.layout.json`.
 
 #### `POST /layouts/import`
@@ -436,7 +436,7 @@ Positions and lengths are in **frames** (one sample per channel).
 
 Open an audio file for playback. WAV (PCM or float), FLAC, MP3, AAC-LC (`.m4a`, `.aac`),
 Ogg Vorbis, Opus, ALAC and IAMF (standalone `.iamf` or IAMF in MP4; Opus, FLAC or LPCM
-inside) are supported (see [Audio Codecs](../processing/codecs.md)). The format is
+inside) are supported (see [Audio Codecs](../listen/formats.md)). The format is
 recognised from the file's contents. Loading stops playback of any previous file.
 
 **Request:**
@@ -465,7 +465,7 @@ your speakers best plays.
 ```
 
 `channel_labels` says what each channel is, as an ITU-R BS.2051 label. The channels play on
-the speakers at those positions (see [Any mix on any room](../spatial/position.md)). It is
+the speakers at those positions (see [Any mix on any room](../room/any-mix.md)). It is
 empty when the file's channel count has no usual meaning.
 
 For IAMF, `codec` is `iamf/opus`, `iamf/flac` or `iamf/lpcm`. `channels` and
@@ -541,7 +541,7 @@ slow). Loading stops any file, input or other stream. Then call `POST /transport
 something that isn't audio. A dropped connection is retried (0.5 s, doubling up to 8 s,
 five attempts in a row); a stream with a `Content-Length` ends at its end instead. A
 stream can't seek (`POST /transport/seek` returns `400`). See
-[Internet radio and the play queue](../guide/streams-and-queue.md).
+[Internet radio and the play queue](../listen/streams-and-queue.md).
 
 #### `GET /input/system`
 
@@ -566,7 +566,7 @@ for the user to do. To play it, load the input `system`.
 | `virtual_device` | A virtual device that is installed, such as BlackHole (macOS) |
 | `null` | It can't be captured; `device` is `null` too, and `guidance` says why |
 
-See [What the computer plays](../guide/live-input.md#what-the-computer-plays).
+See [What the computer plays](../listen/live-input.md#what-the-computer-plays).
 
 #### `POST /transport/load-input`
 
@@ -742,14 +742,14 @@ you mean full volume. Changes apply to playing audio immediately.
 | `headroom_db` | 0.1…20.0 |
 | `binaural` | `true` downmixes to binaural stereo for headphones |
 | `volume_db` | −80…0: playback volume, ramped over one block. −80 is silent. It comes after the limiter, and the test tone and calibration sweeps ignore it |
-| `spread` | `"front"` plays stereo and mono on the front speakers only, `"fill"` on every speaker at the same total energy (see [Any mix on any room](../spatial/position.md#stereo-in-a-surround-room)) |
+| `spread` | `"front"` plays stereo and mono on the front speakers only, `"fill"` on every speaker at the same total energy (see [Any mix on any room](../room/any-mix.md#stereo-in-a-surround-room)) |
 
 **Response:** `200 OK` with the applied settings, or `400 Bad Request` with `{"error": "..."}`.
 
 ### Bass Management
 
 Which speakers are small, their crossovers, and the gain of the LFE channel. What it does and how to
-choose is in [Bass management](../processing/bass_management.md).
+choose is in [Bass management](../room/bass-management.md).
 
 #### `GET /bass`
 
@@ -1129,8 +1129,8 @@ A Snapcast client (`snapcast:<client id>`), a network speaker (`rtp:<speaker id>
 Sendspin player (`sendspin:<player id>`) has one channel and is listed while it is
 connected; routes to it are accepted while it is away, and it plays again when it
 reconnects. The AES67 stream (`aes67`) has one channel per stream channel. See
-[Snapcast speakers](../guide/snapcast.md), [Network speakers](../guide/network-speakers.md),
-[Sendspin players](../guide/sendspin.md) and [AES67 stream](../guide/aes67.md).
+[Snapcast speakers](../speakers/snapcast.md), [Network speakers](../speakers/network-speakers.md),
+[Sendspin players](../speakers/sendspin.md) and [AES67 stream](../speakers/aes67.md).
 
 Outputs of this computer also carry `local`: whether it is a Bluetooth output, how it is used
 (`speakers`, `stereo_zone` or `one_speaker`), and the latency assumed for it.
@@ -1140,7 +1140,7 @@ Outputs of this computer also carry `local`: whether it is a Bluetooth output, h
 ```
 
 `added_delay_ms`, next to `active`, is how much later everything plays to stay in time with a
-Bluetooth output that is [one speaker](../guide/bluetooth.md#as-one-speaker). An open sink's
+Bluetooth output that is [one speaker](../speakers/bluetooth.md#as-one-speaker). An open sink's
 `behind_ms` is how far a Bluetooth zone plays behind the room on purpose; its `timeline_error_ms` is
 measured from there, so both show live drift only.
 
@@ -1178,7 +1178,7 @@ has no such speaker. While a speaker asks for a mix, its sink has two channels a
 `discrete_channels` is `false` (`stereo_zone` is `true` for a stereo mix only): it cannot be
 wired to a layout speaker, and a route it already had waits. The `sinks` event carries
 `listeners` too, without the counters. See
-[Headphones and stereo mixes](../guide/network-speakers.md#headphones-and-stereo-mixes).
+[Headphones and stereo mixes](../speakers/network-speakers.md#headphones-and-stereo-mixes).
 
 #### `GET /sinks/active`
 
@@ -1193,7 +1193,7 @@ cheap enough to read every second or two, as the app's Health view does.
 
 #### `POST /sinks/use`
 
-Choose how an output of this computer is used. See [Bluetooth speakers](../guide/bluetooth.md).
+Choose how an output of this computer is used. See [Bluetooth speakers](../speakers/bluetooth.md).
 
 **Request Body:** fields that are left out stay as they are; `null` leaves them to the daemon.
 
@@ -1242,8 +1242,8 @@ restarts with the new codec after a short gap. The choice is saved.
 
 Returns `400` for a codec the sink does not take or a sink without a choice of codec, and
 `404` for an unknown sink or when that kind of speaker is off in this daemon. See
-[Network speakers](../guide/network-speakers.md#save-bandwidth-opus) and
-[Snapcast speakers](../guide/snapcast.md#save-bandwidth-flac-and-opus).
+[Network speakers](../speakers/network-speakers.md#save-bandwidth-opus) and
+[Snapcast speakers](../speakers/snapcast.md#save-bandwidth-flac-and-opus).
 
 #### `POST /sinks/default`
 
@@ -1398,7 +1398,7 @@ when the item can't be loaded (a missing file, an unreachable stream).
 ### Music library
 
 Folders of the daemon's computer to browse, and files sent to it. See
-[Music library and uploads](../guide/music-library.md).
+[Music library and uploads](../listen/music-library.md).
 
 Files are named by **library path**: `<folder id>/<sub folder>/<file>`, as answers give it.
 `uploads` is the uploads folder. A path of the daemon's file system, `..`, or a hidden name is
@@ -1520,7 +1520,7 @@ layout folded into two channels (fronts at full level, centre and same-side surr
 heights at −3 dB, subwoofers left out). Each speaker's side and level come from its
 BS.2051 label, or from its position when it has none, so custom speaker ids work too. Zones play next to
 the routed speakers, or next to the
-default sink in auto routing. See [HTTP audio streams](../guide/http-stream.md).
+default sink in auto routing. See [HTTP audio streams](../speakers/http-stream.md).
 
 #### `GET /zones`
 
@@ -1623,7 +1623,7 @@ sinks `dlna:<udn>` (kind `dlna`). Put one in the zones to play the layout on it:
 points it at its own HTTP stream with `SetAVTransportURI` and `Play`, and sends `Stop` a few
 seconds after the zone closes. Renderers on other devices can only fetch their stream when
 the daemon listens beyond loopback (`--bind 0.0.0.0`). See
-[DLNA and Sonos speakers](../guide/dlna.md). Tested in simulation only.
+[DLNA and Sonos speakers](../speakers/dlna.md). Tested in simulation only.
 
 #### `GET /dlna`
 
@@ -1691,7 +1691,7 @@ stereo-zone sinks `cast:<device_id>` (kind `cast`). Put one in the zones to play
 daemon starts Google's Default Media Receiver there and has it load its own HTTP stream, and
 stops it a few seconds after the zone closes. Devices can only fetch their stream when the
 daemon listens beyond loopback (`--bind 0.0.0.0`). See
-[Google Cast speakers](../guide/google-cast.md). Tested in simulation only.
+[Google Cast speakers](../speakers/google-cast.md). Tested in simulation only.
 
 #### `GET /cast`
 
@@ -1765,8 +1765,8 @@ its own, without a token, for devices on the local network; the API is not on th
 ones so far are `dlna` (a UPnP MediaRenderer), `airplay` (an AirPlay 1 speaker, unencrypted
 senders only), `sendspin` (a player for Sendspin servers such as Music Assistant) and
 `snapcast` (a client of a Snapcast server; it connects to the server and does not listen). See
-[Play from your phone](../guide/receivers.md) and
-[Play from Music Assistant or Snapcast](../guide/music-servers.md). Tested in simulation only.
+[Play from your phone](../listen/receivers.md) and
+[Play from Music Assistant or Snapcast](../listen/music-servers.md). Tested in simulation only.
 
 #### `GET /receivers`
 
@@ -1880,7 +1880,7 @@ Forget a paired server, by the `id` in `servers`. Returns the receiver.
 ### Home Assistant (MQTT)
 
 The connection to the MQTT broker that Home Assistant uses. Off until a broker is set. See
-[Home Assistant](../guide/home-assistant.md).
+[Home Assistant](../home-assistant.md).
 
 #### `GET /mqtt`
 
@@ -1930,7 +1930,7 @@ audio-ninja-daemon --output null   # the null sink (headless, testing)
 `--timesync-port <port>` answers clock-sync requests on that UDP port (on the `--bind`
 address, or on `--speaker-bind` when `--speaker-port` is given). It is off by default. Network speakers
 use it to learn the daemon's clock, so
-they can play each block at its presentation time. See [Sync](../processing/sync.md).
+they can play each block at its presentation time. See [Sync](../speakers/sync.md).
 
 ```bash
 audio-ninja-daemon --timesync-port 9123
@@ -1941,7 +1941,7 @@ audio-ninja-daemon --timesync-port 9123
 `--snapcast-port <port>` makes the daemon a Snapcast server (on `--snapcast-bind`,
 `0.0.0.0` by default, so speakers on the network can reach it). Each snapclient that
 connects is a one-channel sink. The server is announced over mDNS unless `--no-mdns` is
-given. See [Snapcast speakers](../guide/snapcast.md).
+given. See [Snapcast speakers](../speakers/snapcast.md).
 
 ```bash
 audio-ninja-daemon --snapcast-port 1704
@@ -1953,7 +1953,7 @@ audio-ninja-daemon --snapcast-port 1704
 `--speaker-bind`, `0.0.0.0` by default). It needs `--timesync-port`. Each speaker is a
 one-channel sink `rtp:<speaker id>`. The port is announced over mDNS as
 `_audio-ninja._udp` unless `--no-mdns` is given. See
-[Network speakers](../guide/network-speakers.md).
+[Network speakers](../speakers/network-speakers.md).
 
 ```bash
 audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
@@ -1963,7 +1963,7 @@ audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 
 `--sendspin-port <port>` makes the daemon a Sendspin server on that TCP port (on
 `--sendspin-bind`). Each connected player is a one-channel sink `sendspin:<player id>`.
-See [Sendspin players](../guide/sendspin.md).
+See [Sendspin players](../speakers/sendspin.md).
 
 #### `GET /sendspin/players`
 
@@ -2010,7 +2010,7 @@ Give up its pairing. `204`, or `404` if it was not paired.
 `--http-stream <name>` (repeatable) serves the stereo-zone sink `http:<name>` at
 `/stream/http:<name>.wav|.l16|.flac`; the URL with its token is logged at startup. Streams
 made with `POST /streams` are saved in the setup instead. See
-[HTTP audio streams](../guide/http-stream.md).
+[HTTP audio streams](../speakers/http-stream.md).
 
 ```bash
 audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
@@ -2020,17 +2020,17 @@ audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
 
 The daemon searches for DLNA/UPnP renderers with SSDP when it starts and every minute;
 `--no-dlna-search` turns that off (saved renderers still work). See
-[DLNA and Sonos speakers](../guide/dlna.md).
+[DLNA and Sonos speakers](../speakers/dlna.md).
 
 ### Google Cast devices
 
 The daemon looks for Google Cast devices with mDNS while it runs; `--no-cast-search` turns that
-off (saved devices still work). See [Google Cast speakers](../guide/google-cast.md).
+off (saved devices still work). See [Google Cast speakers](../speakers/google-cast.md).
 
 ### AES67 stream
 
 `--aes67-dest <group:port>` sends the AES67 stream, the sink `aes67`. See
-[AES67 stream](../guide/aes67.md).
+[AES67 stream](../speakers/aes67.md).
 
 #### `GET /aes67`
 
@@ -2081,11 +2081,11 @@ Building with device support on Linux needs the ALSA headers (`libasound2-dev` o
   than 8 channels, as long as the file fits.
 - Devices are matched by name; on Linux, ALSA names (`hdmi:CARD=PCH,DEV=0`) can change when hardware changes.
 - Loudness normalization measures each file as it plays: the gain settles within a few seconds of the
-  start of a track (see [Loudness](../processing/loudness.md)).
+  start of a track (see [Loudness](../sound/loudness.md)).
 - A live input is captured from a device or an output, not from one application. It has not
   been tested with real capture hardware yet.
 - Binaural rendering uses a spherical-head model, not measured HRTFs: left and right are clear,
-  front/back and elevation are weak (see [Binaural rendering](../spatial/hrtf.md)).
+  front/back and elevation are weak (see [Binaural rendering](../sound/headphones.md)).
 
 ## Error Responses
 

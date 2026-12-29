@@ -59,10 +59,10 @@ cargo run -p audio-ninja-cli --release -- status
 
 ### Quick Links
 - 📖 **[Full Documentation Site](docs-site/)** - Guides and API reference, also at <https://mr-u0b0dy.github.io/audio-ninja/>
-- 🚀 **[Quick Start Guide](docs-site/src/content/docs/guide/quick-start.md)** - Get up and running in 5 minutes
-- 🎯 **[Installation Guide](docs-site/src/content/docs/guide/installation.md)** - Platform-specific setup
+- 🚀 **[Quick Start Guide](docs-site/src/content/docs/get-started/quick-start.md)** - Get up and running in 5 minutes
+- 🎯 **[Installation Guide](docs-site/src/content/docs/get-started/install.md)** - Platform-specific setup
 - 🔌 **[REST API Reference](docs-site/src/content/docs/api/reference.md)** - Complete API documentation
-- 🖥️ **[The App](docs-site/src/content/docs/guide/gui-quick-reference.md)** - How to open and use it
+- 🖥️ **[The App](docs-site/src/content/docs/get-started/the-app.md)** - How to open and use it
 - 🎨 **[UI Spec](docs-site/src/content/docs/design/ui-spec.md)** - Design of the app
 
 ### Component Documentation

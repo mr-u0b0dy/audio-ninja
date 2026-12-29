@@ -142,14 +142,17 @@ header a[rel='me'] {
   }
 }
 
+/* Screenshots of the app have the page's own background, so they need an edge. */
+.sl-markdown-content img {
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}
+
 /* The homepage's lists, side by side where there is room. */
 .home-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: var(--space-5) var(--space-6);
-}
-.home-columns + .home-columns {
-  margin-top: var(--space-7);
 }
 .home-columns > * {
   margin: 0 !important;

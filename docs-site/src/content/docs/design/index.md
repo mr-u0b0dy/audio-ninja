@@ -7,7 +7,7 @@ The app is one React and TypeScript project, `crates/gui/ui/`. The desktop app s
 
 - **[UI spec](ui-spec.md)**: colours, type, navigation, every view, the shared components and
   accessibility, with [mockups](../../../../public/design/mockups/index.html) of each screen.
-- **[The App](../guide/gui-quick-reference.md)**: what each view does, for people who use it.
+- **[The App](../get-started/the-app.md)**: what each view does, for people who use it.
 - **[`crates/gui/README.md`](https://github.com/mr-u0b0dy/audio-ninja/blob/main/crates/gui/README.md)**:
   how the code is laid out, and how to build, run and test it.
 
