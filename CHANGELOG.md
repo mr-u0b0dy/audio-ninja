@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Get started, rewritten and followed on a fresh computer (roadmap H6)**: installing is one command now, `make install`,
+  and the list of what to install has Git, which was missing. The quick start says to pick "Stereo" for two speakers,
+  because the app may offer 5.1, and to turn the volume down before the first file. New pages: control Audio Ninja from
+  a phone or another computer, set it up from the command line, Home Assistant's one media player, and its entities and
+  MQTT topics. The page about the app is a reference for every screen, the Sendspin players in Settings included.
 - **Speakers pages checked against the code (roadmap H6)**: every page of the Speakers section is rewritten, one task per
   page, and its commands were run. New pages: what a stereo zone plays, how to measure sync, and the network protocols
   in one place. Corrected: how to get surround from one output on Linux, how older Snapcast clients take the address, that
