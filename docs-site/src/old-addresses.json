@@ -199,7 +199,7 @@
       "build-from-source": "build-it",
       "release-build-optimized": "build-it",
       "development-build": "build-it",
-      "install-system-wide-linux": "put-it-on-your-path",
+      "install-system-wide-linux": "build-it",
       "install-as-systemd-service-linux": "start-it-with-the-computer",
       "verify-installation": "check-it-worked",
       "linux-ubuntu-20-04-debian-11": "linux",
@@ -216,7 +216,7 @@
       "build-from-source": "build-it",
       "release-build-optimized": "build-it",
       "development-build": "build-it",
-      "install-system-wide-linux": "put-it-on-your-path",
+      "install-system-wide-linux": "build-it",
       "install-as-systemd-service-linux": "start-it-with-the-computer",
       "verify-installation": "check-it-worked"
     }

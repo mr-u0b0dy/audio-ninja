@@ -87,6 +87,8 @@ export default defineConfig({
             { label: 'Install', slug: 'get-started/install' },
             { label: 'Quick start', slug: 'get-started/quick-start' },
             { label: 'The app', slug: 'get-started/the-app' },
+            { label: 'Phones and other computers', slug: 'get-started/phone-and-other-computers' },
+            { label: 'Command line setup', slug: 'get-started/from-the-command-line' },
           ],
         },
         {
@@ -167,7 +169,15 @@ export default defineConfig({
           ],
         },
         { label: 'Android app', slug: 'android', badge: planned },
-        { label: 'Home Assistant', slug: 'home-assistant' },
+        {
+          label: 'Home Assistant',
+          collapsed: true,
+          items: [
+            { label: 'Connect it', slug: 'home-assistant' },
+            { label: 'One media player', slug: 'home-assistant/media-player' },
+            { label: 'Entities and MQTT topics', slug: 'home-assistant/entities-and-topics' },
+          ],
+        },
         {
           label: 'Reference',
           collapsed: true,

@@ -2,75 +2,86 @@
 title: Quick start
 ---
 
-From a fresh build to a playing file. [Install](install.md) comes first.
+From a fresh [install](install.md) to the first sound, on the computer your speakers are connected to.
 
 :::caution[Status: tested in simulation only]
-These steps were tried with an output that makes no sound, not with real speakers. Turn your amplifier down before you
-play the first file.
+Followed on a fresh Ubuntu 24.04 with a virtual sound output, not with real speakers. Turn your amplifier down before
+you start.
 :::
 
 ## 1. Start the daemon
+
+In a terminal:
 
 ```bash
 audio-ninja-daemon
 ```
 
-Leave it running. It says where to find the app:
+When it is ready, it says:
 
 ```text
-Listening on http://127.0.0.1:8080
-Open the app in a browser: http://127.0.0.1:8080/
+… Listening on http://127.0.0.1:8080
+… Open the app in a browser: http://127.0.0.1:8080/
 ```
+
+If a line that starts with `Error:` follows, it has stopped: see [If you hear nothing](#if-you-hear-nothing). On Linux,
+lines about `ALSA lib` or `jack server` are harmless.
+
+Leave the terminal open: the daemon runs until you close it or press Ctrl+C.
 
 ## 2. Open the app
 
-On the same computer, open `http://localhost:8080` in a browser. The first time, the app
-[helps you set up](the-app.md#the-first-setup): choose the output your speakers are connected to and a layout, and
-play a tone on each speaker.
+Open `http://localhost:8080` in a browser on the same computer. The first time, the app helps you set up.
+
+### Choose your speakers
+
+The app asks **Where should the sound come out?**
+
+1. Select the output your speakers are connected to. On Linux it is often called "default".
+2. Look at the blue button. If it doesn't name the speakers you have, press **Choose another layout** and pick yours in
+   the **Layout** list. For two speakers that is **Stereo, 2 speakers**, near the top.
+3. Press the blue button, such as **Continue with Stereo**.
+
+The app goes by how many channels an output says it has. On Linux that is often many more than there are speakers, so
+it may offer 5.1 for a stereo pair.
+
+### Hear each speaker
+
+The app asks **Does the sound come from the right place?** Press **Test** beside a speaker: a tone plays on that one
+only, until you press **Stop**. Turn your amplifier up slowly until you hear it well: Audio Ninja's own volume doesn't
+change the tone.
+
+If a tone comes from the wrong speaker, choose where it should play in the list beside its name. If there is no list,
+swap the cables, or change the channel later in **Room**. Then press **Continue**.
 
 ## 3. Play something
 
-Open **Sources** and click **Open file**, or drop a file on the page. The room plan on **Now playing** lights up where the
-sound is.
-
-## Or without the app
-
-In a second terminal:
-
-```bash
-audio-ninja sinks list                       # the outputs; * marks the one in use
-audio-ninja layout set stereo
-audio-ninja volume -20                       # start quietly
-audio-ninja transport load-file ~/Music/song.flac
-audio-ninja transport play
-```
+1. Press **Open Sources**.
+2. Draw the **Volume** at the bottom down to about −20 dB. It starts at 0 dB, which is as loud as it gets.
+3. Press **Open file**, at the top right, and pick a music file. It plays at once.
+4. Draw the volume up until it is right.
 
 ## Check it worked
 
-```bash
-audio-ninja levels
-```
-
-shows a moving level for each speaker while the file plays:
-
-```text
-        peak dB   rms dB
-FL        -12.2    -15.3  [########################      ]
-FR        -12.2    -15.3  [########################      ]
-```
+You hear the file. Open **Now playing**: the plan of your room lights up around each speaker that plays, and more when
+it is louder.
 
 ## If you hear nothing
 
-- **`levels` shows sound, but the speakers are silent** → the sound goes to another output → choose the right one with
-  `audio-ninja sinks default <sink>`, or in the app under **Settings → Outputs and inputs**.
-- **`sinks list` shows only `null`** → the daemon found no sound card → connect one, check that other programs can use
-  it, and start the daemon again.
-- **"Address already in use" when the daemon starts** → another program uses port 8080, maybe another daemon → stop
-  it, or start the daemon with `--port 8090` and open that port in the browser.
+- **The plan lights up, but the speakers are silent** → the sound goes to another output → choose the right one under
+  **Settings → Outputs and inputs**.
+- **The app only offers "Test output, no sound"** → the daemon found no sound card → connect one, check that other
+  programs can use it, and start the daemon again.
+- **The page doesn't open** → the daemon isn't running → look in its terminal for a line that starts
+  with `Error:`.
+- **`Address already in use` in the terminal** → another program uses port 8080, maybe another daemon → stop it, or start
+  the daemon with `--port 8090` and open `http://localhost:8090`.
+- **You see the app, but not the questions** → this daemon has speakers already → open **Settings → Saved setup** and
+  press **Set up the speakers again**.
 
 ## Next
 
-- [Use it from your phone](the-app.md#open-it)
-- [Choose or change your layout](../room/preset-layouts.mdx)
+- [Control it from your phone](phone-and-other-computers.md)
+- [Place your speakers where they really stand](the-app.md#the-layout-editor)
 - [Play your music folders](../listen/music-library.md) or [internet radio](../listen/streams-and-queue.md)
 - [Add more speakers](../speakers/index.md)
