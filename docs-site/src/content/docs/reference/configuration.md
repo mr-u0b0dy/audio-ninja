@@ -89,7 +89,7 @@ A request with no token, or a wrong one, gets `401 Unauthorized`.
 - **In a browser**, open the daemon's address, such as `http://192.168.1.20:8080`. The page asks for the token, which it
   calls the **Code**.
 - **In the desktop window**, add the other computer under **Settings → Add a daemon**: see
-  [Controlling another computer](../get-started/the-app.md#controlling-another-computer).
+  [Connect the desktop app](../get-started/phone-and-other-computers.md#connect-the-desktop-app).
 - **On the daemon's own computer** nothing needs the token.
 - **To change it**, run `audio-ninja token rotate`. The old one stops working at once.
 - **With `--no-config`** the token isn't saved. The daemon makes a new one at each start and prints it in its log.
@@ -151,7 +151,7 @@ Every part is optional. What is missing has its default.
 | `[layout]` | The speakers in use | [`POST /layout`](../api/reference.md#post-layout) |
 | `[[routes]]` | Which channel of which output each speaker plays on, with `trim_db`, `delay_ms` and `peq` | [`POST /routing`](../api/reference.md#post-routing) |
 | `[[saved_layouts]]` | The layouts to switch between, each with its wiring | [Saved layouts](../room/saved-layouts.md) |
-| `[queue]` | The play queue | [Internet radio and the queue](../listen/streams-and-queue.md) |
+| `[queue]` | The play queue | [Play several things in a row](../listen/queue.md) |
 | `[library]` | Music folders and how uploads are kept | [Music library and uploads](../listen/music-library.md) |
 | `[receivers]` | What phones, apps and music servers can play to | [Play from your phone](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) |
 | `[mqtt]` | The broker of Home Assistant | [Home Assistant](../home-assistant.md) |

@@ -2,36 +2,36 @@
 title: Install
 ---
 
-You build Audio Ninja from source. Packages for Linux, macOS and Windows are planned:
-[roadmap](../todo/index.md) tasks F1 to F4.
+You build Audio Ninja from its source code. That takes one command once a few tools are there. Packages for Linux,
+macOS and Windows are planned: [roadmap](../todo/index.md) tasks F1 to F4.
 
-:::caution[Status: tested in simulation only]
-Every change to the programs is built and tested on Linux, macOS and Windows, but on computers without sound hardware.
+:::caution[Status: tried by hand on Linux only]
+These steps were followed on a fresh Ubuntu 24.04. Every change to the code is also built and tested on macOS and
+Windows, but nobody has followed the steps there by hand yet.
 :::
 
 ## What you need
 
-- **Rust** 1.88 or later, from [rustup.rs](https://rustup.rs)
-- **CMake** 3.16 or later and a C compiler, for the IAMF decoder that is built in
-- **Node.js** 22.12 or later, for the app. Without it you can still use the command line
+- 2 GB of free disk space, or 3 GB with the [desktop window](#add-the-desktop-window). On a computer with four processor
+  cores, building took 3 minutes, and the window 2 more
+- **Git**
+- **Rust** 1.88 or later. Install it from [rustup.rs](https://rustup.rs), then open a new terminal
+- **Node.js** 22.12 or later, for the app. Get it from [nodejs.org](https://nodejs.org/en/download): the one in Ubuntu
+  24.04 is too old
+- **CMake** 3.16 or later and a C and C++ compiler
 
 ### Linux
 
-On Debian and Ubuntu:
+On Ubuntu and Debian, this installs everything but Rust and Node.js:
 
 ```bash
-sudo apt install build-essential cmake pkg-config libasound2-dev libssl-dev
-```
-
-The desktop window needs two more packages. The app in the browser doesn't:
-
-```bash
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev
+sudo apt update
+sudo apt install git build-essential cmake pkg-config libasound2-dev libssl-dev
 ```
 
 ### macOS
 
-Install Apple's command line tools and CMake, for example with [Homebrew](https://brew.sh):
+Apple's command line tools have Git and the compiler. CMake comes, for example, from [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
@@ -40,39 +40,34 @@ brew install cmake
 
 ### Windows
 
-Install the Visual Studio C++ build tools and CMake. The commands below use `make`: without it, run the two lines
-under [Without make](#without-make).
+- [Git](https://git-scm.com/downloads/win) and [CMake](https://cmake.org/download/)
+- The [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/), with "Desktop development with C++"
 
 ## Build it
+
+On Linux and macOS:
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
 cd audio-ninja
-make ui
-cargo build --release -p audio-ninja-daemon -p audio-ninja-cli -p audio-ninja-speaker
-```
-
-`make ui` builds the app, and the daemon then has it inside, so keep this order. The programs are in
-`target/release/`: `audio-ninja-daemon`, `audio-ninja` and `audio-ninja-speaker`.
-
-For the desktop window, run `make release` instead. It builds everything, `audio-ninja-gui` included.
-
-### Without make
-
-```bash
-npm --prefix crates/gui/ui ci
-npm --prefix crates/gui/ui run build
-```
-
-## Put it on your path
-
-```bash
 make install
 ```
 
-This builds the daemon and the command line again and copies them to `~/.cargo/bin`, so that you can type `audio-ninja`
-anywhere. The other pages write the commands that way. Without it, write `target/release/audio-ninja` in the source
-folder.
+On Windows, which has no `make`:
+
+```powershell
+git clone https://github.com/mr-u0b0dy/audio-ninja.git
+cd audio-ninja
+npm --prefix crates/gui/ui ci
+npm --prefix crates/gui/ui run build
+cargo install --path crates/daemon
+cargo install --path crates/cli
+```
+
+This builds the app first, then two programs with it, and puts them where Rust keeps its own, `~/.cargo/bin`:
+
+- **`audio-ninja-daemon`** plays the music, and has the app inside.
+- **`audio-ninja`** is the command line.
 
 ## Check it worked
 
@@ -82,13 +77,59 @@ audio-ninja --version
 
 It prints the version, such as `audio-ninja 0.1.0`. Go on with the [quick start](quick-start.md).
 
-## If the build fails
+## If something is wrong
 
-- **"failed to run custom build command for `alsa-sys`"** → the ALSA headers are missing → install `libasound2-dev`.
-- **"Could not find directory of OpenSSL installation"** → the OpenSSL headers are missing → install `libssl-dev`.
-- **"is `cmake` not installed?"** → CMake is missing or not on the path → install it and open a new terminal.
-- **The page in the browser says that the daemon was built without the app** → the daemon was built before the app → run
-  `make ui`, then build the daemon again.
+A failed build names what it could not build near the end, after `failed to run custom build command for`:
+
+- **`alsa-sys`** → the ALSA headers are missing → install `libasound2-dev`.
+- **`openssl-sys`** → the OpenSSL headers are missing → install `libssl-dev`.
+- **`audio-ninja-iamf-sys`** → CMake or the C compiler is missing → install it and open a new terminal.
+
+Other problems:
+
+- **`does not provide an export named 'styleText'`** → Node.js is too old → install 22.12 or later. `node --version`
+  says which one you have.
+- **`audio-ninja` isn't found after the build** → the terminal doesn't know Rust's folder yet → open a new one.
+- **The page in the browser says that the daemon was built without the app** → the daemon was built by itself → build it
+  again as above.
+
+## Update it
+
+Stop the daemon. Then get the newest code in the `audio-ninja` folder, and build again:
+
+```bash
+git pull
+make install
+```
+
+On Windows, run the last four commands of [Build it](#build-it) again instead of `make install`. Your setup stays as it
+is.
+
+## Add the desktop window
+
+You don't need it: the app is the same [in a browser](the-app.md#open-it). On Linux, a window of its own needs two more
+packages:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev
+```
+
+Then, on every system, in the `audio-ninja` folder and after the build above:
+
+```bash
+cargo install --path crates/gui --features custom-protocol
+```
+
+`audio-ninja-gui` opens it, while the daemon runs.
+
+## Add the speaker program
+
+For a computer that should be a [network speaker](../speakers/network-speakers.md), such as a Raspberry Pi. This is all
+that it needs, without Node.js or the build above:
+
+```bash
+cargo install --path crates/speaker
+```
 
 ## Start it with the computer
 
