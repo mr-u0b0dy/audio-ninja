@@ -70,7 +70,7 @@ Tested in simulation only.
 
 **When you move, rename or remove a page**, keep its old address working: in `src/old-addresses.json`, change `to`
 where it names the page, and add the address it had (`speakers/dlna/index.html`). List a heading under
-`headings` when its name changes. The build checks that every page and heading in the list exists.
+`headings` when its name changes or it goes to another page. The build checks that every page and heading in the list exists.
 
 ## The roadmap page
 

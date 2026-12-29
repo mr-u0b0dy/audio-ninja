@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Reference pages made from the program (roadmap H6)**: the list of commands, the options of the daemon, and what each
   API endpoint takes and answers come from the code, and a check fails when they differ. The pages now have every
   command, option and endpoint, and say which parts of the terminal screens and the API don't do anything yet.
+- **Listen pages rewritten (roadmap H6)**: the pages about files, music folders, radio, phones, music servers, inputs and
+  IAMF start with what was tested, give the steps in the app and commands that were run, and say what to do when something
+  goes wrong. Sending files, the play queue and the computer's own sound have pages of their own. Corrected: how to
+  name an input, which `.m4a` files play from a web address, and what the queue does at an item that can't be played.
 - **README and roadmap that match the code (roadmap H1)**: the README says what works today, how each kind of
   speaker was tested, what Audio Ninja doesn't do, and how to build it. Gone are a setup script that doesn't
   exist and an old number of tests. The roadmap page is rewritten in plain words and takes the status of

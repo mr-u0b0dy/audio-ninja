@@ -6,15 +6,19 @@ Everything Audio Ninja can play. Whatever you choose, it goes to all your speake
 
 | You want to play | Page | Tested with |
 |---|---|---|
-| A file | [Quick start](../get-started/quick-start.md#3-play-something), [Audio formats](formats.md) | Test files of each format |
-| Your music folders, or a file from another device | [Music library and uploads](music-library.md) | Simulated sound |
-| Internet radio, or several things in a row | [Internet radio and the queue](streams-and-queue.md) | A test station |
-| Music from an app on your phone | [Play from your phone](receivers.md) | Simulated phones, no real one |
+| A file on this computer | [Quick start](../get-started/quick-start.md), [Audio formats](formats.md) | Test files of each format |
+| Your music folders | [Music library](music-library.md) | A small test library |
+| A file on your phone or another computer | [Send files](send-files.md) | Files sent by command, no real phone |
+| A radio station | [Internet radio](streams-and-queue.md) | A test station, no real one |
+| Several things in a row | [The play queue](queue.md) | Files and a test station |
+| What a music app on your phone plays | [Play from your phone](receivers.md) | Simulated phones, no real one |
 | Music from Music Assistant or a Snapcast server | [Music Assistant and Snapcast](music-servers.md) | A Snapcast server and Music Assistant's library, not its app |
-| A turntable, a TV or a microphone | [Live input](live-input.md) | No real device yet |
-| What the computer itself plays | [What the computer plays](live-input.md#what-the-computer-plays) | Linux with virtual outputs. Never run on Windows or macOS |
+| A turntable, a TV or a microphone | [Live input](live-input.md) | Virtual inputs, no real device |
+| What the computer itself plays | [The computer's sound](computer-sound.md) | Linux with virtual outputs. Never run on Windows or macOS |
 | Surround and 3D music in IAMF | [IAMF](../processing/iamf.md) | The format's official test files |
 | Spotify | [Spotify Connect](spotify-connect.md) | Planned |
+
+All of it was tested without real speakers.
 
 One thing plays at a time. When a phone starts to play while something else is on, you decide
 [who wins](receivers.md#when-something-is-already-playing).
