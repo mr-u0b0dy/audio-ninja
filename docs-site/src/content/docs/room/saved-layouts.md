@@ -1,151 +1,99 @@
 ---
-title: Saved speaker layouts
+title: Save and share layouts
 ---
 
-Keep a layout for each way you listen, like the sofa and the desk, switch between them
-while music plays, and share them as files.
+Move the speakers of a layout to where yours stand, keep a layout for each way you listen, such as the sofa and the
+desk, and switch between them while music plays.
+
+:::caution[Status: tested in simulation only]
+Switching while music plays was tested with outputs that make no sound. Nobody has listened to it on real speakers yet.
+:::
+
+## What you need
+
+- The daemon [running](../get-started/quick-start.md)
+- The angle and distance of each speaker from your seat, as well as you can measure them
+
+## Move the speakers
+
+In the app, open **Room → Edit layout**.
+
+1. Under **Start from a preset**, choose the [one closest to your room](preset-layouts.mdx).
+2. Drag each speaker to where it stands. Or select it and type its **Angle**, **Height** and **Distance**: straight ahead
+   is 0°, and minus is left.
+3. If you have a speaker that the preset lacks, press **Add speaker** and choose its **Standard position**.
+4. Give the layout a name and press **Save layout**.
+5. If you are already playing on it, the change applies at once. Otherwise press **Use this layout**.
+
+A speaker that stands a little off its standard position keeps it: it still plays everything that was
+[made for that place](any-mix.md).
+
+The command line can't move speakers. It can save a preset or the layout in use:
+
+```bash
+audio-ninja layout new 5.1 "Living room"   # a copy of a preset
+audio-ninja layout save "Desk"             # the layout in use now
+```
 
 ## Save and switch
 
+In the app, open **Room** and choose the layout under **Layout**. On the command line:
+
 ```bash
-audio-ninja layout new 5.1 "Living room"   # a copy of a preset, to change later
-audio-ninja layout save "Desk"             # the layout in use now
-audio-ninja layout list                    # * marks the active one
+audio-ninja layout list
 audio-ninja layout use "Living room"
 ```
 
-In the app, **Room → Edit layout** does the same and lets you
-[drag the speakers](../get-started/the-app.md#the-layout-editor) to where they stand. Over the API,
-[`PUT /layouts/{id}`](../api/reference.md#put-layoutsid) changes a saved layout.
+```text
+  id                       name                     speakers  based on
+* living-room              Living room              6  5.1
+  desk                     Desk                     6  5.1
+```
 
-- Each saved layout has an **id** made from its first name (`living-room`). It stays when
-  you rename the layout.
-- The **active** layout is the saved one in use. Changing it applies at once. Setting an
-  unsaved layout (`audio-ninja layout set 5.1`) leaves no saved layout active.
-- Deleting the active layout changes nothing that plays.
+`*` marks the layout in use. The id is made from the first name you gave the layout, and stays when you
+[rename it](../reference/command-line.md). If two layouts have the same name, use the id.
 
-## Wiring
+### Switching while audio plays
 
-A switch keeps the wiring of every speaker whose id is in both layouts, with its trim,
-delay and EQ. A speaker that is only in the new layout gets the wiring it had when that
-layout was last in use, unless another speaker plays on that channel now. The answer (and
-`layout use`) lists the speakers left without a working output; they are silent until you
-[wire them](../reference/configuration.md#setting-things-up).
+The sound fades out, the layout changes, and the sound fades back in, 20 ms each way. If the new layout plays on other
+outputs, the gap is a little longer. Playback goes on at the same place.
 
-If the speakers are not wired by hand, the default output plays every layout and there is
-nothing to wire.
+If the new layout can't play, the old one plays on. A switch to other speakers is refused while a
+[calibration](calibration.md) runs.
 
-## Switching while audio plays
+### Wiring
 
-The sound fades out, the layout changes, and the sound fades back in, 20 ms each way, so
-there is no click. If the new layout plays on other outputs, the engine first lets the old
-ones finish what they hold and then opens the new ones; that gap is a little longer, and
-playback carries on at the same place. A layout the engine cannot play is refused, and the
-old one plays on. While a calibration runs, a switch is refused.
+A switch keeps the wiring of every speaker that is in both layouts, with its level, delay and EQ. A speaker that is only
+in the new one gets the wiring it had when that layout was last in use, unless another speaker plays on that channel now.
 
-This is tested with simulated outputs only.
+`layout use` lists the speakers that have no output after the switch. They are silent until you
+[wire them](../speakers/wired.md). If you never wired speakers by hand, one output plays every layout and there is
+nothing to do.
 
 ## Share a layout
+
+In the app, use **Export** and **Import a file** in the layout editor. On the command line:
 
 ```bash
 audio-ninja layout export "Living room" living-room.layout.json
 audio-ninja layout import living-room.layout.json
 ```
 
-An import always adds a new saved layout and does not play on it. The file holds the
-speakers and their positions, not the wiring, which names the outputs of your computer.
-Exporting an imported layout gives the same file again.
+An import always adds a new saved layout and doesn't play on it. The file holds the speakers and their positions. It
+doesn't hold the wiring or the [bass settings](bass-management.md), which belong to your computer.
 
 ### The file
 
-```json
-{
-  "format": "audio-ninja-layout",
-  "version": 1,
-  "layout": {
-    "name": "Living room",
-    "based_on": "5.1",
-    "speakers": [
-      {
-        "id": "left",
-        "name": "Bookshelf left",
-        "label": "M+030",
-        "kind": "full_range",
-        "azimuth": -28.0,
-        "elevation": 0.0,
-        "distance": 2.6,
-        "max_spl_db": 110.0,
-        "latency": 0.0
-      }
-    ]
-  }
-}
-```
+It is JSON, and you can write one yourself: see [Layout files](layout-file.md).
 
-| Field | Needed | Meaning |
-|---|---|---|
-| `format` | yes | Always `audio-ninja-layout` |
-| `version` | yes | `1`. A daemon refuses a file with a higher version than it knows |
-| `layout.name` | yes | 1 to 64 characters |
-| `layout.based_on` | no | The preset the layout started from |
-| `layout.speakers` | yes | 1 to 64 speakers |
+## Check it worked
 
-Each speaker has the fields of the
-[API's layout speakers](../api/reference.md#layout-configuration). `id` is needed, and an
-`azimuth` or a `label` should say where the speaker is. The others have defaults: `name` is
-the id, `kind` is `full_range` (`subwoofer` with an `LFE` label), `elevation` is 0 (or the
-label's), `distance` is 1 m, `max_spl_db` is 110 and `latency` is 0. Fields a reader does
-not know are ignored; a change that must not be ignored gets a new `version`.
+Open **Now playing** and play something. The plan shows your speakers where you put them, and the ones that play glow.
 
-As a JSON Schema:
+## If something is wrong
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Audio Ninja speaker layout, version 1",
-  "type": "object",
-  "required": ["format", "version", "layout"],
-  "properties": {
-    "format": { "const": "audio-ninja-layout" },
-    "version": { "const": 1 },
-    "layout": {
-      "type": "object",
-      "required": ["name", "speakers"],
-      "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "based_on": { "type": "string" },
-        "speakers": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 64,
-          "items": {
-            "type": "object",
-            "required": ["id"],
-            "properties": {
-              "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
-              "name": { "type": "string", "minLength": 1, "maxLength": 64 },
-              "label": {
-                "type": "string",
-                "pattern": "^([MUB][+-](0[0-9]{2}|1[0-7][0-9]|180)|T[+-]000|LFE[1-4])$"
-              },
-              "kind": { "enum": ["full_range", "subwoofer"] },
-              "azimuth": { "type": "number", "minimum": -180, "maximum": 180 },
-              "elevation": { "type": "number", "minimum": -90, "maximum": 90 },
-              "distance": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
-              "max_spl_db": { "type": "number" },
-              "latency": { "type": "number", "minimum": 0 }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-Speaker ids and labels must also be unique within the layout.
-
-## Next steps
-
-- **[Configuration](../reference/configuration.md)**: wiring, and where the daemon keeps saved layouts
-- **[API reference](../api/reference.md#saved-layouts)**: every endpoint
+- **"Not wired to an output yet"** → the layout has speakers that never had an output → [wire them](../speakers/wired.md).
+- **"more than one layout is called …"** → you imported or saved the same name twice → use the id that `layout list` shows.
+- **"a calibration is running"** → the speakers can't change while they are measured → wait, or run
+  `audio-ninja calibration cancel`.
+- **"100 layouts are saved already"** → that is the most it keeps → delete one with `audio-ninja layout delete`.

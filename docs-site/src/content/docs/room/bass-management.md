@@ -1,94 +1,105 @@
 ---
-title: Bass management
+title: Set up the bass
 ---
 
-Small speakers can't play deep bass, and films carry a bass channel of their own, the LFE.
-Bass management gives both to the speakers that can play them: up to four subwoofers, or the large
-speakers at the front when there is no subwoofer. It works in every room with a
-[speaker layout](preset-layouts.mdx).
+Small speakers can't play deep bass, and films carry a bass channel of their own, the LFE. Tell Audio Ninja which
+speakers are small, and it sends both to the subwoofers. Without a subwoofer, the large speakers at the front take them.
 
-## What you set
+:::caution[Status: tested in simulation only]
+The crossovers and levels were checked with test signals. No real subwoofer has been connected yet.
+:::
 
-**Small or large.** Every speaker starts as *large* and plays its whole range. Make a speaker
-*small* and its bass below the crossover goes to the subwoofers. The two halves add up to exactly the
-original level (a 4th-order Linkwitz-Riley crossover).
+## What you need
 
-**The crossover.** 80 Hz fits most small speakers; 40 to 250 Hz is possible. Choose it a little above
-the lowest note the speaker plays well: its data sheet says "from 65 Hz", so 80 Hz.
-
-**The LFE gain.** The LFE channel is recorded 10 dB lower than the others, so it plays 10 dB louder
-here. That is right for a subwoofer that is as loud as your other speakers, which is what
-[calibration](calibration.md) aims for.
+- A [layout](preset-layouts.mdx) with your speakers, and with your subwoofer if you have one
+- The data sheets of your speakers, or a guess: a speaker that fits on a shelf is usually small
 
 :::caution[If an AV receiver plays your speakers]
-A receiver connected over HDMI adds the 10 dB and does its own crossovers. Set the LFE gain to 0 dB
-and leave every speaker large, or both will do the work and the bass is far too loud.
+A receiver connected over HDMI does this work itself. Leave every speaker large and set the LFE channel to 0 dB.
+Otherwise both do it, and the bass is far too loud.
 :::
 
 ## In the app
 
-**Room → Edit layout**, then select a speaker. Under **Bass** you choose small or large and the
-crossover, see each subwoofer's level and delay, and set the LFE channel's gain. A change applies at
-once.
+1. Open **Room → Edit layout** and select a speaker.
+2. Under **Bass**, choose **Small** for a speaker that can't play deep bass, and leave the others **Large**. Every speaker
+   is large until you change it.
+3. Set the **Crossover** of a small speaker: below it, the bass goes to the subwoofers. 80 Hz fits most. Choose it a
+   little above the lowest note the speaker plays well: if its data sheet says "from 65 Hz", take 80 Hz. You can choose
+   40 to 250 Hz.
+4. Leave **LFE channel** at +10 dB. Films are recorded so that it has to play 10 dB louder than the other channels.
+
+Each change applies at once. It belongs to the speaker, not to the layout: it holds in every layout with that speaker,
+and stays when you move it.
 
 ## From the command line
 
 ```bash
-audio-ninja bass show
-audio-ninja bass set --small all --large FL,FR    # everything but the fronts
+audio-ninja bass set --small all --large FL,FR    # everything but the fronts is small
 audio-ninja bass set --small C --crossover 100
-audio-ninja bass set --lfe-gain 0                 # an AV receiver adds the 10 dB
+audio-ninja bass set --lfe-gain 0                 # for an AV receiver
+audio-ninja bass set --lfe-gain 10                # back to the usual
 ```
-
-The API is [`/bass`](../api/reference.md#bass-management). Settings belong to the speaker, by its id,
-as the wiring does. They hold in every layout with that speaker, and stay when you move it.
 
 ## Several subwoofers
 
-All subwoofers play the same bass, each at an equal share, so four are as loud as one when their sound
-arrives together. A mix with two LFE channels (22.2) plays each on the subwoofer labelled `LFE1` or
-`LFE2`.
+Some [presets](preset-layouts.mdx) have two. To add one yourself, press **Add speaker** in the layout editor and tick
+**Subwoofer**. One to four were tested. All of them play the same bass, each at an equal share.
 
-A subwoofer's own level and delay are its wiring's trim and delay. Calibration measures each one and
-fills them in. By hand:
+Then [wire each to an output](../speakers/wired.md). One without an output gets no bass, and the others take its share.
+
+How loud and how late a subwoofer plays is part of its wiring. [Calibration](calibration.md) measures both. To set them
+by hand, press what the subwoofer plays on in **Room** and change **Trim** and **Delay**, or:
 
 ```bash
-audio-ninja routing set FL=null:8@0 FR=null:8@1 LFE=null:8@2,trim=-3,delay=4.5 LFE2=null:8@3,trim=-1
+audio-ninja routing set FL=null:8@0 FR=null:8@1 \
+  LFE=null:8@2,trim=-3,delay=4.5 LFE2=null:8@3,trim=-1
 ```
 
-Only subwoofers that have an output count: one that is in the layout but not wired gets no
-bass, and the others take its share.
+`null:8` is an output that makes no sound: put [your own](../speakers/wired.md) in its place. This replaces the whole
+wiring, so list every speaker.
 
 ## Without a subwoofer
 
-The LFE and the bass of small speakers go to the large speakers at (or nearest to) front left and
-right. If the fronts are small too, every speaker keeps its own bass and the LFE is left out, because
-nothing there could play it. So make small fronts *small* even without a subwoofer: it spares them the
-LFE.
+You don't need to do anything if your front speakers are large: they play the LFE and the bass of the small speakers.
 
-## What isn't changed
+If the front speakers are small too, set them to small all the same. Every speaker then keeps its own bass, and the LFE
+is left out, because nothing in the room could play it.
 
-- **Headphones and stereo zones** keep the whole sound of every channel: the crossovers are only in
-  the room's own speakers. A stereo zone leaves out the LFE, as a stereo version of a film does.
-  Headphones play it as recorded, without the 10 dB.
-- **A network speaker that asks for one channel** (`--mode channel:LFE`) is a room speaker, so it gets
-  the managed bass.
-- **The test tone and calibration** go to the bare speaker.
-- **Without a layout** the channels go out as they are.
-- **The room as a headphone render** (`processing set --binaural true`) has no bass management.
+## Check it worked
 
-## Loud bass
+Play something with bass, then:
 
-The gain, and the bass of many speakers in one place, can add up to more than digital full scale. A
-limiter for the subwoofers alone then turns them down for a moment, and the music from the other
-speakers stays as it is. It comes after the volume, so at normal listening levels it does nothing.
-Bass on the front speakers is limited together with all main speakers, to keep the sound in its place.
+```bash
+audio-ninja bass show
+```
 
-## Limits
+```text
+LFE gain: 10.0 dB
 
-- Tested in simulation only: the numbers come from tests, not from a measured room.
-- The [CamillaDSP export](calibration.md) holds each speaker's trim, delay and EQ, not the crossovers
-  and the LFE gain.
-- An [IAMF file](../processing/iamf.md) played in a stereo or mono room without a subwoofer is mixed down
-  the way the file describes, which leaves the LFE out.
-- There is no extra low-pass on the LFE channel; mixes have none above 120 Hz.
+speaker      name                     size
+FL           Front left               large
+FR           Front right              large
+C            Centre                   small, below 90.0 Hz
+SL           Side left                small, below 90.0 Hz
+SR           Side right               small, below 90.0 Hz
+
+Subwoofer LFE: automatic wiring, plays at -12.6 dBFS
+The bass plays on LFE
+```
+
+The last lines say what plays the bass, and how loud it is now.
+
+## If something is wrong
+
+- **The bass is far too loud** → an AV receiver adds the 10 dB as well → set the LFE channel to 0 dB.
+- **The subwoofer is silent** → it has no output → [wire it](../speakers/wired.md), and look at `audio-ninja bass show`
+  again.
+- **The test tone on the subwoofer is hardly heard** → the tone is 1 kHz, which a subwoofer isn't made for → play
+  something with bass instead.
+- **The subwoofer plays, but almost nothing comes from it with music** → music in stereo has no LFE, and large speakers
+  keep their bass → make the speakers small.
+
+## How it works
+
+[Where the bass goes](how-bass-works.md) says what happens to it, what stays as it is, and what the limits are.

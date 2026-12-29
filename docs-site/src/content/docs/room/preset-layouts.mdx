@@ -1,73 +1,89 @@
 ---
-title: Preset speaker layouts
+title: Preset layouts
 ---
 
 import PresetLayouts from '../../../components/PresetLayouts.astro';
 
-Pick the layout closest to your room, then change what differs. There are 27, from a single
-speaker to 22.2.
+The 27 ready-made layouts, from a single speaker to 22.2: their names, their speakers, and where each speaker stands.
+The first list is made from the file that Audio Ninja itself reads.
+
+In the app, they are under **Room → Edit layout → Start from a preset**. On the command line:
 
 ```bash
-audio-ninja layout presets              # all of them, by group
+audio-ninja layout presets              # list them
 audio-ninja layout set 5.1.4            # play on one
-audio-ninja layout new 5.1.4 "Attic"    # or save a copy to change
+audio-ninja layout new 5.1.4 "Attic"    # save a copy to change
 ```
 
-In the app they are in the [layout editor](../get-started/the-app.md#the-layout-editor), under
-**Room → Edit layout**. Over the API, [`GET /layouts/presets`](../api/reference.md#get-layoutspresets)
-lists them with their
-speakers.
+Pick the one closest to your room, then [move its speakers](saved-layouts.md) to where yours stand.
 
 ## Which ones there are
 
-The numbers count speakers at ear level, subwoofers, height speakers and, if there is a
-fourth, speakers below ear level.
+In most names the first number counts the speakers at ear level, the second the subwoofers and the third the height
+speakers. A fourth counts speakers below ear level. Three kinds of name are different:
+
+- **`-height`** layouts count everything but the subwoofer in the first number: `9.1-height` has five speakers at ear
+  level and four above them.
+- **`5.1.4-wides`** has two wide speakers more than its numbers say.
+- **`22.2`** has 22 speakers on three levels, and two subwoofers.
+
+The standard's own names, such as `4+5+0`, count the height speakers first, then ear level, then below.
 
 <PresetLayouts />
 
-A layout may be in more than one group. `FL` is front left, `SL` side left, `RL` rear left, `TFL` top front left,
-`C` the centre and `LFE` a subwoofer. `audio-ninja layout get` shows the full names of the layout in use.
+A layout can be in more than one group. The names under *Also called* work too.
 
-- **`9.1.4` or `9.1.4-screen`**: the first has wide speakers at 60°, between the fronts and
-  the sides; the second is BS.2051's system G, with two extra speakers at the edges of the screen.
-- **The `-height` layouts** have each height speaker straight above one at ear level: 9.1
-  has them above the fronts and surrounds, 10.1 adds one overhead, 11.1 one above the centre,
-  and 13.1 a rear pair at ear level.
+### Short names
 
-The names under *Also called* work too.
+| Name | Speaker |
+|---|---|
+| `FL`, `FR`, `C` | Front left, front right, centre |
+| `SCL`, `SCR` | At the left and right edge of the screen |
+| `WL`, `WR` | Wide: between the fronts and the sides |
+| `SL`, `SR` | Side left, side right |
+| `RL`, `RR`, `RC` | Rear left, rear right, rear centre |
+| `TFL`, `TFR`, `TFC` | Height, front left, right and centre |
+| `TSL`, `TSR` | Height, sides |
+| `TRL`, `TRR`, `TRC` | Height, rear left, right and centre |
+| `TC` | Straight above you |
+| `BFL`, `BFR`, `BFC`, `BRL`, `BRR` | Below ear level, front and rear |
+| `LFE`, `LFE2` | Subwoofers |
+
+The same place has the same short name in every preset, so a speaker that is in both keeps its
+[wiring](../speakers/wired.md) when you change from one to the other.
 
 ## Where the speakers go
 
-Each speaker stands at the nominal position of its ITU-R BS.2051 label, 1 m away:
+Each speaker stands at the nominal position of its ITU-R BS.2051 label, 1 m from you. The angle is counted from straight
+ahead to each side, and the height from ear level.
 
-| Place | Azimuth, each side | Elevation |
+| Place | Angle to each side | Height |
 |---|---|---|
-| Front | 30° (45° in `quad`) | 0° |
+| Centre | 0° | 0° |
 | Screen edge | 15° | 0° |
+| Front | 30° (45° in `quad`) | 0° |
 | Wide | 60° | 0° |
-| Side | 110° in 5.x and 9.1 to 11.1 with heights, 90° with a rear pair | 0° |
-| Rear | 135° | 0° |
-| Height, front | 30° above 5.x and in the `-height` layouts, otherwise 45° | 30° |
+| Side | 110° without rear speakers, 90° with them | 0° |
+| Rear | 135°, the rear centre 180° | 0° |
+| Height, front | 30° in the 5.x and `-height` layouts, otherwise 45°; the front centre 0° | 30° |
 | Height, side | 90° | 30° |
-| Height, rear | 110° above 5.x and in the `-height` layouts, otherwise 135° | 30° |
-| Overhead | straight up | 90° |
-| Below | 45° and 135°, and the centre | −30° |
+| Height, rear | 110° in the 5.x and `-height` layouts, otherwise 135°; the rear centre 180° | 30° (45° in `7.2.3`) |
+| Straight above | 0° | 90° |
+| Below | 45° and 135°, the centre 0° | −30° |
+| Subwoofer | 45°, the first left and the second right | −30° |
 
-`7.2.3` has a single rear height speaker, straight behind you and 45° up.
-
-A test checks every angle against the tables of BS.2051-3, taken from the EBU's reference
-renderer for ITU-R BS.2127; AOM's IAMF renderer has the same ones. Three things are not in them:
+A test compares every angle with the tables of BS.2051-3. Three things are not from the standard:
 
 - `quad` is in no standard: its speakers stand in the corners of a square.
-- The standard puts the screen-edge speakers wherever your screen ends. Change their
-  azimuth to match yours.
-- A subwoofer's place matters little for direction. The presets draw the first front left and
-  the second front right, where BS.2051 has them in its larger systems.
+- The standard puts the screen-edge speakers wherever your screen ends. Change their angle to match yours.
+- Where a subwoofer stands matters little for direction. The standard places them like this in its larger systems only.
 
-Your room will differ, and the standard allows for that: heights may be 30° to 55° up in most
-layouts, for example. Save a copy and enter where your speakers really are.
+Your room will differ, and the standard allows for that: in most layouts, heights may be 30° to 55° up. Save a copy and
+enter where your speakers really are.
 
 ## Changing between presets
 
-The same place has the same speaker id in every preset (`FL` is front left, `TFL` the front
-left height speaker), so speakers that are in both keep their [wiring](../reference/configuration.md#setting-things-up).
+`audio-ninja layout set` replaces the layout in use. The speakers that are in both keep their wiring, and the wiring of
+the others is forgotten. Speakers that are only in the new layout are silent until you
+[wire them](../speakers/wired.md), unless all speakers are wired automatically. To go back and forth between two
+layouts, [save them](saved-layouts.md): each then remembers how it was wired.
