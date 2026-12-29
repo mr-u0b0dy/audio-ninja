@@ -1,55 +1,65 @@
 ---
-title: Live Events (WebSocket)
+title: Live events
 ---
 
-The daemon pushes changes to clients over one WebSocket, so they don't have to
-poll. The app and the TUI use it; anything else can too, such as a dashboard or
-a home-automation bridge.
+The daemon tells you when something changes, over a WebSocket, so that you don't have to ask again and again. The app
+uses it, and your own programs can too.
 
 ```text
 ws://127.0.0.1:8080/api/v1/events
 ```
 
-Every message is JSON with a `type` and a `seq`. `seq` counts up across the
-whole daemon, so a client can tell whether it has seen an event of a topic.
-Control messages (`hello`, `subscribed`, `heartbeat`, `lagged`, `error`) carry
-the latest `seq` at the time they were sent; the current state sent after them
-can have lower numbers, so don't use a control message's `seq` to skip topic
-events.
+Try it with Node 22, or without the first line in the console of a browser page that
+[may call the API](index.md#from-a-web-page). Start something playing, and it prints a line four times a second:
+
+```bash
+node -e "
+const ws = new WebSocket('ws://127.0.0.1:8080/api/v1/events?topics=transport,position');
+ws.onmessage = (message) => {
+  const event = JSON.parse(message.data);
+  if (event.type === 'position') console.log('at frame', event.data.position);
+};"
+```
+
+## What a message looks like
+
+Every message is JSON, with the same four fields:
 
 ```json
 { "type": "transport", "seq": 42, "ts_ms": 1767225600123, "data": { "transport_state": "Playing", "...": "..." } }
 ```
 
-`ts_ms` is when the daemon sent the event, in milliseconds since 1970 (UTC).
+- `type` is the topic, or one of the [other messages](#other-messages).
+- `seq` counts up over the whole daemon, so you can tell whether you have seen an event of a topic. The other messages
+  carry the latest number when they were sent. What comes after them can have a lower one, so don't skip events by
+  theirs.
+- `ts_ms` is when the daemon sent it, in milliseconds since 1970 (UTC).
+- `data` depends on the type.
 
 ## Topics
 
-Pick topics in the address, or later with a subscribe message. Without either,
-you get every topic except `meters`.
+Without choosing, you get every topic except `meters`.
 
 | Topic | Sent when | `data` |
 |-------|-----------|--------|
 | `transport` | Play state, file, live input, network stream (its state, station, title, reconnects or error), loaded media, mode or last error changes | Same as [`GET /transport/playback-status`](reference.md#transport-control) |
 | `position` | The position moves (at most 4 times a second while playing), playback stops or pauses, or the loaded media changes | `position`, `total_samples`, `sample_rate`, `transport_state`, `timeline_error_ms`, `underruns` |
 | `meters` | Continuously, at your `meter_hz` (1 to 20, default 10) | Same as [`GET /stats/audio-levels`](reference.md#statistics) |
-| `sinks` | A sink opens or closes, its channel count or master role changes, the default sink changes, or a network speaker asks for something else or leaves | `default_sink`, `active` (each `id`, `channels`, `master`), `listeners` (each `id`, `name`, `mode`, `facing`, `problem`) |
-| `speakers` | The layout, the active saved layout, the routes, the test tone or the discovered speakers change | `layout_speakers`, `active_layout` (a [saved layout](reference.md#saved-layouts)'s id or `null`), `routing_mode`, `routes`, `test_tone`, `discovered` |
+| `sinks` | A sink opens or closes, its channel count or master role changes, the default sink changes, or a network speaker asks for something else or leaves | `default_sink`, `active` (each with `id`, `channels` and `master`), `listeners` (each with `id`, `name`, `mode`, `facing` and `problem`) |
+| `speakers` | The layout, the active saved layout, the routes, the test tone or the list of discovered speakers changes (it is always empty) | `layout_speakers` (their ids), `active_layout` (a [saved layout](reference.md#saved-layouts)'s id or `null`), `routing_mode`, `routes`, `test_tone`, `discovered` |
 | `calibration` | The phase, the speaker being measured, the results, the progress (in 1 % steps) or the microphone's level (in 1 dB steps) change | Same as [`GET /calibration/status`](reference.md#calibration) |
 | `config` | Processing or bass settings, what plays the bass, or the stored setup change | `processing` (as `GET /processing`), `bass` (`settings`, `plays_on` and `crossed_over`, see [Bass management](reference.md#bass-management)), `stored` (as `GET /config`, or `null` with `--no-config`) |
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
 | `receivers` | A receiver is turned on or off or fails, a sender starts or stops, or the policy changes | Same as [`GET /receivers`](reference.md#receivers) |
 | `now_playing` | The title, artist, album or cover of what is loaded changes | Same as [`GET /now-playing`](reference.md#now-playing) |
 
-`sinks` reports which sinks are open, not their counters; read
-`GET /sinks` or `GET /stats/latency` for underruns and timing.
+`sinks` says which sinks are open, without their counters. For those, ask
+[`GET /sinks/active`](reference.md#get-sinksactive).
 
-When you subscribe to a topic, the daemon first sends its latest event (the
-current state), then live events. So a client never needs a separate read to
-start. Around a change of subscription the same `seq` can arrive twice; ignore
-one you already have.
+When you choose a topic, the daemon first sends its latest event, so you know where things stand without asking. Around
+a change of topics the same `seq` can come twice: ignore the second.
 
-## Choosing topics
+## Choose topics
 
 In the address:
 
@@ -57,78 +67,39 @@ In the address:
 ws://127.0.0.1:8080/api/v1/events?topics=transport,position,meters&meter_hz=5
 ```
 
-An unknown topic or a `meter_hz` outside 1 to 20 is refused with
-`400 Bad Request` before the WebSocket opens.
+An unknown topic, or a `meter_hz` outside 1 to 20, is refused with `400` before the WebSocket opens.
 
-Or send a message at any time. It replaces the whole set:
+Or send a message at any time. It replaces all you had chosen:
 
 ```json
 { "type": "subscribe", "topics": ["transport", "meters"], "meter_hz": 20 }
 ```
 
-The daemon answers with `subscribed`, then sends the current state of any topic
-you added.
+The daemon answers with `subscribed`, and then with the latest event of each topic that is new.
 
-## Messages from the daemon
-
-Besides the topics above:
+## Other messages
 
 | `type` | Meaning |
-|--------|---------|
-| `hello` | First message. `data`: `version`, `topics` (all of them), `subscribed`, `meter_hz`. |
-| `subscribed` | Reply to a subscribe message. `data`: `topics`, `meter_hz`. |
-| `heartbeat` | Every 15 seconds, with empty `data`. If nothing at all arrives for 45 seconds, treat the connection as dead and reconnect. |
-| `lagged` | You fell behind and `data.missed` events were dropped. The daemon then resends the current state of your topics; reread anything else you keep. |
-| `error` | A message could not be read or asked for an unknown topic. `data.message` says why. Your subscription is unchanged and the stream stays open. |
+|---|---|
+| `hello` | The first message. `data` has the daemon's `version`, all its `topics`, those you are `subscribed` to, and `meter_hz` |
+| `subscribed` | The answer to your subscribe message, with `topics` and `meter_hz` |
+| `heartbeat` | Every 15 seconds, with nothing in `data`. If nothing at all comes for 45 seconds, the connection is dead: open a new one |
+| `lagged` | You were too slow, and `data.missed` events were dropped. The latest event of each of your topics follows |
+| `error` | Your message couldn't be read, or named an unknown topic. `data.message` says why. Nothing else changes |
+
+## From another computer
+
+The daemon asks for its [API token](../reference/configuration.md#remote-access-and-the-api-token) as everywhere else.
+Send it when you open the WebSocket, in one of three ways:
+
+- **`Authorization: Bearer <token>`**, from programs that can set headers.
+- **As a protocol**, from a browser: `new WebSocket(url, ['bearer.' + token])`. The app does this.
+- **`?access_token=<token>`** in the address. It works, but the token can end up in logs.
 
 ## Limits
 
-- At most 64 clients at once; more get `503 Service Unavailable`.
-- Messages from a client may be at most 4 KB; a larger one closes the
-  connection.
-
-## Timing
-
-The daemon looks at the engine every 50 ms while at least one client is
-connected, and at once after a transport request (play, pause, stop, seek). A
-`transport` event normally arrives within a few milliseconds of
-`POST /transport/play` returning; the tests require it within 100 ms. With no
-client connected, the daemon does no work for events.
-
-Measured in tests on the null output and loopback only.
-
-## Access
-
-The stream follows the same rules as the rest of the API. A browser page from
-an origin the daemon doesn't know gets `403 Forbidden` when it tries to open the
-WebSocket (see [CORS](reference.md#cors)).
-
-When the daemon asks for its API token (requests from other devices, or from
-this computer with `--require-token-for-loopback`), send it with the upgrade
-request in one of three ways:
-
-- `Authorization: Bearer <token>`, from clients that can set headers (the TUI does)
-- a `bearer.<token>` entry in `Sec-WebSocket-Protocol`, which browsers can send:
-  `new WebSocket(url, ['bearer.' + token])`. The daemon picks that entry as the
-  connection's protocol (the app does this)
-- `?access_token=<token>` in the URL. This works too, but the token can end up in
-  logs, so prefer the other two
-
-## Example (browser or Node 22)
-
-```javascript
-const ws = new WebSocket('ws://127.0.0.1:8080/api/v1/events?topics=transport,position');
-ws.onmessage = (msg) => {
-  const ev = JSON.parse(msg.data);
-  if (ev.type === 'transport') console.log('now', ev.data.transport_state);
-  if (ev.type === 'position') console.log('at frame', ev.data.position);
-};
-```
-
-## Clients
-
-- **The app** (`crates/gui/ui/`): follows the stream only and never polls. It
-  reads the layout, the sinks and the zones again when an event says they may have changed,
-  takes meters only while a screen shows them, and reconnects after 1 to 30 seconds.
-- **TUI**: shows `live` in the footer while the stream is open and `polling`
-  while it isn't; then it reads transport and calibration every 2 seconds.
+- 64 connections at once. One more gets `503`.
+- 4 KB for a message you send. A larger one closes the connection.
+- The daemon looks for changes every 50 ms, and at once when you play, pause, stop or seek. A test makes sure that
+  `transport` comes within 100 ms of `POST /transport/play`. That was measured on one computer, with an output that
+  makes no sound.

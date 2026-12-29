@@ -90,60 +90,9 @@ sudo systemctl status audio-ninja-daemon
 sudo journalctl -u audio-ninja-daemon -f
 ```
 
-## API Reference
+## Options
 
-Base URL: `http://127.0.0.1:8080/api/v1`
-
-### Status & Info
-
-- **GET** `/status` - Daemon status and uptime
-- **GET** `/info` - Version and feature list
-
-### Speaker Management
-
-- **GET** `/speakers` - List all discovered speakers
-- **POST** `/speakers/discover` - Deprecated, does nothing: speakers join by themselves (see `/sinks`)
-- **GET** `/speakers/:id` - Get single speaker info
-- **DELETE** `/speakers/:id` - Remove speaker
-
-### Layout Configuration
-
-- **GET** `/layout` - Get current speaker layout
-- **POST** `/layout` - Set layout from preset or custom positions
-- **GET** `/layouts/presets` - List the preset layouts by group
-  ```json
-  { "preset": "stereo" | "5.1" | "7.1.4" }
-  ```
-
-### Transport Control
-
-- **POST** `/transport/play` - Start playback
-- **POST** `/transport/pause` - Pause playback
-- **POST** `/transport/stop` - Stop playback
-- **GET** `/transport/status` - Current transport state
-
-### Calibration
-
-- **POST** `/calibration/start` - Begin room calibration
-- **GET** `/calibration/status` - Calibration progress
-- **POST** `/calibration/apply` - Apply calibration results
-
-### Statistics
-
-- **GET** `/stats` - System-wide statistics
-- **GET** `/speakers/:id/stats` - Per-speaker stats (latency, jitter, packet loss)
-
-## Configuration
-
-Command-line options:
-
-```
--p, --port <PORT>      HTTP API port [default: 8080, or port under [api]]
--b, --bind <ADDRESS>   Bind address [default: 127.0.0.1, or bind under [api]]
-    --require-token-for-loopback
-                       Ask for the API token from this computer too
--v, --verbose          Enable verbose logging
-```
+`audio-ninja-daemon --help`, or the [settings page](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/).
 
 ## Security
 
@@ -165,9 +114,14 @@ only on a trusted network. See
 
 ### Adding New Endpoints
 
-1. Define handler in `src/api.rs`
-2. Add route in `src/main.rs`
-3. Update engine state in `src/engine.rs` if needed
+1. Define the handler in `src/api.rs`, or in the module of its feature
+2. Add the route in `src/main.rs`
+3. Describe it in `openapi.yaml`, then run `make ui-types`
+4. Add a heading for it in `docs-site/src/content/docs/api/reference.md`, then run `npm run api-reference` in
+   `docs-site/`
+
+After changing an option, write the settings page again:
+`UPDATE_DOCS=1 cargo test -p audio-ninja-daemon settings_page`.
 
 ### Testing
 

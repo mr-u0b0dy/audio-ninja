@@ -6,6 +6,8 @@ mod bass;
 mod calibrate;
 mod cast;
 mod dlna;
+#[cfg(test)]
+mod docs;
 mod layouts;
 mod library;
 mod mqtt;

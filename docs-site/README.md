@@ -14,7 +14,7 @@ npm ci
 npm run dev       # http://localhost:4321/audio-ninja/, follows your changes
 npm run build     # the site, in dist/; stops on a broken link
 npm run preview   # serves dist/, with search
-npm run lint      # markdownlint, and that the roadmap page matches the plan
+npm run lint      # markdownlint, and that the roadmap and the API reference match their sources
 ```
 
 `npm test` opens the built site in a browser. It checks every page for accessibility problems in both
@@ -77,6 +77,20 @@ where it names the page, and add the address it had (`speakers/dlna/index.html`)
 `src/content/docs/todo/index.md` takes the status of each row from the table in
 `.claude/PRPs/prds/v0.2-platform-roadmap.prd.md`. After changing that table, run `npm run roadmap`. A new item
 needs a row, written for people who don't know the plan.
+
+## Reference pages
+
+Parts of these pages are written by programs, between two comments. Write what comes before and after them by hand,
+and never between them.
+
+| Page | Comes from | Write it again with |
+|---|---|---|
+| `api/reference.md` | `crates/daemon/openapi.yaml` | `npm run api-reference` |
+| `reference/command-line.md` | The commands of `audio-ninja` | `UPDATE_DOCS=1 cargo test -p audio-ninja-cli command_line_page` |
+| `reference/configuration.md` | The options of `audio-ninja-daemon` | `UPDATE_DOCS=1 cargo test -p audio-ninja-daemon settings_page` |
+
+A new endpoint needs a heading in `api/reference.md`: `` ### `GET /status` ``. The lint fails until it has one, and
+`cargo test` fails while the other two differ from the programs. It also reads the example of a setup file.
 
 ## Look
 

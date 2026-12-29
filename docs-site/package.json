@@ -12,8 +12,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "lint": "markdownlint-cli2 && node scripts/roadmap.mjs --check",
+    "lint": "markdownlint-cli2 && node scripts/roadmap.mjs --check && node scripts/api-reference.mjs --check",
     "roadmap": "node scripts/roadmap.mjs",
+    "api-reference": "node scripts/api-reference.mjs",
     "test": "playwright test"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
+    "js-yaml": "^5.6.2",
     "lighthouse": "^13.9.1",
     "markdownlint-cli2": "^0.25.0",
     "smol-toml": "^1.9.1",

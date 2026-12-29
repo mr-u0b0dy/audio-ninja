@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Reference pages made from the program (roadmap H6)**: the list of commands, the options of the daemon, and what each
+  API endpoint takes and answers come from the code, and a check fails when they differ. The pages now have every
+  command, option and endpoint, and say which parts of the terminal screens and the API don't do anything yet.
 - **Documentation by task (roadmap H5)**: the docs site has new sections that follow what you want to do (Get started, Listen,
   Your room, Speakers, Sound, Android app, Home Assistant, Reference, Developers), and a page that says "Planned" for
   every feature on the roadmap that isn't built. The homepage says only what works today and what was tested. New

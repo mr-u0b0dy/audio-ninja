@@ -1,213 +1,37 @@
-# Audio Ninja CLI
+# Audio Ninja command line
 
-Command-line interface for controlling the Audio Ninja daemon.
-
-## Installation
+`audio-ninja` controls the Audio Ninja daemon from a terminal.
 
 ```bash
 cargo install --path crates/cli
-```
-
-Or build from source:
-
-```bash
-cargo build -p audio-ninja-cli --release
-# Binary will be at: target/release/audio-ninja
-```
-
-## Usage
-
-The CLI communicates with the Audio Ninja daemon via its REST API.
-
-### Basic Commands
-
-```bash
-# Show daemon status
 audio-ninja status
-
-# Show daemon information
-audio-ninja info
-
-# Show system statistics
-audio-ninja stats
-```
-
-### Speaker Management
-
-```bash
-# List all speakers
-audio-ninja speaker list
-
-# Show how network speakers join
-audio-ninja speaker discover
-
-# Get information about a specific speaker
-audio-ninja speaker get <UUID>
-
-# Remove a speaker
-audio-ninja speaker remove <UUID>
-
-# Show speaker statistics
-audio-ninja speaker stats <UUID>
-```
-
-### Layout Configuration
-
-```bash
-# Show current layout
-audio-ninja layout get
-
-# Set layout from preset
-audio-ninja layout set stereo
 audio-ninja layout set 5.1
-audio-ninja layout set 7.1
-
-# All presets, by group
-audio-ninja layout presets
-```
-
-### Transport Control
-
-```bash
-# Start playback
+audio-ninja transport load-file /home/you/Music/song.flac
 audio-ninja transport play
-
-# Pause playback
-audio-ninja transport pause
-
-# Stop playback
-audio-ninja transport stop
-
-# Show transport status
-audio-ninja transport status
 ```
 
-### Calibration
+The daemon has to be running: see the [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/).
+For one on another computer, give its address and its
+[API token](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/#remote-access-and-the-api-token):
 
 ```bash
-# Start calibration
-audio-ninja calibration start
-
-# One sweep per speaker instead of three averaged ones
-audio-ninja calibration start --repeats 1
-
-# Show calibration status
-audio-ninja calibration status
-
-# Apply calibration results
-audio-ninja calibration apply
+export AUDIO_NINJA_TOKEN=paste-the-token-here
+audio-ninja --daemon http://192.168.1.20:8080 status
 ```
 
-## Configuration
+The token of the daemon on this computer is read from its file when it asks for one, and never sent to another
+computer.
 
-### Daemon URL
+- **[Every command](https://mr-u0b0dy.github.io/audio-ninja/reference/command-line/)**, or
+  `audio-ninja <command> --help`
+- **[Terminal screens](https://mr-u0b0dy.github.io/audio-ninja/reference/terminal-ui/)**, which `audio-ninja tui` opens
 
-By default, the CLI connects to `http://127.0.0.1:8080`. You can override this:
+Many commands print JSON, always or with `--json`, for scripts:
 
 ```bash
-audio-ninja --daemon http://192.168.1.100:8080 status
+audio-ninja transport status | jq -r .state
+audio-ninja layout list --json | jq -r '.layouts[].name'
 ```
 
-Or set an environment variable:
-
-```bash
-export AUDIO_NINJA_DAEMON=http://192.168.1.100:8080
-audio-ninja status
-```
-
-### API token
-
-A daemon on another computer asks for its API token. Show it on the daemon computer,
-then pass it with `--token` or `AUDIO_NINJA_TOKEN` (the TUI uses it too):
-
-```bash
-audio-ninja token show                 # on the daemon computer
-audio-ninja --daemon http://192.168.1.100:8080 --token <token> status
-export AUDIO_NINJA_TOKEN=<token>
-audio-ninja token rotate               # make a new token; the old one stops working
-```
-
-For a daemon on this computer the CLI needs no token. If that daemon asks for one
-(`--require-token-for-loopback`), the CLI reads it from the daemon's token file by itself.
-It never sends that file's token to another computer.
-
-## Examples
-
-### Complete Workflow
-
-```bash
-# Check daemon status
-audio-ninja status
-
-# List the outputs, network speakers included
-audio-ninja sinks list
-
-# Set stereo layout
-audio-ninja layout set stereo
-
-# Start playback
-audio-ninja transport play
-
-# Check stats
-audio-ninja stats
-```
-
-### Play from your phone
-
-```bash
-audio-ninja receivers enable dlna --name "Living room"   # music apps can find it
-audio-ninja receivers enable airplay                     # AirPlay 1 speaker, unencrypted senders only
-audio-ninja receivers enable snapcast --server 192.168.1.5  # play from a Snapcast server
-audio-ninja receivers enable sendspin                   # Sendspin servers, such as Music Assistant
-audio-ninja receivers pair                              # shows a code to type into the Sendspin server
-audio-ninja receivers only-paired on                    # keep Sendspin servers that are not paired out
-audio-ninja receivers list
-audio-ninja receivers policy keep-playing                # or last-wins (default)
-audio-ninja receivers disable dlna
-```
-
-### Sendspin players
-
-```bash
-audio-ninja sendspin list
-audio-ninja sendspin pair Kitchen                       # asks for the code of the player
-audio-ninja sendspin unpair Kitchen
-```
-
-### Home Assistant
-
-```bash
-audio-ninja mqtt connect homeassistant.local --username audio-ninja   # asks for the password
-audio-ninja mqtt status
-audio-ninja mqtt off                                     # also takes it out of Home Assistant
-```
-
-### Scripting
-
-The CLI outputs JSON for easy parsing:
-
-```bash
-# Get number of online speakers
-audio-ninja stats | jq '.online_speakers'
-
-# List speaker names
-audio-ninja speaker list | jq '.[].name'
-
-# Check if transport is playing
-audio-ninja transport status | jq '.state'
-```
-
-## Help
-
-Use `--help` with any command for more information:
-
-```bash
-audio-ninja --help
-audio-ninja speaker --help
-audio-ninja transport --help
-```
-
-## What comes next
-
-See the [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/). For the terminal interface, see the
-[TUI guide](https://mr-u0b0dy.github.io/audio-ninja/reference/terminal-ui/).
+After changing a command, write its page again: `UPDATE_DOCS=1 cargo test -p audio-ninja-cli command_line_page`.
+A test fails until you do.
