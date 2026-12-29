@@ -1,43 +1,59 @@
 ---
-title: Dynamic Range Control (DRC)
+title: Make quiet parts louder
 ---
 
-DRC narrows the gap between loud and quiet passages. It is useful at night, or
-for film dialogue that is hard to hear under the effects.
+Films have whispers and explosions. At night, or when speech drowns in the effects, *compression* brings the quiet parts
+up and leaves the loud ones where they are.
 
-## How it works
+:::caution[Status: tested in simulation only]
+Checked with test signals, not by ear.
+:::
 
-DRC is a peak compressor. Every channel shares one detector, so all channels get
-the same gain and the stereo or surround image does not shift. Above the threshold,
-the level rises by only 1 dB for every *ratio* dB of input. The compressor reacts
-to peaks at once and recovers over the release time.
+## Turn it on
 
-Make-up gain then adds back what the compressor takes off a full-scale peak:
-`−threshold × (1 − 1/ratio)`. A full-scale peak still plays at full scale, and quiet
-passages are lifted by the make-up gain. For example, a 4:1 ratio with a −20 dB
-threshold lifts quiet audio by 15 dB.
+In the app, open **Sound** and choose a listening mode:
 
-## Presets
+- **Night** for low volume: quiet passages come up the most.
+- **Clear dialogue** for speech under loud effects. It works on the whole mix and doesn't pick out the voices.
+- **Movie** for a little of it.
 
-| Preset | Ratio | Threshold | Release | Make-up |
-|---|---|---|---|---|
-| `speech` | 3:1 | −16 dB | 80 ms | +10.7 dB |
-| `music` | 4:1 | −18 dB | 100 ms | +13.5 dB |
-| `cinema` | 2:1 | −14 dB | 150 ms | +7 dB |
-
-## Turning it on
+These modes also set [one loudness](loudness.md) for every title. To choose compression alone, use **Compression** under
+**Loudness**. On the command line:
 
 ```bash
-audio-ninja processing set --drc music
+audio-ninja processing set --drc music      # what Night uses
+audio-ninja processing set --drc speech     # what Clear dialogue uses
+audio-ninja processing set --drc cinema     # what Movie uses
 audio-ninja processing set --drc off
+```
+
+It applies at once, to everything that plays, and is saved.
+
+## The presets
+
+| Preset | Quiet parts come up by | Starts at | Ratio | Lets go in about |
+|---|---|---|---|---|
+| `music` | 13.5 dB | −18 dBFS | 4:1 | 100 ms |
+| `speech` | 10.7 dB | −16 dBFS | 3:1 | 80 ms |
+| `cinema` | 7 dB | −14 dBFS | 2:1 | 150 ms |
+
+## Check it worked
+
+```bash
 audio-ninja processing show
 ```
 
-The setting applies to playback straight away and is saved with the rest of the
-setup. The same settings are at `GET`/`POST /api/v1/processing`. The limiter that
-follows (`--headroom`) still catches anything above its ceiling.
+The line `DRC:` names the preset. Play a quiet scene: it is clearly louder than before. A loud one is about as loud as it
+was.
 
-## See also
+## If something is wrong
 
-- [Loudness Normalization](loudness.md)
-- [Configuration Guide](../reference/configuration.md)
+- **Everything is louder** → that is what it does to all but the loudest parts → turn the volume down, or turn
+  [one loudness](loudness.md) on as well.
+- **The background goes up and down with the voices** → the preset is too strong for this title → take `cinema`.
+- **It sounds flat** → there is less difference between loud and quiet, on purpose → choose the listening mode **Music**,
+  which changes nothing.
+
+## How it works
+
+[What happens to the sound, in order](processing-order.md#compression) says what the numbers mean.
