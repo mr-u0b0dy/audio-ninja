@@ -56,7 +56,7 @@ to the computer or be other devices on your network, and it keeps them in time w
 | [Another computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
 | [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
 | [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
-| [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/guide/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
+| [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
 | [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/speakers/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
 | [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/speakers/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/speakers/dlna/) | A stereo mix of the whole room | Simulated devices |
 
