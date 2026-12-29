@@ -12,7 +12,7 @@
 | UI spec | No word on what isn't built; an old note that the dark colours still had to be checked | A table of what is missing, compared with the code; the contrast rules that the tests hold |
 | App design | - | What is checked, and links to the real pictures of the app |
 | Write documentation | Named one generated list | All five, and that CI doesn't run the examples |
-| Developers | "CI is green on Linux, macOS and Windows" for every change | Only changes to code are tested on all three |
+| Developers | The way of the sound in the wrong order; "CI is green on Linux, macOS and Windows" for every change | The order of the code; only changes to code are tested on all three |
 
 ## Problems found in `release.yml`, for F1
 

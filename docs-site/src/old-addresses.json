@@ -293,23 +293,59 @@
   "guide/live-input.html": {
     "to": "listen/live-input/",
     "headings": {
-      "the-computer-s-own-audio": "what-the-computer-plays"
+      "the-computer-s-own-audio": "listen/computer-sound/",
+      "what-the-computer-plays": "listen/computer-sound/",
+      "play-an-input": "play-it",
+      "linux": "listen/computer-sound/#linux",
+      "windows": "listen/computer-sound/#windows",
+      "macos": "listen/computer-sound/#macos",
+      "latency": "good-to-know",
+      "limits": "good-to-know"
     }
   },
   "guide/live-input/index.html": {
-    "to": "listen/live-input/"
+    "to": "listen/live-input/",
+    "headings": {
+      "what-the-computer-plays": "listen/computer-sound/",
+      "play-an-input": "play-it",
+      "linux": "listen/computer-sound/#linux",
+      "windows": "listen/computer-sound/#windows",
+      "macos": "listen/computer-sound/#macos",
+      "latency": "good-to-know",
+      "limits": "good-to-know"
+    }
   },
   "guide/music-library.html": {
-    "to": "listen/music-library/"
+    "to": "listen/music-library/",
+    "headings": {
+      "add-your-music-folders": "add-a-folder",
+      "browse-and-play": "play-from-it",
+      "send-a-file-to-the-daemon": "listen/send-files/",
+      "who-can-upload": "listen/send-files/#who-can-send-files",
+      "where-uploads-go-and-for-how-long": "listen/send-files/#where-uploads-go-and-for-how-long"
+    }
   },
   "guide/music-library/index.html": {
-    "to": "listen/music-library/"
+    "to": "listen/music-library/",
+    "headings": {
+      "add-your-music-folders": "add-a-folder",
+      "browse-and-play": "play-from-it",
+      "send-a-file-to-the-daemon": "listen/send-files/",
+      "who-can-upload": "listen/send-files/#who-can-send-files",
+      "where-uploads-go-and-for-how-long": "listen/send-files/#where-uploads-go-and-for-how-long"
+    }
   },
   "guide/music-servers.html": {
-    "to": "listen/music-servers/"
+    "to": "listen/music-servers/",
+    "headings": {
+      "what-both-do": "good-to-know"
+    }
   },
   "guide/music-servers/index.html": {
-    "to": "listen/music-servers/"
+    "to": "listen/music-servers/",
+    "headings": {
+      "what-both-do": "good-to-know"
+    }
   },
   "guide/network-speakers.html": {
     "to": "speakers/network-speakers/",
@@ -388,10 +424,16 @@
     }
   },
   "guide/streams-and-queue.html": {
-    "to": "listen/streams-and-queue/"
+    "to": "listen/streams-and-queue/",
+    "headings": {
+      "the-play-queue": "listen/queue/"
+    }
   },
   "guide/streams-and-queue/index.html": {
-    "to": "listen/streams-and-queue/"
+    "to": "listen/streams-and-queue/",
+    "headings": {
+      "the-play-queue": "listen/queue/"
+    }
   },
   "guide/tui.html": {
     "to": "reference/terminal-ui/",
@@ -464,10 +506,18 @@
     "to": "speakers/"
   },
   "processing/iamf.html": {
-    "to": "processing/iamf/"
+    "to": "processing/iamf/",
+    "headings": {
+      "playing-iamf-files": "play-a-file",
+      "build-requirements": "for-developers"
+    }
   },
   "processing/iamf_decoder.html": {
-    "to": "processing/iamf/"
+    "to": "processing/iamf/",
+    "headings": {
+      "playing-iamf-files": "play-a-file",
+      "build-requirements": "for-developers"
+    }
   },
   "processing/index.html": {
     "to": "sound/"

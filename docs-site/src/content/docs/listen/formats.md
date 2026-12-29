@@ -1,44 +1,48 @@
 ---
-title: Audio Codecs
+title: Audio formats
 ---
 
-What Audio Ninja can play today, and what is planned.
+The files and streams that Audio Ninja plays.
 
-| Codec | Container | Status |
-|-------|-----------|--------|
-| PCM (integer and float) | WAV | Plays |
-| FLAC | FLAC | Plays |
-| MP3 | MP3 | Plays |
-| AAC-LC | MP4 (`.m4a`), ADTS (`.aac`) | Plays (HE-AAC / AAC+ not supported) |
-| Vorbis | Ogg | Plays |
-| Opus (mono, stereo, up to 7.1) | Ogg | Plays |
-| ALAC | MP4 (`.m4a`) | Plays |
-| IAMF (Opus, FLAC, LPCM inside) | `.iamf`, MP4 | Rendered for your speakers ([details](../processing/iamf.md#fitted-to-your-speakers)) |
+:::caution[Status: tested in simulation only]
+A test plays a file of every format whenever the code changes. Nobody has listened to them on real speakers yet.
+:::
 
-Every format but IAMF also plays from an HTTP(S) or Icecast stream; see
-[Internet radio and the play queue](streams-and-queue.md).
+| Format | Usual file names | From a file | From a web address |
+|---|---|---|---|
+| WAV, integer or floating point | `.wav` | Yes | Yes |
+| FLAC | `.flac` | Yes | Yes |
+| MP3 | `.mp3` | Yes | Yes |
+| AAC-LC | `.m4a`, `.mp4`, `.aac` | Yes | Yes. `.m4a` and `.mp4` only [with the index first](#m4a-and-mp4-from-a-web-address) |
+| Apple Lossless (ALAC) | `.m4a` | Yes | Only with the index first |
+| Ogg Vorbis | `.ogg`, `.oga` | Yes | Yes |
+| Opus, mono to 7.1 | `.opus`, `.ogg` | Yes | Yes |
+| [IAMF](../processing/iamf.md) with Opus, FLAC or LPCM inside | `.iamf`, `.mp4` | Yes | No |
 
-Everything but IAMF is decoded in pure Rust: symphonia (MPL-2.0) for everything but
-Opus, and `opus-pure` (BSD-3-Clause) for Opus. AAC comes from symphonia's own AAC-LC
-decoder; the Fraunhofer FDK AAC library is not used.
+Audio Ninja goes by what is in the file, not by its name. A surround file plays each channel
+[where it belongs](../room/any-mix.md).
 
-## Play a file
+## What doesn't play
+
+- **HE-AAC**, also called AAC+ or `aacp`, which many radio stations use. It is refused, or plays without its high
+  frequencies.
+- **IAMF with AAC inside.** It is refused with an error that says so.
+- **Playlist files** such as `.m3u` and `.pls`.
+- **Dolby and DTS formats.** [Legal](../legal.md) says why.
+
+A file that can't be played is refused with an error when you load it.
+
+## M4A and MP4 from a web address
+
+These files have an index. Many have it at the end, and then they can't play while they are still arriving: loading one
+fails with "missing moov atom". Play such a file from disk or [send it](send-files.md), or move its index to the start:
 
 ```bash
-audio-ninja transport load-file /path/to/audio.flac
-audio-ninja transport play
+ffmpeg -i song.m4a -c copy -movflags +faststart song-web.m4a
 ```
 
-The path is read by the daemon, so it must exist on the daemon's computer. A file in a
-format that isn't supported is refused with an error.
+## What decodes them
 
-The daemon tells files apart by their contents, not their names: an IAMF stream or an
-MP4 file with an IAMF track is played as IAMF whatever its extension.
-
-## See Also
-
-- [Internet radio and the play queue](streams-and-queue.md)
-- [IAMF](../processing/iamf.md)
-- [Loudness Normalization](../sound/loudness.md)
-- [Calibration Guide](../room/calibration.md)
-- [Configuration Guide](../reference/configuration.md)
+[Symphonia](https://github.com/pdeljanov/Symphonia) (MPL-2.0) decodes everything but Opus and IAMF. Opus is decoded by
+`opus-pure` (BSD-3-Clause), and IAMF by [AOM's libiamf](../processing/iamf.md). For AAC that is Symphonia's own AAC-LC
+decoder; the Fraunhofer FDK AAC library isn't used.
