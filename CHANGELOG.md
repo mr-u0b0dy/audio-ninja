@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Reference pages made from the program (roadmap H6)**: the list of commands, the options of the daemon, and what each
   API endpoint takes and answers come from the code, and a check fails when they differ. The pages now have every
   command, option and endpoint, and say which parts of the terminal screens and the API don't do anything yet.
+- **Developers pages rewritten (roadmap H6)**: the release process says what the workflow does for the five systems, where
+  the version is written, and what will probably fail the first time. The made-up release schedule, support policy and
+  hand-built archives are gone. The UI spec lists what of the design isn't built yet, and the style guide says which
+  lists are made by a program.
 - **Listen pages rewritten (roadmap H6)**: the pages about files, music folders, radio, phones, music servers, inputs and
   IAMF start with what was tested, give the steps in the app and commands that were run, and say what to do when something
   goes wrong. Sending files, the play queue and the computer's own sound have pages of their own. Corrected: how to

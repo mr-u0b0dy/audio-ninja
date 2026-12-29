@@ -1,15 +1,15 @@
 ---
-title: "UI spec v0.2: Daylight plan"
+title: "UI spec: the Daylight plan"
 ---
 
-This is the design of the Audio Ninja app (direction A, approved December 24, 2026), on the desktop, in
-the browser and on Android. The [roadmap](../todo/index.md) says what is built.
+This is the design of the app, approved on December 24, 2026: in the browser, in the desktop window and later on
+Android. It is the target, and most of it is built. [What isn't built yet](#what-isnt-built-yet) lists the rest.
 
-**Mockups:** static HTML copies of every approved screen are in
-`docs-site/public/design/mockups/` (on the docs site:
-[/design/mockups/](../../../../public/design/mockups/index.html)). They are references for layout, copy and
-states. They use inline styles: do not copy that markup into the product. Build from the tokens
-and rules on this page.
+**[Mockups](../../../../public/design/mockups/index.html)** show every approved screen. Use them for layout, words and
+states. They have inline styles, so don't copy their markup: build from the tokens and rules on this page. The files are
+in `docs-site/public/design/mockups/`, and the names in brackets below, such as `room.html`, are theirs.
+
+A code such as L9 is a task on the [roadmap](../todo/index.md).
 
 ## Idea
 
@@ -38,7 +38,8 @@ plain lists, plain controls, no cards with shadows.
 
 ## Tokens
 
-Define these as CSS custom properties in one tokens file; components never use raw hex.
+They are CSS custom properties in one file, `crates/gui/ui/src/styles/tokens.css`. Components never use a colour's value.
+A test reads this table and compares the two.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -55,15 +56,15 @@ Define these as CSS custom properties in one tokens file; components never use r
 | `--warn-bg` | `#FBF0DC` | `#3A2E17` | Rows that need attention |
 | `--error` | `#B3261E` | `#FF8A80` | Problems, battery at 20 % or less |
 
-The dark values of `--ok`, `--warn-bg` and `--error` were not drawn on the canvas; check their
-contrast when building. All text/background pairs must reach WCAG AA (4.5:1 body, 3:1 large text
-and UI marks); check both themes in CI.
+Every pair of text and background reaches WCAG AA in both themes: 4.5:1 for text, 3:1 for large text and marks. A test
+checks each pair that the app uses (`crates/gui/ui/src/theme/usage.ts`). `--lfe` is only for marks: put the word beside
+it in `--ink`. Text on a `--live` button is `--ground`, never white.
 
 **Theme:** follows the system by default; Settings offers Light, Dark, System. Now playing also
 works dark at night (mockup `now-playing-dark.html`).
 
 **Type:** Schibsted Grotesk (SIL OFL), bundled with the app, never loaded from Google Fonts at
-runtime (the mockups do; the product must not). Weights 400, 600, 800. Scale: 13 / 15 / 17 / 20 /
+runtime (the mockups do; the app must not). Weights 400, 600, 800. Scale: 13 / 15 / 17 / 20 /
 28 / 40 px; body 15 px desktop, 16 px phone. Tabular numbers for times, levels and percentages.
 
 **Space and shape:** 4 px base (4, 8, 12, 16, 24, 32, 48). Radius 4 px for rows and inputs, 8 px
@@ -135,3 +136,20 @@ The keyboard reaches everything in visual order; a visible 2 px `--live` focus r
 control has a label; colour is never the only signal (battery shows a percent, zones are dashed,
 status has words); touch targets at least 44 px on phone; live updates announced politely (now
 playing changes, "Patio battery low"), never on every level change.
+
+## What isn't built yet
+
+Compared with the app's code on December 29, 2026.
+
+| View or part | Missing |
+|---|---|
+| Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
+| Sources | Spotify (D5) |
+| Room | Auto-place (L8). Phones as headphone listeners (K4) |
+| Sound | Measured head shapes for headphones (I1), noise compensation (N1), anti-noise (N4) |
+| Calibrate | A phone as the microphone (L7) |
+| Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |
+| Settings | Home Assistant, updates, and the list of licences |
+| First run | Calibration as a last step: it ends with playing something |
+| Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |
+| Android | The whole Android app (K1 to K5). On a phone, the app runs in the browser |

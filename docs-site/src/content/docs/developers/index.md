@@ -9,7 +9,7 @@ telling us what happens.
 - **[Write documentation](writing-docs.md)**: the style guide for these pages, with templates.
 - **[Roadmap](../todo/index.md)**: what is planned. The full task cards are in the
   [plan](../../../../../.claude/PRPs/prds/v0.2-platform-roadmap.prd.md).
-- **[UI spec](../design/ui-spec.md)**: how the app looks and behaves.
+- **[App design](../design/index.md)**: how the app looks and behaves, and how that is checked.
 - **[Release process](releasing.md)**: how a version would be published. There hasn't been one yet.
 
 ## How the code is laid out
@@ -32,10 +32,13 @@ Sound takes this way through the daemon:
 ```text
 a file, a stream, an input or a receiver
   → decoded to channels
+  → compression, loudness
   → placed on the speakers of your layout
-  → volume, loudness, dynamic range, bass management, room correction
+  → limiter, volume, bass management, the correction of each speaker
   → each output, all following one clock
 ```
+
+[What happens to the sound, in order](../sound/processing-order.md) has every step.
 
 ## How work is planned
 
@@ -43,7 +46,8 @@ Every planned feature is a task card in the plan, with an id such as `C7`. Codin
 at a time. The rules they follow count for everyone:
 
 - One card, one pull request, on a branch such as `feat/C7-le-audio`.
-- A pull request merges only when CI is green on Linux, macOS and Windows and the branch is up to date.
+- A pull request merges only when CI is green and the branch is up to date. A change to the code is tested on Linux, macOS
+  and Windows.
 - The documentation, the changelog and the card's status change in the same pull request.
 - Nothing claims to work on hardware that nobody has measured. It says "tested in simulation only" instead.
 - No GPL code, copied or linked. Every new dependency's licence is checked.

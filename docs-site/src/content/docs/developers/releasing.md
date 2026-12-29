@@ -1,208 +1,103 @@
 ---
-title: Release Process
+title: Release process
 ---
 
-This document describes the release process for Audio Ninja.
+How a version of Audio Ninja would be published: a tag starts a workflow that builds the programs and puts them on a
+GitHub release page.
 
-## Release Workflow
+:::caution[Status: never run]
+There has been no release and no tag yet, so nobody has seen this workflow finish. Read
+[what will probably go wrong](#what-will-probably-go-wrong) first. Packages such as `.deb`, Homebrew and an installer for
+Windows are planned: tasks F1 to F4 on the [roadmap](../todo/index.md).
+:::
 
-```mermaid
-flowchart TD
-    A["Update Version<br/>in Cargo.toml"] --> B["Update CHANGELOG.md<br/>with new features/fixes"]
-    B --> C["Commit & Create Git Tag<br/>git tag v0.2.0"]
-    C --> D["Push to GitHub<br/>including tag"]
-    D --> E{GitHub Actions<br/>Triggered}
-    E -->|Builds Binaries| F["Linux x86_64<br/>Build"]
-    E -->|Builds Binaries| G["Linux ARM64<br/>Build"]
-    F --> H["Create Release<br/>with Assets"]
-    G --> H
-    H --> I["Upload SHA256<br/>Checksums"]
-    I --> J["Publish Release<br/>on GitHub"]
-    J --> K["Announce:<br/>Discussions, Social"]
-```
+## What you need
 
-## Version Numbering
+- The right to push tags to the repository. Pushing one publishes: there is no draft and no question in between.
+- A green `main`. To also build the release programs on Linux, macOS and Windows, open **CI** under **Actions** and use
+  **Run workflow**. That publishes nothing.
 
-Audio Ninja follows [Semantic Versioning](https://semver.org/):
+## 1. Set the version
 
-- **Major (X.0.0)**: Breaking API changes
-- **Minor (0.X.0)**: New features, backward compatible
-- **Patch (0.0.X)**: Bug fixes, backward compatible
+Audio Ninja uses [semantic versioning](https://semver.org/). The version is written in five places, and nothing checks
+that they agree:
 
-## Automated Release Process
+| File | What shows it |
+|---|---|
+| `Cargo.toml`, under `[workspace.package]` | The daemon, the API, the app, the command line |
+| `crates/core/Cargo.toml` | What network speakers tell the daemon, and what DLNA players see |
+| `crates/gui/tauri.conf.json` | The installers of the desktop window |
+| `crates/gui/ui/package.json` | Nothing yet |
+| `crates/daemon/openapi.yaml`, under `info` | The description of the API |
 
-Releases are automated via GitHub Actions. To create a new release:
+`Cargo.lock` isn't in the repository, so there is nothing to commit for it. It also means that the workflow takes the
+newest allowed version of every library on the day it runs.
 
-### 1. Update Version Numbers
+## 2. Close the changelog
 
-Update version in workspace `Cargo.toml`:
+In `CHANGELOG.md`, give the entries under **Unreleased** a heading of their own with the version and the date, such as
+`## [0.2.0] - 2027-01-15`, and leave an empty **Unreleased** above it. Send both changes as a pull request like any other
+and merge it.
 
-```bash
-# Edit Cargo.toml
-[workspace.package]
-version = "0.2.0"  # Update this line
-```
+## 3. Push the tag
 
-### 2. Update CHANGELOG
-
-Document changes in `CHANGELOG.md`:
-
-```markdown
-## [0.2.0] - 2025-01-15
-
-### Added
-- Feature X
-- Feature Y
-
-### Fixed
-- Bug Z
-```
-
-### 3. Commit and Tag
+The tag is a `v` and the version: `v0.2.0`. Put it on the merged commit of `main`:
 
 ```bash
-git add Cargo.toml Cargo.lock CHANGELOG.md
-git commit -m "chore: bump version to 0.2.0"
-git tag v0.2.0
-git push origin main
+git switch main
+git pull
+git tag -a v0.2.0 -m "Release v0.2.0"
 git push origin v0.2.0
 ```
 
-### 4. Automated Build
+`make tag` asks for the version and makes the same tag, without pushing it.
 
-The release workflow will automatically:
+## 4. Check the release
 
-1. Create a GitHub release
-2. Build binaries for:
-   - `x86_64-unknown-linux-gnu` (Intel/AMD Linux)
-   - `aarch64-unknown-linux-gnu` (ARM64 Linux)
-3. Upload assets:
-   - `audio-ninja-daemon-linux-{arch}`
-   - `audio-ninja-cli-linux-{arch}`
-   - Tarballs with both binaries
-   - SHA256 checksums
+`.github/workflows/release.yml` starts by itself. It checks the licences, builds for each system below, and adds the
+files to the release page as each build finishes.
 
-### 5. Release Notes
+| System | Name in the files | All three programs in one file |
+|---|---|---|
+| Linux, Intel and AMD | `linux-x86_64` | `audio-ninja-linux-x86_64.tar.gz` |
+| Linux, ARM 64-bit | `linux-aarch64` | `audio-ninja-linux-aarch64.tar.gz` |
+| macOS, Intel | `macos-x86_64` | `audio-ninja-macos-x86_64.tar.gz` |
+| macOS, Apple silicon | `macos-aarch64` | `audio-ninja-macos-aarch64.tar.gz` |
+| Windows, Intel and AMD | `windows-x86_64` | `audio-ninja-windows-x86_64.zip` |
 
-Edit the GitHub release to add:
+For each system the page should then have:
 
-- High-level summary
-- Breaking changes (if any)
-- Migration guide (if needed)
-- Known issues
+- the packed file, which also holds `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`
+- the daemon, with the app inside, such as `audio-ninja-daemon-audio-ninja-linux-x86_64`
+- the command line, such as `audio-ninja-cli-audio-ninja-linux-x86_64`
+- the network speaker program, such as `audio-ninja-speaker-audio-ninja-linux-x86_64`
 
-## Manual Release (Local Build)
+On Windows the single programs end in `.exe`. When every build has passed, `checksums.txt` and the three licence files
+join them. The desktop window isn't built, and nothing is signed.
 
-If you need to build binaries locally:
+Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody. The
+programs keep their long names after unpacking.
 
-### Prerequisites
+## 5. Write the notes
 
-```bash
-# Install cross-compilation tools
-sudo apt-get install gcc-aarch64-linux-gnu
+The workflow leaves the text of the release empty. Edit the release on GitHub: what is new, what stops working the old
+way, and what was only tested in simulation. The changelog has the facts.
 
-# Add Rust targets
-rustup target add x86_64-unknown-linux-gnu
-rustup target add aarch64-unknown-linux-gnu
-```
+## What will probably go wrong
 
-### Build Commands
+Found by reading the workflow and trying parts of it, not by running it:
 
-```bash
-# x86_64 Linux
-cargo build --release --target x86_64-unknown-linux-gnu -p audio-ninja-daemon
-cargo build --release --target x86_64-unknown-linux-gnu -p audio-ninja-cli
+- **Linux ARM 64-bit doesn't build.** The workflow builds it on an Intel computer, but has no ARM version of the ALSA
+  and OpenSSL libraries and doesn't say which linker to use. Trying the same build stops at
+  `pkg-config has not been configured to support cross-compilation`.
+- **Then `checksums.txt` is missing too**, because that step waits for all five builds to pass.
+- **The macOS builds install packages that they don't need** (`gtk4`, `libsoup`, `webkit2gtk`). If Homebrew can't
+  install one of them, both builds stop there. The tests on macOS install none of them and pass.
+- **Run workflow on a branch goes wrong**: the workflow takes the version from the tag, and a branch has none. Use it
+  only with a tag chosen, to repeat a release.
 
-# ARM64 Linux
-cargo build --release --target aarch64-unknown-linux-gnu -p audio-ninja-daemon
-cargo build --release --target aarch64-unknown-linux-gnu -p audio-ninja-cli
-```
+## Build it on your computer
 
-### Create Release Archive
-
-```bash
-VERSION="0.2.0"
-for TARGET in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-  cd target/$TARGET/release
-  tar -czf audio-ninja-$TARGET-$VERSION.tar.gz \
-    audio-ninja-daemon \
-    audio-ninja
-  sha256sum audio-ninja-$TARGET-$VERSION.tar.gz >> checksums.txt
-  cd -
-done
-```
-
-## Pre-release Checklist
-
-Before creating a release, ensure:
-
-- [ ] All tests pass: `cargo test --workspace`
-- [ ] No clippy warnings: `cargo clippy --workspace -- -D warnings`
-- [ ] Code is formatted: `cargo fmt --all -- --check`
-- [ ] Benchmarks build: `cargo bench --no-run`
-- [ ] Documentation builds: `cargo doc --workspace --no-deps`
-- [ ] CHANGELOG is updated
-- [ ] Version numbers are consistent across workspace
-- [ ] README reflects current features
-- [ ] Examples work: `cargo run --example binaural_rendering`
-
-## Post-release Tasks
-
-After release:
-
-1. Announce on:
-   - GitHub Discussions
-   - Project website/blog
-   - Social media channels
-
-2. Update documentation sites
-
-3. Monitor for issues in the new release
-
-## Hotfix Process
-
-For urgent bug fixes:
-
-1. Create a hotfix branch from the release tag:
-
-   ```bash
-   git checkout -b hotfix/0.2.1 v0.2.0
-   ```
-
-2. Make the fix and test thoroughly
-
-3. Update version to next patch (0.2.1)
-
-4. Commit, tag, and push:
-
-   ```bash
-   git commit -m "fix: critical bug in transport"
-   git tag v0.2.1
-   git push origin hotfix/0.2.1
-   git push origin v0.2.1
-   ```
-
-5. Merge back to main:
-
-   ```bash
-   git checkout main
-   git merge hotfix/0.2.1
-   git push origin main
-   ```
-
-## Release Schedule
-
-- **Major releases**: As needed for breaking changes
-- **Minor releases**: Every 1-2 months with new features
-- **Patch releases**: As needed for critical bugs
-
-## Support Policy
-
-- **Latest major version**: Full support
-- **Previous major version**: Security fixes only for 6 months
-- **Older versions**: No support (upgrade recommended)
-
-## See Also
-
-- [CHANGELOG](../../../../../CHANGELOG.md) - Project version history and changes
-- [Calibration](../room/calibration.md) - Room calibration versioning
+`make release` builds the app, all programs and the desktop window for your own system, in `target/release/`. It needs
+what [Install](../get-started/install.md) lists. `make licences` checks the licences and
+writes the list of them.

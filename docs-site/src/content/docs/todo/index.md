@@ -109,7 +109,8 @@ These need people with the equipment. If you have some, please
 | Licences of everything inside checked, and a [Legal page](../legal.md) | Done | A6 |
 | README and this page rewritten | Done | H1 |
 | Documentation site in the app's look, sorted by what you want to do | Done | H4, H5 |
-| Every page of the documentation checked and rewritten | In progress | H2, H6 |
+| Every page of the documentation checked and rewritten | Done | H6 |
+| The machine-readable description of the API checked, and a last look at all pages before a release | Planned | H2 |
 | Documentation written along with each new feature | Ongoing | H3 |
 | One look for the logo, the site and the stores | Planned | M1 |
 

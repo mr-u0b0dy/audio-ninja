@@ -48,8 +48,19 @@ does two, make it two pages and link them.
 | Reference | "What exactly is…?" Complete, dry, in the order of the thing it describes | The thing: "Command line" | [`_template-reference.md`](_template-reference.md) |
 | Explanation | "How does it work, and why?" No steps | The question: "How speakers stay in time" | [`_template-explanation.md`](_template-explanation.md) |
 
-Generate reference from its source where you can, so that it can't be wrong: the list of
-[preset layouts](../room/preset-layouts.mdx) comes from `layouts.toml` when the site is built.
+Generate reference from its source where you can, so that it can't be wrong. A list that is written by a program has a
+check that fails when it is out of date, or is made when the site is built:
+
+| Page | Comes from | How it is kept true |
+|---|---|---|
+| [Preset layouts](../room/preset-layouts.mdx) | `layouts.toml` | Made with every build of the site |
+| [API reference](../api/reference.md) | `crates/daemon/openapi.yaml` | `npm run api-reference` writes it, `npm run lint` checks it |
+| [Command line](../reference/command-line.md) | The commands of `audio-ninja` | A Rust test writes and checks it |
+| [Settings](../reference/configuration.md) | The options of `audio-ninja-daemon` | A Rust test writes and checks it |
+| [Roadmap](../todo/index.md), the statuses | The table in the plan | `npm run roadmap` writes them, `npm run lint` checks them |
+
+[`docs-site/README.md`](../../../../README.md) has the commands. Never write inside a generated part: what the source
+doesn't say goes before or after it.
 
 ## Where a page goes
 
@@ -63,6 +74,7 @@ A page's folder is its section, and the sections follow what people want to do.
 | Speakers | `speakers/` | Everything that sound can go to |
 | Sound | `sound/` | Processing, headphones, noise |
 | Android app | `android/` | The Android app |
+| Home Assistant | `home-assistant.md`, `home-assistant/` | Audio Ninja in Home Assistant |
 | Reference | `reference/`, `api/` | Complete lists |
 | Developers | `developers/`, `design/` | Working on Audio Ninja |
 
@@ -101,6 +113,8 @@ of the "Planned" table. When you move or remove a page, keep its old address wor
 - **Run every command you write**, on a daemon that makes no sound: `audio-ninja-daemon --output null --no-config`. Copy
   its real answer, and shorten it only with `…`.
 - **A command must work when it is pasted.** Leave out the `$` in front, and put output in a block of its own.
+- **CI doesn't run the examples.** The one it reads is the setup file under [Settings](../reference/configuration.md). When
+  you change a command, look for it in these pages.
 - Use the same example names everywhere: a daemon at `192.168.1.20`, and the speakers `FL`, `FR`, `SL` and `SR`.
 - Give a code block its language: `bash`, `json`, `toml`, `text`.
 

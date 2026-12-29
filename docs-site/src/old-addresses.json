@@ -109,11 +109,12 @@
   "api/release.html": {
     "to": "developers/releasing/",
     "headings": {
-      "_1-update-version-numbers": "1-update-version-numbers",
-      "_2-update-changelog": "2-update-changelog",
-      "_3-commit-and-tag": "3-commit-and-tag",
-      "_4-automated-build": "4-automated-build",
-      "_5-release-notes": "5-release-notes"
+      "_1-update-version-numbers": "1-set-the-version",
+      "_2-update-changelog": "2-close-the-changelog",
+      "_3-commit-and-tag": "3-push-the-tag",
+      "_4-automated-build": "4-check-the-release",
+      "_5-release-notes": "5-write-the-notes",
+      "manual-release-local-build": "build-it-on-your-computer"
     }
   },
   "api/release/index.html": {
