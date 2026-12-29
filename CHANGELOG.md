@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in one place. Corrected: how to get surround from one output on Linux, how older Snapcast clients take the address, that
   channels count from 0 on the command line and from 1 in the app, how to give the daemon the clock ports for AES67, and
   where to put the computer's address in a stream's link.
+- **"Your room" pages rewritten (roadmap H6)**: each page now does one thing, with steps for the app first, how to check that
+  it worked, and what to do when it didn't. How the bass, the calibration and the layout file work have pages of their own.
+  Corrected: how preset names count speakers, what `layout set` does to the wiring, which field of a layout file wins, and
+  that the calibration tone ignores the volume.
 - **Documentation by task (roadmap H5)**: the docs site has new sections that follow what you want to do (Get started, Listen,
   Your room, Speakers, Sound, Android app, Home Assistant, Reference, Developers), and a page that says "Planned" for
   every feature on the roadmap that isn't built. The homepage says only what works today and what was tested. New
