@@ -1,139 +1,146 @@
 ---
-title: Play from your phone (DLNA and AirPlay)
+title: Play from your phone
 ---
 
-Music apps and computers can play to Audio Ninja like to any other speaker on the network,
-and the music plays on your whole layout. Audio Ninja is then a **receiver**. This page is
-about the two for phones and computers. For Music Assistant and Snapcast, see
-[Play from Music Assistant or Snapcast](music-servers.md). Spotify Connect is planned.
+Pick Audio Ninja in a music app on your phone, like any other speaker on your network, and the music plays on your
+whole layout. This works with apps that play to **DLNA** devices, on Android and iPhone. Linux computers can also send
+their sound over **AirPlay 1**.
 
-| Receiver | For |
-|----------|-----|
-| `dlna` | Music apps that play to DLNA/UPnP devices, on Android and iPhone |
-| `airplay` | Programs that send unencrypted AirPlay 1, such as PipeWire and PulseAudio on Linux. **iPhones, iPads and Macs may not work**: see [Which AirPlay senders work](#which-airplay-senders-work) |
-
-This is the other direction from [DLNA and Sonos speakers](../speakers/dlna.md), where Audio Ninja sends
-sound to those devices.
-
-:::tip[Tested in simulation / loopback only]
-DLNA is tested with simulated apps, and with the DLNA library that Home Assistant uses on a
-virtual network. AirPlay is tested with a simulated sender, and with PulseAudio 16.1 and
-PipeWire 1.0.5 on a virtual network. Neither has been tried with a real phone yet.
+:::caution[Status: tested in simulation only]
+DLNA was tested with simulated apps and with the DLNA library that Home Assistant uses. AirPlay was tested with a
+simulated sender, and with PulseAudio 16.1 and PipeWire 1.0.5 on a virtual network. Nobody has tried a real phone yet.
 :::
+
+For Music Assistant and Snapcast, see [Play from Music Assistant or Snapcast](music-servers.md). To send sound the other
+way, from Audio Ninja *to* DLNA and Sonos speakers, see [DLNA and Sonos speakers](../speakers/dlna.md).
+
+## What you need
+
+- The daemon [running](../get-started/quick-start.md), on the same network as the phone
+- An app that plays to DLNA or UPnP devices, for example BubbleUPnP on Android. **iPhones, iPads and Macs can't be
+  counted on over AirPlay**: see [Which AirPlay senders work](#which-airplay-senders-work)
+- A network you trust. While this is on, [any device on it](#who-can-use-it) can play here
 
 ## Turn it on
 
-Receivers are off until you turn them on, in the app under **Sources → Phones and apps** or with:
+In the app, open **Sources → Phones and apps** and turn on **DLNA / UPnP**. The name that phones show is "Audio Ninja".
+To change it, open **Settings → Play from a phone → Name and port**.
+
+Or on the command line:
 
 ```bash
 audio-ninja receivers enable dlna --name "Living room"
 ```
 
-Or turn it on in the app, under [**Settings → Play from a phone**](../get-started/the-app.md#settings).
+Then open the music app on your phone, choose "Living room" as the player, and play something. For AirPlay, turn on
+**AirPlay 1**, or `airplay` on the command line, and choose the speaker where your computer lists its sound outputs.
 
-Then open an app that can play to DLNA devices (BubbleUPnP on Android, for example), choose
-"Living room" and play something. For AirPlay, turn on `airplay` the same way, and choose the
-speaker where your computer lists its sound outputs. `audio-ninja receivers list` shows who is
-sending:
+It stays on after a restart, until you turn it off with the same switch or with `audio-ninja receivers disable dlna`.
+
+## Check it worked
+
+The switch in **Sources** says who is playing. On the command line:
+
+```bash
+audio-ninja receivers list
+```
 
 ```text
 receiver   name                       port  state
 dlna       Living room               49210  playing
 airplay    Audio Ninja               49220  off
+…
 
 Playing from 192.168.1.9: Song title
 
 When a sender starts while something plays: it takes over (last-wins)
 ```
 
-Turn it off with `audio-ninja receivers disable dlna` (or `airplay`). The setting, the name and the port are
-saved, so it comes back on after a restart.
-
 ## Who can use it
 
-Neither receiver has a password: while one is on, **any device on your local network can play
-to it**, pause and stop what it plays, and change the volume. So turn it on only on a network
-you trust. AirPlay audio is not encrypted on the way either.
+Neither has a password. While one is on, **any device on your local network can play to it**, pause and stop what it
+plays, and change the volume. AirPlay sound isn't encrypted on the way either.
 
-- Each listens on ports of its own (49210 for DLNA, 49220 for AirPlay). The control API is not
-  on those ports: it stays on this computer, or behind its token, as you set it up
-  (see [Remote access](../reference/configuration.md#remote-access-and-the-api-token)).
-- Only addresses on a local network (private and link-local ones) are answered, and web pages
-  are refused.
-- An app cannot use DLNA to read files or services on the daemon's computer: only `http` and
-  `https` addresses play, and those that lead back into the computer are refused. AirPlay
-  fetches nothing.
-- The volume never goes above full (0 dB).
+- **The rest of Audio Ninja stays closed.** Each has a port of its own, and the app and the API aren't on it. They stay
+  behind [the code](../reference/configuration.md#remote-access-and-the-api-token).
+- **Only devices with a local address are answered.** A phone that comes in over a VPN may have another kind of
+  address, and is then refused. So are web pages.
+- **An app can't use it to look into the daemon's computer.** Only `http` and `https` addresses play, and none that lead
+  back into that computer.
+- **The volume never goes above full** (0 dB).
 
-If you use a firewall on the daemon's computer, allow these from your local network:
+If the daemon's computer has a firewall, let these in from your local network:
 
 | Receiver | TCP | UDP |
-|----------|-----|-----|
+|---|---|---|
 | DLNA | 49210 | 1900 |
-| AirPlay | 49220 | 49220 to 49222, and 5353 (mDNS) |
+| AirPlay | 49220 | 49220 to 49222, and 5353 |
 
 ## When something is already playing
 
-By default the **last sender wins**: a phone that starts playing takes over from a file, the
-play queue, the radio or another phone. To keep what is playing instead:
+By default, **the last one to start wins**: a phone that starts to play takes over from a file, the queue, the radio or
+another phone. To let what plays go on instead, choose **What plays goes on** in **Settings → Play from a phone**, or:
 
 ```bash
 audio-ninja receivers policy keep-playing
+audio-ninja receivers policy last-wins      # back to the default
 ```
 
-An app is then refused until what plays is paused, stopped or over. The sender that is
-playing can still change its own track. `last-wins` goes back.
+A new phone is then refused until what plays is paused, stopped or over. The one that plays can still change its own
+track.
 
-Anything you play on Audio Ninja itself takes over from the phone in both cases. A DLNA app
-shows that it stopped. An AirPlay sender is not told: pause and play it there to take over
-again.
+Anything you play in Audio Ninja itself takes over from the phone either way. A DLNA app shows that it was stopped. An
+AirPlay sender isn't told: pause there and play again to take over once more.
 
 ## What works with DLNA
 
-- **Play, pause, stop, volume and mute**, from the app or from Audio Ninja; each shows what
-  the other did.
-- **Formats**: MP3, FLAC, WAV, AAC-LC, Ogg Vorbis and Opus, the ones that
-  [play as streams](streams-and-queue.md). ALAC and AAC in `.m4a` files play only when the
-  file's index is at its start.
-- **Seek**: Audio Ninja fetches the track again and skips to the place, so a jump far into a
-  long track takes a moment. Radio stations can't seek.
-- **The volume is Audio Ninja's own volume**, for everything it plays. It is saved.
+- **Play, pause, stop, volume and mute**, in the app or in Audio Ninja. Each shows what the other did. The volume is
+  Audio Ninja's own, for everything it plays, and is saved.
+- **Formats**: MP3, FLAC, WAV, AAC-LC, Ogg Vorbis and Opus, and Apple Lossless and AAC in `.m4a` files that have their
+  [index at the start](formats.md#m4a-and-mp4-from-a-web-address).
+- **Jumping to another place in a track**: Audio Ninja fetches the track again up to there, so a jump far into a long
+  one takes a moment. Radio can't do it.
+- **Covers**: from the address that the app gives, or else the picture in the file. Audio Ninja fetches it only from the
+  app's own device, the server that the music comes from, or the internet.
 
-Not there yet: gapless playback (`SetNextAVTransportURI`), raw `audio/L16`, playlists as a
-single address, and videos or pictures.
-
-**Covers**: when the app says where the cover is, Audio Ninja fetches it from the app's own device,
-from the server the music comes from, or from the internet. It asks no other device on your network
-for one. Without an address, the cover in the file itself is shown, if it has one.
+Not there yet: playing one track into the next without a gap, playlists as a single address, uncompressed `audio/L16`,
+and videos or pictures.
 
 ## Which AirPlay senders work
 
-The receiver speaks AirPlay 1 (also called RAOP or AirTunes), **unencrypted**. It is written
-from public descriptions of the protocol.
+Audio Ninja understands AirPlay 1, also called RAOP or AirTunes, and only **without encryption**.
 
-- **Work** (tried on a virtual network): **PipeWire** and **PulseAudio** on Linux, with their
-  AirPlay discovery module (`module-raop-discover`) turned on. Other programs that send
-  unencrypted AirPlay 1 should work too, but have not been tried.
-- **iPhone, iPad and Mac: don't count on it.** Apple's devices ask an AirPlay 1 speaker to
-  prove that it is licensed, or encrypt the audio for it, with a secret key that Apple puts in
-  licensed speakers. Audio Ninja does not have that key and does not copy it. They may show the
-  speaker and then fail to play. This has not been tried with real devices. When a sender gives
-  up for this reason, `audio-ninja receivers list` says so.
-- **Not possible**: senders and apps that only use AirPlay 2. They don't show the speaker at
-  all. AirPlay 2 is not planned.
+| Sender | Does it work? |
+|---|---|
+| PipeWire and PulseAudio on Linux, with their module `module-raop-discover` turned on | Yes, on a virtual network |
+| Other programs that send unencrypted AirPlay 1 | They should. Nobody has tried |
+| iPhone, iPad and Mac | Don't count on it. Nobody has tried |
+| Anything that only speaks AirPlay 2 | No. It doesn't show the speaker, and AirPlay 2 isn't planned |
 
-From an iPhone, a music app that plays to DLNA devices is the way that needs no key.
+Apple's devices ask an AirPlay 1 speaker to prove that it is licensed, or encrypt the sound for it, with a secret key
+that only licensed speakers have. Audio Ninja doesn't have that key and doesn't copy it. They may show the speaker and
+then fail to play. `audio-ninja receivers list` says so when a sender gives up for this reason. On an iPhone, use a
+music app that plays to DLNA devices.
 
-What works once a sender plays: pause, skip and seek from the sender, its volume and mute, and
-title, artist, album, cover and length when it sends them. Lost packets are asked for again. The
-volume is Audio Ninja's own, as with DLNA.
+What works once a sender plays:
 
-- Pausing on Audio Ninja does not pause the sender: what it sends meanwhile is skipped.
-- The sender plays about 1.5 to 2 seconds ahead and says when each sound is to be heard. Audio
-  Ninja keeps to that for a sound card on the daemon's computer. Outputs that add a delay of
-  their own (network speakers, stereo zones) are heard that much later, so the picture of a
-  video on the sender can be early.
-- Stereo or mono, 16-bit PCM or Apple Lossless.
+- **Pause, skip and seek** from the sender, and its volume and mute.
+- **Title, artist, album, cover and length**, if it sends them.
+- **Stereo or mono** sound, 16-bit, uncompressed or as Apple Lossless.
+
+Pausing in Audio Ninja doesn't pause the sender: what it sends meanwhile is skipped. The sound of a video on the sender
+can be late: outputs that add a delay of their own, such as network speakers and stereo zones, play that much later
+than the sender expects.
+
+## If something is wrong
+
+- **The app doesn't list Audio Ninja** → the phone is on another network, such as a guest Wi-Fi, or a firewall is in the
+  way → join the same network, and open the ports above.
+- **The switch says "Couldn't start"** → another program uses the port → choose another one under **Name and port**.
+- **"mDNS is turned off (--no-mdns)"** → AirPlay senders can't find the speaker when the daemon was started with that
+  option → start it without.
+- **The app says it plays, but nothing is heard** → the track is in a format that doesn't play, or on a server that the
+  daemon's computer can't reach → try an MP3 file that is on the phone.
 
 ## In the setup file
 
@@ -145,14 +152,13 @@ policy = "last_wins"        # or "keep_playing"
 enabled = true
 name = "Living room"        # default: Audio Ninja
 port = 49210
-identity = "119da4f2-d32d-46d7-b87a-1654e88e3f2d"   # made once; apps know it by this
 # bind = "192.168.1.20"     # listen on one address instead of all
 
 [receivers.airplay]         # the same settings
 enabled = true
-port = 49220                # audio, control and timing use UDP 49220 to 49222
+port = 49220                # and UDP 49220 to 49222
 ```
 
-With `--no-mdns`, AirPlay senders can't find the receiver by themselves.
+The daemon adds an `identity` to each, by which apps know it again. Leave it as it is.
 
 The API is in the [reference](../api/reference.md#receivers).

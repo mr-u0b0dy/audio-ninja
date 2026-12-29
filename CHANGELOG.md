@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Listen pages rewritten (roadmap H6)**: the pages about files, music folders, radio, phones, music servers, inputs and
+  IAMF start with what was tested, give the steps in the app and commands that were run, and say what to do when something
+  goes wrong. Sending files, the play queue and the computer's own sound have pages of their own. Corrected: how to
+  name an input, which `.m4a` files play from a web address, and what the queue does at an item that can't be played.
 - **Documentation by task (roadmap H5)**: the docs site has new sections that follow what you want to do (Get started, Listen,
   Your room, Speakers, Sound, Android app, Home Assistant, Reference, Developers), and a page that says "Planned" for
   every feature on the roadmap that isn't built. The homepage says only what works today and what was tested. New
