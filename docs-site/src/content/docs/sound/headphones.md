@@ -24,8 +24,8 @@ audio-ninja processing set --binaural false   # back to the speakers
 
 ## Headphones while the room plays
 
-To leave the room alone, start a [network speaker](../speakers/network-speakers.md) that asks
-for a headphone mix, on any computer with headphones:
+To leave the room alone, start a network speaker that asks for a headphone mix, on any computer with headphones. The
+daemon has to accept [network speakers](../speakers/network-speakers.md), which is off unless you turn it on.
 
 ```bash
 audio-ninja-speaker --id my-headphones --mode binaural

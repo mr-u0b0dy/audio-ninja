@@ -5,6 +5,10 @@ title: How the headphone sound is made
 Each channel plays from a speaker that isn't there, and Audio Ninja calculates what each of your ears would hear of
 it. It uses a formula for a head shaped like a ball, not a measurement of real ears.
 
+:::caution[Status: tested in simulation only]
+Tests check the numbers below. Nobody has judged the sound by ear yet.
+:::
+
 ## Two clues to where a sound is
 
 - **Time.** A sound from the left reaches the right ear later. For a speaker 30° to one side it is 0.26 ms, and at
