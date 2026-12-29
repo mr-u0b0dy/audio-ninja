@@ -10,5 +10,4 @@ Calibration already measures when the sound of each speaker arrives. The plan is
 fill them in on the room plan, and ask you before anything is saved. The direction of a speaker could be
 estimated from a second microphone position.
 
-**Until then**: measure by hand, and drag the speakers to their places in the
-[layout editor](../get-started/the-app.md#the-layout-editor).
+**Until then**: measure by hand, and [drag the speakers to their places](saved-layouts.md#move-the-speakers).
