@@ -2,7 +2,7 @@
 
 - **Plan**: [A6-licence-audit.plan.md](../plans/completed/A6-licence-audit.plan.md)
 - **Branch**: `feat/A6-licence-audit`
-- **Status**: done, except the origin of two images, which only the maintainer knows
+- **Status**: done
 
 ## Done when
 
@@ -73,8 +73,8 @@ tables, and signs of keys. That finds what leaves traces. It can't prove that no
 
 ## For the maintainer
 
-1. **Logo and banner**: neither the history nor the files say who or what made them. Say how each was made, and with
-   which tool or stock art if any, before packages or a store listing use them. The app icons are made from the logo.
+1. **Logo and banner**: answered on 2026-12-29, both were made with an AI image tool (`assets/README.md`). Which
+   tool isn't recorded; its terms decide how the images may be used. The app icons are made from the logo.
 2. **GitHub topics**: remove `atmos` and `dolby-atmos` from the repository.
 
 ## Not settled
