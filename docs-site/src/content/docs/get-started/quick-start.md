@@ -54,6 +54,12 @@ change the tone.
 If a tone comes from the wrong speaker, choose where it should play in the list beside its name. If there is no list,
 swap the cables, or change the channel later in **Room**. Then press **Continue**.
 
+:::note[5.1 on Linux: expect to swap]
+Linux can have the channels in another order than Audio Ninja. With a virtual 5.1 output, **Centre** came out of the left
+surround and **Subwoofer** out of the right one, and the other way round. Two swaps put it right: let **Centre** play on
+channel 5, and **Subwoofer** on channel 6.
+:::
+
 ## 3. Play something
 
 1. Press **Open Sources**.

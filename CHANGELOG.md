@@ -23,6 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because the app may offer 5.1, and to turn the volume down before the first file. New pages: control Audio Ninja from
   a phone or another computer, set it up from the command line, Home Assistant's one media player, and its entities and
   MQTT topics. The page about the app is a reference for every screen, the Sendspin players in Settings included.
+- **Speakers pages checked against the code (roadmap H6)**: every page of the Speakers section is rewritten, one task per
+  page, and its commands were run. New pages: what a stereo zone plays, how to measure sync, and the network protocols
+  in one place. Corrected: how to get surround from one output on Linux, how older Snapcast clients take the address, that
+  channels count from 0 on the command line and from 1 in the app, how to give the daemon the clock ports for AES67, and
+  where to put the computer's address in a stream's link.
+- **"Sound" pages rewritten (roadmap H6)**: how to make titles equally loud, bring quiet parts up and listen on headphones,
+  each with the steps, a check and what to do when it goes wrong. New: everything that happens to the sound, in order.
+  The three pages that compared VBAP, HOA and HRTF as features are gone: the player uses pairwise panning, and "Use the
+  library" says what else the code has and what is unfinished in it. Known faults are named where they matter.
+- **"Your room" pages rewritten (roadmap H6)**: each page now does one thing, with steps for the app first, how to check that
+  it worked, and what to do when it didn't. How the bass, the calibration and the layout file work have pages of their own.
+  Corrected: how preset names count speakers, what `layout set` does to the wiring, which field of a layout file wins, and
+  that the calibration tone ignores the volume.
 - **Documentation by task (roadmap H5)**: the docs site has new sections that follow what you want to do (Get started, Listen,
   Your room, Speakers, Sound, Android app, Home Assistant, Reference, Developers), and a page that says "Planned" for
   every feature on the roadmap that isn't built. The homepage says only what works today and what was tested. New
@@ -30,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates. The list of preset layouts is made from the file the daemon reads. Three pages are gone because they
   described things that don't exist: firmware updates, "Daemon workflow" (options, zones and metrics that the daemon
   never had) and "API usage examples" (calls that it doesn't answer). Old addresses lead to the new pages.
+- **Listen pages rewritten (roadmap H6)**: the pages about files, music folders, radio, phones, music servers, inputs and
+  IAMF start with what was tested, give the steps in the app and commands that were run, and say what to do when something
+  goes wrong. Sending files, the play queue and the computer's own sound have pages of their own. Corrected: how to
+  name an input, which `.m4a` files play from a web address, and what the queue does at an item that can't be played.
 - **README and roadmap that match the code (roadmap H1)**: the README says what works today, how each kind of
   speaker was tested, what Audio Ninja doesn't do, and how to build it. Gone are a setup script that doesn't
   exist and an old number of tests. The roadmap page is rewritten in plain words and takes the status of

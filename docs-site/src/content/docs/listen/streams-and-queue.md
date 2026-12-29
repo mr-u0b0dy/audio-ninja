@@ -1,23 +1,29 @@
 ---
-title: Internet radio and the play queue
+title: Play internet radio
 ---
 
-Audio Ninja can play internet radio and audio files over HTTP, and play a list of files
-and streams one after another. Both go through the same rendering, processing and
-outputs as a local file.
+Play a radio station, or an audio file from a web address, on all your speakers.
 
-:::caution[Experimental]
-Streams and the queue are tested against a local test server with Icecast-style
-streams, in simulation only. Please report stations that don't play.
+:::caution[Status: tested in simulation only]
+Tested with a test station on the same computer, which was cut off and came back. No real station has been tried. If one
+doesn't play, please tell us.
 :::
+
+## What you need
+
+- The daemon [running](../get-started/quick-start.md), on a computer that can reach the station: the daemon fetches the
+  stream, not your phone or browser
+- The address of the station's stream. It often ends in `.mp3`, `.aac` or `/stream`, and the station's website or a
+  station directory usually has it
+
+If all you find is a playlist file (`.m3u` or `.pls`), open it in a text editor: the address is inside.
 
 ## Play a radio station
 
-In the app, paste the station's stream address under **Sources → Internet radio**, click
-**Add**, then **Play**. The app keeps your stations on the device you added them on.
+In the app, open **Sources → Internet radio**, paste the address and click **Add**, then **Play**. The station's name
+shows once it has played. The app keeps the list on the device you added it on.
 
-Through the API, give the daemon the station's stream address (the one a player such as VLC would open,
-often ending in `.mp3`, `.aac` or `/stream`):
+Or through the API:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/transport/load-url \
@@ -26,101 +32,60 @@ curl -X POST http://localhost:8080/api/v1/transport/load-url \
 curl -X POST http://localhost:8080/api/v1/transport/play
 ```
 
-The daemon fetches the stream itself, so the address must work from the daemon's
-computer. Playlist files (`.m3u`, `.pls`) are not read yet: open them in a text editor
-and use the address inside.
+The first call answers when enough of the stream has arrived to play it, or says why it can't. There is no command for
+it in `audio-ninja` yet.
 
-Loading a stream replaces the file or live input that was loaded, and loading a file
-replaces the stream.
+## Check it worked
+
+**Now playing** shows the station's name or, if the station sends them, the artist and title of what is on. Radio has no
+ covers.
 
 ### What you see while it plays
 
-`GET /api/v1/transport/playback-status` (and the `transport` live event) has a `stream`
-section:
+`GET /api/v1/transport/playback-status` has a `stream` section that says how the connection is doing:
 
 | Field | Meaning |
-|-------|---------|
+|---|---|
 | `state` | `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed` |
 | `station` | The station's name, if it sends one |
-| `title` | What's playing now, if the station sends it (ICY metadata, usually "Artist - Title") |
-| `buffered_ms`, `buffer_ms` | Audio waiting to play, and how much is buffered before playing |
-| `reconnects`, `underruns` | Times the connection was made again, and times the buffer ran dry |
-| `last_error` | Why the connection last dropped |
-
-The app, the TUI and [`GET /now-playing`](../api/reference.md#now-playing) split a title of the form
-"Artist - Title" in two. Stations have no cover: what some send as an address for one is not
-fetched. An Ogg or FLAC station's tags, and the tags and cover of a file played by its address, are
-read when the stream connects.
-
-### Buffer and reconnects
-
-Playback starts once two seconds of audio have arrived. If the network can't keep up and
-the buffer runs dry, playback pauses until it has two seconds again. Choose another
-length with `buffer_ms` (200 to 30000) when loading: more rides out a poor connection,
-less starts sooner.
-
-When the connection drops, or the station stops sending, Audio Ninja connects again
-after half a second, then waits longer each time (up to 8 s), and gives up after five
-attempts in a row. A station that doesn't answer when you load it is reported after one
-retry (within about 15 s), so a wrong address doesn't leave you waiting.
-
-A stream can't be paused for long: the station keeps sending, and after the buffer is full
-it may drop the connection, which then reconnects and carries on from what the station
-sends now. A stream can't seek.
+| `title` | What is on now, if the station says, usually as "Artist - Title" |
+| `buffered_ms`, `buffer_ms` | Sound waiting to be played, and how much is collected before it starts |
+| `reconnects`, `underruns` | How often it connected again, and how often it ran out of sound |
+| `last_error` | Why the connection was lost last |
 
 ## Formats
 
-These play from files and from streams:
+MP3, AAC-LC, Ogg Vorbis, Opus, FLAC and WAV. **AAC+ doesn't play properly**: it is refused, or plays without its high
+frequencies. If a station offers both, take the MP3 stream. [Audio formats](formats.md) has the details, also for files.
 
-| Format | Usually |
-|--------|---------|
-| MP3 | `.mp3`, most radio |
-| AAC-LC | `.m4a`, `.aac`, radio sent as AAC |
-| Ogg Vorbis | `.ogg` |
-| Opus | `.opus` (mono, stereo, and up to 7.1) |
-| FLAC | `.flac` |
-| ALAC (Apple Lossless) | `.m4a` |
-| WAV | `.wav` |
+## Buffer and reconnects
 
-AAC is AAC-LC only: streams sent as HE-AAC (often labelled `aacp`) are not supported
-yet: they are refused, or play without their high frequencies. If a station offers both MP3
-and AAC+, use the MP3 one.
+Two seconds of sound are collected before it starts, and again whenever it runs out. With a poor connection, collect
+more: add `buffer_ms` when you load the stream, from 200 to 30000.
+
+```bash
+curl -X POST http://localhost:8080/api/v1/transport/load-url \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://radio.example/stream.mp3", "buffer_ms": 10000}'
+```
+
+When the connection is lost, or nothing arrives for 15 seconds, Audio Ninja connects again after half a second. It
+waits longer after each failure, up to 8 seconds, and gives up after five failed tries in a row. When you load an
+address that doesn't work, it tries only once more, so that you don't wait long.
+
+You can pause, but not for long: many stations drop a listener who stops taking their stream. It then goes on with what
+is on air. You can't go back or forward.
 
 ## The play queue
 
-The queue holds files and stream addresses. When something the queue started ends, the
-next item loads and plays. The app shows and changes it under
-[Sources](../get-started/the-app.md#sources).
+Stations can be in the [play queue](queue.md) too, next to files.
 
-```bash
-# Add a file and a station
-curl -X POST http://localhost:8080/api/v1/queue -H 'Content-Type: application/json' \
-  -d '{"file": "/home/me/music/one.flac"}'
-curl -X POST http://localhost:8080/api/v1/queue -H 'Content-Type: application/json' \
-  -d '{"url": "https://radio.example/stream.mp3", "title": "Morning radio"}'
+## If something is wrong
 
-# Play from the top, skip, go back
-curl -X POST http://localhost:8080/api/v1/queue/play
-curl -X POST http://localhost:8080/api/v1/queue/next
-curl -X POST http://localhost:8080/api/v1/queue/previous
-```
-
-- A radio station never ends on its own, so the queue stays on it until you skip.
-- A file loaded with `load-file`, or a stream loaded with `load-url`, is not part of the
-  queue: when it ends, nothing else starts.
-- Removing the item that is playing lets it play on, and the queue doesn't move on from
-  it.
-- The queue is kept in the setup file, so it is still there after a restart. It doesn't
-  start playing by itself.
-
-See the [API reference](../api/reference.md#play-queue) for moving and removing items.
-
-To queue music by folder, with its tags, or a file from another device, see [Music library
-and uploads](music-library.md).
-
-## See also
-
-- [Music library and uploads](music-library.md)
-- [Live input](live-input.md)
-- [Configuration](../reference/configuration.md)
-- [Live events](../api/events.md)
+- **"no suitable format reader found"** → the address leads to a web page or a playlist, not to the stream → look for
+  the address inside it.
+- **"missing moov atom"** → it is an `.m4a` file that can't be played while it arrives →
+  [move its index](formats.md#m4a-and-mp4-from-a-web-address).
+- **"the server did not answer"**, or "the server answered 404 Not Found" → the address is wrong or the station is off
+  → try it in another player on the daemon's computer.
+- **Very old SHOUTcast servers** (version 1) don't work, because they don't answer as web servers do.

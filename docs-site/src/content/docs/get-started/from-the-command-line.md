@@ -46,6 +46,11 @@ These commands were run with a virtual sound output, not with real speakers. Tur
    audio-ninja layout set stereo
    ```
 
+   On Linux, an output with more than two speakers also needs
+   [its channels wired](../speakers/wired.md#if-you-want-to-choose-the-channels). The app does that by itself in its
+   first setup. Check each one with a tone: Linux may have them in
+   [another order](quick-start.md#hear-each-speaker).
+
 3. Hear each speaker. The tone plays on this one only, until you play it on another. Only your amplifier changes how loud
    it is:
 
@@ -59,7 +64,7 @@ These commands were run with a virtual sound output, not with real speakers. Tur
    audio-ninja routing tone-off
    ```
 
-4. Play a file, quietly at first: −20 dB, where 0 is full. Give the path of one of yours:
+4. Play a file, quietly at first: −20 dB, where 0 is full. Give the full path of one of yours:
 
    ```bash
    audio-ninja volume -20

@@ -1,133 +1,96 @@
 ---
-title: Music library and uploads
+title: Play your music folders
 ---
 
-Browse the music that is on the daemon's computer from anywhere, play a track or a whole
-folder, and send it a file from another computer, a phone or a web page.
+Browse the music on the computer that runs Audio Ninja from any device, and play a track or a whole folder.
 
-:::caution[Experimental]
-The library is tested in simulation only. The app browses, plays and queues it and sends
-files, under [Sources](../get-started/the-app.md#sources). Its folders and the upload limits are in
-[Settings](../get-started/the-app.md#settings). The commands below and the
-[API](../api/reference.md#music-library) do the same.
+:::caution[Status: tested in simulation only]
+Tested with a small folder of test files and an output that makes no sound. Nobody has tried it with thousands of files
+or a network drive.
 :::
 
-## Add your music folders
+## What you need
+
+- The daemon [running](../get-started/quick-start.md)
+- Music in a folder on the daemon's computer, or on a drive connected to it, in
+  [a format that plays](formats.md)
+
+For music on another computer or your phone, [send the files](send-files.md) instead.
+
+## Add a folder
+
+In the app, open **Settings → Music library**, type the folder and press **Add folder**. Or on the command line:
 
 ```bash
 audio-ninja library add ~/Music
-audio-ninja library add /mnt/nas/albums --name "NAS"
 audio-ninja library folders
 ```
 
-The folders are on the daemon's computer. If the daemon runs on another one, give the full
-path as it is there. `library folders` lists each folder with its id, which starts the path
-of everything in it, and `library remove <id>` takes a folder out again. Its files stay
-where they are.
+If the daemon runs on another computer, give the full path as it is there. The answer shows the folder's id, here
+`music`, which starts the path of everything in it:
 
-Audio Ninja only reads these folders. It never changes, moves or deletes anything in them. It
-refuses a whole drive, and a folder inside or around one that is already in the library.
+```text
+Added "Music" (music)
+See it with `audio-ninja library list music`
+```
 
-## Browse and play
+Audio Ninja only reads these folders. It never changes, moves or deletes anything in them. It refuses a whole drive,
+and a folder that is inside one you have already added, or around it.
+
+## Play from it
+
+In the app, open **Sources → Music library** and open the folder. Click a track to play it now, or **+** to put it at
+the end of the queue. **Play all** plays the folder with everything in it. On the command line:
 
 ```bash
 audio-ninja library list                       # your folders
-audio-ninja library list music                 # what is in one
-audio-ninja library queue "music/An Album"     # add the album to the queue
+audio-ninja library list "music/An Album"      # what is in one
+audio-ninja library queue "music/An Album"     # add all of it to the queue
 audio-ninja library queue "music/An Album/01 Song.flac" --play
 ```
 
-Queueing a folder adds every track in it and in the folders inside it, in name order (2
-comes before 10), up to 1000 at a time. The [play queue](streams-and-queue.md#the-play-queue)
-does the rest.
+A folder's own tracks come first, then those of the folders inside it, in name order: 2 comes before 10. The
+[play queue](queue.md) plays them one after another.
 
-- **Shown**: `.wav`, `.flac`, `.mp3`, `.m4a`, `.mp4`, `.aac`, `.ogg`, `.oga`, `.opus` and
-  `.iamf` files, and the folders they are in.
-- **Not shown**: hidden files and folders (names that start with a dot), other file types,
-  names that are not valid text, and links that lead out of the folder.
-- **Tags**: title, artist, album and track number come from the file; without a title, the
-  file's name is used. IAMF files have no tags yet. The daemon reads tags in the background
-  when it starts, and reads a folder's new files when you open it.
+## What you see
 
-- **Covers**: the picture in the file shows while the track plays, if it is a JPEG, PNG or WebP of at
-  most 8 MB and 5000 pixels a side. Pictures next to the file, such as `cover.jpg`, are not used.
+- **Files**: the library shows `.wav`, `.flac`, `.mp3`, `.m4a`, `.mp4`, `.aac`, `.ogg`, `.oga`, `.opus` and `.iamf`
+  files, and the folders they are in. It leaves out hidden files and folders, whose names start with a dot, and links
+  that lead out of the folder.
+- **Titles**: title, artist, album and track number come from the file's tags. Without a title you see the file's name.
+  IAMF files have no tags.
+- **Covers**: the picture inside a FLAC, MP3, M4A or Ogg file shows while it plays. It has to be a JPEG, PNG or WebP
+  of at most 8 MB and 5000 pixels a side. Pictures next to the file, such as `cover.jpg`, aren't used.
 
-A folder on a drive that isn't plugged in shows as not available and comes back with the
-drive.
+New files show as soon as you open their folder.
 
-## Send a file to the daemon
+## If something is wrong
 
-In the app, click **Open file** in **Sources**. From a terminal:
+- **A track says "Can't be opened as audio"** (on the command line, "cannot be played") → the file is damaged, or its
+  name promises another format than it holds → try it in another player.
+- **A folder says "Not available now"** → its drive isn't connected → connect it, and the folder is back.
+- **"more than 1000 tracks" when you queue a folder** → that is the most that can be added at once, and nothing was
+  added → queue the folders inside it one by one.
 
-```bash
-audio-ninja library upload "Low Water.flac" --play
-```
+## Remove a folder
 
-From a web page or any HTTP client, send the file itself as the request's body:
-
-```bash
-curl -X POST "http://192.168.1.10:8080/api/v1/library/upload?name=song.flac" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/octet-stream" \
-  --data-binary @song.flac
-```
-
-The file goes to the uploads folder, which the library shows as **Uploads**. It is kept only
-if it is one of the file types above and really opens as audio; archives such as `.zip` are
-refused, not unpacked. A name that is taken gets a number.
-
-### Who can upload
-
-The same people who can control the daemon: anyone on its own computer, and other devices
-that have the [API token](../reference/configuration.md#remote-access-and-the-api-token), once you turn
-remote access on. Without the token, nobody else can browse or upload.
-
-### Where uploads go, and for how long
-
-| Platform | Uploads folder |
-|---|---|
-| Linux | `~/.local/share/audio-ninja/uploads` (or `$XDG_DATA_HOME/audio-ninja/uploads`) |
-| macOS | `~/Library/Application Support/audio-ninja/uploads` |
-| Windows | `%LOCALAPPDATA%\audio-ninja\uploads` |
-
-With `--config <FILE>` it is a folder called `uploads` next to that file, and with
-`--no-config` there are no uploads.
-
-:::caution[Uploads are not kept for ever]
-An upload is deleted after 30 days, or earlier when the folder would grow past 5 GB: then the
-oldest go first. Files that are in the queue or loaded in the player stay. Keep music you want
-to have for good in a library folder.
-:::
-
-Change the limits with:
+Press **Remove** next to it in **Settings → Music library**, or:
 
 ```bash
-audio-ninja library uploads --keep-days 0        # keep them until there is no room
-audio-ninja library uploads --max-file 200 --max-total 20000   # in MB
-audio-ninja library uploads --accept off         # refuse uploads
-audio-ninja library delete song.flac             # delete one now
+audio-ninja library remove music
 ```
 
-One file can be up to 500 MB unless you change it.
+The files stay where they are.
 
 ## In the setup file
 
-You can also write the library in the [setup file](../reference/configuration.md#the-setup-file) while the
-daemon is stopped. Only `path` is needed for a folder:
+You can also list the folders in the [setup file](../reference/configuration.md) while the daemon is stopped. Only
+`path` is needed:
 
 ```toml
 [[library.folders]]
 path = "/home/me/Music"
-
-[library.uploads]
-keep_days = 0
-dir = "/mnt/big/audio-ninja-uploads"
+name = "Music"
 ```
 
-`dir` moves the uploads folder, and can be set only here. It must be a new or empty folder:
-because the daemon deletes files there, it refuses one that has other files in it.
-
-## See also
-
-- [Internet radio and the play queue](streams-and-queue.md)
-- [Supported formats](formats.md)
-- [Configuration](../reference/configuration.md)
+The API is in the [reference](../api/reference.md#music-library).

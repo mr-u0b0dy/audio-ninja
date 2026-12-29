@@ -124,16 +124,36 @@
     "to": "design/ui-spec/"
   },
   "guide/aes67.html": {
-    "to": "speakers/aes67/"
+    "to": "speakers/aes67/",
+    "headings": {
+      "clock-ptp": "which-clock-is-used",
+      "latency": "set-up-the-receiver",
+      "announcement-sap": "set-up-the-receiver",
+      "route-speakers-to-it": "assign-speakers",
+      "what-is-supported": "if-something-is-wrong"
+    }
   },
   "guide/aes67/index.html": {
-    "to": "speakers/aes67/"
+    "to": "speakers/aes67/",
+    "headings": {
+      "clock-ptp": "which-clock-is-used",
+      "latency": "set-up-the-receiver",
+      "announcement-sap": "set-up-the-receiver",
+      "route-speakers-to-it": "assign-speakers",
+      "what-is-supported": "if-something-is-wrong"
+    }
   },
   "guide/bluetooth.html": {
-    "to": "speakers/bluetooth/"
+    "to": "speakers/bluetooth/",
+    "headings": {
+      "pair-it-first": "make-sure-it-is-recognised"
+    }
   },
   "guide/bluetooth/index.html": {
-    "to": "speakers/bluetooth/"
+    "to": "speakers/bluetooth/",
+    "headings": {
+      "pair-it-first": "make-sure-it-is-recognised"
+    }
   },
   "guide/cli-tui.html": {
     "to": "reference/command-line/",
@@ -154,16 +174,52 @@
     "to": "reference/configuration/"
   },
   "guide/dlna.html": {
-    "to": "speakers/dlna/"
+    "to": "speakers/dlna/",
+    "headings": {
+      "find-renderers": "add-it",
+      "play-your-room-on-one": "add-it",
+      "format": "choose-the-format",
+      "volume": "set-the-volume",
+      "sonos-notes": "if-something-is-wrong",
+      "api": "if-something-is-wrong",
+      "turning-discovery-off": "if-something-is-wrong"
+    }
   },
   "guide/dlna/index.html": {
-    "to": "speakers/dlna/"
+    "to": "speakers/dlna/",
+    "headings": {
+      "find-renderers": "add-it",
+      "play-your-room-on-one": "add-it",
+      "format": "choose-the-format",
+      "volume": "set-the-volume",
+      "sonos-notes": "if-something-is-wrong",
+      "api": "if-something-is-wrong",
+      "turning-discovery-off": "if-something-is-wrong"
+    }
   },
   "guide/google-cast.html": {
-    "to": "speakers/google-cast/"
+    "to": "speakers/google-cast/",
+    "headings": {
+      "find-devices": "add-it",
+      "play-your-room-on-one": "add-it",
+      "when-someone-else-casts-to-it": "when-somebody-else-casts-to-it",
+      "format": "choose-the-format",
+      "volume": "set-the-volume",
+      "api": "security",
+      "turning-discovery-off": "if-something-is-wrong"
+    }
   },
   "guide/google-cast/index.html": {
-    "to": "speakers/google-cast/"
+    "to": "speakers/google-cast/",
+    "headings": {
+      "find-devices": "add-it",
+      "play-your-room-on-one": "add-it",
+      "when-someone-else-casts-to-it": "when-somebody-else-casts-to-it",
+      "format": "choose-the-format",
+      "volume": "set-the-volume",
+      "api": "security",
+      "turning-discovery-off": "if-something-is-wrong"
+    }
   },
   "guide/gui-quick-reference.html": {
     "to": "get-started/the-app/"
@@ -178,10 +234,26 @@
     "to": "home-assistant/"
   },
   "guide/http-stream.html": {
-    "to": "speakers/http-stream/"
+    "to": "speakers/http-stream/",
+    "headings": {
+      "make-a-stream": "1-make-a-stream",
+      "play-your-room-on-it-a-stereo-zone": "2-turn-it-on",
+      "open-the-stream-in-a-player": "3-open-it-in-the-player",
+      "delay": "set-the-delay",
+      "who-can-listen": "3-open-it-in-the-player",
+      "limits": "set-the-delay"
+    }
   },
   "guide/http-stream/index.html": {
-    "to": "speakers/http-stream/"
+    "to": "speakers/http-stream/",
+    "headings": {
+      "make-a-stream": "1-make-a-stream",
+      "play-your-room-on-it-a-stereo-zone": "2-turn-it-on",
+      "open-the-stream-in-a-player": "3-open-it-in-the-player",
+      "delay": "set-the-delay",
+      "who-can-listen": "3-open-it-in-the-player",
+      "limits": "set-the-delay"
+    }
   },
   "guide/index.html": {
     "to": "get-started/",
@@ -224,29 +296,71 @@
   "guide/live-input.html": {
     "to": "listen/live-input/",
     "headings": {
-      "the-computer-s-own-audio": "what-the-computer-plays"
+      "the-computer-s-own-audio": "listen/computer-sound/",
+      "what-the-computer-plays": "listen/computer-sound/",
+      "play-an-input": "play-it",
+      "linux": "listen/computer-sound/#linux",
+      "windows": "listen/computer-sound/#windows",
+      "macos": "listen/computer-sound/#macos",
+      "latency": "good-to-know",
+      "limits": "good-to-know"
     }
   },
   "guide/live-input/index.html": {
-    "to": "listen/live-input/"
+    "to": "listen/live-input/",
+    "headings": {
+      "what-the-computer-plays": "listen/computer-sound/",
+      "play-an-input": "play-it",
+      "linux": "listen/computer-sound/#linux",
+      "windows": "listen/computer-sound/#windows",
+      "macos": "listen/computer-sound/#macos",
+      "latency": "good-to-know",
+      "limits": "good-to-know"
+    }
   },
   "guide/music-library.html": {
-    "to": "listen/music-library/"
+    "to": "listen/music-library/",
+    "headings": {
+      "add-your-music-folders": "add-a-folder",
+      "browse-and-play": "play-from-it",
+      "send-a-file-to-the-daemon": "listen/send-files/",
+      "who-can-upload": "listen/send-files/#who-can-send-files",
+      "where-uploads-go-and-for-how-long": "listen/send-files/#where-uploads-go-and-for-how-long"
+    }
   },
   "guide/music-library/index.html": {
-    "to": "listen/music-library/"
+    "to": "listen/music-library/",
+    "headings": {
+      "add-your-music-folders": "add-a-folder",
+      "browse-and-play": "play-from-it",
+      "send-a-file-to-the-daemon": "listen/send-files/",
+      "who-can-upload": "listen/send-files/#who-can-send-files",
+      "where-uploads-go-and-for-how-long": "listen/send-files/#where-uploads-go-and-for-how-long"
+    }
   },
   "guide/music-servers.html": {
-    "to": "listen/music-servers/"
+    "to": "listen/music-servers/",
+    "headings": {
+      "what-both-do": "good-to-know"
+    }
   },
   "guide/music-servers/index.html": {
-    "to": "listen/music-servers/"
+    "to": "listen/music-servers/",
+    "headings": {
+      "what-both-do": "good-to-know"
+    }
   },
   "guide/network-speakers.html": {
-    "to": "speakers/network-speakers/"
+    "to": "speakers/network-speakers/",
+    "headings": {
+      "limits": "if-something-is-wrong"
+    }
   },
   "guide/network-speakers/index.html": {
-    "to": "speakers/network-speakers/"
+    "to": "speakers/network-speakers/",
+    "headings": {
+      "limits": "if-something-is-wrong"
+    }
   },
   "guide/preset-layouts.html": {
     "to": "room/preset-layouts/"
@@ -285,22 +399,44 @@
     "to": "room/saved-layouts/"
   },
   "guide/sendspin.html": {
-    "to": "speakers/sendspin/"
+    "to": "speakers/sendspin/",
+    "headings": {
+      "route-a-speaker-to-it": "assign-speakers",
+      "what-is-supported": "if-something-is-wrong"
+    }
   },
   "guide/sendspin/index.html": {
-    "to": "speakers/sendspin/"
+    "to": "speakers/sendspin/",
+    "headings": {
+      "route-a-speaker-to-it": "assign-speakers",
+      "what-is-supported": "if-something-is-wrong"
+    }
   },
   "guide/snapcast.html": {
-    "to": "speakers/snapcast/"
+    "to": "speakers/snapcast/",
+    "headings": {
+      "timing-and-sync": "set-the-level-and-the-delay",
+      "limits": "if-something-is-wrong"
+    }
   },
   "guide/snapcast/index.html": {
-    "to": "speakers/snapcast/"
+    "to": "speakers/snapcast/",
+    "headings": {
+      "timing-and-sync": "set-the-level-and-the-delay",
+      "limits": "if-something-is-wrong"
+    }
   },
   "guide/streams-and-queue.html": {
-    "to": "listen/streams-and-queue/"
+    "to": "listen/streams-and-queue/",
+    "headings": {
+      "the-play-queue": "listen/queue/"
+    }
   },
   "guide/streams-and-queue/index.html": {
-    "to": "listen/streams-and-queue/"
+    "to": "listen/streams-and-queue/",
+    "headings": {
+      "the-play-queue": "listen/queue/"
+    }
   },
   "guide/tui.html": {
     "to": "reference/terminal-ui/",
@@ -322,17 +458,32 @@
   "processing/bass_management.html": {
     "to": "room/bass-management/",
     "headings": {
-      "what-isn-t-changed": "what-isnt-changed"
+      "what-you-set": "in-the-app",
+      "loud-bass": "how-it-works",
+      "limits": "how-it-works",
+      "what-isn-t-changed": "how-it-works"
     }
   },
   "processing/bass_management/index.html": {
-    "to": "room/bass-management/"
+    "to": "room/bass-management/",
+    "headings": {
+      "what-you-set": "in-the-app",
+      "what-isnt-changed": "how-it-works",
+      "loud-bass": "how-it-works",
+      "limits": "how-it-works"
+    }
   },
   "processing/calibration.html": {
-    "to": "room/calibration/"
+    "to": "room/calibration/",
+    "headings": {
+      "tips-and-limits": "if-something-is-wrong"
+    }
   },
   "processing/calibration/index.html": {
-    "to": "room/calibration/"
+    "to": "room/calibration/",
+    "headings": {
+      "tips-and-limits": "if-something-is-wrong"
+    }
   },
   "processing/codecs.html": {
     "to": "listen/formats/"
@@ -341,10 +492,18 @@
     "to": "listen/formats/"
   },
   "processing/drc.html": {
-    "to": "sound/drc/"
+    "to": "sound/drc/",
+    "headings": {
+      "presets": "the-presets",
+      "turning-it-on": "turn-it-on"
+    }
   },
   "processing/drc/index.html": {
-    "to": "sound/drc/"
+    "to": "sound/drc/",
+    "headings": {
+      "presets": "the-presets",
+      "turning-it-on": "turn-it-on"
+    }
   },
   "processing/firmware_update.html": {
     "to": "speakers/"
@@ -353,63 +512,180 @@
     "to": "speakers/"
   },
   "processing/iamf.html": {
-    "to": "processing/iamf/"
+    "to": "processing/iamf/",
+    "headings": {
+      "playing-iamf-files": "play-a-file",
+      "build-requirements": "for-developers"
+    }
   },
   "processing/iamf_decoder.html": {
-    "to": "processing/iamf/"
+    "to": "processing/iamf/",
+    "headings": {
+      "playing-iamf-files": "play-a-file",
+      "build-requirements": "for-developers"
+    }
   },
   "processing/index.html": {
     "to": "sound/"
   },
   "processing/loudness.html": {
-    "to": "sound/loudness/"
+    "to": "sound/loudness/",
+    "headings": {
+      "what-is-loudness": "how-it-works",
+      "normalizing-playback": "turn-it-on"
+    }
   },
   "processing/loudness/index.html": {
-    "to": "sound/loudness/"
+    "to": "sound/loudness/",
+    "headings": {
+      "what-is-loudness": "how-it-works",
+      "normalizing-playback": "turn-it-on"
+    }
   },
   "processing/sync.html": {
-    "to": "speakers/sync/"
+    "to": "speakers/sync/",
+    "headings": {
+      "how-playback-is-scheduled": "starting-together",
+      "not-yet": "measuring-sync-with-a-microphone"
+    }
   },
   "processing/sync/index.html": {
-    "to": "speakers/sync/"
+    "to": "speakers/sync/",
+    "headings": {
+      "how-playback-is-scheduled": "starting-together",
+      "not-yet": "measuring-sync-with-a-microphone"
+    }
+  },
+  "sound/comparison/index.html": {
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
+  },
+  "sound/hoa/index.html": {
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
+  },
+  "sound/vbap/index.html": {
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
   },
   "spatial/comparison.html": {
-    "to": "sound/comparison/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
   },
   "spatial/comparison/index.html": {
-    "to": "sound/comparison/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "use-hoa-when": "sounds-that-arent-channels",
+      "use-hrtf-when": "on-headphones",
+      "use-vbap-when": "between-two-speakers"
+    }
   },
   "spatial/hoa.html": {
-    "to": "sound/hoa/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
   },
   "spatial/hoa/index.html": {
-    "to": "sound/hoa/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "ambisonics-hoa",
+      "features": "ambisonics-hoa",
+      "comparison-with-vbap": "ambisonics-hoa",
+      "when-to-use": "ambisonics-hoa"
+    }
   },
   "spatial/hrtf.html": {
-    "to": "sound/headphones/"
+    "to": "sound/headphones/",
+    "headings": {
+      "overview": "headphones-on-the-daemons-computer",
+      "how-it-works": "how-it-works",
+      "limits": "how-it-works",
+      "library-use": "how-it-works"
+    }
   },
   "spatial/hrtf/index.html": {
-    "to": "sound/headphones/"
+    "to": "sound/headphones/",
+    "headings": {
+      "overview": "headphones-on-the-daemons-computer",
+      "how-it-works": "how-it-works",
+      "limits": "how-it-works",
+      "library-use": "how-it-works"
+    }
   },
   "spatial/index.html": {
     "to": "sound/"
   },
   "spatial/overview.html": {
-    "to": "sound/rendering/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "hoa-higher-order-ambisonics": "sounds-that-arent-channels",
+      "hrtf-head-related-transfer-function": "on-headphones",
+      "vbap-vector-based-amplitude-panning": "between-two-speakers"
+    }
   },
   "spatial/overview/index.html": {
-    "to": "sound/rendering/"
+    "to": "sound/rendering/",
+    "headings": {
+      "mixed-mode": "sounds-that-arent-channels",
+      "hoa-higher-order-ambisonics": "sounds-that-arent-channels",
+      "hrtf-head-related-transfer-function": "on-headphones",
+      "vbap-vector-based-amplitude-panning": "between-two-speakers"
+    }
   },
   "spatial/position.html": {
-    "to": "room/any-mix/"
+    "to": "room/any-mix/",
+    "headings": {
+      "limits": "what-it-cant-do"
+    }
   },
   "spatial/position/index.html": {
-    "to": "room/any-mix/"
+    "to": "room/any-mix/",
+    "headings": {
+      "limits": "what-it-cant-do"
+    }
   },
   "spatial/vbap.html": {
-    "to": "sound/vbap/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
   },
   "spatial/vbap/index.html": {
-    "to": "sound/vbap/"
+    "to": "sound/library/",
+    "headings": {
+      "usage": "vbap",
+      "features": "vbap",
+      "standard-layouts": "vbap",
+      "when-to-use": "vbap"
+    }
   }
 }

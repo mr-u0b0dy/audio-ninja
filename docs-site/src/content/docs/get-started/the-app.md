@@ -86,7 +86,7 @@ Whatever you play now goes in after what is playing, so the rest of the queue st
 ### Files from your device
 
 A browser sends them to the daemon's computer, which keeps them for
-[a while](../listen/music-library.md#where-uploads-go-and-for-how-long). You can open another view meanwhile, but closing
+[a while](../listen/send-files.md#where-uploads-go-and-for-how-long). You can open another view meanwhile, but closing
 the page stops them. In the desktop app on the daemon's own computer, files play from where they are, one at a time.
 
 You can also drop files on this view. That adds them to the end of the queue, and doesn't start them. In a desktop app

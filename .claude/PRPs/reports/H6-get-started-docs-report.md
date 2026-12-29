@@ -65,6 +65,10 @@ The headings that other pages and old addresses use still exist, or lead to the 
 
 ## Found, not changed
 
+- **5.1 on Linux comes out of the wrong speakers.** ALSA's 6-channel order is front, rear, centre, LFE, and the daemon
+  sends front, centre, LFE, surround. Recorded from a PulseAudio output with a 5.1 channel map: C played on side left, LFE
+  on side right, SL on the centre, SR on LFE. The first setup makes this wiring by itself. The quick start tells how to
+  swap them
 - The first setup suggests 5.1 on a stereo computer with PulseAudio or PipeWire, because ALSA's `default` device
   reports 32 channels (`suggest` in `crates/gui/ui/src/first-run/choices.ts`)
 - The daemon says "Listening on" before it has the port, so with a port in use the error comes after the good news

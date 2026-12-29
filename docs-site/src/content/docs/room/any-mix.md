@@ -1,78 +1,78 @@
 ---
-title: Any mix on any room
+title: How any mix fits your room
 ---
 
-Audio Ninja places each channel of what you play at the position it was mixed for, whatever
-speakers you have. A 7.1 film plays on a 5.1.2 room, a 22.2 mix on 7.1.4, and stereo on
-anything.
+Audio Ninja plays each channel at the place it was mixed for, whatever speakers you have. A 7.1 film plays on a 5.1.2
+room, a 22.2 mix on 7.1.4, and stereo on anything. There is nothing to set.
+
+:::caution[Status: tested in simulation only]
+Tests check which speaker gets how much of each channel, and that the loudness stays the same. Nobody has judged it by
+ear on real speakers yet.
+:::
 
 ## How a channel finds its speaker
 
-Every channel has a standard position, named by its ITU-R BS.2051 label (`M+030` is front
-left, `U-135` top rear right). For each one, in this order:
+Every channel has a standard position, with a label from ITU-R BS.2051: `M+030` is front left, `U-135` is the rear right
+height speaker. For each channel, the first of these that fits decides:
 
 1. **The speaker with that label** plays it, wherever the speaker really stands.
-2. **A speaker close to that position** plays it alone: within 15° at ear level and 30° for
-   heights, when no other speaker is nearly as close. The main left and right always go to one
-   front speaker on their side, so stereo keeps its width.
-3. **The two speakers around it** share it, with pairwise VBAP: a side channel at 90° between a
-   front speaker at 30° and a surround at 110° plays mostly on the surround.
-4. **The nearer speaker** takes it when the gap is too wide to pan across (over 160°), as with
-   surround channels on a stereo pair.
+2. **A front speaker on the same side** plays front left or front right, so stereo keeps its width.
+3. **A speaker close to that position** plays it alone: within 15° at ear level, or 30° for heights, if no other speaker
+   is nearly as close.
+4. **The two speakers around it** share it. A side channel at 90°, between a front speaker at 30° and a side speaker at
+   110°, plays mostly on the side speaker.
+5. **The nearer speaker** plays it if the two are too far apart to share a sound, more than 160°. This is how the side
+   channels of a film play on a stereo pair. A channel straight behind you goes to both.
 
-A channel from a height layer that your room doesn't have plays at ear level in the same
-direction. A channel straight above is shared by all height speakers. Channels below ear level
-play at ear level unless you have low speakers.
+For the example in 4, the share is worked out with *pairwise panning*, which
+[How sound is placed](../sound/rendering.md) explains.
 
-Panning never changes how loud a channel is: its energy is the same on one speaker as shared
-by five. The one exception is a room with a single speaker, where everything but the centre
-is 3 dB lower, because left and right are mostly the same signal and would add up.
+**Heights and lows**: a height channel plays at ear level in the same direction if your room has no height speakers
+there. A channel straight above you is shared by all height speakers. Low channels play at ear level unless you have low
+speakers.
 
-The limiter runs after the channels are placed, so a loud surround mix folded into two speakers
-does not clip.
+**Loudness**: a channel is as loud on one speaker as shared by five. With a single speaker in the room, everything but the
+centre plays 3 dB lower: left and right are mostly the same signal, and would add up.
+
+The [limiter](../sound/index.md) works after all this, on what each speaker gets. A loud film folded into two speakers
+doesn't clip.
 
 ## What the channels are
 
-| Source | Where the positions come from |
+| What plays | Where the positions come from |
 |---|---|
-| WAV | The channel mask; without a real one, the channel count |
-| FLAC, Vorbis, Opus, ALAC, MP3, AAC | The format's channel order |
-| IAMF | The layout it is rendered to: yours, or the [nearest standard one](../processing/iamf.md#fitted-to-your-speakers) |
-| Radio and other streams | As for the same format in a file |
-| Live inputs | The channel count |
+| WAV | The channel mask in the file. Without a real one, the number of channels |
+| FLAC, Vorbis, Opus, ALAC, MP3, AAC | The channel order of the format |
+| IAMF | The layout it is rendered to: yours, or the [nearest standard one](../processing/iamf.md) |
+| Radio and other streams | As for a file in the same format |
+| Live inputs | The number of channels |
 
-By count, 1 to 8 channels mean mono, stereo, 3.0, quad, 5.0, 5.1, 6.1 and 7.1 in WAVE order
-(7.1 has its backs before its sides), 10 is 5.1.4, 12 is 7.1.4 and 24 is 22.2 in BS.2051 order.
-Other counts have no positions: channel 1 plays on your first speaker, and so on. The load
-response lists the positions as `channel_labels`.
+When only the number is known, 1 to 8 channels mean mono, stereo, 3.0, quad, 5.0, 5.1, 6.1 and 7.1, in the order of WAV
+files. In 7.1, the backs come before the sides. 10 channels are 5.1.4, 12 are 7.1.4, and 24 are 22.2 in the order of
+BS.2051. Any other number has no positions: the first channel plays on your first speaker, and so on.
 
 ## The LFE channel
 
-It goes to the subwoofers, or without one to the large front speakers, 10 dB louder than it is
-recorded. The bass of small speakers can join it there. See
-[Bass management](bass-management.md).
+It goes to the subwoofers, 10 dB louder than it is recorded. Without a subwoofer, large front speakers play it. See
+[Where the bass goes](how-bass-works.md).
 
 ## Stereo in a surround room
 
-Stereo plays on the front pair only, and mono on the centre speaker (or as a phantom centre
-between the front pair). To hear them from every speaker, set the spread:
+Stereo plays on the front pair only. Mono plays on the centre speaker, or on both fronts if there is none. To hear them
+from every speaker, choose **Sound → Spread → Fill the room**, or:
 
 ```bash
 audio-ninja processing set --spread fill
 audio-ninja processing set --spread front   # back to the front speakers
 ```
 
-With `fill`, the left channel plays on every speaker on the left and the right channel on
-every speaker on the right, surrounds 3 dB and heights 6 dB below the fronts, at the same
-total energy as before. Subwoofers stay out of it, and surround content is not changed.
+The left channel then plays on every speaker on the left, and the right channel on every speaker on the right. The side
+and rear speakers play 3 dB below the fronts and the heights 6 dB, and the whole stays as loud as before. Subwoofers
+don't take part, and films in surround don't change.
 
-## Limits
+## What it can't do
 
-- Tested in simulation only: the gains and the rendered energy are checked by tests, not by
-  listening.
-- Speaker distance does not change the panning; delays and trims come from
+- **It goes by angle, not by distance.** That a speaker is nearer or louder than the others is corrected by
   [calibration](calibration.md).
-- [Binaural rendering](../sound/headphones.md) goes by the same positions, but its model has no ears: a
-  height is not heard as above.
-- Stereo zones carry their own fold of the whole layout, with centre, surrounds and heights
-  3 dB down.
+- **On headphones, a height isn't heard as above you**: the [model of the head](../sound/headphones.md) has no ears.
+- **Stereo zones** get the finished room folded into two channels, with the centre, sides and heights 3 dB lower.
