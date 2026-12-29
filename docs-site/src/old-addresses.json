@@ -322,17 +322,32 @@
   "processing/bass_management.html": {
     "to": "room/bass-management/",
     "headings": {
-      "what-isn-t-changed": "what-isnt-changed"
+      "what-you-set": "in-the-app",
+      "loud-bass": "how-it-works",
+      "limits": "how-it-works",
+      "what-isn-t-changed": "how-it-works"
     }
   },
   "processing/bass_management/index.html": {
-    "to": "room/bass-management/"
+    "to": "room/bass-management/",
+    "headings": {
+      "what-you-set": "in-the-app",
+      "what-isnt-changed": "how-it-works",
+      "loud-bass": "how-it-works",
+      "limits": "how-it-works"
+    }
   },
   "processing/calibration.html": {
-    "to": "room/calibration/"
+    "to": "room/calibration/",
+    "headings": {
+      "tips-and-limits": "if-something-is-wrong"
+    }
   },
   "processing/calibration/index.html": {
-    "to": "room/calibration/"
+    "to": "room/calibration/",
+    "headings": {
+      "tips-and-limits": "if-something-is-wrong"
+    }
   },
   "processing/codecs.html": {
     "to": "listen/formats/"
@@ -401,10 +416,16 @@
     "to": "sound/rendering/"
   },
   "spatial/position.html": {
-    "to": "room/any-mix/"
+    "to": "room/any-mix/",
+    "headings": {
+      "limits": "what-it-cant-do"
+    }
   },
   "spatial/position/index.html": {
-    "to": "room/any-mix/"
+    "to": "room/any-mix/",
+    "headings": {
+      "limits": "what-it-cant-do"
+    }
   },
   "spatial/vbap.html": {
     "to": "sound/vbap/"

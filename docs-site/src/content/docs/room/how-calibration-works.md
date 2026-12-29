@@ -1,0 +1,67 @@
+---
+title: How calibration works
+---
+
+Each speaker plays a rising tone, and a microphone at your seat records it. From the recording, Audio Ninja works out when
+the sound arrived, how loud it was, and where the room makes the bass louder. It corrects these by waiting, turning down
+and cutting. It never makes anything louder. [Calibrate your room](calibration.md) has the steps.
+
+:::caution[Status: tested in simulation only]
+The numbers on this page come from the design and from tests with calculated rooms. No real room has been measured yet.
+:::
+
+## What it corrects
+
+- **Timing**: every speaker waits for the one whose sound arrives last, which is usually the farthest. That one gets
+  0 ms.
+- **Level**: every speaker is turned down to the quietest one. Speakers are compared between 500 and 2000 Hz, subwoofers
+  between 40 and 100 Hz.
+- **Peaks**: a room makes some bass notes much louder than others. Peaks of 3 dB or more between 20 and 500 Hz are cut
+  (150 Hz for a subwoofer): at most five for each speaker, and none by more than 12 dB.
+
+Dips are left alone. In a dip, the sound cancels itself out at your seat, and playing louder makes both parts louder: it
+costs power and fills nothing.
+
+The corrections become part of each speaker's wiring, so they apply to everything that plays in the room. Headphones and
+stereo zones don't get them.
+
+## What it plays
+
+1. **Two seconds of quiet**, to hear the noise of the room.
+2. **A tone that rises from 20 Hz to 20 kHz in 3 seconds**, three times, with a second of silence after each for the room
+   to die down.
+3. The same for the next speaker, and so on.
+4. **The first speaker once more.**
+
+Everything is one long recording. Corrections that are already in use are left out while it measures, and so are the
+[crossovers](how-bass-works.md): it hears the bare speakers.
+
+## How it gets from there to numbers
+
+Dividing the recording by the tone that was played gives each speaker's *impulse response*: what a very short click from
+it would sound like at your seat. The highest point is when the sound arrives, to a fraction of a sample. The rest gives
+the level and the peaks.
+
+Nobody knows exactly when the recording began, but that doesn't matter. Each tone starts at a known place in what is
+played, and only the differences between speakers count. The delay of a network speaker is measured along with its
+distance, so it is corrected too.
+
+The clock of a USB microphone runs a little faster or slower than that of the outputs. The repeated tones show by how
+much, and it is taken out. The first speaker plays again at the end to show whether anything moved.
+
+## Noise
+
+- **Averaging three tones** lowers steady noise by 5 dB.
+- **The tones of a speaker are compared with each other**, and one that differs from the others is left out. This needs
+  three tones or more: with two, nothing says which one is right.
+- **A speaker has to stand 15 dB above the noise** at every frequency that the corrections use: up to 2 kHz, or 200 Hz for
+  a subwoofer. The result is then right to about 1.5 dB. If it doesn't, the measurement stops after that speaker.
+
+A louder try goes up by at most 6 dB, never above −3 dBFS, and never so far that the microphone would overload.
+
+## What it can't do
+
+- **One seat only.** It can't average several places, so another seat can sound worse than before.
+- **No curve to aim for.** It cuts peaks down to the speaker's own level and doesn't shape the sound any further.
+- **No crossovers.** You choose which speakers are small, and [the crossover](bass-management.md).
+- **No positions.** It doesn't tell where a speaker stands: that is [planned](measured-positions.md).
