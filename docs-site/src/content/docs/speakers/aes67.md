@@ -1,102 +1,109 @@
 ---
-title: AES67 stream
+title: Add AES67 receivers
 ---
 
-Audio Ninja can send one AES67 stream: up to 8 channels of 24-bit audio that AES67
-receivers (Dante devices in AES67 mode, RAVENNA and Livewire gear, software receivers)
-subscribe to. The stream is one output, `aes67`, and you route speakers of your layout to
-its channels.
+AES67 is how professional audio equipment sends sound over a network. Audio Ninja can send one AES67 stream that
+carries up to eight speakers of your layout, for Dante devices in AES67 mode, RAVENNA and Livewire equipment, and
+receivers in software.
 
-:::caution[Experimental]
-This is written from the public RFCs that AES67 builds on (RTP, SDP, SAP, PTP clock
-signalling). It is tested against receivers written for those tests, not yet against
-real AES67 equipment. Please report what works and what doesn't.
+:::caution[Status: tested in simulation only]
+Written from the public standards that AES67 builds on, and tested with receivers written for the tests. No real AES67
+equipment has been tried. Please [report what works and what
+doesn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 :::
 
-## Start the daemon
+## What you need
 
-```bash
-sudo audio-ninja-daemon --aes67-dest 239.69.1.10:5004 --aes67-channels 8
-```
+- An AES67 receiver on a wired network that lets multicast through
+- An address for the stream that no other one uses, such as `239.69.1.10:5004`
+- No other PTP program on the daemon's computer, such as `ptp4l`
 
-- `--aes67-dest` is the multicast group and port receivers subscribe to. Pick a group
-  no other stream uses.
-- `--aes67-source` is this machine's address on the audio network. By default it is the
-  address of the route to the group. Set it on machines with several networks.
-- `--aes67-name` is the name receivers show (default "Audio Ninja").
+## Allow the clock ports
 
-The daemon also runs a PTP clock (IEEE 1588, UDP ports 319 and 320). Those ports need
-privileges: run the daemon as root or give it the capability:
+AES67 devices share a clock through PTP, which uses UDP ports 319 and 320. Linux keeps those for programs with special
+rights. Give the daemon only that one:
 
 ```bash
 sudo setcap cap_net_bind_service=+ep "$(command -v audio-ninja-daemon)"
 ```
 
-Another PTP program on the same machine (such as `ptp4l`) will conflict with it.
+Do this again each time you build or install the daemon. Starting it with `sudo` works too, but then it runs as
+another user, with a setup file of its own and often without your sound outputs.
 
-## Clock: PTP
-
-AES67 devices share one clock, the PTP grandmaster. With `--aes67-ptp auto` (the
-default) Audio Ninja follows the best grandmaster on the network, and becomes the
-grandmaster itself when there is none. It steps aside as soon as a better one appears:
-Audio Ninja announces itself with priority 250, so dedicated grandmasters and most
-devices win. `--aes67-ptp lead` always leads; `--aes67-ptp follow` never does.
-`--aes67-ptp-domain` sets the PTP domain (default 0).
-
-Audio Ninja's PTP is software only: expect its time to be within tens of microseconds,
-not the sub-microsecond of hardware PTP. That is well inside a receiver's latency
-buffer, but it is not suited to sample-accurate mixing with other sources on the same
-receiver.
-
-Check the clock and the stream with:
+## Start the daemon
 
 ```bash
-audio-ninja aes67
+audio-ninja-daemon --aes67-dest 239.69.1.10:5004 --aes67-channels 8
 ```
 
-`audio-ninja aes67 --sdp` prints only the SDP, for receivers that take an SDP file
-rather than listening for SAP (with `--no-sap`, for example). The same information is
-at `GET /api/v1/aes67`.
+- `--aes67-channels` is the number of channels, 1 to 8. Without it, the stream has 2.
+- `--aes67-name` is what receivers show, "Audio Ninja" unless you change it.
+- `--aes67-source` is this computer's address on the audio network. Give it if the computer is on several networks.
 
-It shows the PTP role (`leading`, `following` or `listening`), the grandmaster, whether
-the clock is synced, and the SDP receivers are given.
+The daemon doesn't remember these options, so give them each time you start it.
 
-## Latency
+## Set up the receiver
 
-A receiver plays each packet a set latency (its "link offset") after the packet's
-timestamp. Set every receiver of this stream to the same latency as
-`--aes67-latency-ms` (default 10 ms). Then its speakers play in time with the other
-outputs. If a receiver uses a different value, its speakers are early or late by the
-difference.
+1. Find the stream in the receiver's list, by its name. Receivers that list streams by SAP show it within half a
+   minute, such as Dante Controller for devices with AES67 turned on. For a receiver that takes a description (SDP)
+   instead, print it:
 
-## Announcement: SAP
+   ```bash
+   audio-ninja aes67 --sdp
+   ```
 
-The stream is announced with SAP to 239.255.255.255 every 30 seconds. Receivers that
-browse SAP (Dante Controller with AES67 enabled, most RAVENNA and software receivers)
-list it by its name. The announcement is withdrawn when the daemon stops with Ctrl-C.
-`--no-sap` turns it off; then give receivers the SDP by hand.
+2. Set the receiver's latency, or "link offset", to **10 ms**. If it can't do that, start the daemon with
+   `--aes67-latency-ms` and the value it has. All receivers of the stream need the same one. If the two differ, these
+   speakers are early or late by the difference.
 
-## Route speakers to it
+## Assign speakers
+
+In the app, open **Room**, press what a speaker plays on, choose the AES67 stream and a channel, and press **Save
+wiring**. Or:
 
 ```bash
-audio-ninja sinks list
 audio-ninja layout set 5.1
 audio-ninja routing set \
   FL=aes67@0 FR=aes67@1 C=aes67@2 LFE=aes67@3 SL=aes67@4 SR=aes67@5
 ```
 
-Or open **Room** in the app, press what a speaker plays on and pick the AES67 stream.
-Speakers on other outputs (the local device, network speakers) stay in time with it.
+You can wire other speakers to other outputs. They stay in time with the stream.
 
-## What is supported
+## Check it worked
 
-| | |
+```bash
+audio-ninja aes67
+```
+
+```text
+Audio Ninja → 239.69.1.10:5004 from 192.168.1.20, 8 channels, 10 ms latency, in use
+PTP domain 0: leading (this daemon is the grandmaster)
+```
+
+Pause the music, then `audio-ninja routing tone SL` plays a tone on that channel. A receiver shows no signal while
+nothing plays.
+
+## Which clock is used
+
+Without a choice, the daemon follows the best clock on the network, and gives the time itself when there is none. It
+announces itself with a low rank (priority 250), so most other devices win.
+
+| Option | What it does |
 |---|---|
-| Audio | L24, 1 ms packets, 1–8 channels, 48 or 96 kHz (files at other rates are resampled to 48 kHz) |
-| Transport | RTP over UDP/IPv4, multicast or unicast, TTL 32 (`--aes67-ttl`) |
-| Clock | PTPv2 (two-step, end-to-end delay); stamps on the PTP media clock (`mediaclk:direct=0`) |
-| Discovery | SAP with SDP; no RAVENNA RTSP or mDNS, no NMOS |
+| `--aes67-ptp auto`, the default | Follows a better clock, or gives the time if there is none |
+| `--aes67-ptp lead` | Always gives the time |
+| `--aes67-ptp follow` | Only follows. Without another clock, nothing is sent |
+| `--aes67-ptp-domain 1` | Uses another PTP domain than 0 |
 
-The stream only flows while something plays; receivers show no signal in between. If
-the daemon's clock and the grandmaster drift apart, a single sample is skipped or
-repeated now and then to keep in step.
+The daemon measures time in software, so its clock is good to tens of microseconds, not to less than one as in devices
+made for it. That is enough for speakers, but not for mixing the stream with other sources sample by sample.
+
+## If something is wrong
+
+- **"PTP uses ports 319 and 320"** when the daemon starts → it may not open them → allow them as above.
+- **"listening (no time yet, so nothing is sent)"** in `audio-ninja aes67` → there is no clock to follow → wait a few
+  seconds, or use `--aes67-ptp auto`.
+- **The receiver doesn't list the stream** → multicast is blocked, or the daemon uses the wrong network → give
+  `--aes67-source`, or load the SDP by hand.
+
+[Network protocols](protocols.md#aes67) has the details of what is supported.
