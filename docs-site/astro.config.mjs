@@ -78,6 +78,7 @@ export default defineConfig({
         },
       },
       plugins: [linksValidator()],
+      // Sections are closed until you are in them, so that all of them fit on the screen.
       sidebar: [
         {
           label: 'Get started',
@@ -90,6 +91,7 @@ export default defineConfig({
         },
         {
           label: 'Listen',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'listen' },
             { label: 'Music library and uploads', slug: 'listen/music-library' },
@@ -104,6 +106,7 @@ export default defineConfig({
         },
         {
           label: 'Your room',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'room' },
             { label: 'Preset layouts', slug: 'room/preset-layouts' },
@@ -112,13 +115,14 @@ export default defineConfig({
             { label: 'Bass management', slug: 'room/bass-management' },
             { label: 'Calibration', slug: 'room/calibration' },
             { label: 'Measure positions', slug: 'room/measured-positions', badge: planned },
-            { label: 'Phone as microphone', slug: 'room/phone-microphone', badge: planned },
+            { label: 'Phone microphone', slug: 'room/phone-microphone', badge: planned },
             { label: 'Place automatically', slug: 'room/auto-place', badge: planned },
             { label: 'Follow where you sit', slug: 'room/follow-the-listener', badge: planned },
           ],
         },
         {
           label: 'Speakers',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'speakers' },
             { label: 'Wired speakers', slug: 'speakers/wired' },
@@ -141,6 +145,7 @@ export default defineConfig({
         },
         {
           label: 'Sound',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'sound' },
             { label: 'Loudness', slug: 'sound/loudness' },
@@ -165,6 +170,7 @@ export default defineConfig({
         { label: 'Home Assistant', slug: 'home-assistant' },
         {
           label: 'Reference',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'reference' },
             { label: 'Settings and the setup file', slug: 'reference/configuration' },
@@ -177,6 +183,7 @@ export default defineConfig({
         },
         {
           label: 'Developers',
+          collapsed: true,
           items: [
             { label: 'Overview', slug: 'developers' },
             { label: 'Write documentation', slug: 'developers/writing-docs' },

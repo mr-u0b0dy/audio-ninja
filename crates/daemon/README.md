@@ -9,10 +9,9 @@ The app and the CLI use it for everything. It also serves the app to browsers at
 
 ## API Documentation
 
-- **[REST API Usage Examples](../../docs/API_USAGE.md)**: Complete HTTP API guide with curl, Python, JavaScript, and Rust examples
-- **[Daemon Workflow Guide](../../docs/DAEMON_WORKFLOW.md)**: Deployment, configuration, monitoring, and integration
-- **[Calibration Workflow](../../docs/CALIBRATION.md)**: Room calibration and acoustic optimization
-- **API Reference**: See [API.md](API.md) for complete endpoint documentation
+- **[HTTP API](../../docs-site/src/content/docs/api/index.md)**: how to call it, with examples
+- **[API reference](../../docs-site/src/content/docs/api/reference.md)**: every endpoint
+- **[Calibration](../../docs-site/src/content/docs/room/calibration.md)**: measuring and correcting the room
 - **OpenAPI Spec**: See [openapi.yaml](openapi.yaml) for machine-readable API specification
 - **CLI Usage**: See [../cli/README.md](../cli/README.md) for command-line interface
 

@@ -120,6 +120,19 @@ header a[rel='me'] {
   background-color: var(--ink);
 }
 
+/* "Planned" is a remark, quieter than the page's name. */
+.sidebar-content .sl-badge {
+  font-family: var(--font-sans);
+  font-size: var(--sl-text-2xs);
+  color: var(--muted);
+  background: none;
+  border-color: var(--line);
+}
+.sidebar-content [aria-current='page'] .sl-badge {
+  color: inherit;
+  border-color: currentcolor;
+}
+
 .sl-link-button {
   border-radius: var(--radius-control);
   font-weight: var(--weight-semibold);
@@ -151,7 +164,7 @@ header a[rel='me'] {
 /* The homepage's lists, side by side where there is room. */
 .home-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--space-5) var(--space-6);
 }
 .home-columns > * {

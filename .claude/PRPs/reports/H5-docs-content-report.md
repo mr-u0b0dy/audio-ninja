@@ -7,7 +7,7 @@
 ## What was built
 
 - **Homepage**: what works today, what was tested, what it doesn't do, and where to go. A real screenshot of the app.
-- **Sections by task**, each with an overview that says what every option was tested with. 36 pages moved.
+- **Sections by task**, closed in the sidebar until you are in one, each with an overview that says what every option was tested with. 36 pages moved.
 - **15 pages for planned features** (tasks C7 to C10, C12, D5, K1 to K6, L6 to L9, N1, N2, N4), marked in the sidebar.
 - **New pages**: wired speakers, HTTP API with commands that work, Reference, Developers.
 - **Style guide and five templates**: `docs-site/src/content/docs/developers/`.

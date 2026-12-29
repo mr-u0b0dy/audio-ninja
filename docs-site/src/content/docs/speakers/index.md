@@ -18,7 +18,7 @@ There are two ways a speaker can take part, and the difference matters:
 | [Snapcast](snapcast.md) clients | One speaker each | In time | Real `snapclient` programs on one computer |
 | [Sendspin](sendspin.md) players | One speaker each | In time | Test players |
 | [AES67](aes67.md) equipment | Up to 8 speakers | In time | Test receivers |
-| [Bluetooth](bluetooth.md) | A stereo zone, or one speaker if you choose | About 0.2 s | Simulated outputs |
+| [Bluetooth](bluetooth.md) | A stereo zone, or one speaker if you choose | About 0.2&nbsp;s | Simulated outputs |
 | [DLNA and Sonos](dlna.md) | A stereo zone | [Varies by device](dlna.md#delay-line-it-up-with-your-other-speakers) | A simulated device |
 | [Google Cast](google-cast.md) | A stereo zone | A few seconds | A simulated device |
 | [Anything that opens a web address](http-stream.md), such as VLC | A stereo zone | About a second | Players on one computer |

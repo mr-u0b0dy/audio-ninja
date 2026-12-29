@@ -56,7 +56,7 @@ pages are worded, and how they show what is tested and what is only planned.
 2. Add it to `sidebar` in `astro.config.mjs`, with `badge: planned` if it only says what is planned.
 3. Run `npm run build` and `npm run lint`. CI runs both, and a broken link or a lint error stops the merge.
 
-**Links** go to the file, so they also work on GitHub: `[Loudness](../processing/loudness.md#target)`. The
+**Links** go to the file, so they also work on GitHub: `[Loudness](../sound/loudness.md#measuring-a-file)`. The
 build turns them into addresses of the site. A link to any other file of the repository, such as
 `../../../../../CHANGELOG.md`, leads to that file on GitHub.
 
