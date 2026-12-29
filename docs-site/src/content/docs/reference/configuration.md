@@ -4,7 +4,7 @@ title: Settings and the setup file
 
 The options of `audio-ninja-daemon`, who may reach it, and the file it keeps your setup in.
 
-## Options of the daemon
+## Daemon options
 
 ```bash
 audio-ninja-daemon --bind 0.0.0.0 --verbose
