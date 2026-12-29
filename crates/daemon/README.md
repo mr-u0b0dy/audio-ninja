@@ -9,10 +9,10 @@ The app and the CLI use it for everything. It also serves the app to browsers at
 
 ## API Documentation
 
-- **[REST API Usage Examples](../../docs/API_USAGE.md)**: Complete HTTP API guide with curl, Python, JavaScript, and Rust examples
-- **[Daemon Workflow Guide](../../docs/DAEMON_WORKFLOW.md)**: Deployment, configuration, monitoring, and integration
-- **[Calibration Workflow](../../docs/CALIBRATION.md)**: Room calibration and acoustic optimization
-- **API Reference**: See [API.md](API.md) for complete endpoint documentation
+- **[API reference](https://mr-u0b0dy.github.io/audio-ninja/api/reference/)**: every endpoint
+- **[Usage examples](https://mr-u0b0dy.github.io/audio-ninja/api/api_usage/)**: the API from curl, Python, JavaScript and Rust
+- **[Daemon workflow](https://mr-u0b0dy.github.io/audio-ninja/api/daemon_workflow/)**: running and watching the daemon
+- **[Calibration](https://mr-u0b0dy.github.io/audio-ninja/processing/calibration/)**: measuring the room
 - **OpenAPI Spec**: See [openapi.yaml](openapi.yaml) for machine-readable API specification
 - **CLI Usage**: See [../cli/README.md](../cli/README.md) for command-line interface
 
@@ -182,18 +182,9 @@ curl http://127.0.0.1:8080/api/v1/status
 curl http://127.0.0.1:8080/api/v1/sinks
 ```
 
-## Future Plans
+## What comes next
 
-### Phase 3: Audio Backend Implementation (3-4 months)
-The daemon currently supports the architecture layer. Phase 3 adds real audio I/O backends:
-
-**ALSA** (Linux): Real PCM I/O via ALSA device drivers  
-**PulseAudio**: System audio routing and app-specific routing  
-**CoreAudio** (macOS): Native macOS audio system integration  
-
-These bindings will connect to the existing `InputManager`/`OutputManager` traits in `crates/core/`.
-
-See [../../.github/copilot-instructions.md](../../.github/copilot-instructions.md#phase-3-backend-audio-io-implementation-production-ready) for detailed breakdown.
+See the [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/).
 
 ## License
 

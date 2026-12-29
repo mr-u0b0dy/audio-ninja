@@ -12,7 +12,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "lint": "markdownlint-cli2",
+    "lint": "markdownlint-cli2 && node scripts/roadmap.mjs --check",
+    "roadmap": "node scripts/roadmap.mjs",
     "test": "playwright test"
   },
   "dependencies": {

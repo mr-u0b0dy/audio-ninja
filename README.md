@@ -1,88 +1,155 @@
-# Audio Ninja 🥷
+# Audio Ninja
 
-![Audio Ninja Banner](assets/github/banner.png)
+![Audio Ninja banner](assets/github/banner.png)
 
+[![CI](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
-[![CI](https://github.com/mr-u0b0dy/audio-ninja/workflows/CI/badge.svg)](https://github.com/mr-u0b0dy/audio-ninja/actions)
-[![codecov](https://codecov.io/gh/mr-u0b0dy/audio-ninja/branch/main/graph/badge.svg)](https://codecov.io/gh/mr-u0b0dy/audio-ninja)
 
-Audio Ninja is a wireless immersive audio platform that plays IAMF, the open format for 3D audio, on the speakers you have, with a daemon-first engine, thin clients, and a full calibration + DSP pipeline.
+Audio Ninja plays music, radio and 3D sound on the speakers you have. You tell it where each speaker
+stands, and it fits every recording to your room, from two speakers to 22.2. The speakers can be wired
+to the computer or be other devices on your network, and it keeps them in time with each other.
 
-## Highlights
-- Daemon exposes a REST API on port 8080; the app (on the desktop and in the browser) and the CLI are thin clients
-- Real-time playback engine: WAV/FLAC files or a live input (line-in, or what the
-  computer itself plays), played to
-  local audio devices (cpal) and network speakers at the same time, kept in sync by one
-  clock with per-output drift following
-- Network speakers: the bundled `audio-ninja-speaker` receiver (RTP), Snapcast clients,
-  Sendspin players (partial: player role, PCM/FLAC) and AES67 receivers (software PTP,
-  SAP announcement)
-- Plays what others send: DLNA apps, AirPlay 1 senders, Sendspin servers such as Music
-  Assistant, and Snapcast servers (tested in simulation)
-- [IAMF](docs-site/src/content/docs/processing/iamf.md) files with Opus, FLAC or LPCM audio, rendered for your layout by AOM's
-  reference decoder. The 298 official test streams that can be compared on speakers all match.
-  AAC audio in IAMF is not supported
-- Shows up in Home Assistant through an MQTT broker, off until you set one
-- 3D spatial rendering: VBAP, HOA, and a modelled binaural downmix
-- Measured room calibration: per-speaker sweeps give trims, delays and EQ
-- Processing: DRC, BS.1770 loudness normalisation, limiter and volume
-- Built-in discovery (mDNS) and flexible speaker layouts (2.0 to 9.1.6+)
-- CI-backed workspace with fuzz-style parser tests, benches, and 500+ tests
+> [!IMPORTANT]
+> **Almost everything here has been tested only with simulated or virtual sound.** Nobody has recorded a
+> test yet with real speakers, a phone, a Google Cast, DLNA, Sonos, Bluetooth or AirPlay device, AES67
+> equipment, or the Music Assistant app. There are no packages to install yet either: you build it from
+> source. If you try it on real equipment, please
+> [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 
-## Architecture
-```mermaid
-flowchart LR
-  Clients[App / CLI / HTTP] --> Daemon[audio-ninja-daemon<br/>REST 8080]
-  Daemon --> Core[audio-ninja core<br/>decode, render, DSP]
-  Core --> Transport[UDP/RTP transport<br/>clock sync]
-  Transport --> Speakers[Speakers /<br/>Headphones]
+![The app's Now playing view: a stereo file, the volume, and a plan of a 5.1 room with its six speakers](crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
+
+## What it does today
+
+### Plays your music
+
+- Music files: WAV, FLAC, MP3, AAC, ALAC, Ogg Vorbis and Opus
+- [IAMF](https://mr-u0b0dy.github.io/audio-ninja/processing/iamf/), the open format for 3D audio, with
+  the reference decoder of the Alliance for Open Media. All 298 of its test streams that can be compared
+  on speakers match
+- [Internet radio, and a queue](https://mr-u0b0dy.github.io/audio-ninja/guide/streams-and-queue/)
+- [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/guide/music-library/), and files sent from
+  a browser
+- [A line in, a microphone, or whatever the computer plays](https://mr-u0b0dy.github.io/audio-ninja/guide/live-input/).
+  The computer's own sound has only run on Linux so far
+- [What apps send it over DLNA, or programs over AirPlay 1](https://mr-u0b0dy.github.io/audio-ninja/guide/receivers/).
+  AirPlay works only without encryption, so iPhones, iPads and Macs may not work
+- [What a Snapcast or Sendspin server plays](https://mr-u0b0dy.github.io/audio-ninja/guide/music-servers/)
+
+### Fits it to your room
+
+- [27 speaker layouts](https://mr-u0b0dy.github.io/audio-ninja/guide/preset-layouts/) to start from, and
+  [your own](https://mr-u0b0dy.github.io/audio-ninja/guide/saved-layouts/) with each speaker where it stands
+- [Any recording on any layout](https://mr-u0b0dy.github.io/audio-ninja/spatial/position/), placed by position
+- [Calibration with a microphone](https://mr-u0b0dy.github.io/audio-ninja/processing/calibration/): the delay,
+  level and bass correction of each speaker
+- [Bass management](https://mr-u0b0dy.github.io/audio-ninja/processing/bass_management/) for up to four subwoofers
+- Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/processing/loudness/),
+  [compression](https://mr-u0b0dy.github.io/audio-ninja/processing/drc/) for quiet listening, and a limiter
+- [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/spatial/hrtf/), from a calculated head model
+
+### Uses many kinds of speakers at once
+
+| Speakers | What each one plays | Tested with |
+| --- | --- | --- |
+| Outputs of the computer: analogue, USB, HDMI | One speaker of your layout per channel | Simulated and virtual outputs |
+| [Another computer](https://mr-u0b0dy.github.io/audio-ninja/guide/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
+| [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/guide/snapcast/) | One speaker | The standard client, on one computer |
+| [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/guide/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
+| [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/guide/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
+| [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/guide/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
+| [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/guide/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/guide/dlna/) | A stereo mix of the whole room | Simulated devices |
+
+### Is controlled your way
+
+From [the app](https://mr-u0b0dy.github.io/audio-ninja/guide/gui-quick-reference/), on the
+desktop or in a browser, from the [command line](https://mr-u0b0dy.github.io/audio-ninja/guide/cli-tui/), from
+[Home Assistant](https://mr-u0b0dy.github.io/audio-ninja/guide/home-assistant/), or from your own programs
+through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
+
+### What it doesn't do
+
+- Decode Dolby Atmos, DTS or other formats that need a licence
+  ([why](https://mr-u0b0dy.github.io/audio-ninja/legal/)). HE-AAC (AAC+), which some radio stations use,
+  and AAC inside IAMF don't play either
+- Send surround to Google Cast, DLNA, Sonos or Bluetooth speakers: they take stereo
+- Play different things in different rooms at the same time
+- AirPlay 2, in either direction
+
+## Try it
+
+Audio Ninja runs on Linux, macOS and Windows. Its tests pass on all three, but the app has only been used on
+Linux.
+
+You need [Rust](https://rustup.rs) 1.88 or newer, [Node.js](https://nodejs.org) 22.12 or newer, CMake 3.16 or
+newer and a C and C++ compiler. On Debian or Ubuntu, this installs what's needed besides Rust and Node.js:
+
+```bash
+sudo apt install build-essential cmake pkg-config libasound2-dev libssl-dev
 ```
 
-## Quick Start
-- Prerequisites: Rust 1.88+, CMake 3.16+ and a C compiler (for the bundled IAMF decoder), Node.js 22.12+ for the app, and on Linux `webkit2gtk-4.1`, `gtk3` and `openssl` for the desktop app
+Then build it and start it:
 
 ```bash
 git clone https://github.com/mr-u0b0dy/audio-ninja.git
 cd audio-ninja
-./scripts/dev-setup.sh    # installs deps, builds workspace
-make run-daemon           # then open http://localhost:8080 for the app
+make run-daemon
+```
+
+The first build takes a while. When it prints "Open the app in a browser", go to <http://localhost:8080> on the
+same computer. The app asks which speakers you have, then lets you play a tone on each one.
+
+To check it from the command line, in a second terminal:
+
+```bash
 cargo run -p audio-ninja-cli --release -- status
 ```
 
-## Workspace Commands
-- make dev - fmt + clippy + tests
-- make run-daemon - build the app and launch the daemon, which serves it on port 8080
-- make run-gui - launch the desktop app
+- **From a phone**: other devices can't reach it until you
+  [allow it](https://mr-u0b0dy.github.io/audio-ninja/guide/configuration/#remote-access-and-the-api-token).
+- **As a desktop app**: `make run-gui`, while the daemon runs. On Linux it also needs `libwebkit2gtk-4.1-dev`
+  and `libgtk-3-dev`.
+- **Windows, and more ways to install**: see the
+  [installation guide](https://mr-u0b0dy.github.io/audio-ninja/guide/installation/).
 
-## Documentation
+## How it works
 
-### Quick Links
-- 📖 **[Full Documentation Site](docs-site/)** - Guides and API reference, also at <https://mr-u0b0dy.github.io/audio-ninja/>
-- 🚀 **[Quick Start Guide](docs-site/src/content/docs/guide/quick-start.md)** - Get up and running in 5 minutes
-- 🎯 **[Installation Guide](docs-site/src/content/docs/guide/installation.md)** - Platform-specific setup
-- 🔌 **[REST API Reference](docs-site/src/content/docs/api/reference.md)** - Complete API documentation
-- 🖥️ **[The App](docs-site/src/content/docs/guide/gui-quick-reference.md)** - How to open and use it
-- 🎨 **[UI Spec](docs-site/src/content/docs/design/ui-spec.md)** - Design of the app
+A background program, the daemon, does all the work: it reads the sound, places it on your layout, corrects it
+and sends it to every speaker on one clock. The app, the command line and Home Assistant only tell it what to do.
 
-### Component Documentation
-- **Daemon**: [crates/daemon/README.md](crates/daemon/README.md) - REST API service
-- **CLI**: [crates/cli/README.md](crates/cli/README.md) - Command-line interface
-- **Core**: [crates/core/](crates/core/) - Audio processing library
+```mermaid
+flowchart LR
+  Sources[Files, radio,<br/>inputs, phones] --> Daemon
+  Clients[App, command line,<br/>Home Assistant] -->|HTTP and MQTT| Daemon
+  Daemon[audio-ninja-daemon<br/>decode, place, correct, time] --> Wired[Wired speakers<br/>and headphones]
+  Daemon --> Network[Network speakers]
+  Daemon --> Zones[Cast, DLNA, Bluetooth<br/>stereo mix]
+```
 
-## Status
-- Completed: IAMF playback, VBAP/HOA, real-time engine with device and network-speaker
-  outputs, live input, calibration + DSP, the app and the CLI
-- Tested against loopback and simulated devices only so far: real-hardware validation of
-  network speakers, AES67, Sendspin, live capture and calibration is still to do
+| Folder | What is in it |
+| --- | --- |
+| [`crates/core`](crates/core) | The audio library: decoding, placing, processing, outputs and clocks |
+| [`crates/daemon`](crates/daemon) | The daemon and its HTTP API |
+| [`crates/gui`](crates/gui) | The app |
+| [`crates/cli`](crates/cli) | `audio-ninja`, the command line |
+| [`crates/speaker`](crates/speaker) | `audio-ninja-speaker`, which makes another computer a speaker |
+| [`crates/iamf`](crates/iamf), [`crates/iamf-sys`](crates/iamf-sys) | IAMF decoding |
+| [`docs-site`](docs-site) | The documentation |
 
-## Roadmap
-- Summary: [docs-site/src/content/docs/todo/index.md](docs-site/src/content/docs/todo/index.md)
-- Detailed task cards (v0.2: IAMF, stereo zones for Cast/DLNA/Bluetooth, receivers,
-  packaging, API auth, Home Assistant): [.claude/PRPs/prds/v0.2-platform-roadmap.prd.md](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md)
+## What comes next
+
+Packages to install, an Android app, and tests on real speakers. The
+[roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
+[the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
+
+## Help and contributing
+
+- **Documentation**: <https://mr-u0b0dy.github.io/audio-ninja/>
+- **Something doesn't work**: [open an issue](https://github.com/mr-u0b0dy/audio-ninja/issues)
+- **You want to change something**: [CONTRIBUTING.md](CONTRIBUTING.md). `make dev` runs the checks
 
 ## License
 
-Apache License 2.0. See LICENSE for details. Third-party code and the
-app's font are listed in [NOTICE](NOTICE), images in [assets/README.md](assets/README.md). Protocols,
-formats and trademarks: [Legal](docs-site/src/content/docs/legal.md).
+[Apache License 2.0](LICENSE). [NOTICE](NOTICE) lists the other people's code and the font inside, and
+[assets/README.md](assets/README.md) where the images come from. The
+[Legal page](https://mr-u0b0dy.github.io/audio-ninja/legal/) covers formats, protocols and trademarks.
