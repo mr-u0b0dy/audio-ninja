@@ -107,26 +107,26 @@ fn left_tone(dir: &tempfile::TempDir) -> std::path::PathBuf {
 
 /// Sample rate and peak levels (left, right) of an encoded stream.
 fn decode_peaks(bytes: Vec<u8>, ext: &str) -> (u32, f32, f32) {
-    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::formats::TrackType;
     use symphonia::core::io::MediaSourceStream;
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
-    let mut hint = symphonia::core::probe::Hint::new();
+    let mut hint = symphonia::core::formats::probe::Hint::new();
     hint.with_extension(ext);
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &Default::default(), &Default::default())
+    let mut format = symphonia::default::get_probe()
+        .probe(&hint, mss, Default::default(), Default::default())
         .expect("probe");
-    let mut format = probed.format;
-    let track = format.default_track().unwrap().clone();
-    let rate = track.codec_params.sample_rate.unwrap();
+    let track = format.default_track(TrackType::Audio).unwrap();
+    let params = track.codec_params.as_ref().unwrap().audio().unwrap();
+    let rate = params.sample_rate.unwrap();
     let mut dec = symphonia::default::get_codecs()
-        .make(&track.codec_params, &Default::default())
+        .make_audio_decoder(params, &Default::default())
         .unwrap();
     let (mut l, mut r) = (0f32, 0f32);
-    while let Ok(p) = format.next_packet() {
+    let mut samples = Vec::<f32>::new();
+    while let Ok(Some(p)) = format.next_packet() {
         let Ok(d) = dec.decode(&p) else { break };
-        let mut buf = SampleBuffer::<f32>::new(d.capacity() as u64, *d.spec());
-        buf.copy_interleaved_ref(d);
-        for f in buf.samples().chunks(2) {
+        d.copy_to_vec_interleaved(&mut samples);
+        for f in samples.chunks(2) {
             l = l.max(f[0].abs());
             r = r.max(f[1].abs());
         }

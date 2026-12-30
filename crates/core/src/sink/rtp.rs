@@ -527,14 +527,14 @@ pub fn discover(timeout: Duration) -> Result<Option<(SocketAddr, String)>, mdns_
                     continue;
                 }
                 // Prefer IPv4: speakers bind to the server's family.
-                let mut addrs: Vec<_> = info.get_addresses().iter().copied().collect();
+                let mut addrs: Vec<_> = info
+                    .get_addresses()
+                    .iter()
+                    .map(mdns_sd::ScopedIp::to_ip_addr)
+                    .collect();
                 addrs.sort_by_key(|a| !a.is_ipv4());
                 if let Some(ip) = addrs.first() {
-                    let name = info
-                        .get_fullname()
-                        .trim_end_matches(SERVICE_TYPE)
-                        .trim_end_matches('.')
-                        .to_string();
+                    let name = mdns_sd::instance_name_unescaped(info.get_fullname());
                     found = Some((SocketAddr::new(*ip, info.get_port()), name));
                 }
             }

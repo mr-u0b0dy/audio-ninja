@@ -5,10 +5,9 @@
 use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{Decoder, DecoderOptions};
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
-use symphonia::core::formats::{FormatOptions, FormatReader};
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::default::formats::FlacReader;
 
@@ -125,10 +124,12 @@ pub fn flac_header(b: &[u8]) -> Option<FlacInfo> {
 /// Decodes a stream's chunks, in order.
 pub struct ChunkDecoder {
     format: StreamFormat,
-    flac: Option<Box<dyn Decoder>>,
+    flac: Option<Box<dyn AudioDecoder>>,
     opus: Option<Box<opus_pure::OpusDecoder>>,
     /// The last chunk, interleaved.
     out: Vec<f32>,
+    /// The last FLAC frame, interleaved.
+    frame: Vec<f32>,
 }
 
 impl ChunkDecoder {
@@ -146,6 +147,7 @@ impl ChunkDecoder {
             flac: None,
             opus,
             out: Vec::new(),
+            frame: Vec::new(),
         })
     }
 
@@ -191,35 +193,37 @@ impl ChunkDecoder {
         file.extend_from_slice(chunk);
         let source = MediaSourceStream::new(Box::new(Cursor::new(file)), Default::default());
         let mut reader =
-            FlacReader::try_new(source, &FormatOptions::default()).map_err(|e| e.to_string())?;
+            FlacReader::try_new(source, FormatOptions::default()).map_err(|e| e.to_string())?;
         let decoder = match &mut self.flac {
             Some(d) => d,
             none => {
-                let track = reader.default_track().ok_or("no FLAC track")?;
+                let track = reader.default_track(TrackType::Audio);
+                let params = track
+                    .and_then(|t| t.codec_params.as_ref()?.audio())
+                    .ok_or("no FLAC track")?;
                 let d = crate::codecs::registry()
-                    .make(&track.codec_params, &DecoderOptions::default())
+                    .make_audio_decoder(params, &AudioDecoderOptions::default())
                     .map_err(|e| e.to_string())?;
                 none.insert(d)
             }
         };
         loop {
             let packet = match reader.next_packet() {
-                Ok(p) => p,
-                Err(Error::IoError(_)) => return Ok(()),
+                Ok(Some(p)) => p,
+                Ok(None) | Err(Error::IoError(_)) => return Ok(()),
                 Err(e) => return Err(e.to_string()),
             };
             let decoded = decoder.decode(&packet).map_err(|e| e.to_string())?;
-            let spec = *decoded.spec();
-            if spec.channels.count() != self.format.channels || spec.rate != self.format.rate {
+            let spec = decoded.spec();
+            if spec.channels().count() != self.format.channels || spec.rate() != self.format.rate {
                 return Err("a frame in another format".into());
             }
             if self.out.len() + decoded.frames() * self.format.channels > max {
                 return Err("the chunk is too long".into());
             }
             if decoded.frames() > 0 {
-                let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-                buf.copy_interleaved_ref(decoded);
-                self.out.extend_from_slice(buf.samples());
+                decoded.copy_to_vec_interleaved(&mut self.frame);
+                self.out.extend_from_slice(&self.frame);
             }
         }
     }

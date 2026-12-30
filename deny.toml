@@ -8,8 +8,16 @@
 # and AGPL can't.
 
 [graph]
-# Every system and every feature, the desktop app included.
+# Every feature, the desktop app included, on every system we ship on: the same
+# list as in about.toml.
 all-features = true
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
 
 [licenses]
 version = 2

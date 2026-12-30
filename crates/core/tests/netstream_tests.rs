@@ -259,9 +259,10 @@ fn live_stream_reconnects_and_reads_icy_titles() {
     // used up it ends.
     let mut s = NetStream::open("http://test/live", conn, fast(200, 1)).unwrap();
     let frames = drain(&mut s, Duration::from_secs(10));
-    // Two connections' worth of audio, with the metadata taken out (an ICY
-    // block left in would be decoded as garbage or lost frames).
-    assert!((45_000..60_000).contains(&frames), "{frames} frames");
+    // Two connections' worth of audio, half a second each, with the metadata
+    // taken out (an ICY block left in would be decoded as garbage or lost
+    // frames).
+    assert_eq!(frames, 2 * 22_050);
     let st = s.status();
     assert!(connects.load(std::sync::atomic::Ordering::SeqCst) >= 3);
     assert_eq!(st.reconnects, 2, "{st:?}");

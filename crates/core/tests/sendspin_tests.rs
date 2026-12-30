@@ -430,25 +430,25 @@ async fn test_server_initiated_connection() {
 
 /// Decode a FLAC stream (header and frames) to i16 samples with symphonia.
 fn decode_flac(bytes: Vec<u8>) -> Vec<i16> {
-    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::formats::TrackType;
     use symphonia::core::io::MediaSourceStream;
     let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default());
-    let mut hint = symphonia::core::probe::Hint::new();
+    let mut hint = symphonia::core::formats::probe::Hint::new();
     hint.with_extension("flac");
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &Default::default(), &Default::default())
+    let mut format = symphonia::default::get_probe()
+        .probe(&hint, mss, Default::default(), Default::default())
         .expect("probe");
-    let mut format = probed.format;
-    let params = format.default_track().unwrap().codec_params.clone();
+    let track = format.default_track(TrackType::Audio).unwrap();
+    let params = track.codec_params.as_ref().unwrap().audio().unwrap();
     let mut dec = symphonia::default::get_codecs()
-        .make(&params, &Default::default())
+        .make_audio_decoder(params, &Default::default())
         .unwrap();
     let mut out = Vec::new();
-    while let Ok(packet) = format.next_packet() {
+    let mut samples = Vec::<i16>::new();
+    while let Ok(Some(packet)) = format.next_packet() {
         let d = dec.decode(&packet).expect("decode");
-        let mut buf = SampleBuffer::<i16>::new(d.capacity() as u64, *d.spec());
-        buf.copy_interleaved_ref(d);
-        out.extend_from_slice(buf.samples());
+        d.copy_to_vec_interleaved(&mut samples);
+        out.extend_from_slice(&samples);
     }
     out
 }

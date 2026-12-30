@@ -16,7 +16,7 @@ Windows, but nobody has followed the steps there by hand yet.
 - 2 GB of free disk space, or 3 GB with the [desktop window](#add-the-desktop-window). On a computer with four processor
   cores, building took 3 minutes, and the window 2 more
 - **Git**
-- **Rust** 1.88 or later. Install it from [rustup.rs](https://rustup.rs), then open a new terminal
+- **Rust** 1.97 or later. Install it from [rustup.rs](https://rustup.rs), then open a new terminal
 - **Node.js** 22.12 or later, for the app. Get it from [nodejs.org](https://nodejs.org/en/download): the one in Ubuntu
   24.04 is too old
 - **CMake** 3.16 or later and a C and C++ compiler
@@ -27,7 +27,7 @@ On Ubuntu and Debian, this installs everything but Rust and Node.js:
 
 ```bash
 sudo apt update
-sudo apt install git build-essential cmake pkg-config libasound2-dev libssl-dev
+sudo apt install git build-essential cmake pkg-config libasound2-dev
 ```
 
 ### macOS
@@ -83,8 +83,7 @@ It prints the version, such as `audio-ninja 0.1.0`. Go on with the [quick start]
 A failed build names what it could not build near the end, after `failed to run custom build command for`:
 
 - **`alsa-sys`** → the ALSA headers are missing → install `libasound2-dev`.
-- **`openssl-sys`** → the OpenSSL headers are missing → install `libssl-dev`.
-- **`audio-ninja-iamf-sys`** → CMake or the C compiler is missing → install it and open a new terminal.
+- **`audio-ninja-iamf-sys`** or **`aws-lc-sys`** → CMake or the C compiler is missing → install it and open a new terminal.
 
 Other problems:
 

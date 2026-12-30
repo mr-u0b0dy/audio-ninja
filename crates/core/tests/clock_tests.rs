@@ -5,7 +5,7 @@
 
 use audio_ninja::clock::{ClockEstimator, SyncSample};
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 
 const MS: i64 = 1_000_000;
 

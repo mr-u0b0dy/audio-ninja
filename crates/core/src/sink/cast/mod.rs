@@ -138,10 +138,12 @@ impl Found {
         })
     }
 
-    fn from_mdns(info: &mdns_sd::ServiceInfo) -> Option<Self> {
+    fn from_mdns(info: &mdns_sd::ResolvedService) -> Option<Self> {
         Self::from_announcement(
             |key| info.get_property_val_str(key).map(str::to_string),
-            info.get_addresses().iter().copied(),
+            info.get_addresses()
+                .iter()
+                .map(mdns_sd::ScopedIp::to_ip_addr),
             info.get_port(),
         )
     }
@@ -1018,7 +1020,7 @@ mod tests {
             &txt[..],
         )
         .unwrap();
-        let f = Found::from_mdns(&info).unwrap();
+        let f = Found::from_mdns(&info.as_resolved_service()).unwrap();
         assert_eq!((f.id.as_str(), f.name.as_str()), ("abc", "Den"));
         assert_eq!(f.address, "192.168.1.30:8009".parse().unwrap());
     }

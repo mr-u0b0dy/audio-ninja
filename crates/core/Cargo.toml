@@ -29,30 +29,30 @@ name = "main_benchmarks"
 harness = false
 
 [dependencies]
-thiserror = "1.0"
+thiserror = "2.0"
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
-rand = "0.9"
+rand.workspace = true
 tokio = { version = "1.42", features = ["net", "sync", "time", "rt", "macros", "io-util"] }
-mdns-sd = "0.11"
+mdns-sd.workspace = true
 socket2 = "0.6"
 # D3: the interfaces to announce the DLNA renderer on (mdns-sd uses it too).
-if-addrs = "0.13"
-cpal = { version = "0.15", optional = true }
+if-addrs = "0.16"
+cpal = { version = "0.18", optional = true }
 audio-ninja-iamf = { path = "../iamf", optional = true }
 symphonia.workspace = true
 opus-pure = "0.2.7"
-rtrb = "0.3"
+rtrb = "0.4"
 serde_json.workspace = true
-toml = "0.8"
+toml = "1"
 tracing.workspace = true
 rustfft = "6.4"
 snow = "0.10.3"
 tokio-tungstenite = "0.30.0"
-base64 = "0.22"
-sha2 = "0.10"
+base64 = "0.23"
+sha2 = "0.11"
 # C6: Sendspin pairing (CPace). The curve crates are the ones `snow` uses.
-hmac = "0.12"
+hmac = "0.13"
 curve25519-dalek = "5.1"
 fiat-crypto = { version = "0.3", default-features = false }
 futures-util = "0.3"
@@ -64,11 +64,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3.2", optional = true }
 # Which channel is which speaker. The version cpal uses.
-alsa = { version = "0.9", optional = true }
+alsa = { version = "0.11", optional = true }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.54", optional = true, features = [
+windows = { version = "0.62", optional = true, features = [
     "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Media_Audio",

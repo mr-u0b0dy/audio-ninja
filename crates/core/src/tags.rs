@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use serde::Serialize;
-use symphonia::core::meta::{MetadataRevision, StandardTagKey, StandardVisualKey, Value};
+use symphonia::core::meta::{MetadataContainer, StandardTag, StandardVisualKey};
 
 use crate::artwork::Artwork;
 use crate::decode::{DecodeError, FileDecoder, MediaInfo};
@@ -29,17 +29,17 @@ pub struct Tags {
 }
 
 impl Tags {
-    /// Fill what is still missing from `revision`.
-    pub(crate) fn fill(&mut self, revision: &MetadataRevision) {
+    /// Fill what is still missing from `metadata`.
+    pub(crate) fn fill(&mut self, metadata: &MetadataContainer) {
         let mut album_artist = None;
-        for tag in revision.tags() {
-            match tag.std_key {
-                Some(StandardTagKey::TrackTitle) => set(&mut self.title, &tag.value),
-                Some(StandardTagKey::Artist) => set(&mut self.artist, &tag.value),
-                Some(StandardTagKey::AlbumArtist) => set(&mut album_artist, &tag.value),
-                Some(StandardTagKey::Album) => set(&mut self.album, &tag.value),
-                Some(StandardTagKey::TrackNumber) if self.track_number.is_none() => {
-                    self.track_number = number(&tag.value);
+        for tag in &metadata.tags {
+            match &tag.std {
+                Some(StandardTag::TrackTitle(text)) => set(&mut self.title, text),
+                Some(StandardTag::Artist(text)) => set(&mut self.artist, text),
+                Some(StandardTag::AlbumArtist(text)) => set(&mut album_artist, text),
+                Some(StandardTag::Album(text)) => set(&mut self.album, text),
+                Some(StandardTag::TrackNumber(n)) if self.track_number.is_none() => {
+                    self.track_number = u32::try_from(*n).ok();
                 }
                 _ => {}
             }
@@ -50,11 +50,11 @@ impl Tags {
     }
 }
 
-/// The cover in `revision`: the front cover, or else the first picture that
+/// The cover in `metadata`: the front cover, or else the first picture that
 /// can be shown.
-pub(crate) fn cover(revision: &MetadataRevision) -> Option<Artwork> {
+pub(crate) fn cover(metadata: &MetadataContainer) -> Option<Artwork> {
     use StandardVisualKey::{FileIcon, FrontCover, OtherIcon};
-    let pictures = revision.visuals();
+    let pictures = &metadata.visuals;
     let front = pictures.iter().filter(|v| v.usage == Some(FrontCover));
     let others = pictures
         .iter()
@@ -62,12 +62,11 @@ pub(crate) fn cover(revision: &MetadataRevision) -> Option<Artwork> {
     front.chain(others).find_map(|v| Artwork::new(&v.data))
 }
 
-fn set(slot: &mut Option<String>, value: &Value) {
+fn set(slot: &mut Option<String>, value: &str) {
     if slot.is_some() {
         return;
     }
     let text: String = value
-        .to_string()
         .trim_matches(|c: char| c.is_whitespace() || c == '\0')
         .chars()
         .filter(|c| !c.is_control())
@@ -76,12 +75,6 @@ fn set(slot: &mut Option<String>, value: &Value) {
     if !text.is_empty() {
         *slot = Some(text);
     }
-}
-
-/// `7`, or the 7 of `7/12`.
-fn number(value: &Value) -> Option<u32> {
-    let text = value.to_string();
-    text.split('/').next()?.trim().parse().ok()
 }
 
 /// An audio file: its tags and what it holds.
@@ -206,17 +199,14 @@ mod tests {
     }
 
     #[test]
-    fn tags_are_cleaned_and_numbers_parsed() {
+    fn tags_are_cleaned() {
         let mut slot = None;
-        set(&mut slot, &Value::String(" \0a\u{1b}b\n ".into()));
+        set(&mut slot, " \0a\u{1b}b\n ");
         assert_eq!(slot.as_deref(), Some("ab"));
-        set(&mut slot, &Value::String("later".into()));
+        set(&mut slot, "later");
         assert_eq!(slot.as_deref(), Some("ab"), "the first one stays");
         let mut empty = None;
-        set(&mut empty, &Value::String("  ".into()));
+        set(&mut empty, "  ");
         assert_eq!(empty, None);
-        assert_eq!(number(&Value::String("7/12".into())), Some(7));
-        assert_eq!(number(&Value::UnsignedInt(3)), Some(3));
-        assert_eq!(number(&Value::String("A1".into())), None);
     }
 }

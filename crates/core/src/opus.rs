@@ -2,10 +2,10 @@
 
 //! Opus decoding for symphonia.
 //!
-//! symphonia 0.5 demuxes Ogg Opus but has no Opus decoder. [`OpusDecoder`]
+//! symphonia demuxes Ogg Opus but has no Opus decoder. [`OpusDecoder`]
 //! wraps the pure-Rust `opus-pure` crate (a port of libopus, BSD-3-Clause,
 //! no C code)
-//! behind symphonia's [`Decoder`] trait, so [`crate::codecs::registry`] can
+//! behind symphonia's [`AudioDecoder`] trait, so [`crate::codecs::registry`] can
 //! hand it to [`crate::decode::FileDecoder`] and the network stream reader.
 //!
 //! Written from RFC 7845 (Ogg encapsulation, `OpusHead`): mapping family 0
@@ -18,19 +18,32 @@
 //! header's own channel mapping is used rather than a fixed surround one.
 
 use opus_pure::OpusDecoder as Mono;
-use symphonia::core::audio::SignalSpec;
-use symphonia::core::audio::{AsAudioBufferRef, AudioBuffer, AudioBufferRef, Channels, Signal};
-use symphonia::core::codecs::{
-    CodecDescriptor, CodecParameters, Decoder, DecoderOptions, FinalizeResult, CODEC_TYPE_OPUS,
+use symphonia::core::audio::{
+    AsGenericAudioBufferRef, AudioBuffer, AudioMut, AudioSpec, Channels, GenericAudioBufferRef,
+    Position,
 };
+use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
+use symphonia::core::codecs::audio::{
+    AudioCodecParameters, AudioDecoder, AudioDecoderOptions, FinalizeResult,
+};
+use symphonia::core::codecs::registry::{RegisterableAudioDecoder, SupportedAudioCodec};
+use symphonia::core::codecs::CodecInfo;
 use symphonia::core::errors::{decode_error, unsupported_error, Result};
-use symphonia::core::formats::Packet;
-use symphonia::core::support_codec;
+use symphonia::core::packet::PacketRef;
 
 /// Opus always decodes at 48 kHz.
 const OPUS_RATE: u32 = 48_000;
 /// Longest Opus packet: 120 ms at 48 kHz.
 const MAX_FRAME: usize = 5_760;
+
+const OPUS: SupportedAudioCodec = SupportedAudioCodec {
+    id: CODEC_ID_OPUS,
+    info: CodecInfo {
+        short_name: "opus",
+        long_name: "Opus",
+        profiles: &[],
+    },
+};
 
 enum Inner {
     Single(Box<Mono>),
@@ -252,23 +265,23 @@ impl OpusHead {
 }
 
 /// Vorbis channel order for 1–8 channels (RFC 7845 §5.1.1.2).
-fn vorbis_order(count: usize) -> Option<Vec<Channels>> {
-    use Channels as C;
+fn vorbis_order(count: usize) -> Option<Vec<Position>> {
+    use Position as C;
     Some(match count {
         1 => vec![C::FRONT_LEFT],
         2 => vec![C::FRONT_LEFT, C::FRONT_RIGHT],
-        3 => vec![C::FRONT_LEFT, C::FRONT_CENTRE, C::FRONT_RIGHT],
+        3 => vec![C::FRONT_LEFT, C::FRONT_CENTER, C::FRONT_RIGHT],
         4 => vec![C::FRONT_LEFT, C::FRONT_RIGHT, C::REAR_LEFT, C::REAR_RIGHT],
         5 => vec![
             C::FRONT_LEFT,
-            C::FRONT_CENTRE,
+            C::FRONT_CENTER,
             C::FRONT_RIGHT,
             C::REAR_LEFT,
             C::REAR_RIGHT,
         ],
         6 => vec![
             C::FRONT_LEFT,
-            C::FRONT_CENTRE,
+            C::FRONT_CENTER,
             C::FRONT_RIGHT,
             C::REAR_LEFT,
             C::REAR_RIGHT,
@@ -276,16 +289,16 @@ fn vorbis_order(count: usize) -> Option<Vec<Channels>> {
         ],
         7 => vec![
             C::FRONT_LEFT,
-            C::FRONT_CENTRE,
+            C::FRONT_CENTER,
             C::FRONT_RIGHT,
             C::SIDE_LEFT,
             C::SIDE_RIGHT,
-            C::REAR_CENTRE,
+            C::REAR_CENTER,
             C::LFE1,
         ],
         8 => vec![
             C::FRONT_LEFT,
-            C::FRONT_CENTRE,
+            C::FRONT_CENTER,
             C::FRONT_RIGHT,
             C::SIDE_LEFT,
             C::SIDE_RIGHT,
@@ -297,9 +310,9 @@ fn vorbis_order(count: usize) -> Option<Vec<Channels>> {
     })
 }
 
-/// Opus decoder for symphonia's [`Decoder`] trait.
+/// Opus decoder for symphonia's [`AudioDecoder`] trait.
 pub struct OpusDecoder {
-    params: CodecParameters,
+    params: AudioCodecParameters,
     inner: Inner,
     channels: usize,
     /// For each output channel (symphonia order), the decoded channel
@@ -308,12 +321,14 @@ pub struct OpusDecoder {
     gain: f32,
     /// Pre-skip frames still to drop.
     skip: usize,
+    /// Drop the padding at the end of the stream.
+    gapless: bool,
     scratch: Vec<f32>,
     buf: AudioBuffer<f32>,
 }
 
-impl Decoder for OpusDecoder {
-    fn try_new(params: &CodecParameters, _options: &DecoderOptions) -> Result<Self> {
+impl OpusDecoder {
+    fn try_new(params: &AudioCodecParameters, options: &AudioDecoderOptions) -> Result<Self> {
         let head = params
             .extra_data
             .as_deref()
@@ -324,7 +339,7 @@ impl Decoder for OpusDecoder {
         let order_in = vorbis_order(head.channels).ok_or(
             symphonia::core::errors::Error::Unsupported("opus: more than 8 channels"),
         )?;
-        let channels = order_in.iter().fold(Channels::empty(), |acc, c| acc | *c);
+        let channels = order_in.iter().fold(Position::empty(), |acc, c| acc | *c);
         let order = channels
             .iter()
             .map(|c| order_in.iter().position(|o| *o == c).unwrap_or(0))
@@ -343,8 +358,11 @@ impl Decoder for OpusDecoder {
             return unsupported_error("opus: unsupported channel mapping family");
         };
 
+        let channels = Channels::Positioned(channels);
         let mut params = params.clone();
-        params.with_sample_rate(OPUS_RATE).with_channels(channels);
+        params
+            .with_sample_rate(OPUS_RATE)
+            .with_channels(channels.clone());
         Ok(Self {
             params,
             inner,
@@ -352,13 +370,29 @@ impl Decoder for OpusDecoder {
             order,
             gain: 10f32.powf(head.gain as f32 / 256.0 / 20.0),
             skip: head.pre_skip as usize,
+            gapless: options.gapless,
             scratch: vec![0.0; MAX_FRAME * head.channels],
-            buf: AudioBuffer::new(MAX_FRAME as u64, SignalSpec::new(OPUS_RATE, channels)),
+            buf: AudioBuffer::new(AudioSpec::new(OPUS_RATE, channels), MAX_FRAME),
         })
     }
+}
 
-    fn supported_codecs() -> &'static [CodecDescriptor] {
-        &[support_codec!(CODEC_TYPE_OPUS, "opus", "Opus")]
+impl RegisterableAudioDecoder for OpusDecoder {
+    fn try_registry_new(
+        params: &AudioCodecParameters,
+        options: &AudioDecoderOptions,
+    ) -> Result<Box<dyn AudioDecoder>> {
+        Ok(Box::new(Self::try_new(params, options)?))
+    }
+
+    fn supported_codecs() -> &'static [SupportedAudioCodec] {
+        &[OPUS]
+    }
+}
+
+impl AudioDecoder for OpusDecoder {
+    fn codec_info(&self) -> &CodecInfo {
+        &OPUS.info
     }
 
     fn reset(&mut self) {
@@ -371,14 +405,15 @@ impl Decoder for OpusDecoder {
         self.skip = 0;
     }
 
-    fn codec_params(&self) -> &CodecParameters {
+    fn codec_params(&self) -> &AudioCodecParameters {
         &self.params
     }
 
-    fn decode(&mut self, packet: &Packet) -> Result<AudioBufferRef<'_>> {
+    fn decode_ref(&mut self, packet: &PacketRef<'_>) -> Result<GenericAudioBufferRef<'_>> {
+        self.buf.clear();
         let decoded = match &mut self.inner {
-            Inner::Single(d) => d.decode(&packet.data, MAX_FRAME, &mut self.scratch).ok(),
-            Inner::Multi(d) => d.decode(&packet.data, &mut self.scratch),
+            Inner::Single(d) => d.decode(packet.data, MAX_FRAME, &mut self.scratch).ok(),
+            Inner::Multi(d) => d.decode(packet.data, &mut self.scratch),
         };
         let frames = match decoded {
             Some(n) => n.min(MAX_FRAME),
@@ -386,26 +421,32 @@ impl Decoder for OpusDecoder {
         };
         let skip = self.skip.min(frames);
         self.skip -= skip;
-        let out = frames - skip;
+        let padding = if self.gapless {
+            packet.trim_end.get() as usize
+        } else {
+            0
+        };
+        let out = (frames - skip).saturating_sub(padding);
 
-        self.buf.clear();
-        self.buf.render_reserved(Some(out));
+        self.buf.resize_with_silence(out);
         let ch = self.channels;
         for (dst_ch, &src_ch) in self.order.iter().enumerate() {
-            let dst = self.buf.chan_mut(dst_ch);
+            let Some(dst) = self.buf.plane_mut(dst_ch) else {
+                continue;
+            };
             for (i, d) in dst.iter_mut().enumerate() {
                 *d = self.scratch[(skip + i) * ch + src_ch] * self.gain;
             }
         }
-        Ok(self.buf.as_audio_buffer_ref())
+        Ok(self.buf.as_generic_audio_buffer_ref())
     }
 
     fn finalize(&mut self) -> FinalizeResult {
         FinalizeResult::default()
     }
 
-    fn last_decoded(&self) -> AudioBufferRef<'_> {
-        self.buf.as_audio_buffer_ref()
+    fn last_decoded(&self) -> GenericAudioBufferRef<'_> {
+        self.buf.as_generic_audio_buffer_ref()
     }
 }
 
@@ -474,7 +515,7 @@ mod tests {
     #[test]
     fn vorbis_order_maps_to_symphonia_order() {
         let order = vorbis_order(6).unwrap();
-        let mask = order.iter().fold(Channels::empty(), |a, c| a | *c);
+        let mask = order.iter().fold(Position::empty(), |a, c| a | *c);
         let mapped: Vec<usize> = mask
             .iter()
             .map(|c| order.iter().position(|o| *o == c).unwrap())

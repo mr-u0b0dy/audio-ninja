@@ -28,8 +28,8 @@ These commands were run with a virtual sound output, not with real speakers. Tur
        sink                                     channels  kind
        null                                            2  null
        null:8                                          8  null
-   *   cpal:default                                   32  local_device
-       cpal:pulse                                     32  local_device
+   *   cpal:default                                   64  local_device
+       cpal:pulse                                     64  local_device
 
    * default sink   > open now
    ```

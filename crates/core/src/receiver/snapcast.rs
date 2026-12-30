@@ -425,7 +425,7 @@ pub async fn find_server(usable: impl Fn(SocketAddr) -> bool) -> Result<SocketAd
             let mut addresses: Vec<SocketAddr> = info
                 .get_addresses()
                 .iter()
-                .map(|ip| SocketAddr::new(*ip, info.get_port()))
+                .map(|ip| SocketAddr::new(ip.to_ip_addr(), info.get_port()))
                 .filter(|a| usable(*a))
                 .collect();
             addresses.sort_by_key(|a| (!a.is_ipv4(), *a));

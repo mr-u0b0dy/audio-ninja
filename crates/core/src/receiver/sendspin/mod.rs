@@ -126,9 +126,10 @@ static OWN_PLAYERS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// Whether the mDNS service `full` is a player of this process, which must
 /// not become an output of the same engine.
 pub fn is_own_player(full: &str) -> bool {
+    let name = mdns_sd::instance_name_unescaped(full);
     lock(&OWN_PLAYERS)
         .iter()
-        .any(|id| full.contains(&format!("({id})")))
+        .any(|id| name.contains(&format!("({id})")))
 }
 
 /// Announce the player over mDNS until the result is dropped.

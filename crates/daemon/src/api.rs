@@ -645,7 +645,12 @@ fn own_process() -> (f64, f64) {
     let Ok(mut system) = SYSTEM.lock() else {
         return (0.0, 0.0);
     };
-    let system = system.get_or_insert_with(System::new);
+    if system.is_none() {
+        *system = System::new().ok();
+    }
+    let Some(system) = system.as_mut() else {
+        return (0.0, 0.0);
+    };
     let what = ProcessRefreshKind::nothing().with_cpu().with_memory();
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, what);
     system.process(pid).map_or((0.0, 0.0), |p| {

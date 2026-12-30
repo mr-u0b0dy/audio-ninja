@@ -16,11 +16,10 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 clap = { workspace = true, features = ["env"] }
-dirs = "6"
-uuid.workspace = true
+dirs = "7"
 hound.workspace = true
-ratatui = "0.28"
-crossterm = { version = "0.28", features = ["events"] }
+ratatui.workspace = true
+crossterm.workspace = true
 # Already built for the core library (Sendspin); MIT.
 tokio-tungstenite = "0.30.0"
 futures-util = "0.3"

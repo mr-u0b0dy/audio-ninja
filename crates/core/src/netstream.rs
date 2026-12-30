@@ -38,8 +38,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::{MediaSourceStream, ReadOnlySource};
-use symphonia::core::probe::Hint;
 
 use crate::artwork::Artwork;
 use crate::decode::{DecodeError, FileDecoder, MediaInfo};

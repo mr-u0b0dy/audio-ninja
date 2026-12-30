@@ -393,6 +393,17 @@ async fn read_text(response: reqwest::Response) -> Result<String> {
     Ok(text)
 }
 
+/// reqwest makes no client on a system without any certificates (a small one
+/// that lacks `ca-certificates`). Then it is one that trusts nobody: the
+/// daemon speaks plain HTTP, and only an `https` address needs them.
+fn http_client() -> reqwest::Client {
+    let builder = reqwest::Client::builder;
+    builder()
+        .build()
+        .or_else(|_| builder().tls_certs_only([]).build())
+        .expect("a client that needs nothing from the system")
+}
+
 pub(crate) struct ApiClient {
     base_url: String,
     client: reqwest::Client,
@@ -404,7 +415,7 @@ impl ApiClient {
     fn new(base_url: String, token: Option<String>) -> Self {
         Self {
             base_url,
-            client: reqwest::Client::new(),
+            client: http_client(),
             token,
         }
     }

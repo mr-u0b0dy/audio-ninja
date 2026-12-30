@@ -8,9 +8,10 @@ use std::fs::File;
 use audio_ninja::decode::FileDecoder;
 use audio_ninja::receiver::raop::audio::PacketDecoder;
 use audio_ninja::receiver::raop::sdp;
-use symphonia::core::codecs::CODEC_TYPE_ALAC;
+use symphonia::core::codecs::audio::well_known::CODEC_ID_ALAC;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::TrackType;
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::probe::Hint;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tone-alac.m4a");
 
@@ -19,16 +20,16 @@ const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tone-
 fn packets() -> (String, Vec<Vec<u8>>) {
     let source = MediaSourceStream::new(Box::new(File::open(FIXTURE).unwrap()), Default::default());
     let mut format = symphonia::default::get_probe()
-        .format(
+        .probe(
             Hint::new().with_extension("m4a"),
             source,
-            &Default::default(),
-            &Default::default(),
+            Default::default(),
+            Default::default(),
         )
-        .unwrap()
-        .format;
-    let params = &format.default_track().unwrap().codec_params;
-    assert_eq!(params.codec, CODEC_TYPE_ALAC);
+        .unwrap();
+    let track = format.default_track(TrackType::Audio).unwrap();
+    let params = track.codec_params.as_ref().unwrap().audio().unwrap();
+    assert_eq!(params.codec, CODEC_ID_ALAC);
     let h = params.extra_data.clone().unwrap();
     let u32_at = |i: usize| u32::from_be_bytes(h[i..i + 4].try_into().unwrap());
     let numbers = [
@@ -46,7 +47,7 @@ fn packets() -> (String, Vec<Vec<u8>>) {
     ];
     let fmtp = numbers.map(|n: u32| n.to_string()).join(" ");
     let mut packets = Vec::new();
-    while let Ok(p) = format.next_packet() {
+    while let Ok(Some(p)) = format.next_packet() {
         packets.push(p.data.into_vec());
     }
     (fmtp, packets)

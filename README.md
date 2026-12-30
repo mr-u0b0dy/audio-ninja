@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.97%2B-orange.svg)](https://www.rust-lang.org/)
 
 Audio Ninja plays music, radio and 3D sound on the speakers you have. You tell it where each speaker
 stands, and it fits every recording to your room, from two speakers to 22.2. The speakers can be wired
@@ -81,11 +81,11 @@ through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
 Audio Ninja is made for Linux, macOS and Windows. Its tests pass on all three, but outside the tests it has only
 run on Linux.
 
-You need [Rust](https://rustup.rs) 1.88 or newer, [Node.js](https://nodejs.org) 22.12 or newer, CMake 3.16 or
+You need [Rust](https://rustup.rs) 1.97 or newer, [Node.js](https://nodejs.org) 22.12 or newer, CMake 3.16 or
 newer and a C and C++ compiler. On Debian or Ubuntu, this installs what's needed besides Rust and Node.js:
 
 ```bash
-sudo apt install git build-essential cmake pkg-config libasound2-dev libssl-dev
+sudo apt install git build-essential cmake pkg-config libasound2-dev
 ```
 
 Then build it and start it:
