@@ -444,6 +444,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Spotify in Sources names its guide (roadmap D5)**: it said "Spotify isn't in this build", as if another build had it. The
+  page about the computer's sound now warns that a program can get much louder when the "Audio Ninja" output goes.
 - **Choosing an output says when it didn't work**: `audio-ninja output select` said "selected" during a calibration, and for
   an output that can't be opened, although nothing had changed. It gives the reason now.
 - **Two inputs or outputs with the same name can be told apart**: the second is listed as "USB Mic #2", in the app too.

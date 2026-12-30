@@ -48,7 +48,11 @@ it('says what each receiver is doing', () => {
 
 it('lists the ones this build lacks, and says so', () => {
   expect(receiverRows(view(dlna)).map((r) => [r.label, r.on, r.detail])).toEqual([
-    ['Spotify Connect', null, 'Spotify isn’t in this build'],
+    [
+      'Spotify',
+      null,
+      'Plays through Spotify’s own player, on Linux. See “Play Spotify” in the documentation',
+    ],
     ['AirPlay', null, 'AirPlay isn’t in this build'],
     ['DLNA / UPnP', false, 'Off'],
     ['Music Assistant', null, 'Snapcast and Sendspin servers can’t play to this build'],
@@ -66,7 +70,7 @@ it('uses what the daemon has instead, also what this app has never heard of', ()
     ),
   );
   expect(rows.map((r) => r.label)).toEqual([
-    'Spotify Connect',
+    'Spotify',
     'AirPlay 1',
     'DLNA / UPnP',
     'Snapcast',
