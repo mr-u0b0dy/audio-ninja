@@ -164,6 +164,12 @@ impl HeadroomManager {
         }
     }
 
+    /// Change the headroom; the gain goes on from where it is.
+    pub fn set_headroom_db(&mut self, target_headroom_db: f32) {
+        self.target_headroom_db = target_headroom_db.clamp(0.1, 20.0);
+        self.limiting_threshold_db = 0.0 - target_headroom_db;
+    }
+
     /// Set lookahead time in milliseconds
     pub fn set_lookahead_ms(&mut self, sample_rate: u32, lookahead_ms: f32) {
         self.lookahead_samples =
@@ -269,6 +275,15 @@ impl DynamicRangeControl {
             current_gain: 1.0,
             envelope: 0.0,
         }
+    }
+
+    /// Whether `other` compresses the same way, whatever it is doing now.
+    pub fn same_settings(&self, other: &DynamicRangeControl) -> bool {
+        self.ratio == other.ratio
+            && self.threshold_db == other.threshold_db
+            && self.attack_samples == other.attack_samples
+            && self.release_samples == other.release_samples
+            && self.makeup_gain_db == other.makeup_gain_db
     }
 
     /// Set makeup gain (dB) to compensate for reduction
@@ -604,6 +619,8 @@ pub struct LoudnessNormalizer {
     /// The programme's integrated loudness, when its metadata says.
     known: Option<f64>,
     started: bool,
+    /// The target has changed: go to it quickly.
+    hurry: bool,
 }
 
 impl LoudnessNormalizer {
@@ -616,6 +633,31 @@ impl LoudnessNormalizer {
             gain_db: 0.0,
             known: None,
             started: false,
+            hurry: false,
+        }
+    }
+
+    /// Change the target while playing. What has been measured stays true,
+    /// and the gain glides from where it is.
+    pub fn set_target(&mut self, target: LoudnessTarget) {
+        if self.target != target {
+            self.target = target;
+            self.hurry = true;
+        }
+    }
+
+    /// Measure from here on, because what arrives has changed (compression
+    /// went on or off, say). The gain stays where it is until then.
+    pub fn remeasure(&mut self) {
+        self.meter.reset();
+    }
+
+    /// Go on from the gain another normalizer had reached with the same
+    /// programme, at another sample rate for instance.
+    pub fn continue_from(&mut self, other: &LoudnessNormalizer) {
+        if other.started {
+            self.gain_db = other.gain_db;
+            self.started = true;
         }
     }
 
@@ -668,7 +710,10 @@ impl LoudnessNormalizer {
         self.started = true;
         self.meter.add(block);
         let desired = self.desired_db();
-        let tau = if self.meter.gated_seconds() < SETTLE_SECONDS {
+        if (desired - self.gain_db).abs() < 0.1 {
+            self.hurry = false;
+        }
+        let tau = if self.hurry || self.meter.gated_seconds() < SETTLE_SECONDS {
             TAU_START_S
         } else {
             TAU_S

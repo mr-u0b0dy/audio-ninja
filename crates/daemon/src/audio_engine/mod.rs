@@ -883,6 +883,7 @@ impl EngineThread {
             s.out_rate = o.rate;
             let mut renderer = ReferenceRenderer::new(o.rate);
             self.snap.processing.apply(&mut renderer);
+            renderer.continue_loudness_from(&s.renderer);
             s.renderer = renderer;
         }
         let from = s.media.sample_rate;

@@ -6,8 +6,7 @@ One song is quiet, the next one is loud, and you reach for the volume. Audio Nin
 bring them all to the same loudness.
 
 :::caution[Status: tested in simulation only]
-Checked with test signals and calculated loudness, not by ear. One fault is known: **a change of the volume makes the sound
-jump** for a few seconds. See [If something is wrong](#if-something-is-wrong).
+Checked with test signals and calculated loudness, not by ear.
 :::
 
 ## Turn it on
@@ -70,9 +69,6 @@ about as loud.
 
 ## If something is wrong
 
-- **The sound jumps when you change the volume**, up to as much as the gain, and settles again in a few seconds → a known
-  fault: any change of the volume or in the Sound view starts the measurement again → set the volume before you play, or
-  turn this setting off.
 - **A title is still too quiet** → it would need more than 12 dB → raise the target, or [make quiet parts louder](drc.md).
 - **Loud titles sound squashed** → the target is so high that the [limiter](processing-order.md#limiter-and-headroom) works
   all the time → lower it, and turn the volume up instead.
