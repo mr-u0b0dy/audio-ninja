@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::latency::LatencyBudget;
+use audio_ninja::listener::Limiter;
 use audio_ninja::meter::ChannelLevels;
 use audio_ninja::router::{ChannelRouter, ZoneDownmix};
 use audio_ninja::sink::{time_origin, SinkInfo, SinkKind, SpeakerSink, MAX_LATENCY_MS};
@@ -28,6 +29,8 @@ pub(super) struct Outputs {
     /// Folds the layout into the stereo zones' two channels.
     pub(super) zone_mix: ZoneDownmix,
     pub(super) zone_block: AudioBlock,
+    /// The mix of many speakers can add up to more than full scale.
+    pub(super) zone_limiter: Limiter,
     /// Network speakers that ask for what they hear.
     pub(super) listeners: Listeners,
     /// When each frame of the current run is due; set when output starts.

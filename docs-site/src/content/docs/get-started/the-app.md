@@ -100,7 +100,7 @@ The plan of the room, and a row for each speaker. On a phone, tap a speaker for 
 |---|---|
 | Plays on | The output and channel. Press it to change them, the trim (−60 to +12 dB) and the delay (0 to 500 ms). For Snapcast clients and network speakers, **Sent as** picks the codec |
 | Level | Its live level, over the top 60 dB |
-| Test | A 1 kHz tone on that speaker only, until you press **Stop** or leave the view. Pause the music first |
+| Test | A tone on that speaker only, 1 kHz or 50 Hz on a subwoofer, until you press **Stop** or leave the view. Pause the music first |
 | Fix | Takes the place of **Test** while the speaker is silent, and opens its wiring |
 
 Red words say that something is wrong:

@@ -428,6 +428,28 @@ mod spherical_head {
     }
 
     #[test]
+    fn test_six_point_one_comes_from_its_own_places() {
+        // WAVE order: front left and right, centre, LFE, back, sides.
+        let hear = |channel: usize| {
+            let mut input = vec![vec![0.0; 9600]; 7];
+            input[channel] = tone(6_000.0, 9600);
+            let (l, r) = SphericalHeadVirtualizer::new(48_000).process(&input);
+            20.0 * (rms(&l) / rms(&r)).log10()
+        };
+        for (channel, side) in [(0, 1.0), (1, -1.0), (5, 1.0), (6, -1.0)] {
+            assert!(
+                hear(channel) * side > 6.0,
+                "channel {channel}: {}",
+                hear(channel)
+            );
+        }
+        for channel in [2, 4] {
+            assert!(hear(channel).abs() < 0.1, "channel {channel}");
+        }
+        assert_eq!(virtual_speakers(7)[3], None, "the LFE has no place");
+    }
+
+    #[test]
     fn test_front_left_speaker_reaches_the_left_ear_first_and_louder() {
         // Stereo with only the left channel: the speaker at 30° left.
         let n = 9600;

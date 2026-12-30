@@ -430,6 +430,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Five faults in the sound**, all tested in simulation only:
+  - One very loud channel made the quiet ones flutter: the limiter now works on each speaker by itself.
+  - Loud surround recordings could distort on stereo zones (Cast, DLNA, Bluetooth): their mix has a limiter now.
+  - 6.1 came from straight ahead in Headphones mode: every channel now has its place, and the surrounds count as such
+    when the loudness is measured.
+  - The attack times of the compression presets did nothing. Speech now reacts in 5 ms, Music in 10 and Cinema in 20,
+    and turning compression on or picking another preset no longer starts with a jump.
+  - The test tone of a subwoofer is 50 Hz instead of 1 kHz, which a subwoofer hardly plays.
 - **A volume change could make the music jump by up to 13 dB**: with "Same loudness for every title" on, any change of
   the volume or in the Sound view started the loudness gain again at 0 dB, so a loud title played much too loud for
   about two seconds. The gain now stays, and glides when you pick another target. The compressor and the limiter go on

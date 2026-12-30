@@ -212,6 +212,7 @@ impl ReferenceRenderer {
         if self.drc.as_ref().is_some_and(|d| d.same_settings(&drc)) {
             return;
         }
+        drc.start_at(self.drc.as_ref().map_or(1.0, |d| d.total_gain()));
         self.drc = Some(drc);
         self.compression_changed();
     }
@@ -599,7 +600,7 @@ mod tests {
 
         let block = AudioBlock {
             sample_rate: 48000,
-            channels: vec![vec![0.5; 480]],
+            channels: vec![vec![0.5; 48_000]],
         };
 
         let opts = RenderOptions {
@@ -611,8 +612,31 @@ mod tests {
         assert_eq!(output.sample_rate, 48000);
         // -6 dBFS is 10 dB over the -16 dB threshold: 3:1 takes 6.7 dB off
         // and the make-up adds 10.7 dB back, so it plays at about -2 dBFS.
-        let db = 20.0 * output.channels[0][479].abs().log10();
+        let db = 20.0 * output.channels[0][47_999].abs().log10();
         assert!((db - (-2.0)).abs() < 0.1, "{db} dBFS");
+    }
+
+    /// Turning compression on starts from the level that is playing, not from
+    /// the make-up gain.
+    #[test]
+    fn test_drc_goes_on_without_a_jump() {
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        let mut r = ReferenceRenderer::new(48_000);
+        r.set_headroom_db(0.1); // keep the limiter out of the way
+        r.render(tone(0, 1024, 0.4), &opts);
+        for preset in [DRCPreset::Cinema, DRCPreset::Music] {
+            let before = r.drc.as_ref().map_or(1.0, |d| d.total_gain());
+            r.apply_drc_preset(preset);
+            let after = r.drc.as_ref().unwrap().total_gain();
+            assert!((after / before - 1.0).abs() < 1e-4, "{before} {after}");
+            for at in 1..40 {
+                r.render(tone(at * 1024, 1024, 0.4), &opts);
+            }
+            assert!(r.drc.as_ref().unwrap().total_gain() > 1.1);
+        }
     }
 
     #[test]

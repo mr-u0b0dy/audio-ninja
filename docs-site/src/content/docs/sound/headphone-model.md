@@ -29,11 +29,11 @@ In **Headphones mode**, each channel of what you play has its own:
 | 3.0 | Stereo, and one straight ahead |
 | Quad | 45° and 135° to each side |
 | 5.0, 5.1 | 3.0, and 110° to each side |
+| 6.1 | 5.1, and one straight behind |
 | 7.1 | 3.0, 90° and 150° to each side |
 | Other mixes, such as 7.1.4 | The [standard position](../room/any-mix.md) of each channel |
 
-Channels without a known position play from straight ahead. So does everything in 6.1, which is a fault. The LFE goes to
-both ears, 6 dB quieter than it is recorded.
+Channels without a known position play from straight ahead. The LFE goes to both ears, 6 dB quieter than it is recorded.
 
 A network speaker with `--mode binaural` works from your layout instead: it plays the finished sound of each speaker
 from where that speaker stands.
