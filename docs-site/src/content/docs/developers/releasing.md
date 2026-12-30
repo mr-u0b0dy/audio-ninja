@@ -100,8 +100,8 @@ What goes into a package is in the `Cargo.toml` of its crate, under `package.met
 `package.metadata.generate-rpm`. The services and the scripts that run at installing and removing are in
 `packaging/linux/`. `scripts/build-packages.sh` [makes them](../get-started/install.md#make-packages-for-linux).
 
-A pull request that changes any of this runs **Linux packages**, which tests them on seven systems. With Docker you can do
-the same for one:
+A pull request that changes any of this runs **Linux packages**, which tests them on seven systems. With Docker you
+can do the same for one:
 
 ```bash
 scripts/build-packages.sh
