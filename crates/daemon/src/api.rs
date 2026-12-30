@@ -10,7 +10,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    audio_engine::{ControlError, EngineSnapshot, PlayState},
+    audio_engine::{ControlError, EngineSnapshot, PlayState, CALIBRATION_RUNS},
     calibrate::{CalibrationRequest, CalibrationStatus, StartError},
     processing::ProcessingConfig,
     AppState,
@@ -284,6 +284,9 @@ pub async fn set_layout(
 ) -> Result<Json<LayoutView>, ApiError> {
     let layout = layout_from_request(request)?;
     let _gate = state.layouts.gate.lock().await;
+    if state.calibration.status().running {
+        return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
+    }
     let mut library = state.layouts.library();
     library.leave_active(crate::layouts::chosen_routes(&state).await);
     state.layouts.set(library.clone());
@@ -351,6 +354,8 @@ pub async fn calibration_start(
     body: Option<Json<CalibrationRequest>>,
 ) -> Result<(StatusCode, Json<CalibrationStatus>), ApiError> {
     let req = body.map(|Json(r)| r).unwrap_or_default();
+    // The layout must not change between reading it and the start.
+    let _gate = state.layouts.gate.lock().await;
     let (audio, layout) = {
         let engine = state.engine.read().await;
         (engine.audio(), engine.layout.clone())

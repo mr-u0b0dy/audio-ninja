@@ -278,6 +278,7 @@ moving or relabelling a speaker keeps its routes; routes for ids no longer in th
 | --- | --- |
 | `200` | The new layout |
 | `400` | Unknown preset or invalid layout (the message says why); nothing changed |
+| `409` | A calibration is running; nothing changed |
 
 <!-- By hand from here -->
 
@@ -1484,7 +1485,7 @@ Choose the sink auto routing plays to.
 | --- | --- |
 | `200` | Default sink changed |
 | `404` | Unknown sink |
-| `409` | The sink cannot open at the current sample rate |
+| `409` | The sink cannot open at the current sample rate, or a calibration is running |
 
 <!-- By hand from here -->
 
@@ -1609,7 +1610,7 @@ Replace all routes (empty list = auto routing).
 | --- | --- |
 | `200` | Routing applied |
 | `400` | Invalid route (unknown speaker or sink, channel or value out of range, speaker routed twice) |
-| `409` | No layout is set, or a sink cannot open |
+| `409` | No layout is set, a sink cannot open, or a calibration is running |
 
 <!-- By hand from here -->
 
@@ -2173,7 +2174,7 @@ speakers are never routed to them one by one.
 | --- | --- |
 | `200` | Zones applied |
 | `400` | Unknown sink, a sink that is not a stereo zone, or a sink listed twice |
-| `409` | A sink cannot open |
+| `409` | A sink cannot open, or a calibration is running |
 
 <!-- By hand from here -->
 

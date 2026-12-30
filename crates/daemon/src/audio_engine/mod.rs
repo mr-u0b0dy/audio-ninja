@@ -83,6 +83,8 @@ const PUBLISH_INTERVAL: Duration = Duration::from_millis(20);
 const LISTENER_INTERVAL: Duration = Duration::from_millis(100);
 /// Longest Play waits for a live input to build its backlog.
 const LIVE_START_WAIT: Duration = Duration::from_millis(500);
+/// Why nothing about the speakers can change now.
+pub const CALIBRATION_RUNS: &str = "a calibration is running; let it finish or cancel it first";
 /// Test tone at −20 dBFS: 1 kHz, or 50 Hz on a subwoofer, which every
 /// subwoofer plays and which is below its usual crossover.
 const TONE_HZ: f32 = 1000.0;
@@ -1188,11 +1190,24 @@ impl EngineThread {
         }
     }
 
+    /// A signal plan plays: what the microphone hears must not change.
+    fn measuring(&self) -> bool {
+        self.tone.as_ref().is_some_and(|t| t.program.is_some())
+    }
+
+    fn refuse_while_measuring(&self) -> Result<(), ControlError> {
+        if self.measuring() {
+            return Err(ControlError::Conflict(CALIBRATION_RUNS.into()));
+        }
+        Ok(())
+    }
+
     fn set_layout(
         &mut self,
         room: Vec<SpeakerDescriptor>,
         zone_gains: Vec<(f32, f32)>,
     ) -> Result<(), ControlError> {
+        self.refuse_while_measuring()?;
         let speakers: Vec<String> = room.iter().map(|s| s.id.clone()).collect();
         let before = self.routes.len();
         self.routes.retain(|r| speakers.contains(&r.speaker_id));
@@ -1236,11 +1251,7 @@ impl EngineThread {
         {
             return Ok(());
         }
-        if self.tone.as_ref().is_some_and(|t| t.program.is_some()) {
-            return Err(ControlError::Conflict(
-                "a calibration is running; let it finish or cancel it first".into(),
-            ));
-        }
+        self.refuse_while_measuring()?;
         self.stop_tone();
         let playing = self.snap.state == PlayState::Playing && self.outputs.is_some();
         if playing {
@@ -1317,6 +1328,7 @@ impl EngineThread {
     }
 
     fn set_routing(&mut self, routes: Vec<Route>) -> Result<(), ControlError> {
+        self.refuse_while_measuring()?;
         if !routes.is_empty() && self.layout.is_empty() {
             return Err(ControlError::Conflict(
                 "set a speaker layout before routing speakers".into(),
@@ -1354,6 +1366,7 @@ impl EngineThread {
     }
 
     fn set_zones(&mut self, zones: Vec<String>) -> Result<(), ControlError> {
+        self.refuse_while_measuring()?;
         for (i, id) in zones.iter().enumerate() {
             if zones[..i].contains(id) {
                 return Err(ControlError::Invalid(format!("zone {id} is listed twice")));
@@ -1386,6 +1399,7 @@ impl EngineThread {
     }
 
     fn set_default_sink(&mut self, id: String) -> Result<(), ControlError> {
+        self.refuse_while_measuring()?;
         probe_sink(&id)?;
         let old = self.default_sink.replace(id);
         let old_fallback = std::mem::replace(&mut self.fallback, false);
@@ -1973,9 +1987,15 @@ impl EngineThread {
             }
             None => {}
         }
+        // Nobody wants a measuring signal in their headphones, nor a second
+        // copy of it in the microphone.
+        let measuring = self.tone.as_ref().is_some_and(|t| t.program.is_some());
         // Stereo zones carry the whole layout, folded into two channels.
         if o.routed < o.sinks.len() {
             o.zone_mix.process(rendered, &mut o.zone_block);
+            if measuring {
+                o.zone_block.channels.iter_mut().for_each(|c| c.fill(0.0));
+            }
             o.zone_limiter.process(&mut o.zone_block.channels);
             if let Some(done) = fading {
                 fade_block(&mut o.zone_block, done, fade_total, false);
@@ -1988,9 +2008,6 @@ impl EngineThread {
                 tap_block(self.tap.as_ref(), sink.id(), &o.zone_block);
             }
         }
-        // Nobody wants a measuring signal in their headphones, nor a second
-        // copy of it in the microphone.
-        let measuring = self.tone.as_ref().is_some_and(|t| t.program.is_some());
         o.listeners
             .write(rendered, room, pts, &mut self.interleaved, |block| {
                 if measuring {

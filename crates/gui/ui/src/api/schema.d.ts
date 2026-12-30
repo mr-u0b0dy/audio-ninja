@@ -404,6 +404,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description A calibration is running; nothing changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3217,7 +3226,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description The sink cannot open at the current sample rate */
+                /** @description The sink cannot open at the current sample rate, or a calibration is running */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3445,7 +3454,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description No layout is set, or a sink cannot open */
+                /** @description No layout is set, a sink cannot open, or a calibration is running */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3606,7 +3615,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description A sink cannot open */
+                /** @description A sink cannot open, or a calibration is running */
                 409: {
                     headers: {
                         [name: string]: unknown;
