@@ -184,3 +184,56 @@ fn test_load_file_sends_the_full_path() {
         assert_eq!(sent_for(other), std::path::Path::new(other));
     }
 }
+
+/// The writing end of a pipe that nobody reads any more, as after
+/// `audio-ninja layout presets | head`.
+fn unread_pipe() -> std::io::PipeWriter {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer
+}
+
+#[test]
+fn test_closed_output_ends_the_command_without_a_panic() {
+    let output = Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
+        .args(["speaker", "discover"])
+        .stdout(unread_pipe())
+        .output()
+        .expect("Failed to execute CLI");
+
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    // What a shell shows for a command that SIGPIPE ended.
+    assert_eq!(output.status.code(), Some(141));
+}
+
+/// Notes on the error output are extra: without a reader the command goes on.
+#[test]
+fn test_closed_error_output_does_not_stop_the_command() {
+    use std::io::{Read, Write};
+    let daemon = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", daemon.local_addr().unwrap());
+    let answer = std::thread::spawn(move || {
+        let (mut stream, _) = daemon.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]).unwrap();
+        let body = r#"{"token":"new-one","saved":true}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\
+             content-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+
+    let output = Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
+        .args(["--daemon", &url, "--token", "old-one", "token", "rotate"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(unread_pipe())
+        .spawn()
+        .and_then(|child| child.wait_with_output())
+        .expect("Failed to execute CLI");
+
+    answer.join().unwrap();
+    assert!(output.status.success(), "{:?}", output.status);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "new-one\n");
+}

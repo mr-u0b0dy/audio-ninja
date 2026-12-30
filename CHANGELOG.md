@@ -496,6 +496,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Some IAMF files** were refused (those with metadata between the descriptors, or parts from
   later versions of IAMF) or stopped after the first moment (those whose settings last several
   frames). After a seek in the latter, playback now starts from a point that has the settings.
+- **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
+  ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
+- **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after
+  that. The error now names the address and `--port`.
 - **IAMF files with a binaural track** played the right channel on the left and nothing on the
   right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:

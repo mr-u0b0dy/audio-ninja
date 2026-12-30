@@ -2,6 +2,10 @@
 
 //! Audio Ninja CLI - Command-line interface for daemon control
 
+// First, because its macros take the place of the standard ones below it.
+#[macro_use]
+mod output;
+
 mod bass;
 mod calibrate;
 mod cast;
