@@ -473,6 +473,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Some IAMF files** were refused (those with metadata between the descriptors, or parts from
   later versions of IAMF) or stopped after the first moment (those whose settings last several
   frames). After a seek in the latter, playback now starts from a point that has the settings.
+- **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
+  ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
+- **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after
+  that. The error now names the address and `--port`.
 - **IAMF files with a binaural track** played the right channel on the left and nothing on the
   right.
 - **Network speakers on stereo outputs lost sync after a pause or a seek**:
@@ -484,10 +488,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
 - Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
-- **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
-  ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
-- **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after
-  that. The error now names the address and `--port`.
+- **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
+  one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
+  passed and every file is on it, checksums and licences included; before, one failed build left a public release without
+  them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
+  three packages that the programs don't need. No release has been made yet, so the last step is untested.
 
 ## [0.1.0] - 2025-12-28
 
