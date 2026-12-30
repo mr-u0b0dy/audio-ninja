@@ -85,7 +85,7 @@ You need [Rust](https://rustup.rs) 1.88 or newer, [Node.js](https://nodejs.org) 
 newer and a C and C++ compiler. On Debian or Ubuntu, this installs what's needed besides Rust and Node.js:
 
 ```bash
-sudo apt install build-essential cmake pkg-config libasound2-dev libssl-dev
+sudo apt install git build-essential cmake pkg-config libasound2-dev libssl-dev
 ```
 
 Then build it and start it:

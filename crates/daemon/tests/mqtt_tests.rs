@@ -404,6 +404,15 @@ impl std::io::Write for Log {
 async fn test_the_password_goes_to_the_broker_and_nowhere_else() {
     let log = Log::default();
     let writer = log.clone();
+    // Tests that run at the same time log from the same lines of code, and have no
+    // subscriber. While the one below is the only one, the first of them to reach a line
+    // turns it off for every thread. This one listens everywhere and keeps the lines on.
+    let _ = tracing::subscriber::set_global_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(std::io::sink)
+            .finish(),
+    );
     // On this thread, where the test's tasks run too. Everything there is.
     let _guard = tracing::subscriber::set_default(
         tracing_subscriber::fmt()

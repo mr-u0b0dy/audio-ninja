@@ -188,6 +188,7 @@ size:
 # Git helpers
 tag:
 	@read -p "Enter version (e.g., 0.1.0): " VERSION; \
+	scripts/check-version.sh "v$$VERSION" || exit 1; \
 	echo "Creating tag v$$VERSION..."; \
 	git tag -a "v$$VERSION" -m "Release v$$VERSION"; \
 	echo "Push with: git push origin v$$VERSION"

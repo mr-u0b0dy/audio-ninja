@@ -523,6 +523,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed and every file is on it, checksums and licences included; before, one failed build left a public release without
   them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
   three packages that the programs don't need. No release has been made yet, so the last step is untested.
+- **One version number**: the core library takes its version from the workspace like the other crates, and
+  `scripts/check-version.sh` compares the three files that still have one. Pull requests fail when they differ, and a
+  release stops before it builds anything if its tag has another version.
+- **The systemd service keeps its setup**: it tried to write into a home folder that its user doesn't have. The setup, the
+  API token and uploads are now in `/var/lib/audio-ninja`, which systemd makes, and the placeholder address is gone.
+- The README's list of what to install has Git.
 
 ## [0.1.0] - 2025-12-28
 
