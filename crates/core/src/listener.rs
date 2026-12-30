@@ -214,7 +214,7 @@ fn turned(speaker: &SpeakerDescriptor, facing: i16) -> SpeakerDescriptor {
 /// Keeps the sum of many speakers under full scale, all its channels alike
 /// so that the image does not move.
 #[derive(Clone, Debug)]
-pub(crate) struct Limiter {
+pub struct Limiter {
     gain: f32,
 }
 
@@ -232,7 +232,8 @@ const RELEASE: f32 = 0.05;
 const ATTACK_FRAMES: usize = 64;
 
 impl Limiter {
-    fn process(&mut self, channels: &mut [Vec<f32>]) {
+    /// Limit `channels` together.
+    pub fn process(&mut self, channels: &mut [Vec<f32>]) {
         self.process_only(channels, 0..channels.len());
     }
 

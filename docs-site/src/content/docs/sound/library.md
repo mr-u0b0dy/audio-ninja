@@ -62,8 +62,7 @@ fn main() {
 }
 ```
 
-The channels are in the order of WAV files. Seven channels (6.1) all play from straight ahead, which is a fault:
-`for_speakers` places them as you say.
+The channels are in the order of WAV files. `for_speakers` places them as you say.
 
 ## VBAP
 

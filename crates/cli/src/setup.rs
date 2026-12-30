@@ -81,7 +81,7 @@ pub enum RoutingCommands {
     Load { file: std::path::PathBuf },
     /// Drop all routes: play to the default sink
     Auto,
-    /// Play a 1 kHz test tone on one speaker
+    /// Play a test tone on one speaker: 1 kHz, or 50 Hz on a subwoofer
     Tone { speaker_id: String },
     /// Stop the test tone
     ToneOff,

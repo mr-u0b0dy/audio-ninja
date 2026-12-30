@@ -137,8 +137,9 @@ pub struct HeadroomManager {
     limiter_attack_samples: usize,
     /// Limiter release time in samples
     limiter_release_samples: usize,
-    /// Current limiter gain (0.0 to 1.0)
-    limiter_gain: f32,
+    /// Each channel's limiter gain (0.0 to 1.0): a loud speaker leaves the
+    /// others alone.
+    gains: Vec<f32>,
     /// Lookahead in samples for peak detection
     lookahead_samples: usize,
 }
@@ -159,7 +160,7 @@ impl HeadroomManager {
             limiting_threshold_db: 0.0 - target_headroom_db,
             limiter_attack_samples: ((sample_rate as f32 * attack_ms) / 1000.0) as usize,
             limiter_release_samples: ((sample_rate as f32 * release_ms) / 1000.0) as usize,
-            limiter_gain: 1.0,
+            gains: Vec::new(),
             lookahead_samples: ((sample_rate as f32 * lookahead_ms) / 1000.0).max(1.0) as usize,
         }
     }
@@ -176,7 +177,7 @@ impl HeadroomManager {
             ((sample_rate as f32 * lookahead_ms.max(0.0)) / 1000.0).max(1.0) as usize;
     }
 
-    /// Apply headroom management with soft limiting
+    /// Apply headroom management with soft limiting, to each channel by itself
     pub fn apply_limiting(&mut self, block: &mut AudioBlock) {
         if block.channels.is_empty() {
             return;
@@ -189,7 +190,8 @@ impl HeadroomManager {
         let mut window: std::collections::VecDeque<usize> =
             std::collections::VecDeque::with_capacity(lookahead + 1);
 
-        for channel in &mut block.channels {
+        self.gains.resize(block.channels.len(), 1.0);
+        for (channel, gain) in block.channels.iter_mut().zip(&mut self.gains) {
             let len = channel.len();
             window.clear();
             let mut next = 0; // next index to enter the window
@@ -213,25 +215,26 @@ impl HeadroomManager {
                 if ahead_max > threshold {
                     // Calculate required gain reduction ahead of peak
                     let gain_needed = threshold / ahead_max.max(0.0001);
-                    self.limiter_gain = gain_needed.min(self.limiter_gain);
+                    *gain = gain_needed.min(*gain);
                 } else {
                     // Gradual release towards unity
-                    self.limiter_gain = (self.limiter_gain * 0.99 + 1.0 * 0.01).min(1.0);
+                    *gain = (*gain * 0.99 + 1.0 * 0.01).min(1.0);
                 }
 
-                channel[i] *= self.limiter_gain;
+                channel[i] *= *gain;
             }
         }
     }
 
-    /// Get current headroom utilization in dB
+    /// Get current headroom utilization in dB: the most any channel is
+    /// turned down
     pub fn current_headroom_db(&self) -> f32 {
-        linear_to_db(self.limiter_gain)
+        linear_to_db(self.gains.iter().copied().fold(1.0, f32::min))
     }
 
     /// Check if limiting is active
     pub fn is_limiting(&self) -> bool {
-        self.limiter_gain < 0.999
+        self.gains.iter().any(|g| *g < 0.999)
     }
 }
 
@@ -286,6 +289,18 @@ impl DynamicRangeControl {
             && self.makeup_gain_db == other.makeup_gain_db
     }
 
+    /// The gain on the sound now, make-up gain included (linear).
+    pub fn total_gain(&self) -> f32 {
+        self.current_gain * db_to_linear(self.makeup_gain_db)
+    }
+
+    /// Start from a total gain (linear, as [`Self::total_gain`] gives it), so
+    /// that nothing jumps when the compressor goes on or is replaced. The
+    /// most it can start from is the make-up gain.
+    pub fn start_at(&mut self, total_gain: f32) {
+        self.current_gain = (total_gain / db_to_linear(self.makeup_gain_db)).min(1.0);
+    }
+
     /// Set makeup gain (dB) to compensate for reduction
     pub fn set_makeup_gain(&mut self, gain_db: f32) {
         self.makeup_gain_db = gain_db;
@@ -300,8 +315,8 @@ impl DynamicRangeControl {
         let threshold = db_to_linear(self.threshold_db);
         let makeup_gain = db_to_linear(self.makeup_gain_db);
 
-        // Envelope follower coefficients (simple one-pole)
-        let _attack_coeff = (1.0 / self.attack_samples.max(1) as f32).min(1.0);
+        // One-pole coefficients
+        let attack_coeff = (1.0 / self.attack_samples.max(1) as f32).min(1.0);
         let release_coeff = (1.0 / self.release_samples.max(1) as f32).min(1.0);
 
         // Linked detection: one envelope over all channels, frame by frame,
@@ -313,7 +328,7 @@ impl DynamicRangeControl {
                 .iter()
                 .map(|c| c[i].abs())
                 .fold(0.0f32, f32::max);
-            // Update envelope: instant attack, smoothed release
+            // Update envelope: it holds the peaks, the gain has the attack
             if peak > self.envelope {
                 self.envelope = peak;
             } else {
@@ -325,14 +340,12 @@ impl DynamicRangeControl {
             let gain_reduction = 1.0 / (over_threshold.powf((self.ratio - 1.0) / self.ratio));
 
             // Smooth gain towards target reduction
-            if gain_reduction < self.current_gain {
-                // Instant attack to catch transients
-                self.current_gain = gain_reduction;
+            let coeff = if gain_reduction < self.current_gain {
+                attack_coeff
             } else {
-                // Smoothed release towards unity
-                self.current_gain =
-                    self.current_gain * (1.0 - release_coeff) + gain_reduction * release_coeff;
-            }
+                release_coeff
+            };
+            self.current_gain += (gain_reduction - self.current_gain) * coeff;
 
             let gain = self.current_gain * makeup_gain;
             for c in &mut block.channels {
@@ -342,8 +355,9 @@ impl DynamicRangeControl {
     }
 
     /// The make-up gain (dB) that restores full scale: what the compressor
-    /// takes off a 0 dBFS peak. With instant attack, peaks up to 0 dBFS
-    /// then stay at or below 0 dBFS.
+    /// takes off a 0 dBFS peak. A sound up to 0 dBFS then stays at or below
+    /// 0 dBFS once the attack is over; until then it can be louder, and the
+    /// limiter has to catch it.
     pub fn auto_makeup_db(ratio: f32, threshold_db: f32) -> f32 {
         let ratio = ratio.max(1.0);
         (-threshold_db).max(0.0) * (1.0 - 1.0 / ratio)
@@ -431,7 +445,7 @@ fn channel_weights(channels: usize) -> Vec<f64> {
         .into_iter()
         .map(|az| match az {
             None => 0.0,
-            Some(a) if a.abs() >= 90.0 => 1.41,
+            Some(a) if (90.0..180.0).contains(&a.abs()) => 1.41,
             Some(_) => 1.0,
         })
         .collect()
@@ -777,20 +791,22 @@ mod tests {
     /// The original O(n·lookahead) limiter, kept as a reference.
     fn reference_limit(mgr: &mut HeadroomManager, block: &mut AudioBlock) {
         let threshold = db_to_linear(mgr.limiting_threshold_db);
-        for channel in &mut block.channels {
+        mgr.gains.resize(block.channels.len(), 1.0);
+        let lookahead = mgr.lookahead_samples;
+        for (channel, gain) in block.channels.iter_mut().zip(&mut mgr.gains) {
             let len = channel.len();
             for i in 0..len {
-                let end = (i + mgr.lookahead_samples).min(len);
+                let end = (i + lookahead).min(len);
                 let ahead_max = channel[i..end]
                     .iter()
                     .map(|&v| v.abs())
                     .fold(channel[i].abs(), f32::max);
                 if ahead_max > threshold {
-                    mgr.limiter_gain = (threshold / ahead_max.max(0.0001)).min(mgr.limiter_gain);
+                    *gain = (threshold / ahead_max.max(0.0001)).min(*gain);
                 } else {
-                    mgr.limiter_gain = (mgr.limiter_gain * 0.99 + 0.01).min(1.0);
+                    *gain = (*gain * 0.99 + 0.01).min(1.0);
                 }
-                channel[i] *= mgr.limiter_gain;
+                channel[i] *= *gain;
             }
         }
     }
@@ -822,6 +838,46 @@ mod tests {
             fast.apply_limiting(&mut a);
             reference_limit(&mut slow, &mut b);
             assert_eq!(a, b);
+        }
+    }
+
+    #[test]
+    fn test_a_limited_channel_leaves_the_others_alone() {
+        let mut mgr = HeadroomManager::new(3.0, 48_000);
+        for _ in 0..4 {
+            let mut block = AudioBlock {
+                sample_rate: 48_000,
+                channels: vec![vec![0.1; 1024], vec![1.0; 1024], vec![0.1; 1024]],
+            };
+            mgr.apply_limiting(&mut block);
+            assert!(block.channels[1].iter().all(|x| *x < 0.71));
+            for c in [0, 2] {
+                let least = block.channels[c].iter().fold(1f32, |m, x| m.min(*x));
+                assert_eq!(least, 0.1, "channel {c}");
+            }
+            assert!(mgr.is_limiting());
+        }
+    }
+
+    #[test]
+    fn test_drc_attack_time() {
+        // How long a sudden loud sound takes to get 63 % of the way down.
+        let reaction = |attack_ms: f32| {
+            let mut drc = DynamicRangeControl::new(4.0, -18.0, attack_ms, 100.0, 48_000);
+            let mut block = AudioBlock {
+                sample_rate: 48_000,
+                channels: vec![vec![1.0; 9600]],
+            };
+            drc.process(&mut block);
+            let out = &block.channels[0];
+            let end = out[9599];
+            assert!((linear_to_db(end) + 13.5).abs() < 0.1, "{end}");
+            let mark = end + (1.0 - end) / std::f32::consts::E;
+            out.iter().position(|x| *x < mark).unwrap() as f32 / 48.0
+        };
+        for attack_ms in [5.0, 10.0, 20.0] {
+            let took = reaction(attack_ms);
+            assert!((took - attack_ms).abs() < 0.2, "{attack_ms} ms: {took}");
         }
     }
 

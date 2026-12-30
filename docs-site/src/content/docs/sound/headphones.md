@@ -44,8 +44,6 @@ headphones apart from the outputs of the room.
 
 ## If something is wrong
 
-- **A film with 6.1 sound comes from the middle only** → a known fault of Headphones mode with 7 channels → use a network
-  speaker with `--mode binaural`, or turn Headphones mode off.
 - **The speakers sound thin or wrong** → Headphones mode is still on → turn it off.
 - **Too little bass from films** → the headphones get the LFE channel without the
   [10 dB](../room/how-bass-works.md) that speakers get → there is no setting for it yet.

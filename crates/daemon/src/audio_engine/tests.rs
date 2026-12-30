@@ -303,6 +303,28 @@ fn test_tone_reaches_one_speaker() {
     assert!(snap.output_levels.is_empty());
 }
 
+/// A subwoofer hardly plays the 1 kHz of the other speakers.
+#[test]
+fn test_tone_on_a_subwoofer_is_low() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    for (speaker, channel, hz) in [("C", 2, 1000), ("LFE", 3, 50)] {
+        let tap: OutputTap = Default::default();
+        h.set_tap(Some(tap.clone()));
+        h.test_tone(Some(speaker.into())).unwrap();
+        assert!(wait_for(Duration::from_secs(3), || tapped(&tap, "null:6")
+            .get(channel)
+            .is_some_and(|c| c.len() >= 9600)));
+        h.test_tone(None).unwrap();
+        let tone = &tapped(&tap, "null:6")[channel][..9600];
+        let rising = tone.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0);
+        let measured = rising.count() as i32 * 5;
+        assert!((measured - hz).abs() <= 5, "{speaker}: {measured} Hz");
+    }
+}
+
 #[test]
 fn test_tone_refused_while_playing_and_restores_position() {
     let dir = tempfile::tempdir().unwrap();
@@ -442,6 +464,7 @@ fn test_outputs_follow_a_drifting_device() {
         routed: 1,
         zone_mix: audio_ninja::router::ZoneDownmix::new(&[]),
         zone_block: audio_ninja::AudioBlock::silence(0, 0, 48_000),
+        zone_limiter: Default::default(),
         listeners: Listeners::default(),
         timeline: Some(MediaTimeline::new(0, 48_000)),
         emitted: 0,
@@ -1445,6 +1468,40 @@ fn test_a_stereo_zone_keeps_the_whole_sound() {
     assert!(peak("null:6", 0) < 0.002);
     assert!((peak("null:6", 3) - 0.2).abs() < 0.004);
     assert!((peak(&zone, 0) - 0.2).abs() < 1e-3);
+}
+
+/// Every speaker is limited by itself, so the mix of many can add up to more
+/// than full scale.
+#[test]
+fn test_a_stereo_zone_does_not_clip() {
+    use audio_ninja::sink::http_stream;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loud.wav");
+    write_tones(&path, 220.0, [1.0, 1.0, 1.0, 0.0, 1.0, 1.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hub = http_stream::StreamHub::new(h.clock());
+    let _ = http_stream::install(hub);
+    let zone = "http:loud-zone".to_string();
+    http_stream::installed()
+        .unwrap()
+        .add_stream("loud-zone", 200)
+        .unwrap();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.set_zones(vec![zone.clone()]).unwrap();
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    assert!(wait_for(Duration::from_secs(3), || tapped(&tap, &zone)
+        .first()
+        .is_some_and(|c| c.len() > 16_384)));
+    h.stop();
+    for (c, ch) in tapped(&tap, &zone).iter().enumerate() {
+        let peak = ch.iter().fold(0f32, |m, x| m.max(x.abs()));
+        assert!((0.8..1.0).contains(&peak), "channel {c}: {peak}");
+    }
 }
 
 /// Headphones on the room's own output have no subwoofer.
