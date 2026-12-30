@@ -22,6 +22,9 @@ export interface OutputChoice {
   /** Null for several network speakers together. */
   sink: Sink | null;
   slots: Slot[];
+  /** How many of the slots have a speaker, as far as the system tells: a Linux sound server takes
+   * 32 channels for two speakers. */
+  known: number;
 }
 
 const NETWORK: readonly Sink['kind'][] = ['snapcast', 'network_speaker', 'sendspin'];
@@ -50,12 +53,14 @@ export function outputChoices(
 
   const choices = (real.length || network.length ? real : own).map((sink): OutputChoice => {
     const count = sink.capabilities.max_channels;
+    const known = sink.local?.speaker_channels ?? count;
     return {
       id: sink.id,
       name: outputName(sink).text.replace(/^This computer · /, ''),
-      detail: describeChannels(count),
+      detail: describeChannels(known),
       sink,
       slots: Array.from({ length: count }, (_, channel) => ({ sinkId: sink.id, channel })),
+      known,
     };
   });
   if (network.length) {
@@ -69,6 +74,7 @@ export function outputChoices(
       detail: `${kinds.join(', ')}. Say which is which in the next step`,
       sink: null,
       slots: network.map((s) => ({ sinkId: s.id, channel: 0 })),
+      known: network.length,
     });
   }
   return choices;
@@ -91,7 +97,7 @@ const USUAL = ['7.1', '5.1', 'quad', '3.0', 'stereo', 'mono'];
 
 /** What most people have on such an output. */
 export function suggest(presets: readonly Preset[], choice: OutputChoice): Preset | undefined {
-  const fits = fitting(presets, choice);
+  const fits = fitting(presets, { ...choice, slots: choice.slots.slice(0, choice.known) });
   // An 8-channel output is most often a receiver, and most of those have a 5.1 set. Eight network
   // speakers are eight speakers.
   const usual = choice.sink ? USUAL.slice(1) : USUAL;

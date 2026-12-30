@@ -126,14 +126,14 @@ impl AppState {
         let mut warnings = Vec::new();
         let (desired, writable) = match store.load() {
             Ok(Some(cfg)) => (cfg, true),
-            Ok(None) => (DaemonConfig::default(), true),
+            Ok(None) => (DaemonConfig::for_new_setup(), true),
             Err(e @ ConfigError::Invalid { .. }) => {
                 warnings.push(e.to_string());
-                (DaemonConfig::default(), true)
+                (DaemonConfig::for_new_setup(), true)
             }
             Err(e) => {
                 warnings.push(format!("{e}; changes will not be saved"));
-                (DaemonConfig::default(), false)
+                (DaemonConfig::for_new_setup(), false)
             }
         };
         for w in &warnings {
