@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# For the installer and the uninstaller, which run as root while the daemon belongs to
+# each person who is logged in:
+#   agent start | stop
+label=io.github.mr-u0b0dy.audioninja.daemon
+
+for uid in $(ps -axo uid=,comm= | awk '$2 ~ /\/loginwindow$/ || $2 ~ /\/Dock$/ { print $1 }' | sort -u); do
+  [ "$uid" -ge 500 ] || continue
+  case "$1" in
+    # Does nothing where they turned it off.
+    start) launchctl bootstrap "gui/$uid" "/Library/LaunchAgents/$label.plist" ;;
+    stop)
+      launchctl bootout "gui/$uid/$label"
+      # Comes back before the program has ended, and a new one couldn't start then.
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        launchctl print "gui/$uid/$label" > /dev/null || break
+        sleep 1
+      done
+      ;;
+  esac
+done 2> /dev/null
+exit 0

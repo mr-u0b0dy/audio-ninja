@@ -69,6 +69,11 @@ use **Re-run failed jobs** on the run's page, or fix the fault and release a new
 
 The page should then have:
 
+| System | Installer |
+|---|---|
+| Windows, Intel and AMD | `audio-ninja-windows-x86_64-setup.exe` |
+| macOS, Apple silicon and Intel | `audio-ninja-macos.pkg` |
+
 | System | File with the three programs |
 |---|---|
 | Linux, Intel and AMD | `audio-ninja-linux-x86_64.tar.gz` |
@@ -79,13 +84,14 @@ The page should then have:
 
 - **The programs** are the daemon with the app inside, the command line and the network speaker. `LICENSE`, `NOTICE` and
   `THIRD-PARTY-LICENSES.txt` are with them.
+- **The installers** have the app window too, and start the daemon at login.
 - **The Linux packages** are there as `.deb` and `.rpm` for both processors: `audio-ninja`, `audio-ninja-desktop` and
   `audio-ninja-speaker`. For Arch Linux the same three are there as `.pkg.tar.zst`, for Intel and AMD only. They name
   "Audio Ninja Contributors" as the maintainer, without an address.
 - **Once for all systems**: the three licence files, and `checksums.txt`, which covers every other file.
 
-Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. The desktop window is built for Linux only,
-and nothing is signed.
+Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. Nothing is
+signed.
 
 Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody.
 
@@ -108,6 +114,26 @@ scripts/build-packages.sh
 scripts/build-packages.sh --no-build --version 0.0.1 --out target/old-packages
 packaging/linux/test/run.sh ubuntu:24.04 target/old-packages target/packages
 ```
+
+## The Windows and macOS installers
+
+| | Windows | macOS |
+|---|---|---|
+| Made with | [Inno Setup](https://jrsoftware.org/isinfo.php), from `packaging/windows/audio-ninja.iss` | Apple's `pkgbuild` and `productbuild`, from `packaging/macos/` |
+| By | `scripts/build-windows-installer.sh` | `scripts/build-macos-installer.sh` |
+| Installs for | The person who runs it, without an administrator | Everybody, and asks for an administrator |
+| Programs go to | `%LOCALAPPDATA%\Programs\Audio Ninja` | `/Applications/Audio Ninja.app`, with links in `/usr/local/bin` |
+| Starts the daemon at login with | An entry under `Run` in the registry | `/Library/LaunchAgents` |
+
+Both start it as `audio-ninja-gui --start-daemon`, which reads `daemon.env`, writes `daemon.log` and shows no window. The
+Windows programs have Microsoft's C runtime built in, because not every Windows has it.
+
+A pull request that changes any of this runs **Installers**. It installs, uses, updates and removes both on test computers
+with `packaging/windows/test.ps1` and `packaging/macos/test.sh`. These delete the Audio Ninja setup of whoever runs them,
+so don't use them on your own computer.
+
+Nobody has signed them, so Windows and macOS warn whoever opens them. Signing needs a paid certificate for Windows and a
+paid Apple developer account.
 
 ## Build it on your computer
 

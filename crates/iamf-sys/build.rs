@@ -16,10 +16,16 @@ fn main() {
     // Always build the C code optimised, with the release C runtime. A Debug
     // build on MSVC would link the debug CRT (/MDd), which Rust binaries do
     // not use, and the decoder is far too slow unoptimised anyway.
-    let dst = cmake::Config::new(&native)
+    let mut config = cmake::Config::new(&native);
+    config
         .profile("Release")
-        .define("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
-        .build();
+        .define("CMAKE_POLICY_VERSION_MINIMUM", "3.5");
+    // The Windows installer has programs that bring the C runtime with them.
+    let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+    if features.split(',').any(|f| f == "crt-static") {
+        config.define("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreaded");
+    }
+    let dst = config.build();
 
     println!(
         "cargo:rustc-link-search=native={}",

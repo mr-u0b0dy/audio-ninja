@@ -476,7 +476,10 @@ impl UpdateService {
                     info!("Audio Ninja {} is out: {}", release.version, release.page);
                 }
                 known.guidance = newer.map(|f| {
-                    let program = std::env::current_exe().unwrap_or_default();
+                    // macOS gives the link in /usr/local/bin that somebody started.
+                    let program = std::env::current_exe()
+                        .and_then(std::fs::canonicalize)
+                        .unwrap_or_default();
                     let how = installed(&program, Path::new("/"));
                     let window = Path::new("/usr/bin/audio-ninja-gui").exists();
                     how.guidance(how.file(&f.files, std::env::consts::ARCH), window)

@@ -8,6 +8,7 @@
     windows_subsystem = "windows"
 )]
 
+mod background;
 mod website;
 
 use std::path::Path;
@@ -55,6 +56,13 @@ async fn select_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--start-daemon") {
+        if let Err(e) = background::start_daemon() {
+            eprintln!("could not start the daemon: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let context = tauri::generate_context!();
     // Before the window opens, which makes the new folder.
     if let Some(data) = dirs::data_local_dir() {

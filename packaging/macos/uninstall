@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# Removes what the installer put on this Mac. What people set up and uploaded stays.
+if [ "$(id -u)" != 0 ]; then
+  echo "Run this with sudo: sudo \"$0\"" >&2
+  exit 1
+fi
+app="/Applications/Audio Ninja.app"
+"$app/Contents/Resources/agent" stop
+rm -f /Library/LaunchAgents/io.github.mr-u0b0dy.audioninja.daemon.plist
+for program in audio-ninja audio-ninja-daemon audio-ninja-speaker; do
+  # Not a copy that somebody built.
+  case "$(readlink "/usr/local/bin/$program")" in
+    "$app"/*) rm -f "/usr/local/bin/$program" ;;
+  esac
+done
+rm -rf "/Applications/Audio Ninja.app"
+pkgutil --forget io.github.mr-u0b0dy.audioninja > /dev/null
+echo "Audio Ninja is removed. What you set up and uploaded stays in your home folder:"
+echo "  ~/Library/Application Support/audio-ninja"

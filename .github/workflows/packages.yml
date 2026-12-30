@@ -46,7 +46,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl dpkg-dev \
-            file git jq libasound2-dev libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev pkg-config rpm unzip xz-utils
+            file git jq libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config rpm unzip xz-utils
 
       - uses: actions/checkout@v7
 

@@ -16,9 +16,9 @@ test version.
 
 - **It has only played through simulated and virtual sound.** Nobody has reported trying it on real speakers yet. Turn
   your amplifier down before the first sound.
-- **Nobody has tried the macOS and Windows programs by hand yet.** Every change is tested on both automatically, without
-  sound.
-- **Nothing is signed.** macOS and Windows may warn you or stop a program the first time you open it.
+- **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
+  without sound.
+- **Nothing is signed.** Windows and macOS warn you when you open the installer, and "Start it" says what to do.
 
 **What it does:**
 
@@ -31,29 +31,33 @@ test version.
 
 | System | File |
 |---|---|
+| Windows 10 or 11, Intel and AMD | `audio-ninja-windows-x86_64-setup.exe` |
+| macOS 13.3 or newer, Apple silicon and Intel | `audio-ninja-macos.pkg` |
 | Debian 12, Ubuntu 24.04, or newer | `audio-ninja_0.2.0-rc.1-1_amd64.deb`, or `_arm64.deb` for ARM |
 | Fedora 44 or newer | `audio-ninja-0.2.0-rc.1-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
 | Arch Linux | `audio-ninja-0.2.0rc.1-1-x86_64.pkg.tar.zst` |
 | Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
-| Mac with Apple silicon | `audio-ninja-macos-aarch64.tar.gz` |
-| Mac with Intel | `audio-ninja-macos-x86_64.tar.gz` |
-| Windows, Intel and AMD | `audio-ninja-windows-x86_64.zip` |
 
 **Start it:**
 
+- **Windows:** open the file. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+- **macOS:** open the file and close the warning. Then choose **Open Anyway** in **System Settings**, under **Privacy &
+  Security**.
 - **Debian and Ubuntu:** `sudo apt install ./audio-ninja_0.2.0-rc.1-1_amd64.deb`
 - **Fedora:** `sudo dnf install ./audio-ninja-0.2.0-rc.1-1.x86_64.rpm`
 - **Arch:** `sudo pacman -U ./audio-ninja-0.2.0rc.1-1-x86_64.pkg.tar.zst`, then
   `systemctl --user enable --now audio-ninja-daemon`
-- **The others:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
+- **Other Linux:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
 
-Then open `http://localhost:8080` in a browser on the same computer. With a Linux package, it
-already runs in the background and starts at each login. The
+Then open **Audio Ninja** on Windows or macOS, or `http://localhost:8080` in a browser on the same computer. It runs in
+the background and starts at each login, except from an unpacked file. The
 [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
 
 For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
-`audio-ninja-speaker` turns another computer into a speaker. Audio Ninja
-tells you when a newer version is out, and doesn't install it by itself.
+`audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
+files for these two have only the programs for a terminal.
+
+Audio Ninja tells you when a newer version is out. It doesn't install it by itself.
 
 `checksums.txt` has the SHA-256 of every file. Please
 [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
@@ -86,6 +90,10 @@ Everything that changed is in the
 - **Packages for Arch Linux** (roadmap F2): `scripts/build-arch-packages.sh` makes them from the `.deb` packages, with the
   same programs and services. As usual on Arch, people turn the services on themselves. CI installs, uses, updates and
   removes them on a fresh Arch system.
+- **Installers for Windows and macOS** (roadmap F3, F4): the app in a window, the daemon, the command line and the network
+  speaker program in one. The daemon starts at login without a window, and takes options from `daemon.env`. The Windows one
+  needs no administrator; the macOS one is for Apple silicon and Intel. Both are unsigned. CI installs, uses, updates and
+  removes them on Windows and macOS.
 - **Programs for systems without a package**: one file for each of Linux, macOS and Windows, with the three programs under
   their own names. The ones for Linux are built on Debian 12, so they also run on systems older than the newest Ubuntu.
 - **A guide for playing Spotify (roadmap D5)**: on Linux, Spotify's own player for computers, Soloist, plays into an output
