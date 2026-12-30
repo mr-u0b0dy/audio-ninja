@@ -1106,6 +1106,73 @@ fn test_channels_go_to_speakers_by_position() {
     assert_levels(&first_samples(&h, 2048), &want);
 }
 
+/// Surround outputs on Linux open in stereo until more is asked for, and have
+/// the first surrounds before the centre and the LFE.
+#[test]
+fn test_a_surround_output_on_linux_plays_every_speaker_in_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let boost = 10f32.powf(0.5); // the LFE's +10 dB
+    let level = |c: usize| 0.01 * (c + 1) as f32;
+    let five = [0.01, 0.02, 0.05, 0.06, 0.03, 0.04 * boost];
+    let seven = [0.01, 0.02, 0.05, 0.06, 0.03, 0.04 * boost, 0.07, 0.08];
+    let cases: [(&str, SpeakerLayout, &[f32]); 2] = [
+        ("null:6:alsa", SpeakerLayout::surround_5_1(), &five),
+        ("null:8:alsa", SpeakerLayout::surround_7_1(), &seven),
+    ];
+    for (sink, layout, want) in cases {
+        let path = dir.path().join("surround.wav");
+        write_levels(&path, want.len() as u16, level);
+        // The layout comes after the output is open, as in the first setup.
+        h.apply_layout(&SpeakerLayout::stereo()).unwrap();
+        h.set_default_sink(sink.into()).unwrap();
+        h.load(path).unwrap();
+        assert_eq!(h.snapshot().sinks[0].channels, 2);
+        h.apply_layout(&layout).unwrap();
+        assert_levels(&first_samples(&h, 2048), want);
+
+        // The meters go by speaker, and each test tone plays on its own.
+        let centre = |snap: &EngineSnapshot| {
+            let found = snap.speaker_levels.iter().find(|l| l.speaker_id == "C");
+            10f32.powf(found.unwrap().levels.peak_db / 20.0)
+        };
+        assert!((centre(&h.snapshot()) - 0.03).abs() < 1e-3);
+        h.stop();
+        h.test_tone(Some("LFE".into())).unwrap();
+        assert!(wait_for(Duration::from_secs(2), || h
+            .snapshot()
+            .output_levels
+            .get(5)
+            .is_some_and(|l| l.peak_db > -21.0)));
+        assert_eq!(h.snapshot().output_levels[3].peak_db, -120.0);
+        h.test_tone(None).unwrap();
+        h.stop();
+    }
+}
+
+/// Routes name the output's own channels, so wiring from before the daemon
+/// knew the order of ALSA's plays where it did.
+#[test]
+fn test_wiring_by_hand_keeps_its_channels_on_linux() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("5.1.wav");
+    write_levels(&path, 6, |c| 0.01 * (c + 1) as f32);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let layout = SpeakerLayout::surround_5_1();
+    h.apply_layout(&layout).unwrap();
+    let sink = "null:6:alsa";
+    let swapped = [0, 1, 4, 5, 2, 3];
+    let wired = layout.ids().into_iter().zip(swapped);
+    h.set_routing(wired.map(|(id, c)| route(&id, sink, c)).collect())
+        .unwrap();
+    h.load(path).unwrap();
+    let lfe = 0.04 * 10f32.powf(0.5);
+    let want = [0.01, 0.02, 0.05, 0.06, 0.03, lfe];
+    assert_levels(&first_samples(&h, 2048), &want);
+}
+
 /// The sink plays only two of the layout's six speakers: they get the rest.
 #[test]
 fn test_auto_routing_folds_onto_the_speakers_the_sink_has() {

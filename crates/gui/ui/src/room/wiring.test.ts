@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Schemas } from '../api';
-import { hdmi, sink, speakers } from '../test/room';
+import { alsa, hdmi, sink, speakers } from '../test/room';
 import { autoChannels, changeRoutes, describeDelay, outputName, wiringOf } from './wiring';
 import type { WiringSource } from './wiring';
 
@@ -74,6 +74,25 @@ describe('wiringOf', () => {
     // One that has no usual channel, and all go in the layout's order.
     layout.speakers.push({ ...speakers('TFL')[0], label: 'U+045' } as never);
     expect(autoChannels(source({ layout }))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, null]);
+  });
+
+  it('has the surrounds before the centre on Linux, as wide as the output has speakers', () => {
+    const wires = (channels: number, ...ids: string[]) => {
+      const output = alsa(channels);
+      return autoChannels(
+        source({
+          layout: { speakers: speakers(...ids) },
+          sinks: [output],
+          defaultSink: output.id,
+          active: [],
+        }),
+      );
+    };
+    const five = ['FL', 'FR', 'C', 'LFE', 'SL', 'SR'];
+    expect(wires(6, ...five)).toEqual([0, 1, 4, 5, 2, 3]);
+    expect(wires(8, ...five)).toEqual([0, 1, 4, 5, 2, 3]);
+    expect(wires(2, ...five)).toEqual([0, 1, null, null, null, null]);
+    expect(wires(2, 'FL', 'FR')).toEqual([0, 1]);
   });
 
   it('says who has no channel left', () => {

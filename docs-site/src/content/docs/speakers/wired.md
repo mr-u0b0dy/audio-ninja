@@ -31,11 +31,15 @@ The speakers then share that output's channels in the usual order: front left, f
 surrounds. With eight channels, the rears come before the sides. A layout with other speakers fills the channels in
 its own order.
 
-:::note[Surround on Linux: wire the speakers yourself]
-On Linux, every output that can play stereo opens in stereo, even if it has more channels. The front speakers then
-play everything, and the others show **No channel left** in **Room**. Wire each speaker to its channel as below: the
-output then opens as many as you use.
-:::
+Many outputs on Linux have the first two surrounds on channels 3 and 4, and the centre and LFE on 5 and 6. Audio Ninja
+asks the system which order an output has. **Room** shows the channel each speaker plays on.
+
+Wiring that was saved keeps its channels. If an older version's first setup left **Centre** on a surround speaker of a
+Linux output, change the channels as below, or run `audio-ninja routing auto`.
+
+If an output has fewer channels than your layout has speakers, the others show **No channel left** in **Room**, and the
+rest play their part. On Linux that also happens when the system doesn't say how many speakers there are: then wire
+each speaker to its channel as below.
 
 ## If you want to choose the channels
 
@@ -50,6 +54,9 @@ audio-ninja routing set \
   FL=cpal:USB@0 FR=cpal:USB@1 C=cpal:USB@2 LFE=cpal:USB@3 \
   SL=cpal:HDMI@0 SR=cpal:HDMI@1
 ```
+
+This is the order of most USB interfaces. The channels are always the output's own, so on an output with Linux's order
+it is `C` that goes on `@4`, `LFE` on `@5`, `SL` on `@2` and `SR` on `@3`.
 
 This replaces the whole wiring, and a speaker you leave out is silent, so list them all. Add `,trim=-3` or
 `,delay=1.5` after a channel to change that speaker's level in dB or delay in ms. `audio-ninja routing auto` goes back

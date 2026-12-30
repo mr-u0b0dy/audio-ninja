@@ -242,6 +242,10 @@ pub struct EngineSnapshot {
     /// mix, while they are there.
     pub listeners: Vec<ListenerStatus>,
     pub layout_speakers: Vec<String>,
+    /// Without routes: the channel of the open output that each layout speaker
+    /// plays on. Empty while none is open.
+    #[serde(skip)]
+    pub auto_channels: Vec<Option<usize>>,
     /// Speaker currently playing the test tone.
     pub test_tone: Option<String>,
     /// Progress of the signal plan being played, if any.

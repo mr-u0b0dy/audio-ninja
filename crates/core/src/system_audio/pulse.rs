@@ -426,6 +426,19 @@ pub fn monitors() -> Vec<InputDevice> {
         .collect()
 }
 
+pub fn default_output_channels() -> Option<usize> {
+    let mut server = Server::connect(&server_path().ok()?).ok()?;
+    channels_of_default(&mut server)
+}
+
+fn channels_of_default(server: &mut Server) -> Option<usize> {
+    let default = server.default_output().ok()??;
+    let outputs = server.outputs().ok()?;
+    let output = outputs.into_iter().find(|o| o.name == default)?;
+    let ours = text(&output.name).starts_with(OUTPUT);
+    (!ours).then_some(usize::from(output.sample_spec.channels))
+}
+
 fn label(source: &pa::SourceInfo) -> String {
     let name = source.description.as_ref().unwrap_or(&source.name);
     text(name)

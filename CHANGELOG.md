@@ -442,6 +442,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the volume or in the Sound view started the loudness gain again at 0 dB, so a loud title played much too loud for
   about two seconds. The gain now stays, and glides when you pick another target. The compressor and the limiter go on
   from where they are too, and so does the gain when the output's sample rate changes. Tested in simulation only.
+- **5.1 and 7.1 on Linux**: the centre and the left surround no longer change places, nor the subwoofer and the right
+  surround. Audio Ninja asks ALSA and the sound server which speaker each channel is for, and the first setup and the
+  automatic wiring go by that. The automatic wiring also uses all speakers of an output now, where it played only the
+  front pair until each speaker was wired by hand. Wiring that is saved stays as it is: channels you swapped by hand
+  still play on the same speakers. If an earlier first setup left the centre on a surround speaker, change the channels
+  in Room, or go back to the automatic wiring with `audio-ninja routing auto`. `GET /sinks` has `speaker_channels` and
+  `channel_order` for each output of the computer. Tested with virtual PulseAudio outputs only.
+- **Exporting a calibration before applying it** works for every automatic wiring; the button was off for 7.1.
 - **Calibrating a 7.1 room could swap the side and rear speakers**: with automatic wiring,
   `audio-ninja calibration apply` and `export` (and `POST /calibration/apply`,
   `GET /calibration/export`) put the speakers on the output's channels in the order of the layout,

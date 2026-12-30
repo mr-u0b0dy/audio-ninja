@@ -318,7 +318,7 @@ describe('the results', () => {
     use(...seven.map((s) => s.id));
     daemon.layout?.speakers.forEach((s, i) => Object.assign(s, seven[i]));
     await review([result('SL', { delay_ms: 1 })]);
-    expect(button('Export for CamillaDSP')).toBeDisabled();
+    expect(button('Export for CamillaDSP')).toBeEnabled();
     await user.click(button('Apply'));
     expect(await screen.findByText('The corrections are in use.')).toBeInTheDocument();
     const [, body] = room.sent.find(([route]) => route === 'POST /routing') ?? [];
