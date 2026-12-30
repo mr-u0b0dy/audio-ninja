@@ -430,6 +430,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **A volume change could make the music jump by up to 13 dB**: with "Same loudness for every title" on, any change of
+  the volume or in the Sound view started the loudness gain again at 0 dB, so a loud title played much too loud for
+  about two seconds. The gain now stays, and glides when you pick another target. The compressor and the limiter go on
+  from where they are too, and so does the gain when the output's sample rate changes. Tested in simulation only.
 - **Calibrating a 7.1 room could swap the side and rear speakers**: with automatic wiring,
   `audio-ninja calibration apply` and `export` (and `POST /calibration/apply`,
   `GET /calibration/export`) put the speakers on the output's channels in the order of the layout,

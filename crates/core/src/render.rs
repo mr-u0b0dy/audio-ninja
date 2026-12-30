@@ -119,10 +119,25 @@ impl ReferenceRenderer {
         }
     }
 
-    /// Enable loudness normalization
+    /// Enable loudness normalization, or change its target. A normalizer that
+    /// is at work keeps its measurement and its gain, so calling this again
+    /// while playing never makes the sound jump.
     pub fn set_loudness_target(&mut self, target: LoudnessTarget) {
-        self.loudness_normalizer = Some(LoudnessNormalizer::new(self.sample_rate, target));
+        match &mut self.loudness_normalizer {
+            Some(n) => n.set_target(target),
+            None => {
+                self.loudness_normalizer = Some(LoudnessNormalizer::new(self.sample_rate, target));
+            }
+        }
         self.apply_loudness();
+    }
+
+    /// Take over the loudness gain of the renderer that has played this
+    /// programme so far (at another sample rate, say).
+    pub fn continue_loudness_from(&mut self, other: &ReferenceRenderer) {
+        if let (Some(n), Some(o)) = (&mut self.loudness_normalizer, &other.loudness_normalizer) {
+            n.continue_from(o);
+        }
     }
 
     /// Say what is played, so that loudness and headphones go by it instead
@@ -189,24 +204,31 @@ impl ReferenceRenderer {
         attack_ms: f32,
         release_ms: f32,
     ) {
-        self.drc = Some(DynamicRangeControl::new(
-            ratio,
-            threshold_db,
-            attack_ms,
-            release_ms,
-            self.sample_rate,
-        ));
-
+        let mut drc =
+            DynamicRangeControl::new(ratio, threshold_db, attack_ms, release_ms, self.sample_rate);
         // Make up what the compression takes off full scale.
-        if let Some(drc) = &mut self.drc {
-            drc.set_makeup_gain(DynamicRangeControl::auto_makeup_db(ratio, threshold_db));
+        drc.set_makeup_gain(DynamicRangeControl::auto_makeup_db(ratio, threshold_db));
+        // The same settings again: the compressor at work goes on.
+        if self.drc.as_ref().is_some_and(|d| d.same_settings(&drc)) {
+            return;
         }
-        self.apply_loudness();
+        self.drc = Some(drc);
+        self.compression_changed();
     }
 
     /// Disable DRC
     pub fn disable_drc(&mut self) {
-        self.drc = None;
+        if self.drc.take().is_some() {
+            self.compression_changed();
+        }
+    }
+
+    /// Compression comes before the loudness measurement, so what was
+    /// measured before a change says nothing about what comes after it.
+    fn compression_changed(&mut self) {
+        if let Some(n) = &mut self.loudness_normalizer {
+            n.remeasure();
+        }
         self.apply_loudness();
     }
 
@@ -216,9 +238,9 @@ impl ReferenceRenderer {
         self.enable_drc_with_params(ratio, threshold_db, attack_ms, release_ms);
     }
 
-    /// Set headroom target
+    /// Set headroom target. The limiter keeps the gain it has.
     pub fn set_headroom_db(&mut self, headroom_db: f32) {
-        self.headroom_manager = HeadroomManager::new(headroom_db, self.sample_rate);
+        self.headroom_manager.set_headroom_db(headroom_db);
     }
 
     /// Set limiter lookahead time in milliseconds
@@ -457,6 +479,89 @@ mod tests {
         let max_after = output.channels[0].iter().cloned().fold(0.0, f32::max);
 
         assert!(max_after <= max_before);
+    }
+
+    fn tone(from: usize, frames: usize, level: f32) -> AudioBlock {
+        let ch: Vec<f32> = (from..from + frames)
+            .map(|i| (std::f32::consts::TAU * 1000.0 * i as f32 / 48_000.0).sin() * level)
+            .collect();
+        AudioBlock {
+            sample_rate: 48_000,
+            channels: vec![ch.clone(), ch],
+        }
+    }
+
+    fn peak_db(b: &AudioBlock) -> f32 {
+        20.0 * b.channels[0]
+            .iter()
+            .fold(0f32, |m, x| m.max(x.abs()))
+            .log10()
+    }
+
+    fn play_blocks(r: &mut ReferenceRenderer, at: &mut usize, blocks: usize) -> Vec<f32> {
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        (0..blocks)
+            .map(|_| {
+                let out = r.render(tone(*at, 1024, 0.4), &opts);
+                *at += 1024;
+                peak_db(&out)
+            })
+            .collect()
+    }
+
+    /// What the daemon does on every processing change, the volume included:
+    /// apply all the settings again.
+    #[test]
+    fn test_setting_the_same_loudness_again_keeps_the_level() {
+        for drc in [None, Some(DRCPreset::Cinema)] {
+            let mut r = ReferenceRenderer::new(48_000);
+            let apply = |r: &mut ReferenceRenderer| {
+                r.set_loudness_target(LoudnessTarget::Television);
+                match drc {
+                    Some(p) => r.apply_drc_preset(p),
+                    None => r.disable_drc(),
+                }
+                r.set_headroom_db(3.0);
+            };
+            apply(&mut r);
+            let mut at = 0;
+            let before = *play_blocks(&mut r, &mut at, 600).last().unwrap();
+            assert!(before < -15.0, "turned down: {before} dB");
+            apply(&mut r);
+            for (i, db) in play_blocks(&mut r, &mut at, 100).into_iter().enumerate() {
+                assert!((db - before).abs() < 0.2, "block {i}: {before} -> {db} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_new_loudness_target_glides_from_the_old_gain() {
+        let mut r = ReferenceRenderer::new(48_000);
+        r.set_loudness_target(LoudnessTarget::Television);
+        let mut at = 0;
+        let before = *play_blocks(&mut r, &mut at, 600).last().unwrap();
+        r.set_loudness_target(LoudnessTarget::Custom(-28.0));
+        let after = play_blocks(&mut r, &mut at, 300);
+        assert!(after.iter().all(|db| *db <= before + 0.1), "never louder");
+        let last = *after.last().unwrap();
+        assert!((last - (before - 5.0)).abs() < 0.3, "{before} -> {last} dB");
+    }
+
+    #[test]
+    fn test_loudness_goes_on_in_a_new_renderer() {
+        let mut old = ReferenceRenderer::new(44_100);
+        old.set_loudness_target(LoudnessTarget::Television);
+        let mut at = 0;
+        let before = *play_blocks(&mut old, &mut at, 600).last().unwrap();
+        let mut new = ReferenceRenderer::new(48_000);
+        new.set_loudness_target(LoudnessTarget::Television);
+        new.continue_loudness_from(&old);
+        for db in play_blocks(&mut new, &mut at, 100) {
+            assert!((db - before).abs() < 0.5, "{before} -> {db} dB");
+        }
     }
 
     #[test]

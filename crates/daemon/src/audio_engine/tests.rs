@@ -682,6 +682,44 @@ fn test_volume_scales_playback() {
     );
 }
 
+/// With loudness on, a volume change once restarted the loudness gain at
+/// 0 dB: up to 13 dB louder for a few seconds.
+#[test]
+fn test_a_volume_change_does_not_restart_loudness() {
+    use crate::processing::{LoudnessSetting, ProcessingConfig};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tone.wav");
+    write_sine(&path, 2, 30.0, 0.5);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.set_processing(ProcessingConfig {
+        loudness: Some(LoudnessSetting::Television),
+        ..h.snapshot().processing
+    });
+    h.load(path).unwrap();
+    h.play().unwrap();
+    let peak = |h: &AudioEngineHandle| {
+        h.snapshot()
+            .output_levels
+            .first()
+            .map_or(-120.0, |l| l.peak_db)
+    };
+    assert!(wait_for(Duration::from_secs(10), || {
+        (-60.0..-18.0).contains(&peak(&h))
+    }));
+    let before = peak(&h);
+    h.set_processing(ProcessingConfig {
+        volume_db: -1.0,
+        ..h.snapshot().processing
+    });
+    let until = std::time::Instant::now() + Duration::from_millis(700);
+    while std::time::Instant::now() < until {
+        let now = peak(&h);
+        assert!(now < before + 0.5, "{before} dB, then {now} dB");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn test_volume_set_while_stopped_applies_from_the_first_block() {
     let dir = tempfile::tempdir().unwrap();
