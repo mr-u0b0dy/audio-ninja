@@ -427,11 +427,6 @@ impl ReceiverHub {
             artwork: None,
             loaded,
         });
-        state
-            .engine
-            .write()
-            .await
-            .set_transport_mode(crate::engine::TransportMode::LiveStream);
         if !wanted() {
             state.events.nudge();
             return Err(LoadError::Cancelled);

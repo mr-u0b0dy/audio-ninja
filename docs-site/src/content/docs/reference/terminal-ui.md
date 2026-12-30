@@ -38,7 +38,7 @@ The bottom line says what a key did, or why the daemon refused it, until you pre
 | Screen | What it shows |
 |---|---|
 | Dashboard | The daemon's version and how long it had been running when you opened the screens, and whether something played |
-| Speakers | Always empty. Network speakers are outputs: `audio-ninja sinks list` shows them |
+| Speakers | The speakers on the network, and which of them play |
 | Layout | The layout in use, with each speaker's position |
 | Transport | Title, artist and album, whether it plays, where it comes from, the position, and the last error |
 | Input | The inputs of the daemon's computer, and the one that was chosen |

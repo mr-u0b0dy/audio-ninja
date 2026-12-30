@@ -177,7 +177,7 @@ Four steps: choose the microphone and the speakers, measure, review, and apply. 
 ## Health
 
 One line says whether anything needs attention. Below it are the largest sync error, the dropouts, and how much processor
-time and memory the daemon uses, which is measured on Linux only. Then comes a row for each output:
+time and memory the daemon uses. Then comes a row for each output:
 
 | In a row | What it is |
 |---|---|

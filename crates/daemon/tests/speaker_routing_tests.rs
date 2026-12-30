@@ -19,7 +19,7 @@ use tower::util::ServiceExt;
 use audio_ninja::sink::rtp::{self, RtpServer};
 use audio_ninja::sink::SinkCodec;
 use audio_ninja::speaker::{Speaker, SpeakerConfig};
-use audio_ninja_daemon::{api, AppState, OutputKind};
+use audio_ninja_daemon::{api, speakers, AppState, OutputKind};
 
 async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(uri);
@@ -91,6 +91,15 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
         .route("/api/v1/transport/load-file", post(api::load_audio_file))
         .route("/api/v1/transport/play", post(api::transport_play))
         .route("/api/v1/transport/pause", post(api::transport_pause))
+        .route("/api/v1/speakers", get(speakers::list))
+        .route(
+            "/api/v1/speakers/{id}",
+            get(speakers::get_one).delete(speakers::remove),
+        )
+        .route("/api/v1/speakers/{id}/stats", get(speakers::stats))
+        .route("/api/v1/stats", get(api::stats))
+        .route("/api/v1/stats/sync", get(speakers::sync))
+        .route("/api/v1/stats/latency", get(api::stats_latency))
         .with_state(state);
 
     // The speaker is listed as a one-channel sink.
@@ -111,6 +120,23 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
     assert_eq!(den["kind"], "network_speaker");
     assert_eq!(den["name"], "Den (network speaker)");
     assert_eq!(den["capabilities"]["max_channels"], 1);
+
+    // And as a speaker. Nothing plays on it yet.
+    let (_, speakers) = send(&app, "GET", "/api/v1/speakers", None).await;
+    let den = json!({"id": "rtp:den", "name": "Den (network speaker)",
+                     "kind": "network_speaker", "online": true, "playing": false});
+    assert_eq!(speakers, json!([den]));
+    let (code, one) = send(&app, "GET", "/api/v1/speakers/rtp:den", None).await;
+    assert_eq!((code, one), (StatusCode::OK, den));
+    let (code, _) = send(&app, "GET", "/api/v1/speakers/rtp:den/stats", None).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    let (code, _) = send(&app, "DELETE", "/api/v1/speakers/rtp:den", None).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    let (_, stats) = send(&app, "GET", "/api/v1/stats", None).await;
+    assert_eq!(stats["total_speakers"], 1);
+    assert_eq!(stats["online_speakers"], 1);
+    let (_, sync) = send(&app, "GET", "/api/v1/stats/sync", None).await;
+    assert_eq!(sync["overall_status"], "no_speakers");
 
     send(
         &app,
@@ -157,6 +183,21 @@ async fn test_speaker_on_network_speaker_plays_on_time() {
     assert!(err.abs() < 2.0, "timing {err} ms: {status:?}");
     assert_eq!(status.playout.lost_frames, 0, "{status:?}");
     assert_eq!(status.output.as_deref(), Some("null:1"));
+
+    // The numbers about it are real ones.
+    let (_, speakers) = send(&app, "GET", "/api/v1/speakers", None).await;
+    assert_eq!(speakers[0]["playing"], true, "{speakers}");
+    let (code, stats) = send(&app, "GET", "/api/v1/speakers/rtp:den/stats", None).await;
+    assert_eq!(code, StatusCode::OK, "{stats}");
+    assert_eq!(stats["id"], "rtp:den");
+    let latency = stats["total_latency_ms"].as_f64().unwrap();
+    assert!(latency > 0.0, "{stats}");
+    let (_, sync) = send(&app, "GET", "/api/v1/stats/sync", None).await;
+    assert_eq!(sync["speakers"][0]["id"], "rtp:den", "{sync}");
+    assert!(sync["speakers"][0]["sync_error_ms"].is_number(), "{sync}");
+    let (_, all) = send(&app, "GET", "/api/v1/stats/latency", None).await;
+    assert_eq!(all["speaker_count"], 1, "{all}");
+    assert!(all["mean_ms"].as_f64().unwrap() > 0.0, "{all}");
 
     // Pausing stops the speaker at once: the stream restarts.
     send(&app, "POST", "/api/v1/transport/pause", None).await;

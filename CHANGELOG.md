@@ -434,6 +434,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again, and on Calibration `c` measures or cancels and `a` uses the corrections. Before, none of them did anything.
   `p` no longer goes to the previous screen: that is `←`. The bottom line says what a key did, or why it was refused.
 - **The terminal screens show your inputs and outputs**, not made-up names. `↑` and `↓` mark one, and Enter uses it.
+- **Status and statistics show what is real**:
+  - `GET /speakers`, `audio-ninja speaker` and the Speakers screen of the terminal list the speakers on the network
+    (Audio Ninja, Snapcast, Sendspin, DLNA, Google Cast). They were always empty, and so were the counts in `/stats`,
+    `/stats/sync` and part of `/stats/latency`. The ids are those of the outputs, such as `rtp:kitchen`. The app hears of
+    a speaker that joins, too.
+  - `GET /stats/network` is gone: its numbers were made up from the sample rate, and nothing used it.
+  - The transport mode follows what is loaded. `POST /transport/mode` and `audio-ninja transport mode` only changed a
+    word; they now say what to load instead. "Mixed" never existed.
+  - `last_error` in the playback status no longer keeps requests that were only refused.
+  - The daemon measures its processor time and memory on macOS and Windows too. On a computer with 16 KB memory pages,
+    such as a Raspberry Pi 5, the memory was four times too low.
 - **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
   ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
 - **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after

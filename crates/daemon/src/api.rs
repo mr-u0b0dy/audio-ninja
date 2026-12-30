@@ -3,17 +3,15 @@
 //! REST API handlers
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Query, State},
     http::{header, StatusCode},
     response::Json,
 };
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::{
     audio_engine::{ControlError, EngineSnapshot, PlayState},
     calibrate::{CalibrationRequest, CalibrationStatus, StartError},
-    engine::{SpeakerInfo, SpeakerStats},
     processing::ProcessingConfig,
     AppState,
 };
@@ -173,45 +171,6 @@ pub async fn info() -> Json<InfoResponse> {
             "Room Calibration".to_string(),
         ],
     })
-}
-
-/// GET /api/v1/speakers
-pub async fn list_speakers(State(state): State<AppState>) -> Json<Vec<SpeakerInfo>> {
-    let engine = state.engine.read().await;
-    let speakers: Vec<SpeakerInfo> = engine.speakers.values().cloned().collect();
-    Json(speakers)
-}
-
-/// POST /api/v1/speakers/discover
-///
-/// Deprecated, does nothing: network speakers join by themselves and appear in
-/// `GET /sinks`. Kept so that existing clients don't get an error.
-pub async fn discover_speakers() -> StatusCode {
-    StatusCode::ACCEPTED
-}
-
-/// GET /api/v1/speakers/:id
-pub async fn get_speaker(
-    State(state): State<AppState>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<SpeakerInfo>, StatusCode> {
-    let engine = state.engine.read().await;
-    engine
-        .speakers
-        .get(&id)
-        .cloned()
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
-}
-
-/// DELETE /api/v1/speakers/:id
-pub async fn remove_speaker(State(state): State<AppState>, Path(id): Path<Uuid>) -> StatusCode {
-    let mut engine = state.engine.write().await;
-    if engine.remove_speaker(&id).is_some() {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::NOT_FOUND
-    }
 }
 
 /// GET /api/v1/layout
@@ -619,195 +578,75 @@ pub async fn calibration_export(
 pub async fn stats(State(state): State<AppState>) -> Json<serde_json::Value> {
     let engine = state.engine.read().await;
     let snap = engine.audio().snapshot();
-    let total_speakers = engine.speakers.len();
-    let online_speakers = engine.speakers.values().filter(|s| s.online).count();
+    let speakers = crate::speakers::known(&snap);
 
     Json(serde_json::json!({
-        "total_speakers": total_speakers,
-        "online_speakers": online_speakers,
+        "total_speakers": speakers.len(),
+        "online_speakers": speakers.iter().filter(|s| s.online).count(),
         "transport_state": snap.state,
         "has_layout": engine.layout.is_some(),
     }))
 }
 
-/// GET /api/v1/stats/network - Network bandwidth statistics
-pub async fn stats_network(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    let snap = engine.audio().snapshot();
-    let active_speakers = engine.speakers.values().filter(|s| s.online).count();
-    let sample_rate = snap.media.as_ref().map(|m| m.sample_rate).unwrap_or(48000);
-    // Estimate bandwidth based on active speakers and sample rate
-    let base_kbps = if snap.state == PlayState::Playing {
-        (sample_rate as f64 * 2.0 * 16.0 / 8.0 / 1000.0) * active_speakers.max(1) as f64
-    } else {
-        0.0
-    };
-    Json(serde_json::json!({
-        "sent_kbps": base_kbps,
-        "received_kbps": base_kbps * 0.01,
-        "peak_sent_kbps": base_kbps * 1.2,
-        "peak_received_kbps": base_kbps * 0.015,
-        "packets_sent": 0u64,
-        "packets_received": 0u64,
-    }))
-}
-
-/// GET /api/v1/stats/latency - Latency statistics across speakers
+/// GET /api/v1/stats/latency - Where the time goes in each open output
 pub async fn stats_latency(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    let snap = engine.audio().snapshot();
-
-    // Network speakers' reported latencies (none until network sinks exist).
-    let latencies: Vec<f64> = engine
-        .speaker_stats
-        .values()
-        .map(|s| s.latency_ms as f64)
-        .collect();
-    let (min, max, mean, stddev) = if latencies.is_empty() {
-        (0.0, 0.0, 0.0, 0.0)
-    } else {
-        let min = latencies.iter().cloned().fold(f64::INFINITY, f64::min);
-        let max = latencies.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let mean = latencies.iter().sum::<f64>() / latencies.len() as f64;
-        let variance =
-            latencies.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / latencies.len() as f64;
-        (min, max, mean, variance.sqrt())
-    };
-
+    let snap = snapshot(&state).await;
     let output_ms = snap
         .sinks
         .iter()
         .find(|s| s.master)
         .map(|s| s.total_latency_ms);
-    Json(serde_json::json!({
-        "min_ms": min,
-        "max_ms": max,
-        "mean_ms": mean,
-        "stddev_ms": stddev,
-        "samples": latencies,
-        "speaker_count": engine.speakers.len(),
-        "output_latency_ms": output_ms,
-        "timeline_error_ms": snap.timeline_error_ms,
-        "sinks": snap.sinks.iter().map(|s| serde_json::json!({
-            "id": s.id,
-            "master": s.master,
-            "total_ms": s.total_latency_ms,
-            "stages": s.latency,
-        })).collect::<Vec<_>>(),
-    }))
+    let mut view = crate::speakers::latency_view(&snap);
+    view["output_latency_ms"] = output_ms.into();
+    view["timeline_error_ms"] = snap.timeline_error_ms.into();
+    view["sinks"] = snap
+        .sinks
+        .iter()
+        .map(|s| {
+            serde_json::json!({
+                "id": s.id,
+                "master": s.master,
+                "total_ms": s.total_latency_ms,
+                "stages": s.latency,
+            })
+        })
+        .collect();
+    Json(view)
 }
 
 /// GET /api/v1/stats/daemon - Daemon process statistics
 pub async fn stats_daemon(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let uptime = state.started_at.elapsed().as_secs();
-
-    // Read process stats from /proc/self (Linux)
-    let (cpu_percent, memory_mb) = read_proc_stats();
+    let (cpu_percent, memory_mb) = own_process();
 
     Json(serde_json::json!({
         "cpu_percent": cpu_percent,
         "memory_mb": memory_mb,
-        "uptime_secs": uptime,
+        "uptime_secs": state.started_at.elapsed().as_secs(),
         "pid": std::process::id(),
         "version": env!("CARGO_PKG_VERSION"),
     }))
 }
 
-/// Read process stats from /proc/self on Linux, fallback to zeros.
-fn read_proc_stats() -> (f64, f64) {
-    #[cfg(target_os = "linux")]
-    {
-        use std::sync::Mutex;
+/// Processor time since the last call, in percent of one core (0 the first
+/// time), and memory in MB. Zeros where the system doesn't tell.
+fn own_process() -> (f64, f64) {
+    use std::sync::Mutex;
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-        // Track previous CPU tick values to compute delta-based CPU usage
-        static PREV: Mutex<Option<(u64, std::time::Instant)>> = Mutex::new(None);
-
-        let memory_mb = std::fs::read_to_string("/proc/self/statm")
-            .ok()
-            .and_then(|s| {
-                s.split_whitespace()
-                    .nth(1)
-                    .and_then(|r| r.parse::<f64>().ok())
-            })
-            .map(|rss_pages| rss_pages * 4096.0 / (1024.0 * 1024.0))
-            .unwrap_or(0.0);
-
-        // CPU: read total process ticks from /proc/self/stat (fields 14+15 = utime+stime)
-        let cpu_percent = std::fs::read_to_string("/proc/self/stat")
-            .ok()
-            .and_then(|stat| {
-                // Fields after the (comm) block are space-separated; utime=field[13], stime=field[14]
-                let after_paren = stat.rfind(')')?.checked_add(2)?;
-                let fields: Vec<&str> = stat[after_paren..].split_whitespace().collect();
-                let utime: u64 = fields.get(11)?.parse().ok()?;
-                let stime: u64 = fields.get(12)?.parse().ok()?;
-                let total_ticks = utime + stime;
-
-                let mut prev = PREV.lock().ok()?;
-                let ticks_per_sec = 100.0; // sysconf(_SC_CLK_TCK) is usually 100 on Linux
-
-                let pct = if let Some((prev_ticks, prev_time)) = prev.as_ref() {
-                    let dt = prev_time.elapsed().as_secs_f64();
-                    if dt > 0.01 {
-                        let dticks = total_ticks.saturating_sub(*prev_ticks) as f64;
-                        (dticks / ticks_per_sec / dt * 100.0).min(100.0 * num_cpus())
-                    } else {
-                        0.0
-                    }
-                } else {
-                    0.0
-                };
-
-                *prev = Some((total_ticks, std::time::Instant::now()));
-                Some(pct)
-            })
-            .unwrap_or(0.0);
-
-        (cpu_percent, memory_mb)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        (0.0, 0.0)
-    }
-}
-
-/// Return number of logical CPUs (for CPU% normalization)
-#[cfg(target_os = "linux")]
-fn num_cpus() -> f64 {
-    std::thread::available_parallelism()
-        .map(|n| n.get() as f64)
-        .unwrap_or(1.0)
-}
-
-/// GET /api/v1/stats/sync - Speaker synchronization statistics
-pub async fn stats_sync(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    let speakers: Vec<serde_json::Value> = engine
-        .speakers
-        .iter()
-        .map(|(id, info)| {
-            let stats = engine.speaker_stats.get(id);
-            serde_json::json!({
-                "id": id.to_string(),
-                "name": info.name,
-                "sync_error_ms": stats.map(|s| s.jitter_ms).unwrap_or(0.0),
-                "status": if stats.map(|s| s.jitter_ms < 5.0).unwrap_or(true) {
-                    "locked"
-                } else if stats.map(|s| s.jitter_ms < 20.0).unwrap_or(false) {
-                    "drift"
-                } else {
-                    "unlocked"
-                },
-            })
-        })
-        .collect();
-
-    Json(serde_json::json!({
-        "speakers": speakers,
-        "overall_status": if speakers.is_empty() { "no_speakers" }
-            else if speakers.iter().all(|s| s["status"] == "locked") { "locked" }
-            else { "drift" },
-    }))
+    static SYSTEM: Mutex<Option<System>> = Mutex::new(None);
+    let pid = Pid::from_u32(std::process::id());
+    let Ok(mut system) = SYSTEM.lock() else {
+        return (0.0, 0.0);
+    };
+    let system = system.get_or_insert_with(System::new);
+    let what = ProcessRefreshKind::nothing().with_cpu().with_memory();
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, what);
+    system.process(pid).map_or((0.0, 0.0), |p| {
+        (
+            f64::from(p.cpu_usage()),
+            p.memory() as f64 / (1024.0 * 1024.0),
+        )
+    })
 }
 
 /// GET /api/v1/aes67 - The AES67 stream and its PTP clock, or
@@ -871,19 +710,6 @@ pub fn audio_levels_view(snap: &EngineSnapshot) -> serde_json::Value {
     })
 }
 
-/// GET /api/v1/speakers/:id/stats
-pub async fn speaker_stats(
-    State(state): State<AppState>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<SpeakerStats>, StatusCode> {
-    let engine = state.engine.read().await;
-    engine
-        .speaker_stats
-        .get(&id)
-        .cloned()
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
-}
 // ===== Audio Input/Output Endpoints =====
 
 #[derive(Serialize)]
@@ -945,7 +771,8 @@ pub struct SelectOutputRequest {
 
 #[derive(Deserialize)]
 pub struct SetTransportModeRequest {
-    pub mode: String, // "file", "stream", or "mixed"
+    /// `file` or `stream`.
+    pub mode: String,
 }
 
 #[derive(Deserialize)]
@@ -1076,12 +903,6 @@ pub async fn load_audio_file(
                 warn!("failed to load {}: {}", req.file_path, e);
                 error_response(StatusCode::BAD_REQUEST, e)
             })?;
-    // The mode follows what is loaded.
-    state
-        .engine
-        .write()
-        .await
-        .set_transport_mode(crate::engine::TransportMode::FilePlayback);
 
     Ok(Json(serde_json::json!({
         "success": true,
@@ -1132,11 +953,7 @@ pub async fn load_live_input(
         warn!("live input failed: {e}");
         error_response(StatusCode::BAD_REQUEST, e)
     })?;
-    let snap = {
-        let mut engine = state.engine.write().await;
-        engine.set_transport_mode(crate::engine::TransportMode::LiveStream);
-        engine.audio().snapshot()
-    };
+    let snap = snapshot(&state).await;
     Ok(Json(serde_json::json!({
         "success": true,
         "status": "loaded",
@@ -1147,27 +964,41 @@ pub async fn load_live_input(
     })))
 }
 
-/// POST /api/v1/transport/mode - Set transport mode (file/stream/mixed)
+/// What plays: a file, or something live (an input, a stream, a receiver).
+fn transport_mode(snap: &EngineSnapshot) -> &'static str {
+    if snap.live.is_some() || snap.stream.is_some() {
+        "LiveStream"
+    } else {
+        "FilePlayback"
+    }
+}
+
+/// POST /api/v1/transport/mode - Deprecated: the mode follows what is loaded
+///
+/// Says yes to the mode that it is already, and otherwise how to change it.
 pub async fn set_transport_mode(
     State(state): State<AppState>,
     Json(req): Json<SetTransportModeRequest>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    use crate::engine::TransportMode;
-
-    let mode = match req.mode.to_lowercase().as_str() {
-        "file" => TransportMode::FilePlayback,
-        "stream" => TransportMode::LiveStream,
-        "mixed" => TransportMode::Mixed,
-        _ => return Err(StatusCode::BAD_REQUEST),
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (asked, how) = match req.mode.to_lowercase().as_str() {
+        "file" => ("FilePlayback", "load a file to change it"),
+        "stream" => ("LiveStream", "load an input or a web address to change it"),
+        "mixed" => ("", "a file and something live don't play together"),
+        other => {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                format!("mode is file or stream; got {other:?}"),
+            ))
+        }
     };
-
-    let mut engine = state.engine.write().await;
-    engine.set_transport_mode(mode.clone());
-
-    Ok(Json(serde_json::json!({
-        "success": true,
-        "mode": format!("{:?}", mode),
-    })))
+    let mode = transport_mode(&snapshot(&state).await);
+    if asked != mode {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            format!("the mode follows what is loaded: {how}"),
+        ));
+    }
+    Ok(Json(serde_json::json!({ "success": true, "mode": mode })))
 }
 
 /// GET /api/v1/input/system - Whether what the computer plays can be captured,
@@ -1235,19 +1066,14 @@ pub async fn transport_seek(
 ///
 /// `position` and `total_samples` are in frames.
 pub async fn playback_status(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let engine = state.engine.read().await;
-    let snap = engine.audio().snapshot();
-    Json(playback_status_view(&engine.transport_mode, &snap))
+    Json(playback_status_view(&snapshot(&state).await))
 }
 
 /// The body of `GET /transport/playback-status`; also the `transport` event.
-pub fn playback_status_view(
-    mode: &crate::engine::TransportMode,
-    snap: &EngineSnapshot,
-) -> serde_json::Value {
+pub fn playback_status_view(snap: &EngineSnapshot) -> serde_json::Value {
     let media = snap.media.as_ref();
     serde_json::json!({
-        "mode": format!("{:?}", mode),
+        "mode": transport_mode(snap),
         "file": snap.file.as_ref().map(|p| p.to_string_lossy()),
         "live": snap.live,
         "stream": snap.stream,

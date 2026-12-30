@@ -424,16 +424,18 @@ impl EngineThread {
     fn handle(&mut self, cmd: Command) -> bool {
         match cmd {
             Command::Load(path, mix, reply) => {
-                let r = self.load(path, mix);
+                let r = self.load(path, mix).map_err(|e| self.problem(e));
                 self.answer(reply, r);
             }
             Command::LoadLive(input, reply) => {
-                let r = self.load_live(input);
+                let r = self.load_live(input).map_err(|e| self.problem(e));
                 self.answer(reply, r);
             }
             Command::LoadStream(stream, reply) => {
                 let media = stream.info().clone();
-                let r = self.load_source(Source::Net(stream), media, None);
+                let r = self
+                    .load_source(Source::Net(stream), media, None)
+                    .map_err(|e| self.problem(e));
                 self.answer(reply, r);
             }
             Command::Play(reply) => {
@@ -525,11 +527,15 @@ impl EngineThread {
     /// Publish the new state, then reply, so the caller never reads a
     /// snapshot older than its own request.
     fn answer<T>(&mut self, reply: Reply<T>, result: Result<T, ControlError>) {
-        if let Err(e) = &result {
-            self.snap.last_error = Some(e.to_string());
-        }
         self.publish(true);
         let _ = reply.send(result);
+    }
+
+    /// Keep what went wrong with playing, for `last_error`. A request that is
+    /// only refused is not kept: whoever asked gets the reason.
+    fn problem(&mut self, e: ControlError) -> ControlError {
+        self.snap.last_error = Some(e.to_string());
+        e
     }
 
     // ===== Outputs =====
@@ -1261,6 +1267,7 @@ impl EngineThread {
             self.fade = fade_in;
             if let Err(again) = self.reconfigure(resume) {
                 warn!("could not restore the previous layout: {again}");
+                self.problem(again);
             }
             return Err(e);
         }
@@ -1337,6 +1344,7 @@ impl EngineThread {
             self.routes = old;
             if let Err(again) = self.reconfigure(resume) {
                 warn!("could not restore the previous routing: {again}");
+                self.problem(again);
             }
             return Err(e);
         }
@@ -1369,6 +1377,7 @@ impl EngineThread {
             self.zones = old;
             if let Err(again) = self.reconfigure(resume) {
                 warn!("could not restore the previous zones: {again}");
+                self.problem(again);
             }
             return Err(e);
         }
@@ -1387,6 +1396,7 @@ impl EngineThread {
                 self.fallback = old_fallback;
                 if let Err(again) = self.reconfigure(resume) {
                     warn!("could not restore the previous sink: {again}");
+                    self.problem(again);
                 }
                 return Err(e);
             }
@@ -1402,7 +1412,7 @@ impl EngineThread {
             Some(old) => old.set_running(false),
             None => return Ok(()),
         }
-        self.reconfigure(resume)
+        self.reconfigure(resume).map_err(|e| self.problem(e))
     }
 
     // ===== Transport =====
@@ -1502,7 +1512,8 @@ impl EngineThread {
         }
         self.stop_tone();
         let pos = self.current_position().unwrap_or(0);
-        if self.ensure_session_outputs(true)? {
+        let reopened = self.ensure_session_outputs(true);
+        if reopened.map_err(|e| self.problem(e))? {
             self.seek(pos);
         }
         if self.session.as_ref().is_some_and(|s| s.at_end) {

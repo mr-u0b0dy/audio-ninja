@@ -77,11 +77,15 @@ paths:
 
   /speakers:
     get:
-      summary: List all speakers
+      summary: The speakers on the network
+      description: >-
+        Audio Ninja speakers, Snapcast clients, Sendspin players, DLNA renderers and
+        Google Cast devices. They join by themselves. Each is also an output with the
+        same id, in `GET /sinks`.
       tags: [Speakers]
       responses:
         '200':
-          description: List of speakers
+          description: The speakers, by id
           content:
             application/json:
               schema:
@@ -93,7 +97,7 @@ paths:
     post:
       summary: Deprecated, does nothing
       description: >-
-        Network speakers join by themselves and appear in `GET /sinks`. The route
+        Network speakers join by themselves and appear in `GET /speakers`. The route
         stays so that existing clients don't get an error.
       deprecated: true
       tags: [Speakers]
@@ -103,45 +107,71 @@ paths:
 
   /speakers/{id}:
     get:
-      summary: Get speaker information
+      summary: One speaker on the network
       tags: [Speakers]
       parameters:
         - $ref: '#/components/parameters/SpeakerId'
       responses:
         '200':
-          description: Speaker information
+          description: The speaker
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SpeakerInfo'
         '404':
-          description: Speaker not found
+          description: No such speaker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
-      summary: Remove speaker
+      summary: Deprecated, always refused
+      description: >-
+        A speaker is listed for as long as it is on the network or wired. The route
+        stays so that existing clients get the reason.
+      deprecated: true
       tags: [Speakers]
       parameters:
         - $ref: '#/components/parameters/SpeakerId'
       responses:
-        '204':
-          description: Speaker removed
         '404':
-          description: Speaker not found
+          description: No such speaker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: It is there, and the message says how it leaves the list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /speakers/{id}/stats:
     get:
-      summary: Get speaker statistics
+      summary: How the output to a speaker is doing
       tags: [Speakers]
       parameters:
         - $ref: '#/components/parameters/SpeakerId'
       responses:
         '200':
-          description: Speaker statistics
+          description: As in `active` of `GET /sinks/active`
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpeakerStats'
+                $ref: '#/components/schemas/SinkStatus'
         '404':
-          description: Speaker not found
+          description: No such speaker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Its output isn't open, as nothing was played on it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /layout:
     get:
@@ -628,18 +658,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/SystemStats'
 
-  /stats/network:
-    get:
-      summary: Get network bandwidth statistics
-      tags: [Statistics]
-      responses:
-        '200':
-          description: Network bandwidth metrics
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NetworkStats'
-
   /stats/latency:
     get:
       summary: Get the output latency budget and timeline error
@@ -666,11 +684,11 @@ paths:
 
   /stats/sync:
     get:
-      summary: Get speaker synchronization statistics
+      summary: How far the output to each network speaker is off
       tags: [Statistics]
       responses:
         '200':
-          description: Per-speaker sync error and phase status
+          description: The network speakers whose output is open
           content:
             application/json:
               schema:
@@ -1373,7 +1391,12 @@ paths:
 
   /transport/mode:
     post:
-      summary: Set transport mode
+      summary: Deprecated, changes nothing
+      description: >-
+        The mode in `GET /transport/playback-status` follows what is loaded. This answers
+        whether it is the one you name, and stays so that existing clients get the reason
+        when it isn't.
+      deprecated: true
       tags: [Transport]
       requestBody:
         required: true
@@ -1383,13 +1406,23 @@ paths:
               $ref: '#/components/schemas/SetTransportModeRequest'
       responses:
         '200':
-          description: Transport mode set
+          description: It is this mode already
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SetTransportModeResponse'
         '400':
           description: Invalid mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: It is another mode; the message says what to load
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /aes67:
     get:
@@ -2875,10 +2908,9 @@ components:
       name: id
       in: path
       required: true
-      description: Speaker UUID
+      description: The id of the speaker's output, such as `rtp:kitchen`
       schema:
         type: string
-        format: uuid
 
   schemas:
     ChannelLabels:
@@ -3256,7 +3288,7 @@ components:
               id: { type: string }
               name: { type: string }
               online: { type: boolean }
-              kind: { type: string, description: '`dlna` for a DLNA renderer, `cast` for a Google Cast device' }
+              kind: { type: string, description: 'As in `GET /speakers`: `network_speaker`, `snapcast`, `sendspin`, `dlna` or `cast`' }
     ConfigEvent:
       type: object
       required: [processing, stored]
@@ -3299,71 +3331,30 @@ components:
             type: string
           example: [IAMF, VBAP, HOA, RTP Transport, Room Calibration]
 
-    SpeakerPosition:
-      type: object
-      required: [azimuth, elevation, distance]
-      properties:
-        azimuth:
-          type: number
-          format: float
-          description: Horizontal angle in degrees (-180 to 180)
-          example: -30.0
-        elevation:
-          type: number
-          format: float
-          description: Vertical angle in degrees (-90 to 90)
-          example: 0.0
-        distance:
-          type: number
-          format: float
-          description: Distance in meters
-          example: 2.0
-
     SpeakerInfo:
       type: object
-      required: [id, name, address, online]
+      required: [id, name, kind, online, playing]
       properties:
         id:
           type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
+          description: The id of its output
+          example: rtp:kitchen
         name:
           type: string
-          example: Left Speaker
-        address:
+          example: Kitchen (network speaker)
+        kind:
           type: string
-          example: 192.168.1.100
-        position:
-          $ref: '#/components/schemas/SpeakerPosition'
+          enum: [network_speaker, snapcast, sendspin, dlna, cast]
         online:
           type: boolean
+          description: >-
+            It is there now. One that isn't is listed while speakers are wired to it, or
+            while its settings are kept
           example: true
-
-    SpeakerStats:
-      type: object
-      required: [packets_sent, packets_lost, latency_ms, jitter_ms, buffer_fill]
-      properties:
-        packets_sent:
-          type: integer
-          format: int64
-          example: 10000
-        packets_lost:
-          type: integer
-          format: int64
-          example: 5
-        latency_ms:
-          type: number
-          format: float
-          example: 12.5
-        jitter_ms:
-          type: number
-          format: float
-          example: 2.1
-        buffer_fill:
-          type: number
-          format: float
-          description: Buffer fill level (0.0 to 1.0)
-          example: 0.75
+        playing:
+          type: boolean
+          description: Something plays, and this speaker gets its share
+          example: true
 
     SpeakerLayout:
       type: object
@@ -3838,35 +3829,6 @@ components:
           type: string
           example: Speaker not found
 
-    NetworkStats:
-      type: object
-      required: [sent_kbps, received_kbps, peak_sent_kbps, peak_received_kbps, packets_sent, packets_received]
-      properties:
-        sent_kbps:
-          type: number
-          format: double
-          example: 1536.0
-        received_kbps:
-          type: number
-          format: double
-          example: 15.36
-        peak_sent_kbps:
-          type: number
-          format: double
-          example: 1843.2
-        peak_received_kbps:
-          type: number
-          format: double
-          example: 23.04
-        packets_sent:
-          type: integer
-          format: int64
-          example: 0
-        packets_received:
-          type: integer
-          format: int64
-          example: 0
-
     LatencyStats:
       type: object
       required: [min_ms, max_ms, mean_ms, stddev_ms, samples, speaker_count]
@@ -3874,10 +3836,12 @@ components:
         min_ms:
           type: number
           format: double
+          description: The shortest in `samples`
           example: 8.5
         max_ms:
           type: number
           format: double
+          description: The longest in `samples`
           example: 22.3
         mean_ms:
           type: number
@@ -3889,12 +3853,15 @@ components:
           example: 3.7
         samples:
           type: array
+          description: >-
+            From decoding to hearing it, for each network speaker whose output is open
           items:
             type: number
             format: double
           example: [8.5, 12.0, 14.1, 16.8, 22.3]
         speaker_count:
           type: integer
+          description: How many are in `samples`
           example: 5
         output_latency_ms:
           type: number
@@ -4052,6 +4019,7 @@ components:
         cpu_percent:
           type: number
           format: double
+          description: Of one processor core, since the last time you asked; 0 the first time
           example: 2.5
         memory_mb:
           type: number
@@ -4080,21 +4048,26 @@ components:
             properties:
               id:
                 type: string
-                format: uuid
+                example: rtp:kitchen
               name:
                 type: string
-                example: Left Speaker
+                example: Kitchen (network speaker)
               sync_error_ms:
                 type: number
-                format: float
+                nullable: true
+                description: >-
+                  How far the daemon's output to it is behind (+) or ahead (-) of schedule;
+                  null unless playing. What the speaker itself measures isn't known here
                 example: 1.2
               status:
                 type: string
-                enum: [locked, drift, unlocked]
+                enum: [locked, drift, unlocked, stopped]
+                description: '`locked` is less than 5 ms off, `drift` less than 20'
                 example: locked
         overall_status:
           type: string
-          enum: [no_speakers, locked, drift]
+          enum: [no_speakers, locked, drift, unlocked, stopped]
+          description: The worst of them
           example: locked
 
     AudioLevels:
@@ -5121,7 +5094,7 @@ components:
       properties:
         mode:
           type: string
-          enum: [file, stream, mixed]
+          enum: [file, stream]
           example: file
 
     SetTransportModeResponse:
@@ -5140,6 +5113,8 @@ components:
       properties:
         mode:
           type: string
+          enum: [FilePlayback, LiveStream]
+          description: '`LiveStream` for a live input, a web address or a receiver'
           example: FilePlayback
         file:
           type: string
@@ -5197,6 +5172,7 @@ components:
         last_error:
           type: string
           nullable: true
+          description: The last thing that went wrong with playing. Loading something clears it
 
 tags:
   - name: Auth

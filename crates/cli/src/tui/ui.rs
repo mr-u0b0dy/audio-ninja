@@ -148,25 +148,39 @@ fn draw_speakers(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(block, area);
 
     let mut text = vec![Line::from(Span::styled(
-        "Connected Speakers",
+        "Speakers on the network",
         Style::default()
             .fg(Color::Green)
             .add_modifier(Modifier::BOLD),
     ))];
-
-    if let Some(speakers) = &app.speakers {
-        text.push(Line::from(format!("{}", speakers)));
-    } else {
-        text.push(Line::from(Span::styled(
-            "None here. Network speakers join as outputs: audio-ninja sinks list",
-            Style::default().fg(Color::Yellow),
-        )));
-    }
+    text.extend(match app.speakers.as_ref().map(|s| s.as_array()) {
+        Some(Some(speakers)) if speakers.is_empty() => {
+            vec![Line::from(
+                "None here. They join by themselves once they run",
+            )]
+        }
+        Some(Some(speakers)) => speakers.iter().map(speaker_line).collect(),
+        _ => vec![Line::from(LOADING)],
+    });
 
     let para = Paragraph::new(text)
         .block(Block::default().borders(Borders::LEFT))
         .wrap(Wrap { trim: true });
     f.render_widget(para, inner);
+}
+
+/// A speaker from `GET /speakers`.
+fn speaker_line(speaker: &serde_json::Value) -> Line<'static> {
+    let name = speaker["name"].as_str().unwrap_or("?");
+    let (state, color) = match (&speaker["online"], &speaker["playing"]) {
+        (_, serde_json::Value::Bool(true)) => ("playing", Color::Green),
+        (serde_json::Value::Bool(true), _) => ("ready", Color::Cyan),
+        _ => ("not there", Color::Yellow),
+    };
+    Line::from(vec![
+        Span::raw(format!("  {name}: ")),
+        Span::styled(state, Style::default().fg(color)),
+    ])
 }
 
 fn draw_layout(f: &mut Frame, area: Rect, app: &App) {
@@ -536,6 +550,27 @@ mod tests {
             let marked = format!("> {mine}, the system's default");
             assert!(after.contains(&marked), "{after}");
             app = App::new();
+        }
+    }
+
+    #[test]
+    fn network_speakers_are_listed_with_how_they_do() {
+        let mut app = App::new();
+        app.current_screen = Screen::Speakers;
+        app.speakers = Some(json!([]));
+        assert!(screen(&app, 24).contains("None here"));
+        app.speakers = Some(json!([
+            { "name": "Den (network speaker)", "online": true, "playing": true },
+            { "name": "Hall (Snapcast)", "online": true, "playing": false },
+            { "name": "TV", "online": false, "playing": false },
+        ]));
+        let shown = screen(&app, 24);
+        for line in [
+            "Den (network speaker): playing",
+            "Hall (Snapcast): ready",
+            "TV: not there",
+        ] {
+            assert!(shown.contains(line), "{shown}");
         }
     }
 

@@ -62,7 +62,7 @@ fn test_speaker_discover_says_how_speakers_join() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert!(stdout.contains("join by themselves"), "{stdout}");
-    assert!(stdout.contains("audio-ninja sinks list"), "{stdout}");
+    assert!(stdout.contains("audio-ninja speaker list"), "{stdout}");
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn test_invalid_command() {
 }
 
 #[test]
-fn test_speaker_get_requires_uuid() {
+fn test_speaker_get_requires_id() {
     let output = run_cli(&["speaker", "get"]);
 
     assert!(!output.status.success());

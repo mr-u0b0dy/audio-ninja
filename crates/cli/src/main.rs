@@ -24,7 +24,6 @@ mod tui;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::Value;
-use uuid::Uuid;
 
 #[derive(Parser, Debug)]
 #[command(name = "audio-ninja")]
@@ -232,28 +231,28 @@ enum MeasureSyncCommands {
 
 #[derive(Subcommand, Debug)]
 enum SpeakerCommands {
-    /// List all speakers
+    /// List the speakers on the network
     List,
 
     /// Show how network speakers join
     Discover,
 
-    /// Get information about a specific speaker
+    /// Show one speaker
     Get {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`, such as rtp:kitchen
+        id: String,
     },
 
-    /// Remove a speaker
+    /// Say how a speaker leaves the list
     Remove {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`
+        id: String,
     },
 
-    /// Show speaker statistics
+    /// Show how the output to a speaker is doing
     Stats {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`
+        id: String,
     },
 }
 
@@ -316,9 +315,9 @@ enum TransportCommands {
         frames: u64,
     },
 
-    /// Set transport mode (file/stream/mixed)
+    /// Check what kind of thing is loaded: the mode follows it and can't be set
     Mode {
-        /// Transport mode: file (file playback only), stream (live input only), mixed (both)
+        /// file, or stream for a live input, a web address or a receiver
         mode: String,
     },
 }
@@ -501,21 +500,27 @@ async fn main() -> Result<()> {
 
             SpeakerCommands::Discover => {
                 println!("Network speakers join by themselves once they are running.");
-                println!("To list the outputs, run: audio-ninja sinks list");
+                println!("To see who is there, run: audio-ninja speaker list");
             }
 
             SpeakerCommands::Get { id } => {
-                let speaker = client.get(&format!("/speakers/{}", id)).await?;
+                let speaker = client
+                    .get(&format!("/speakers/{}", calibrate::encode(&id)))
+                    .await?;
                 println!("{}", serde_json::to_string_pretty(&speaker)?);
             }
 
             SpeakerCommands::Remove { id } => {
-                client.delete(&format!("/speakers/{}", id)).await?;
+                client
+                    .delete(&format!("/speakers/{}", calibrate::encode(&id)))
+                    .await?;
                 println!("Speaker {} removed", id);
             }
 
             SpeakerCommands::Stats { id } => {
-                let stats = client.get(&format!("/speakers/{}/stats", id)).await?;
+                let stats = client
+                    .get(&format!("/speakers/{}/stats", calibrate::encode(&id)))
+                    .await?;
                 println!("{}", serde_json::to_string_pretty(&stats)?);
             }
         },
@@ -590,7 +595,7 @@ async fn main() -> Result<()> {
             TransportCommands::Mode { mode } => {
                 let body = serde_json::json!({ "mode": mode });
                 client.post("/transport/mode", Some(body)).await?;
-                println!("Transport mode set to: {}", mode);
+                println!("The transport mode is {mode}");
             }
         },
 
