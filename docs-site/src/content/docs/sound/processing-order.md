@@ -48,7 +48,8 @@ after that. The measurement starts again with each title.
 ## Limiter and headroom
 
 The limiter is always on. It looks 3 ms ahead and turns the sound down just before a peak would pass the ceiling, then
-lets go again. The ceiling is 3 dB below full level. You can move it with **Headroom** in the Sound view, or:
+lets go again within a few tenths of a second. That is slow enough not to bend the wave of a low note. The ceiling is
+3 dB below full level. You can move it with **Headroom** in the Sound view, or:
 
 ```bash
 audio-ninja processing set --headroom 6   # 0.1 to 20

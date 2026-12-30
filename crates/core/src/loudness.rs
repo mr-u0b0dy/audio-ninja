@@ -133,10 +133,8 @@ pub struct HeadroomManager {
     target_headroom_db: f32,
     /// Automatic limiting threshold in dB
     limiting_threshold_db: f32,
-    /// Limiter attack time in samples
-    limiter_attack_samples: usize,
-    /// Limiter release time in samples
-    limiter_release_samples: usize,
+    /// Time constant of the gain's way back, in samples
+    release_samples: f32,
     /// Each channel's limiter gain (0.0 to 1.0): a loud speaker leaves the
     /// others alone.
     gains: Vec<f32>,
@@ -151,15 +149,15 @@ impl HeadroomManager {
     /// * `target_headroom_db` - Safety margin (typically 1-6 dB)
     /// * `sample_rate` - Sample rate for attack/release timing
     pub fn new(target_headroom_db: f32, sample_rate: u32) -> Self {
-        let attack_ms = 10.0; // 10ms attack
-        let release_ms = 300.0; // 300ms release
+        // Long against the period of a low note, or the gain bends its wave,
+        // and short enough that what follows a peak isn't kept down.
+        let release_ms = 100.0;
         let lookahead_ms = 3.0; // 3ms lookahead
 
         Self {
             target_headroom_db: target_headroom_db.clamp(0.1, 20.0),
             limiting_threshold_db: 0.0 - target_headroom_db,
-            limiter_attack_samples: ((sample_rate as f32 * attack_ms) / 1000.0) as usize,
-            limiter_release_samples: ((sample_rate as f32 * release_ms) / 1000.0) as usize,
+            release_samples: (sample_rate as f32 * release_ms) / 1000.0,
             gains: Vec::new(),
             lookahead_samples: ((sample_rate as f32 * lookahead_ms) / 1000.0).max(1.0) as usize,
         }
@@ -190,6 +188,7 @@ impl HeadroomManager {
         let mut window: std::collections::VecDeque<usize> =
             std::collections::VecDeque::with_capacity(lookahead + 1);
 
+        let release = 1.0 / self.release_samples.max(1.0);
         self.gains.resize(block.channels.len(), 1.0);
         for (channel, gain) in block.channels.iter_mut().zip(&mut self.gains) {
             let len = channel.len();
@@ -212,13 +211,13 @@ impl HeadroomManager {
                 // Lookahead: peak of the upcoming window (includes sample i)
                 let ahead_max = window.front().map(|&j| channel[j].abs()).unwrap_or(0.0);
 
-                if ahead_max > threshold {
-                    // Calculate required gain reduction ahead of peak
-                    let gain_needed = threshold / ahead_max.max(0.0001);
-                    *gain = gain_needed.min(*gain);
+                // The gain that peak needs: at once if it is less, slowly if
+                // it is more.
+                let needed = (threshold / ahead_max.max(0.0001)).min(1.0);
+                if needed < *gain {
+                    *gain = needed;
                 } else {
-                    // Gradual release towards unity
-                    *gain = (*gain * 0.99 + 1.0 * 0.01).min(1.0);
+                    *gain += (needed - *gain) * release;
                 }
 
                 channel[i] *= *gain;
@@ -787,6 +786,7 @@ fn linear_to_db(linear: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::TAU;
 
     /// The original O(n·lookahead) limiter, kept as a reference.
     fn reference_limit(mgr: &mut HeadroomManager, block: &mut AudioBlock) {
@@ -801,10 +801,11 @@ mod tests {
                     .iter()
                     .map(|&v| v.abs())
                     .fold(channel[i].abs(), f32::max);
-                if ahead_max > threshold {
-                    *gain = (threshold / ahead_max.max(0.0001)).min(*gain);
+                let needed = (threshold / ahead_max.max(0.0001)).min(1.0);
+                if needed < *gain {
+                    *gain = needed;
                 } else {
-                    *gain = (*gain * 0.99 + 0.01).min(1.0);
+                    *gain += (needed - *gain) / mgr.release_samples;
                 }
                 channel[i] *= *gain;
             }
@@ -839,6 +840,66 @@ mod tests {
             reference_limit(&mut slow, &mut b);
             assert_eq!(a, b);
         }
+    }
+
+    /// A full-scale tone through the limiter, its first half left out.
+    fn limited_tone(hz: usize) -> Vec<f32> {
+        let mut mgr = HeadroomManager::new(3.0, 48_000);
+        let mut out = Vec::new();
+        for start in (0..96_000).step_by(1000) {
+            let tone = |i: usize| ((i * hz % 48_000) as f32 / 48_000.0 * TAU).sin();
+            let mut block = AudioBlock {
+                sample_rate: 48_000,
+                channels: vec![(start..start + 1000).map(tone).collect()],
+            };
+            mgr.apply_limiting(&mut block);
+            out.append(&mut block.channels[0]);
+        }
+        out.split_off(48_000)
+    }
+
+    /// The gain has to stay down between the peaks of a low note; if it goes
+    /// up and down with them, it bends the wave.
+    #[test]
+    fn test_the_limiter_does_not_distort_deep_bass() {
+        for hz in [40, 50, 100] {
+            let out = limited_tone(hz);
+            let level = |f: usize| {
+                let (mut s, mut c) = (0.0f64, 0.0f64);
+                for (i, x) in out.iter().enumerate() {
+                    let phase = (i * f % 48_000) as f64 / 48_000.0 * std::f64::consts::TAU;
+                    s += *x as f64 * phase.sin();
+                    c += *x as f64 * phase.cos();
+                }
+                s.hypot(c)
+            };
+            let harmonics = (2..10).map(|n| level(n * hz).powi(2)).sum::<f64>().sqrt();
+            let percent = 100.0 * harmonics / level(hz);
+            assert!(percent < 0.6, "{hz} Hz: {percent:.2} % distortion");
+        }
+    }
+
+    /// After a peak, the gain comes back within a few tenths of a second,
+    /// also when what follows still needs some limiting.
+    #[test]
+    fn test_the_limiter_lets_go() {
+        let mut mgr = HeadroomManager::new(3.0, 48_000);
+        let mut play = |level: f32, frames: usize| {
+            let mut block = AudioBlock {
+                sample_rate: 48_000,
+                channels: vec![vec![level; frames]],
+            };
+            mgr.apply_limiting(&mut block);
+            block.channels[0][frames - 1] / level
+        };
+        let ceiling = db_to_linear(-3.0);
+        assert!((play(1.0, 480) - ceiling).abs() < 1e-6);
+        let soon = play(0.1, 480);
+        assert!(soon < ceiling + 0.05, "still down after 10 ms: {soon}");
+        assert!(play(0.1, 24_000) > 0.99, "back after half a second");
+        play(1.0, 480);
+        let least = play(0.8, 24_000);
+        assert!((least - ceiling / 0.8).abs() < 0.01, "{least}");
     }
 
     #[test]
