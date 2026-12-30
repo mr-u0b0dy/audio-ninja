@@ -25,7 +25,7 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     # The oldest system the packages are for: programs built here run on newer ones, but
     # not the other way round.
     container: debian:12
@@ -37,11 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         arch: ${{ fromJSON(inputs.arm && '["x86_64", "aarch64"]' || '["x86_64"]') }}
-        include:
-          - arch: x86_64
-            os: ubuntu-latest
-          - arch: aarch64
-            os: ubuntu-24.04-arm
     env:
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.quick && 'off' || 'thin' }}
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.quick && 16 || 1 }}

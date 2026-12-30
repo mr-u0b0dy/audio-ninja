@@ -2,8 +2,9 @@
 title: Install
 ---
 
-You build Audio Ninja from its source code. That takes one command once a few tools are there. Packages for Linux,
-macOS and Windows are planned: [roadmap](../todo/index.md) tasks F1 to F4.
+You build Audio Ninja from its source code. That takes one command once a few tools are there. There is nothing to
+download yet. On Linux you can [make packages](#make-packages-for-linux), which also set up a service. More ways to
+install are planned: [roadmap](../todo/index.md) tasks F2 to F4.
 
 :::caution[Status: tried by hand on Linux only]
 These steps were followed on a fresh Ubuntu 24.04. Every change to the code is also built and tested on macOS and
@@ -131,7 +132,47 @@ that it needs, without Node.js or the build above:
 cargo install --path crates/speaker
 ```
 
+## Make packages for Linux
+
+This makes the packages that a release will have: `.deb` for Debian and Ubuntu, `.rpm` for Fedora. It was tried on Ubuntu
+24.04 and Debian 12. A package works on the system you made it on and on newer ones.
+
+You need everything above, the desktop window's two packages included, and a few tools more:
+
+```bash
+sudo apt install dpkg-dev rpm libwebkit2gtk-4.1-dev libgtk-3-dev
+cargo install --locked --features cli cargo-about
+cargo install --locked cargo-deb cargo-generate-rpm
+```
+
+Then, in the `audio-ninja` folder:
+
+```bash
+scripts/build-packages.sh
+```
+
+They are in `target/packages/`:
+
+| Package | What is in it |
+|---|---|
+| `audio-ninja` | The daemon with the app, its [service](background-service.md), and the command line |
+| `audio-ninja-desktop` | The window of its own, with an entry in the menu |
+| `audio-ninja-speaker` | The [network speaker](../speakers/network-speakers.md) program and its service, for another computer |
+
+Install those you want by their file names:
+
+```bash
+sudo apt install ./target/packages/audio-ninja_*.deb            # Debian and Ubuntu
+sudo dnf install ./target/packages/audio-ninja-[0-9]*.rpm       # Fedora
+```
+
+The programs go to `/usr/bin`. If you used `make install` before, remove that copy, or the terminal may find the old one:
+`cargo uninstall audio-ninja-daemon audio-ninja-cli`. Your setup stays, because both keep it in the same place.
+
+To update, get the newest code, make the packages again and install them the same way.
+
 ## Start it with the computer
 
-There is no tested way yet. Service files for systemd come with the Linux packages (roadmap task F1). Until then, start
-the daemon yourself.
+On Linux, make and install [the packages](#make-packages-for-linux): they come with
+[a service](background-service.md) for the daemon and one for a network speaker. On macOS and Windows there is no tested
+way yet, so start the daemon yourself.

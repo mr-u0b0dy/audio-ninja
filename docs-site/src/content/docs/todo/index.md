@@ -84,7 +84,7 @@ Until these are done, you [build Audio Ninja from source](../get-started/quick-s
 
 | What | Status | Items |
 |---|---|---|
-| Linux: `.deb` and `.rpm`, the AUR and Flatpak | Planned | F1, F2 |
+| Linux: `.deb` and `.rpm`, the AUR and Flatpak | Partly done | F1, F2 |
 | macOS: Homebrew and a disk image | Planned | F3 |
 | Windows: an installer and winget | Planned | F4 |
 

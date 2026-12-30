@@ -8,7 +8,7 @@ ConditionUser=!@system
 # The outputs the setup names have to be there when it is restored.
 After=pipewire.service wireplumber.service pipewire-pulse.service pulseaudio.service
 # Another program may have the port: try for a while, then leave it.
-StartLimitIntervalSec=60
+StartLimitIntervalSec=30
 StartLimitBurst=5
 
 [Service]

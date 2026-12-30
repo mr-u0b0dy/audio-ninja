@@ -88,6 +88,7 @@ export default defineConfig({
             { label: 'Quick start', slug: 'get-started/quick-start' },
             { label: 'The app', slug: 'get-started/the-app' },
             { label: 'Phones and other computers', slug: 'get-started/phone-and-other-computers' },
+            { label: 'In the background', slug: 'get-started/background-service' },
             { label: 'Command line setup', slug: 'get-started/from-the-command-line' },
           ],
         },

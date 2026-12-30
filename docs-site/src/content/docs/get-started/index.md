@@ -6,8 +6,8 @@ Audio Ninja is a program that runs on one computer in your home and plays to you
 app, in a browser or in a window of its own.
 
 :::caution[Status: tested in simulation only]
-Nobody has reported trying Audio Ninja on real speakers yet. There is no installer either: you build it yourself, with a
-few commands in a terminal.
+Nobody has reported trying Audio Ninja on real speakers yet. There is nothing to download either: you build it yourself,
+with a few commands in a terminal.
 :::
 
 1. **[Install](install.md)**: get the source code and build it.
@@ -17,6 +17,7 @@ Then, as you need them:
 
 - [The app](the-app.md): what is on each screen
 - [Control it from your phone or another computer](phone-and-other-computers.md)
+- [Run it in the background](background-service.md), on Linux
 - [Set it up from the command line](from-the-command-line.md), for a computer without a screen
 - [Your room](../room/index.md), to match it to your speakers, and [Listen](../listen/index.md), for everything it can
   play

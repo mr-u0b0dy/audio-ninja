@@ -22,7 +22,7 @@ If you already have Snapcast clients, you can [use those](snapcast.md) instead.
 
 ## Put the program on the speaker's computer
 
-There is no package yet. [Build it from source](../get-started/install.md) on that computer. The speaker program
+There is nothing to download yet. [Build it from source](../get-started/install.md) on that computer. The speaker program
 doesn't need Node.js or the app, so after the `git clone` this is enough:
 
 ```bash
@@ -36,7 +36,8 @@ audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 ```
 
 It needs both: speakers say hello on the first port and keep their clocks in step on the second. The daemon doesn't
-remember these options, so give them each time you start it.
+remember these options, so give them each time you start it. If it runs
+[as a service](../get-started/background-service.md#give-it-options), write them in `daemon.env` once.
 
 ## Start each speaker
 
@@ -56,6 +57,26 @@ speaker living-left started; the daemon lists it as rtp:living-left
 - `--server 192.168.1.20` goes to that daemon without searching.
 - `--output` chooses the output to play on. `audio-ninja-speaker --list-outputs` lists them. Without it, the speaker
   uses the system's default output. On a stereo output, both sides play the same channel.
+
+### Start it with the computer
+
+The `audio-ninja-speaker` [package for Linux](../get-started/install.md#make-packages-for-linux) has a service that starts
+with the computer, without anybody logged in, and looks for the daemon until it finds it. Write the options in
+`/etc/default/audio-ninja-speaker`:
+
+```bash
+SPEAKER_OPTIONS='--status-every 0 --id living-left --name "Living room left"'
+```
+
+Then start it again, and see what it says:
+
+```bash
+sudo systemctl restart audio-ninja-speaker
+journalctl -u audio-ninja-speaker -f
+```
+
+The service plays straight to a sound card, not through the sound of somebody's session. If it says that it can't open
+the default output, choose a card with `--output`. `sudo audio-ninja-speaker --list-outputs` lists them.
 
 ## Assign speakers
 

@@ -13,7 +13,7 @@ Audio Ninja is open source under the
 The programs also contain other people's software, under the MIT, BSD, ISC, zlib, Unicode and Mozilla
 Public 2.0 licences, and a font under the SIL Open Font License. The
 [NOTICE file](https://github.com/mr-u0b0dy/audio-ninja/blob/main/NOTICE) names the main parts, and
-release archives come with every licence text in `THIRD-PARTY-LICENSES.txt`.
+release archives and packages come with every licence text in `THIRD-PARTY-LICENSES.txt`.
 
 No GPL or LGPL code is built in. On Linux the programs use libraries that your system provides, some
 of them LGPL, such as ALSA's and, for the desktop app, GTK. They are not part of Audio Ninja.

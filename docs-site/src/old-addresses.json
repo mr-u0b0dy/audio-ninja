@@ -113,7 +113,7 @@
       "_2-update-changelog": "2-close-the-changelog",
       "_3-commit-and-tag": "3-push-the-tag",
       "_4-automated-build": "4-check-the-release",
-      "_5-release-notes": "5-write-the-notes",
+      "_5-release-notes": "5-read-the-notes",
       "manual-release-local-build": "build-it-on-your-computer"
     }
   },

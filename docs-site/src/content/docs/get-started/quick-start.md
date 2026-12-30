@@ -11,7 +11,7 @@ you start.
 
 ## 1. Start the daemon
 
-In a terminal:
+If you installed a Linux package, it [runs already](background-service.md): go on with step 2. Otherwise, in a terminal:
 
 ```bash
 audio-ninja-daemon

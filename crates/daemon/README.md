@@ -66,29 +66,11 @@ cargo run --release -- --verbose
 ./audio-ninja-daemon --bind 127.0.0.1 --port 8080
 ```
 
-### As System Service (Linux)
+### As a Service (Linux)
 
-```bash
-# Copy binary (from workspace root)
-sudo cp target/release/audio-ninja-daemon /usr/local/bin/
-
-# Create service user
-sudo useradd -r -s /bin/false -G audio audio-ninja
-
-# Install systemd service
-sudo cp crates/daemon/audio-ninja-daemon.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable audio-ninja-daemon
-sudo systemctl start audio-ninja-daemon
-
-# Check status
-sudo systemctl status audio-ninja-daemon
-sudo journalctl -u audio-ninja-daemon -f
-```
-
-The service keeps its setup, the API token and uploaded files in `/var/lib/audio-ninja`, which systemd makes. Show the
-token with `sudo audio-ninja token show --file /var/lib/audio-ninja/api-token`. The service can't see `/home`, so keep
-music folders somewhere else, such as `/srv/music`.
+The `audio-ninja` package has a service that runs for each person who logs in, with their own sound and music:
+[Run it in the background](https://mr-u0b0dy.github.io/audio-ninja/get-started/background-service/). Its files are in
+[`packaging/linux/daemon/`](../../packaging/linux/daemon), and `scripts/build-packages.sh` makes the package.
 
 ## Options
 
