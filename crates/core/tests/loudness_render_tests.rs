@@ -236,6 +236,43 @@ fn test_loudness_weighs_channels_by_their_place() {
     assert_eq!(measure(3), None, "the LFE does not count");
 }
 
+/// A channel, and how much more than the front left one it counts (dB).
+type Weighed = (usize, Option<f64>);
+
+/// Without names, the channels are taken for the usual ones of that number.
+/// BS.1770-5, annex 3, table 4: only 60 to 120 degrees counts more.
+#[test]
+fn test_channels_without_names_weigh_like_the_usual_ones() {
+    let (side, plain) = (Some(1.5), Some(0.0));
+    let usual: [(usize, &[Weighed]); 5] = [
+        (4, &[(1, plain), (2, plain), (3, plain)]),
+        (6, &[(3, None), (4, side), (5, side)]),
+        (7, &[(3, None), (4, plain), (5, side), (6, side)]),
+        (
+            8,
+            &[(3, None), (4, plain), (5, plain), (6, side), (7, side)],
+        ),
+        (12, &[(3, None), (4, plain), (6, side), (8, plain)]),
+    ];
+    for (count, channels) in usual {
+        let measure = |channel: usize| {
+            let mut m = GatedLoudness::new(48_000);
+            let mut parts = vec![vec![0.0; 48_000]; count];
+            parts[channel] = sine(997.0, 0.1, 48_000, 48_000);
+            blocks(&parts, 48_000, |b| m.add(&b));
+            m.integrated()
+        };
+        let front = measure(0).unwrap();
+        for &(channel, more) in channels {
+            let got = measure(channel).map(|l| l - front);
+            match (got, more) {
+                (Some(g), Some(m)) => assert!((g - m).abs() < 0.02, "{channel} of {count}: {g}"),
+                _ => assert_eq!(got.is_some(), more.is_some(), "{channel} of {count}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn test_known_loudness_is_used_unless_compressed() {
     let content = Content {

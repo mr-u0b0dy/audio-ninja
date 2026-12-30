@@ -66,7 +66,8 @@ The channels are in the order of WAV files. `for_speakers` places them as you sa
 
 ## VBAP
 
-`Vbap3D` finds three speakers around a direction and says how loud each has to be. The squares of the gains add up to 1.
+`Vbap3D` finds the three speakers around a direction and says how loud each has to be. The squares of the gains add up
+to 1.
 
 ```rust
 use audio_ninja::vbap::{create_7_1_4_layout, Vbap3D, Vec3};
@@ -75,19 +76,20 @@ fn main() {
     let panner = Vbap3D::new(create_7_1_4_layout());
     // 30° to the left and 15° up; the 1.0 is the distance, which changes nothing.
     let gains = panner.render(&Vec3::from_spherical(30.0, 15.0, 1.0));
-    assert!(gains.iter().any(|g| *g > 0.0), "no triangle around this direction");
+    assert!(gains[0] > gains[2], "front left is louder than the centre");
 }
 ```
 
-- **All gains can be 0**, which is silence: when no three speakers surround the direction. In stereo that is always
-  so, and in 5.1 for everything above ear level. Check for it, as above.
-- **It takes the first triangle that fits, not the smallest.** The example also gives a little to front right.
+- **Every direction plays.** When no three speakers surround it, as always in stereo, and in 5.1 for everything above
+  ear level, the sound comes from the nearest point between two speakers, or from the nearest speaker.
+- **Four speakers in a square**, such as the four at the top of 7.1.4, can all play at once.
 - `create_stereo_layout`, `create_5_1_layout` and `create_7_1_4_layout` are ready. Their LFE is a speaker like the
   others.
 
 ## Ambisonics (HOA)
 
-`HoaDecoder` turns ambisonics into speaker channels. Use **first order only**: four channels, W, Y, Z and X.
+`HoaDecoder` turns ambisonics into speaker channels. It takes first to third order: 4, 9 or 16 channels, in
+ACN order (W, Y, Z, X and so on) with N3D levels.
 
 ```rust
 use audio_ninja::hoa::{AmbisonicOrder, DecodingMode, HoaDecoder, HoaSpeaker};
@@ -97,13 +99,14 @@ fn main() {
     let angles = [45.0, -45.0, 135.0, -135.0];
     let speakers = angles.iter().enumerate().map(|(i, a)| HoaSpeaker::new(i, *a, 0.0)).collect();
     let decoder = HoaDecoder::new(AmbisonicOrder::FIRST, DecodingMode::Basic, speakers);
-    // One sample of W, Y, Z and X, with the sound straight to the left.
-    let out = decoder.decode(&[1.0, 1.0, 0.0, 0.0]);
+    // One sample of W, Y, Z and X, with the sound straight to the left: √3 is N3D.
+    let out = decoder.decode(&[1.0, 1.732, 0.0, 0.0]);
     assert!(out[0] > out[1] && out[2] > out[3]);
 }
 ```
 
-- **Second and third order are unfinished.** They give sound, but not in the right places.
-- **The ready-made layouts**, such as `create_5_1_hoa_layout`, have left and right the wrong way round. Make your own,
-  as above.
+- **SN3D levels**, which AmbiX files have, need a factor first: √3 for channels 2 to 4, √5 for 5 to 9 and √7 for the
+  others.
+- **Ready-made layouts** are there too, such as `create_5_1_hoa_layout`.
+- **The modes `MaxRE` and `InPhase`** use simplified weights.
 - It works best with speakers evenly around you.

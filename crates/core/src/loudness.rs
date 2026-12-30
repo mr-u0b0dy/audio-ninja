@@ -11,6 +11,7 @@
 //! Kokemüller, MIT: `crates/core/licenses/libebur128.txt`).
 
 use crate::layout::{Label, Layer};
+use crate::spatial::labels_for_count;
 use crate::AudioBlock;
 
 /// Target loudness levels for different content types
@@ -437,17 +438,13 @@ impl KWeighting {
     }
 }
 
-/// BS.1770 channel weights by channel count: 1.41 (+1.5 dB) for surrounds,
-/// 0 for the LFE, 1 otherwise.
+/// BS.1770 channel weights by channel count: those of the positions such
+/// channels usually have, or 1 where a number has no usual meaning.
 fn channel_weights(channels: usize) -> Vec<f64> {
-    crate::hrtf::virtual_speakers(channels)
-        .into_iter()
-        .map(|az| match az {
-            None => 0.0,
-            Some(a) if (90.0..180.0).contains(&a.abs()) => 1.41,
-            Some(_) => 1.0,
-        })
-        .collect()
+    match labels_for_count(channels) {
+        Some(labels) => labels.iter().map(position_weight).collect(),
+        None => vec![1.0; channels],
+    }
 }
 
 /// BS.1770-4 channel weight by position: 1.41 at ear level between 60° and
