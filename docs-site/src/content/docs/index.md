@@ -84,7 +84,7 @@ Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/a
 - **AirPlay from every device.** iPhones, iPads and Macs
   [may not work](listen/receivers.md#which-airplay-senders-work).
 
-Installers, an Android app and Spotify Connect are planned. The [roadmap](todo/index.md) says what comes next.
+Installers and an Android app are planned. The [roadmap](todo/index.md) says what comes next.
 
 ## Find your page
 

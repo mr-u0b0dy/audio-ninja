@@ -96,9 +96,10 @@ Each view lists what it must contain and the states it must handle, with its moc
   nothing stands in for it, and the title takes the room. Without a title, the name of the file,
   station or sender is the title. The title is never left empty.
 - **Sources** (`sources.html`): files and library (D7: upload from this device, browse the
-  daemon's folders), radio, streams and queue (D2), system capture (D1), receivers (D3–D6:
-  UPnP, AirPlay, Spotify, Snapcast/Sendspin), each with its status. Unavailable items say why
-  ("Spotify isn't in this build").
+  daemon's folders), radio, streams and queue (D2), system capture (D1), receivers (D3, D4, D6:
+  UPnP, AirPlay, Snapcast/Sendspin), each with its status. Unavailable items say why
+  ("AirPlay isn't in this build"). Spotify is not a receiver: it plays through
+  [Spotify's own player](../listen/spotify-connect.md) (D5).
 - **Room** (`room.html`, `room-edit-layout.html`, `android-room.html`): the plan; a table of
   speakers (label, name, output it's wired to, delay, level, battery where reported); stereo
   zones with on/off and "x s behind"; layout editor: start from a preset (L2), drag speakers,
@@ -144,7 +145,7 @@ Compared with the app's code on December 29, 2026.
 | View or part | Missing |
 |---|---|
 | Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
-| Sources | Spotify (D5) |
+| Sources | The row "Spotify isn't in this build" should point to the guide instead, because no build will have it (D5) |
 | Room | Auto-place (L8). Phones as headphone listeners (K4) |
 | Sound | Measured head shapes for headphones (I1), noise compensation (N1), anti-noise (N4) |
 | Calibrate | A phone as the microphone (L7) |
