@@ -22,8 +22,8 @@ Each has `LICENSE` (as `copyright` in a `.deb`), `NOTICE` and `THIRD-PARTY-LICEN
 
 In a container with systemd, one person logged in and a virtual sound card, on Debian 12 and 13, Ubuntu 24.04 and 26.04,
 Fedora 44 and 45: install, the service answers and has the app, a 1 kHz tone arrives at the sound card, the speaker service
-finds the daemon, update (both programs restart, setup unchanged), the next login, services that were turned off stay off,
-the window opens and takes over the old app ID's data, removal, install again, purge.
+finds the daemon, update (both programs restart, setup unchanged), the next login, services that were turned off stay off, the
+window opens and takes over the old app ID's data, removal, install again, purge.
 
 By hand on Ubuntu 24.04: a second person whose service finds the port taken, root's session (skipped), and the move from
 the old service for the whole system.
@@ -43,6 +43,13 @@ programs with a lower version, because there never was another package.
 - **Maintainer**: "Audio Ninja Contributors", as in `Cargo.toml`, without an address.
 - **Removing keeps every person's setup**, purge too, and says where it is.
 - `tauri.conf.json` no longer makes a `.deb` of its own: it would have the same name as the daemon's package.
+
+## Found on the way
+
+- **A second release run failed on Windows**: the zip of the first one came back with the cache of `target/`. A trial on
+  `main` would have broken the release after it. Fixed.
+- **Some Fedora systems leave out documentation**, and our licences with it. The `.rpm` has them in `/usr/share/licenses`.
+- **An `.rpm` left empty folders behind**: cargo-generate-rpm 0.21.1 can't give a package a folder. The scripts remove them.
 
 ## Licences
 

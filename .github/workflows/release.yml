@@ -184,7 +184,8 @@ jobs:
             Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe", "audio-ninja-speaker-${{ matrix.asset_name }}.exe", "LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt"
             DestinationPath = "${{ matrix.asset_name }}.zip"
           }
-          Compress-Archive @compress
+          # The cache of target/ may hold the one of an earlier run.
+          Compress-Archive @compress -Force
 
       - name: Create artifact directory
         run: |
