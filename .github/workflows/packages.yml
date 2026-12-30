@@ -48,11 +48,11 @@ jobs:
           apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl dpkg-dev \
             file git jq libasound2-dev libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev pkg-config rpm unzip xz-utils
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -78,7 +78,7 @@ jobs:
           scripts/pack-programs.sh audio-ninja-linux-${{ matrix.arch }}
           target/release target/THIRD-PARTY-LICENSES.txt target/programs
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: programs-${{ matrix.arch }}
           path: target/programs/*
@@ -88,14 +88,14 @@ jobs:
       - name: The same as an older version, to update from
         run: scripts/build-packages.sh --no-build --version 0.0.1 --out target/old-packages
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.arch }}
           path: target/packages/*
           if-no-files-found: error
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: old-packages-${{ matrix.arch }}
           path: target/old-packages/*
@@ -113,14 +113,14 @@ jobs:
         image: ['debian:12', 'debian:13', 'ubuntu:24.04', 'ubuntu:26.04', 'fedora:44', 'fedora:45']
         arch: ${{ fromJSON(inputs.arm && '["x86_64", "aarch64"]' || '["x86_64"]') }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: packages-${{ matrix.arch }}
           path: new
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: old-packages-${{ matrix.arch }}
           path: old

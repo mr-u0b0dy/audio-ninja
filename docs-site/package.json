@@ -20,7 +20,7 @@
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/starlight": "^0.43.4",
-    "astro": "^7.5.3"
+    "astro": "^7.5.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -30,5 +30,14 @@
     "markdownlint-cli2": "^0.25.0",
     "smol-toml": "^1.9.1",
     "starlight-links-validator": "^0.27.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    },
+    "micromark-extension-math": {
+      "katex": "^0.19.5"
+    }
   }
 }

@@ -11,9 +11,6 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 10
-    labels:
-      - "dependencies"
-      - "rust"
     commit-message:
       prefix: "deps"
       include: "scope"
@@ -40,24 +37,20 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "github-actions"
     commit-message:
       prefix: "ci"
       include: "scope"
 
-  # npm dependencies (for GUI/Tauri frontend)
+  # npm dependencies: the app's UI and the documentation site
   - package-ecosystem: "npm"
-    directory: "/crates/gui"
+    directories:
+      - "/crates/gui/ui"
+      - "/docs-site"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 10
-    labels:
-      - "dependencies"
-      - "javascript"
     commit-message:
       prefix: "deps"
       include: "scope"

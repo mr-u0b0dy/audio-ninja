@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/rust:1-bullseye
+FROM mcr.microsoft.com/devcontainers/rust:1-trixie
 
 # Install audio-ninja specific dependencies
 RUN apt-get update && apt-get install -y \
