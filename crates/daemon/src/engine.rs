@@ -97,6 +97,13 @@ impl EngineState {
         Ok(source)
     }
 
+    /// An output device that can be selected
+    pub fn find_output_device(&mut self, device_id: &str) -> Result<OutputDevice, String> {
+        self.output_manager
+            .look_up(device_id)
+            .map_err(|e| e.to_string())
+    }
+
     /// Select output device (speaker or headphones)
     pub fn select_output_device(&mut self, device_id: &str) -> Result<OutputDevice, String> {
         let device = self

@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use pulseaudio::protocol::{self as pa, Command, CommandReply, Prop, Props};
 
 use super::{InputDevice, InputError, LiveInput};
+use crate::device_names::unique;
 use crate::live::{self, LiveWriter};
 
 /// Our output's name on the server and in the sound settings.
@@ -406,24 +407,26 @@ fn open_at(path: &Path, rate: u32, target_ms: u32) -> Result<LiveInput> {
 
 pub fn monitors() -> Vec<InputDevice> {
     server_path()
-        .and_then(|p| Server::connect(&p))
-        .and_then(|mut s| monitor_sources(&mut s))
+        .and_then(|path| monitors_at(&path))
         .unwrap_or_default()
-        .into_iter()
-        .map(|(source, _)| {
-            let rate = source.sample_spec.sample_rate;
-            let mut device = InputDevice::new(
-                text(&source.name),
-                label(&source),
-                "monitor".into(),
-                CHANNELS as u32,
-                rate,
-            );
-            // The server converts to any rate.
-            device.sample_rates = vec![44_100, 48_000, 96_000];
-            device
-        })
-        .collect()
+}
+
+fn monitors_at(path: &Path) -> Result<Vec<InputDevice>> {
+    let sources = monitor_sources(&mut Server::connect(path)?)?;
+    let devices = sources.into_iter().map(|(label, source, _)| {
+        let rate = source.sample_spec.sample_rate;
+        let mut device = InputDevice::new(
+            text(&source.name),
+            label,
+            "monitor".into(),
+            CHANNELS as u32,
+            rate,
+        );
+        // The server converts to any rate.
+        device.sample_rates = vec![44_100, 48_000, 96_000];
+        device
+    });
+    Ok(devices.collect())
 }
 
 pub fn default_output_channels() -> Option<usize> {
@@ -444,14 +447,23 @@ fn label(source: &pa::SourceInfo) -> String {
     text(name)
 }
 
-/// The monitors of all outputs but ours, with the outputs they hear.
-fn monitor_sources(server: &mut Server) -> Result<Vec<(pa::SourceInfo, u32)>> {
+/// The monitors of all outputs but ours, by the names they are listed under,
+/// with the outputs they hear.
+fn monitor_sources(server: &mut Server) -> Result<Vec<(String, pa::SourceInfo, u32)>> {
     let sources: Vec<pa::SourceInfo> = server.ask(Command::GetSourceInfoList)?;
-    Ok(sources
-        .into_iter()
-        .filter(|s| !text(&s.name).starts_with(OUTPUT))
-        .filter_map(|s| s.monitor_of_sink_index.map(|output| (s, output)))
-        .collect())
+    let mut monitors: Vec<(String, pa::SourceInfo, u32)> = Vec::new();
+    for source in sources {
+        let Some(output) = source.monitor_of_sink_index else {
+            continue;
+        };
+        if text(&source.name).starts_with(OUTPUT) {
+            continue;
+        }
+        let taken = |name: &str| monitors.iter().any(|(known, ..)| known == name);
+        let label = unique(&label(&source), taken);
+        monitors.push((label, source, output));
+    }
+    Ok(monitors)
 }
 
 pub fn open_monitor(device: &str, rate: u32, target_ms: u32) -> Option<Result<LiveInput>> {
@@ -465,12 +477,12 @@ fn open_monitor_at(
     target_ms: u32,
 ) -> Option<Result<LiveInput>> {
     let mut server = Server::connect(path).ok()?;
-    let (source, output) = monitor_sources(&mut server)
+    let (label, source, output) = monitor_sources(&mut server)
         .ok()?
         .into_iter()
-        .find(|(s, _)| text(&s.name) == device || label(s) == device)?;
+        .find(|(label, s, _)| text(&s.name) == device || label == device)?;
     let captured = Captured {
-        label: label(&source),
+        label,
         source: source.name,
         output,
         ours: None,

@@ -1298,6 +1298,51 @@ async fn test_listed_outputs_can_be_chosen() {
         assert_eq!(chosen["channels"], output["max_channels"]);
     }
     let choice = serde_json::json!({ "device_id": "output_999" });
-    let (code, _) = ask(&device_app(), "/output/select", Some(choice)).await;
+    let (code, body) = ask(&device_app(), "/output/select", Some(choice)).await;
     assert_eq!(code, StatusCode::NOT_FOUND);
+    let error = body["error"].as_str().unwrap();
+    assert!(error.contains("output_999"), "{error}");
+}
+
+/// While a calibration measures, the output stays, and nobody is told
+/// otherwise. No device is needed: that comes before looking for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_an_output_cannot_be_chosen_during_a_calibration() {
+    use audio_ninja_daemon::api;
+    use axum::routing::{get, post};
+    struct Silence;
+    impl audio_ninja::input::Recorder for Silence {
+        fn sample_rate(&self) -> u32 {
+            48_000
+        }
+        fn read_from(&self, _: usize) -> Result<Vec<f32>, audio_ninja::input::InputError> {
+            Ok(Vec::new())
+        }
+        fn finish(self: Box<Self>) -> Result<Vec<f32>, audio_ninja::input::InputError> {
+            Ok(Vec::new())
+        }
+    }
+    let state = AppState::new(OutputKind::Null)
+        .with_recorder(std::sync::Arc::new(|_, _| Ok(Box::new(Silence))));
+    let app = axum::Router::new()
+        .route("/layout", post(api::set_layout))
+        .route("/calibration/start", post(api::calibration_start))
+        .route("/calibration/cancel", post(api::calibration_cancel))
+        .route("/output/select", post(api::select_output_device))
+        .route("/output/status", get(api::output_status))
+        .with_state(state);
+    let stereo = Some(json!({ "preset": "stereo" }));
+    assert_eq!(ask(&app, "/layout", stereo).await.0, StatusCode::OK);
+    let (code, _) = ask(&app, "/calibration/start", Some(json!({}))).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+
+    let choice = Some(json!({ "device_id": "output_0" }));
+    let (code, body) = ask(&app, "/output/select", choice).await;
+    assert_eq!(code, StatusCode::CONFLICT, "{body}");
+    let error = body["error"].as_str().unwrap();
+    assert!(error.contains("a calibration is running"), "{error}");
+    let (_, status) = ask(&app, "/output/status", None).await;
+    assert_eq!(status["active"], false, "{status}");
+    let (code, _) = ask(&app, "/calibration/cancel", Some(json!({}))).await;
+    assert_eq!(code, StatusCode::OK);
 }

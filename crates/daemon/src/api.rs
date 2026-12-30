@@ -831,36 +831,40 @@ pub async fn select_input_source(
 }
 
 /// POST /api/v1/output/select - Select output device
+///
+/// Auto routing plays to it from then on. If it can't, nothing changes.
 pub async fn select_output_device(
     State(state): State<AppState>,
     Json(req): Json<SelectOutputRequest>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let mut engine = state.engine.write().await;
-    let device = engine
-        .select_output_device(&req.device_id)
-        .map_err(|_| StatusCode::NOT_FOUND)?;
-    let audio = engine.audio();
-    drop(engine);
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.calibration.status().running {
+        return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
+    }
+    let (audio, found) = {
+        let mut engine = state.engine.write().await;
+        (engine.audio(), engine.find_output_device(&req.device_id))
+    };
+    let device = found.map_err(|e| error_response(StatusCode::NOT_FOUND, e))?;
 
-    // Auto routing follows the selected device when it is a real sink.
     let sink_id = format!("cpal:{}", device.name);
     let chosen = sink_id.clone();
-    let switched = blocking(move || audio.set_default_sink(chosen)).await;
-    match &switched {
-        Ok(()) => {
-            state
-                .remember(move |cfg| cfg.default_sink = Some(sink_id))
-                .await
-        }
-        Err((_, Json(e))) => warn!("selected output {} is not usable: {}", device.name, e.error),
-    }
+    blocking(move || audio.set_default_sink(chosen)).await?;
+    // It was found a moment ago.
+    let _ = state
+        .engine
+        .write()
+        .await
+        .select_output_device(&req.device_id);
+    state
+        .remember(move |cfg| cfg.default_sink = Some(sink_id))
+        .await;
 
     Ok(Json(serde_json::json!({
         "success": true,
         "device": device.name,
         "device_type": device.device_type.to_string(),
         "channels": device.max_channels,
-        "engine_output": switched.is_ok(),
+        "engine_output": true,
     })))
 }
 

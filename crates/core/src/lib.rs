@@ -6,6 +6,8 @@ pub mod calibration;
 pub mod clock;
 pub mod codecs;
 pub mod decode;
+#[cfg(any(test, feature = "audio-backends"))]
+mod device_names;
 pub mod dsp;
 pub mod dspconfig;
 pub mod flac;

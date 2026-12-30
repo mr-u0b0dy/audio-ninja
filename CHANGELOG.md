@@ -430,6 +430,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Choosing an output says when it didn't work**: `audio-ninja output select` said "selected" during a calibration, and for
+  an output that can't be opened, although nothing had changed. It gives the reason now.
+- **Two inputs or outputs with the same name can be told apart**: the second is listed as "USB Mic #2", in the app too.
+  Choosing it used to open the first one. Tried with virtual devices only.
 - **Loudness of quad, 7.1 and larger files whose channels have no names**: rear speakers counted 1.5 dB too much. Now
   only those at 60° to 120° do, as in ITU-R BS.1770-5, and the LFE of 7.1.4 doesn't count. `audio-ninja loudness` can
   show up to 1.5 dB less than before for such files.
