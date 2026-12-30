@@ -26,6 +26,7 @@ pub mod queue;
 pub mod receivers;
 pub mod sendspin_players;
 pub mod simulated_mic;
+pub mod speakers;
 pub mod streams;
 pub mod ui;
 

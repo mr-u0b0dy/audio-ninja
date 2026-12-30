@@ -153,6 +153,20 @@ fn test_stop_rewinds() {
     assert!(h.snapshot().output_levels.is_empty());
 }
 
+/// Whoever asked for something that is refused gets the reason. It is no
+/// problem with playing, so the status doesn't keep it.
+#[test]
+fn test_refused_requests_are_no_playback_error() {
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    assert!(h.play().is_err()); // nothing is loaded
+    assert!(h.set_zones(vec!["null".into()]).is_err()); // not a zone
+    assert!(h.set_default_sink("nowhere".into()).is_err());
+    assert!(h.set_routing(vec![route("FL", "null", 0)]).is_err()); // no layout
+    assert!(h.test_tone(Some("nobody".into())).is_err());
+    assert_eq!(h.snapshot().last_error, None);
+}
+
 #[test]
 fn test_load_bad_file_keeps_previous() {
     let dir = tempfile::tempdir().unwrap();
