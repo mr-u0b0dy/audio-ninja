@@ -106,7 +106,7 @@ Feature requests are welcome! Please:
 
 | Job | When | Runs on | What it checks |
 |-----|------|---------|----------------|
-| Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings` |
+| Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings`, and that every file has the same version (`scripts/check-version.sh`) |
 | Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
 | UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
