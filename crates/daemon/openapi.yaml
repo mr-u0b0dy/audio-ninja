@@ -4307,6 +4307,10 @@ components:
         channels:
           type: integer
           example: 2
+        engine_output:
+          type: boolean
+          description: Everything plays there now. When not, the device can't be opened, and the output stays as it was
+          example: true
 
     InputStatus:
       type: object

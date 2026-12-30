@@ -6439,6 +6439,11 @@ export interface components {
             device_type?: string;
             /** @example 2 */
             channels?: number;
+            /**
+             * @description Everything plays there now. When not, the device can't be opened, and the output stays as it was
+             * @example true
+             */
+            engine_output?: boolean;
         };
         InputStatus: {
             /** @example true */
