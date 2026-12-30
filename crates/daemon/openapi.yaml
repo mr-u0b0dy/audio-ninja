@@ -2858,6 +2858,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           description: The new token could not be saved; the old one still works
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /events:
     get:

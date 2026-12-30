@@ -473,17 +473,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Some IAMF files** were refused (those with metadata between the descriptors, or parts from
   later versions of IAMF) or stopped after the first moment (those whose settings last several
   frames). After a seek in the latter, playback now starts from a point that has the settings.
-- **IAMF files with a binaural track** played the right channel on the left and nothing on the
-  right.
-- **Network speakers on stereo outputs lost sync after a pause or a seek**:
-  `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
-  the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
-  the speakers to get the fix.
-- **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
-- Desktop app build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
-- Release workflow: removed orphaned `upload_url` output referencing nonexistent step
-- Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
-- Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
 - **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
   ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
 - **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after
@@ -506,6 +495,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The API description names more of what the daemon answers**: the reasons when a calibration request is refused, a
   DLNA or Cast device that isn't known, and the `now_playing` event. `warnings` is no longer among what to send to
   `POST /zones`.
+- **IAMF files with a binaural track** played the right channel on the left and nothing on the
+  right.
+- **Network speakers on stereo outputs lost sync after a pause or a seek**:
+  `audio-ninja-speaker` counted frames wrongly on outputs with more than one channel, so from
+  the second run on it played up to about 100 ms off until corrected, or kept old audio. Update
+  the speakers to get the fix.
+- **Core**: the null sink no longer counts underruns when the whole process or machine was paused (CI VMs do this), which made the macOS test job fail on `main`
+- Desktop app build and `make dev` on a fresh clone: the icons Tauri needs were git-ignored and never committed. They are now in the repo
+- Release workflow: removed orphaned `upload_url` output referencing nonexistent step
+- Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
+- Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
+- **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
+  one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
+  passed and every file is on it, checksums and licences included; before, one failed build left a public release without
+  them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
+  three packages that the programs don't need. No release has been made yet, so the last step is untested.
 
 ## [0.1.0] - 2025-12-28
 
