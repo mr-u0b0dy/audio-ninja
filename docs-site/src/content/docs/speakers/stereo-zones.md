@@ -52,5 +52,5 @@ behind the room it plays. The kinds of speaker have their own pages:
 
 ## Test tones and calibration
 
-Test tones are heard in the zones too, and so are the sounds that [calibration](../room/calibration.md) measures with.
-Turn off every zone that the microphone could hear before you calibrate.
+Test tones are heard in the zones too. The sounds that [calibration](../room/calibration.md) measures with aren't: zones
+are silent while it runs, so that the microphone hears each speaker once.
