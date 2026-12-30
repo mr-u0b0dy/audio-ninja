@@ -327,6 +327,87 @@ async fn queue_moves_on_at_the_end_of_each_track() {
     send(&app, "POST", "/api/v1/transport/stop", None).await;
 }
 
+async fn enqueue(app: &Router, items: &[Value]) {
+    for item in items {
+        let (status, body) = send(app, "POST", "/api/v1/queue", Some(item.clone())).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+}
+
+/// Files get moved and stations go away: the music goes on after them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queue_skips_what_it_cannot_load() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+    let gone = json!({ "file": "/nowhere/gone.flac" });
+    let no_page = json!({ "url": format!("{}/missing", server.base) });
+    let tone = json!({ "file": fixture("tone.mp3") });
+    // Long enough to press next while it plays.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("long.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut wav = hound::WavWriter::create(&path, spec).unwrap();
+    (0..3 * 48_000).for_each(|_| wav.write_sample(0i16).unwrap());
+    wav.finalize().unwrap();
+    let long = json!({ "file": path });
+    let items = [&tone, &gone, &no_page, &long, &gone, &long, &gone, &gone];
+    enqueue(&app, &items.map(Value::clone)).await;
+
+    // At the end of a track.
+    let (status, body) = send(&app, "POST", "/api/v1/queue/play", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let on = |want: u64| {
+        let app = app.clone();
+        async move {
+            let give_up = Instant::now() + Duration::from_secs(10);
+            loop {
+                let (_, q) = send(&app, "GET", "/api/v1/queue", None).await;
+                if q["current_index"] == want {
+                    return;
+                }
+                assert!(Instant::now() < give_up, "never got to {want}: {q}");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    };
+    on(3).await;
+    let playing = |v: &Value| v["transport_state"] == "Playing";
+    wait_for(&app, Duration::from_secs(5), playing).await;
+
+    // And when somebody presses next.
+    let (status, body) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["queue"]["current_index"], 5);
+
+    // Nothing after it can be played: that says why, and it plays on.
+    let (status, body) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    let error = body["error"].as_str().unwrap();
+    assert!(error.contains("gone.flac"), "{error}");
+    let (_, q) = send(&app, "GET", "/api/v1/queue", None).await;
+    assert_eq!(q["current_index"], 5);
+    // At its end, the queue ends too, on the last one it tried.
+    on(7).await;
+    let (_, st) = send(&app, "GET", "/api/v1/transport/playback-status", None).await;
+    assert_eq!(st["transport_state"], "Stopped");
+}
+
+/// Only the full path says which file is meant.
+#[tokio::test]
+async fn a_relative_path_that_is_not_there_says_so() {
+    let app = app(AppState::new(OutputKind::Null));
+    enqueue(&app, &[json!({ "file": "song.flac" })]).await;
+    let (status, body) = send(&app, "POST", "/api/v1/queue/play", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let error = body["error"].as_str().unwrap();
+    assert!(error.contains("full path"), "{error}");
+}
+
 #[tokio::test]
 async fn queue_api_edits_and_refuses_bad_items() {
     let app = app(AppState::new(OutputKind::Null));

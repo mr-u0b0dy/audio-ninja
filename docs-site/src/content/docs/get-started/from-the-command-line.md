@@ -64,7 +64,7 @@ These commands were run with a virtual sound output, not with real speakers. Tur
    audio-ninja routing tone-off
    ```
 
-4. Play a file, quietly at first: −20 dB, where 0 is full. Give the full path of one of yours:
+4. Play a file, quietly at first: −20 dB, where 0 is full. Name one of yours:
 
    ```bash
    audio-ninja volume -20

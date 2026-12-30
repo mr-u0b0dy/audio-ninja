@@ -57,13 +57,15 @@ export const allPlayed = ({ state, current_speaker, progress }: RunStatus): bool
 type InputDevice = Schemas['InputDeviceInfo'];
 
 /**
- * The names of the inputs that can record. The daemon lists each as "Name (type)", and finds one
- * by its bare name. The loopback and the monitors hear what the computer plays, not the room.
+ * The names of the inputs that can record. The loopback and the monitors hear what the computer
+ * plays, not the room.
  */
-export function microphones(devices: readonly Pick<InputDevice, 'id' | 'device_type'>[]): string[] {
+export function microphones(
+  devices: readonly Pick<InputDevice, 'name' | 'device_type'>[],
+): string[] {
   const names = devices
-    .filter((d) => !/\((loopback|monitor)\)$/.test(d.id))
-    .map((d) => d.id.replace(/ \([^()]*\)$/, ''));
+    .filter((d) => d.device_type !== 'loopback' && d.device_type !== 'monitor')
+    .map((d) => d.name);
   return [...new Set(names)];
 }
 

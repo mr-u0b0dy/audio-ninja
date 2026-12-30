@@ -284,7 +284,7 @@ enum TransportCommands {
 
     /// Load audio file for playback
     LoadFile {
-        /// Path to audio file
+        /// The file; a full path if the daemon is on another computer
         file_path: String,
 
         /// IAMF files: the mix presentation to play (an id from the load
@@ -326,7 +326,7 @@ enum InputCommands {
 
     /// Select input source (system audio or external device)
     Select {
-        /// Source ID (system or device name)
+        /// An id or name from `input list`; `system` is what the computer plays
         source_id: String,
     },
 
@@ -344,7 +344,7 @@ enum OutputCommands {
 
     /// Select output device (speaker or headphones)
     Select {
-        /// Device ID
+        /// An id from `output list`
         device_id: String,
     },
 
@@ -553,7 +553,15 @@ async fn main() -> Result<()> {
             }
 
             TransportCommands::LoadFile { file_path, mix } => {
-                let mut body = serde_json::json!({ "file_path": file_path });
+                // The daemon has a working folder of its own. What isn't here
+                // may be on the daemon's computer.
+                let local = std::path::Path::new(&file_path);
+                let full = local.exists().then(|| std::path::absolute(local));
+                let sent = match full {
+                    Some(Ok(path)) => path.to_string_lossy().into_owned(),
+                    _ => file_path.clone(),
+                };
+                let mut body = serde_json::json!({ "file_path": sent });
                 if let Some(id) = mix {
                     body["mix_presentation_id"] = id.into();
                 }

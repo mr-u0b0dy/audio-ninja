@@ -3,8 +3,9 @@
 //! Engine state management
 
 use audio_ninja::decode::MediaInfo;
+use audio_ninja::system_audio;
 use audio_ninja::{
-    input::{InputManager, InputSource},
+    input::{InputDevice, InputManager, InputSource},
     output::{OutputDevice, OutputManager},
     SpeakerLayout,
 };
@@ -135,41 +136,23 @@ impl EngineState {
     }
 
     /// Enumerate all input devices
-    pub fn enumerate_input_devices(&mut self) -> Result<Vec<String>, String> {
+    pub fn enumerate_input_devices(&mut self) -> Result<Vec<InputDevice>, String> {
         self.input_manager
             .enumerate_devices()
             .map_err(|e| e.to_string())
-            .map(|devices| {
-                devices
-                    .iter()
-                    .map(|d| format!("{} ({})", d.name, d.device_type))
-                    .collect()
-            })
     }
 
     /// Enumerate all output devices
-    pub fn enumerate_output_devices(&mut self) -> Result<Vec<String>, String> {
+    pub fn enumerate_output_devices(&mut self) -> Result<Vec<OutputDevice>, String> {
         self.output_manager
             .enumerate_devices()
             .map_err(|e| e.to_string())
-            .map(|devices| {
-                devices
-                    .iter()
-                    .map(|d| format!("{} ({})", d.name, d.device_type))
-                    .collect()
-            })
     }
 
     /// Select input source (system audio, external device, or app)
     pub fn select_input_source(&mut self, source_id: &str) -> Result<InputSource, String> {
-        // Not listed yet since the start.
-        if self.input_manager.get_loopback_devices().is_empty() {
-            self.input_manager
-                .enumerate_devices()
-                .map_err(|e| e.to_string())?;
-        }
         let source = match source_id {
-            "system" => self
+            system if system_audio::is_system(system) => self
                 .input_manager
                 .select_system_audio()
                 .map_err(|e| e.to_string())?,
@@ -214,7 +197,12 @@ pub fn load_audio_file(
 ) -> Result<MediaInfo, String> {
     let path = PathBuf::from(file_path);
     if !path.exists() {
-        return Err(format!("File not found: {}", file_path));
+        let why = if path.is_relative() {
+            " (this is not a full path, and the daemon looks in its own folder)"
+        } else {
+            ""
+        };
+        return Err(format!("File not found: {file_path}{why}"));
     }
     audio.load_mix(path, mix)
 }

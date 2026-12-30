@@ -462,6 +462,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   layouts are still in the list. Tested with virtual PulseAudio outputs only.
 - **A new setup starts at −20 dB**, not at full volume. A saved setup keeps its volume, also one from a version that
   didn't save any.
+- **The queue skips what it can't load**: a file that was moved or deleted, or an address that doesn't answer, used to stop
+  the music. It now goes on with the next item that can be played, and so does the next button.
+- **`transport load-file` takes a relative path**: `audio-ninja` sends the full path, because the daemon usually runs in
+  another folder. When the daemon itself gets a relative path that isn't there, the error says that it isn't a full path.
+- **The lists of inputs and outputs are right**, tried with virtual devices only:
+  - Every input can be chosen by the `id` that `audio-ninja input list` shows, or by its name. No command took those ids.
+  - Names are whole. They were cut at the first bracket, so inputs like "Monitor of Desk (USB)" looked like
+    "Monitor of Desk", which nothing could find.
+  - `max_channels` and `is_default` come from the device. Before, every device had 2 channels and the first output was
+    always the default.
+  - `audio-ninja output select` works before the list of outputs was asked for.
 - **Exporting a calibration before applying it** works for every automatic wiring; the button was off for 7.1.
 - **The first play on a newly opened output could be a second or two off** until it was stopped and started again, when
   the output needed that long to wake up. The music now waits for the output, for 3 seconds at most, so the first play can

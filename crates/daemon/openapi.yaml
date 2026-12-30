@@ -838,9 +838,8 @@ paths:
                 device:
                   type: string
                   description: |
-                    An id from /input/devices (input_N) or a device name, or `system` for what the
-                    computer plays (see /input/system); otherwise the selected input, else the
-                    default
+                    An id or name from /input/devices; `system` is what the computer plays (see
+                    /input/system). Otherwise the selected input, else the default
                   example: input_1
                 sample_rate:
                   type: integer
@@ -1061,7 +1060,7 @@ paths:
 
   /queue/next:
     post:
-      summary: Load and play the item after the current one
+      summary: Load and play the item after the current one, skipping those that can't be loaded
       tags: [Queue]
       responses:
         '200': { $ref: '#/components/responses/QueuePlaying' }
@@ -4170,16 +4169,22 @@ components:
       properties:
         id:
           type: string
-          example: PulseAudio Default (System)
+          description: |
+            What other calls take, as they take the name: `system` for what the computer plays,
+            `input_0`, `input_1` and so on in the order of the list, or the name of a monitor (what
+            one output plays, on Linux)
+          example: input_0
         name:
           type: string
-          example: PulseAudio Default
+          example: UMIK-1
         device_type:
           type: string
-          example: System
+          description: "`loopback` (what the computer plays), `monitor`, `microphone`, `usb-audio`, `line-in` or `audio-input`"
+          example: microphone
         max_channels:
           type: integer
-          example: 2
+          description: The most channels it offers; a Linux sound server offers 32, whatever the device has
+          example: 1
         available:
           type: boolean
           example: true
@@ -4219,9 +4224,12 @@ components:
           example: Default Speaker
         device_type:
           type: string
-          example: Speaker
+          example: speaker
         max_channels:
           type: integer
+          description: |
+            The most channels it takes. A Linux sound server takes 32 and folds them down:
+            `local.speaker_channels` in `GET /sinks` says how many speakers there are.
           example: 2
         available:
           type: boolean
@@ -4236,7 +4244,8 @@ components:
       properties:
         source_id:
           type: string
-          example: PulseAudio Default (System)
+          description: An id or name from `GET /input/devices`
+          example: input_0
 
     SelectInputResponse:
       type: object
@@ -4257,6 +4266,7 @@ components:
       properties:
         device_id:
           type: string
+          description: An id from `GET /output/devices`
           example: output_0
 
     SelectOutputResponse:

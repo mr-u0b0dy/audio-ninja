@@ -71,9 +71,9 @@ it('describes a track with what is known of it', () => {
 });
 
 it('lists the inputs that can be recorded, under their whole name', () => {
-  const input = (id: string, device_type: string) => ({
-    id,
-    name: id.split(' (')[0] ?? '',
+  const input = (name: string, device_type: string) => ({
+    id: 'input_0',
+    name,
     device_type,
     max_channels: 2,
     available: true,
@@ -81,9 +81,9 @@ it('lists the inputs that can be recorded, under their whole name', () => {
   expect(
     captureDevices([
       // What the computer plays has a button of its own.
-      input('System Audio Loopback (loopback)', 'loopback'),
-      input('Monitor of HDA Intel (Analog) (audio-input)', 'Analog'),
-      input('USB Mic (microphone)', 'microphone'),
+      input('System Audio Loopback', 'loopback'),
+      input('Monitor of HDA Intel (Analog)', 'monitor'),
+      input('USB Mic', 'microphone'),
     ]),
   ).toEqual(['Monitor of HDA Intel (Analog)', 'USB Mic']);
 });

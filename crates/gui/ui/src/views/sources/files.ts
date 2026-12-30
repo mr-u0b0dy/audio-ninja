@@ -45,12 +45,9 @@ export function describeTrack(track: Schemas['LibraryTrack']): string {
 }
 
 /**
- * The inputs a daemon can play, by the names `load-input` takes. `id` is "name (type)"; `name` is
- * cut at the first bracket. The "loopback" entry stands for everything the computer plays, which
- * `GET /input/system` says more about.
+ * The inputs a daemon can play, by the names `load-input` takes. The "loopback" entry stands for
+ * everything the computer plays, which `GET /input/system` says more about.
  */
 export function captureDevices(devices: readonly Schemas['InputDeviceInfo'][]): string[] {
-  return devices
-    .filter((d) => d.available && !d.id.endsWith('(loopback)'))
-    .map((d) => d.id.replace(/ \([^()]*\)$/, ''));
+  return devices.filter((d) => d.available && d.device_type !== 'loopback').map((d) => d.name);
 }

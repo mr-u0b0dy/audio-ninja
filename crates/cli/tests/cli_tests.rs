@@ -139,3 +139,48 @@ fn test_layout_set_requires_preset() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("required") || stderr.contains("argument"));
 }
+
+/// The daemon has another working folder: it gets the full path.
+#[test]
+fn test_load_file_sends_the_full_path() {
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("song.wav"), b"").unwrap();
+    let sent_for = |path: &str| {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let daemon = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let (mut request, mut buf) = (Vec::new(), [0u8; 4096]);
+            while !request.ends_with(b"}") {
+                let n = sock.read(&mut buf).unwrap();
+                assert!(n > 0, "the request was cut short");
+                request.extend_from_slice(&buf[..n]);
+            }
+            sock.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+                .unwrap();
+            let request = String::from_utf8(request).unwrap();
+            let (_, body) = request.split_once("\r\n\r\n").unwrap();
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            body["file_path"].as_str().unwrap().to_string()
+        });
+        let output = Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
+            .args(["--daemon", &base, "transport", "load-file", path])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        std::path::PathBuf::from(daemon.join().unwrap())
+    };
+    let full = sent_for("song.wav");
+    assert!(full.is_absolute(), "{full:?}");
+    assert_eq!(
+        full.canonicalize().unwrap(),
+        dir.path().join("song.wav").canonicalize().unwrap()
+    );
+    // Not on this computer: the daemon may be on another one.
+    for other in ["elsewhere/song.wav", "/music/song.wav"] {
+        assert_eq!(sent_for(other), std::path::Path::new(other));
+    }
+}

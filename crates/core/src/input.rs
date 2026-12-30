@@ -81,7 +81,8 @@ impl InputSource {
 /// Audio input device information
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct InputDevice {
-    /// Unique device identifier
+    /// What it is chosen by: [`system_audio::DEVICE`] for what the computer
+    /// plays, `input_N` or the name of a monitor
     pub id: String,
 
     /// Human-readable device name
@@ -186,8 +187,8 @@ impl InputManager {
             // Mock devices for testing without real audio backends
             self.devices = vec![
                 InputDevice::new(
-                    "loopback".to_string(),
-                    "System Audio Loopback".to_string(),
+                    system_audio::DEVICE.to_string(),
+                    system_audio::DEVICE_NAME.to_string(),
                     "loopback".to_string(),
                     2,
                     48000,
@@ -227,8 +228,25 @@ impl InputManager {
         self.devices.iter().find(|d| d.id == device_id).cloned()
     }
 
+    /// [`Self::find_device`] by ID or name. Looks for devices again if it
+    /// isn't known: nobody may have asked for the list yet.
+    fn look_up(&mut self, device: &str) -> Result<InputDevice, InputError> {
+        let known = |m: &Self| {
+            let by_name = || m.devices.iter().find(|d| d.name == device).cloned();
+            m.find_device(device).or_else(by_name)
+        };
+        if let Some(found) = known(self) {
+            return Ok(found);
+        }
+        self.enumerate_devices()?;
+        known(self).ok_or_else(|| InputError::DeviceNotFound(device.to_string()))
+    }
+
     /// Select system audio loopback as input source
     pub fn select_system_audio(&mut self) -> Result<InputSource, InputError> {
+        if self.get_loopback_devices().is_empty() {
+            self.enumerate_devices()?;
+        }
         let loopback_devices = self.get_loopback_devices();
         if loopback_devices.is_empty() {
             return Err(InputError::DeviceNotFound(
@@ -243,11 +261,9 @@ impl InputManager {
         Ok(source)
     }
 
-    /// Select external device as input source
+    /// Select external device as input source, by its ID or name
     pub fn select_external_device(&mut self, device_id: &str) -> Result<InputSource, InputError> {
-        let device = self
-            .find_device(device_id)
-            .ok_or_else(|| InputError::DeviceNotFound(device_id.to_string()))?;
+        let device = self.look_up(device_id)?;
 
         let source = InputSource::External {
             device_name: device.name.clone(),
@@ -284,7 +300,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
 
     // Captured by `system_audio`, not by cpal.
     let mut system = InputDevice::new(
-        "loopback".to_string(),
+        system_audio::DEVICE.to_string(),
         system_audio::DEVICE_NAME.to_string(),
         "loopback".to_string(),
         2,
@@ -304,7 +320,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
             .unwrap_or_else(|_| format!("Input Device {}", idx));
 
         let config = device.default_input_config().ok();
-        let (channels, sample_rate) = config
+        let (mut channels, sample_rate) = config
             .map(|c| (c.channels() as u32, c.sample_rate().0))
             .unwrap_or((2, 48000));
 
@@ -321,6 +337,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
         let mut supported_rates = vec![];
         if let Ok(configs) = device.supported_input_configs() {
             for cfg in configs {
+                channels = channels.max(cfg.channels().into());
                 for rate in &[44100u32, 48000, 96000, 192000] {
                     if *rate >= cfg.min_sample_rate().0
                         && *rate <= cfg.max_sample_rate().0

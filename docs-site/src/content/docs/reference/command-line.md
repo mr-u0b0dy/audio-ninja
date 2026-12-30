@@ -104,7 +104,7 @@ Transport control.
 - **`transport stop`**: Stop playback
 - **`transport status`**: Show transport status
 - **`transport load-file <FILE_PATH>`**: Load audio file for playback
-  - `<FILE_PATH>`: Path to audio file
+  - `<FILE_PATH>`: The file; a full path if the daemon is on another computer
   - `--mix <ID>`: IAMF files: the mix presentation to play (an id from the load response) instead of the one that fits your speakers best
 - **`transport load-input`**: Play a live input (line in, a microphone, or what the computer plays) instead of a file; then `transport play`
   - `--device <DEVICE>`: An id from `input list` (input_N) or a device name, or `system` for what the computer plays; default: the selected input, else the system default
@@ -120,7 +120,7 @@ Input device management.
 
 - **`input list`**: List all input devices
 - **`input select <SOURCE_ID>`**: Select input source (system audio or external device)
-  - `<SOURCE_ID>`: Source ID (system or device name)
+  - `<SOURCE_ID>`: An id or name from `input list`; `system` is what the computer plays
 - **`input status`**: Show current input status
 - **`input system`**: Show whether what the computer plays can be captured, and how
 
@@ -130,7 +130,7 @@ Output device management.
 
 - **`output list`**: List all output devices
 - **`output select <DEVICE_ID>`**: Select output device (speaker or headphones)
-  - `<DEVICE_ID>`: Device ID
+  - `<DEVICE_ID>`: An id from `output list`
 - **`output status`**: Show current output status
 
 ### calibration
