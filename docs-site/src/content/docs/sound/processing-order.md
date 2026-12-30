@@ -29,8 +29,9 @@ Above a certain level, the sound rises by only 1 dB where it would have risen by
 everything is turned up by what that took off the loudest possible peak. So the loudest moment is as loud as before,
 and quiet passages come up by the whole amount: with a ratio of 4:1 from −18 dBFS on, by 18 × (1 − ¼) = 13.5 dB.
 
-It reacts to a peak at once, and lets go within about a tenth of a second. All channels are turned down together, so
-nothing moves to a side.
+It reacts to a peak within 5 to 20 thousandths of a second, so the start of a drum beat keeps its punch, and lets go
+within about a tenth of a second. The limiter catches what would be too loud until then. All channels are turned down
+together, so nothing moves to a side.
 
 ## Loudness
 
@@ -55,6 +56,5 @@ audio-ninja processing set --headroom 6   # 0.1 to 20
 
 More headroom leaves more space for what comes after: EQ and bass. Less headroom lets loud titles be louder.
 
-Each speaker is limited by itself. **One fault is known**: while one of them is turned down, the others dip along with
-it for a few thousandths of a second, almost 50 times a second. With titles that reach full level, you may hear this
-as roughness. A lower [loudness](loudness.md) target keeps the limiter from working.
+Each speaker is limited by itself, so a loud one leaves the others alone. [Stereo zones](../speakers/stereo-zones.md) have
+a limiter of their own, because their mix of all speakers can be louder than any of them.

@@ -1724,7 +1724,7 @@ paths:
 
   /routing/test-tone:
     post:
-      summary: Play a 1 kHz, -20 dBFS tone on one speaker (null stops it)
+      summary: Play a -20 dBFS tone on one speaker, 1 kHz or 50 Hz on a subwoofer (null stops it)
       tags: [Routing]
       requestBody:
         required: true

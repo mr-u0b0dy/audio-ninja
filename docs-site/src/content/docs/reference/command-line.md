@@ -201,7 +201,7 @@ Speaker-to-sink wiring, trims, delays and test tone.
 - **`routing set <ROUTE>...`**: Wire speakers to sink channels, replacing the current routes. Each route is `SPEAKER=SINK@CHANNEL`, optionally followed by `,trim=DB` and `,delay=MS`, e.g. `FL=null:8@0,trim=-3,delay=1.5`.
 - **`routing load <FILE>`**: Replace the routes with those in a JSON file (`[{"speaker_id": ...}]`)
 - **`routing auto`**: Drop all routes: play to the default sink
-- **`routing tone <SPEAKER_ID>`**: Play a 1 kHz test tone on one speaker
+- **`routing tone <SPEAKER_ID>`**: Play a test tone on one speaker: 1 kHz, or 50 Hz on a subwoofer
 - **`routing tone-off`**: Stop the test tone
 
 ### dlna

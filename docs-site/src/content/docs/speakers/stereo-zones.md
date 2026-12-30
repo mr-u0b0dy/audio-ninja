@@ -24,8 +24,8 @@ Each speaker of your layout goes to the left, the right or both:
 - The mix follows the volume, loudness and dynamic range settings.
 - The trim, delay and correction of the room's speakers don't change it, and neither does [bass
   management](../room/bass-management.md).
-- **A loud surround recording can distort in a zone**, because the channels add up and nothing limits the sum yet.
-  Turn the [volume](../sound/index.md) down if you hear it.
+- The channels of a loud surround recording can add up to more than full level. The mix is then turned down for that
+  moment, left and right together.
 
 ## Why it is late
 

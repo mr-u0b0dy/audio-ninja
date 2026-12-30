@@ -407,7 +407,7 @@ const THETA_MIN_DEG: f32 = 150.0;
 const LFE_GAIN: f32 = 0.5;
 
 /// Virtual loudspeaker directions (degrees, positive to the left) for the
-/// usual channel orders (WAVE order for 5.1 and 7.1); `None` marks the LFE.
+/// usual channel orders (WAVE order for 5.1, 6.1 and 7.1); `None` marks the LFE.
 pub fn virtual_speakers(channels: usize) -> Vec<Option<f32>> {
     let l = |a: f32| Some(a);
     match channels {
@@ -417,6 +417,15 @@ pub fn virtual_speakers(channels: usize) -> Vec<Option<f32>> {
         4 => vec![l(45.0), l(-45.0), l(135.0), l(-135.0)],
         5 => vec![l(30.0), l(-30.0), l(0.0), l(110.0), l(-110.0)],
         6 => vec![l(30.0), l(-30.0), l(0.0), None, l(110.0), l(-110.0)],
+        7 => vec![
+            l(30.0),
+            l(-30.0),
+            l(0.0),
+            None,
+            l(180.0),
+            l(110.0),
+            l(-110.0),
+        ],
         8 => vec![
             l(30.0),
             l(-30.0),
