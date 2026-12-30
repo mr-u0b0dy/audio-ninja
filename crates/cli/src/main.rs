@@ -24,7 +24,6 @@ mod tui;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::Value;
-use uuid::Uuid;
 
 #[derive(Parser, Debug)]
 #[command(name = "audio-ninja")]
@@ -232,28 +231,28 @@ enum MeasureSyncCommands {
 
 #[derive(Subcommand, Debug)]
 enum SpeakerCommands {
-    /// List all speakers
+    /// List the speakers on the network
     List,
 
     /// Show how network speakers join
     Discover,
 
-    /// Get information about a specific speaker
+    /// Show one speaker
     Get {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`, such as rtp:kitchen
+        id: String,
     },
 
-    /// Remove a speaker
+    /// Say how a speaker leaves the list
     Remove {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`
+        id: String,
     },
 
-    /// Show speaker statistics
+    /// Show how the output to a speaker is doing
     Stats {
-        /// Speaker ID (UUID)
-        id: Uuid,
+        /// Its id, as in `speaker list`
+        id: String,
     },
 }
 
@@ -316,9 +315,9 @@ enum TransportCommands {
         frames: u64,
     },
 
-    /// Set transport mode (file/stream/mixed)
+    /// Check what kind of thing is loaded: the mode follows it and can't be set
     Mode {
-        /// Transport mode: file (file playback only), stream (live input only), mixed (both)
+        /// file, or stream for a live input, a web address or a receiver
         mode: String,
     },
 }
@@ -501,21 +500,27 @@ async fn main() -> Result<()> {
 
             SpeakerCommands::Discover => {
                 println!("Network speakers join by themselves once they are running.");
-                println!("To list the outputs, run: audio-ninja sinks list");
+                println!("To see who is there, run: audio-ninja speaker list");
             }
 
             SpeakerCommands::Get { id } => {
-                let speaker = client.get(&format!("/speakers/{}", id)).await?;
+                let speaker = client
+                    .get(&format!("/speakers/{}", calibrate::encode(&id)))
+                    .await?;
                 println!("{}", serde_json::to_string_pretty(&speaker)?);
             }
 
             SpeakerCommands::Remove { id } => {
-                client.delete(&format!("/speakers/{}", id)).await?;
+                client
+                    .delete(&format!("/speakers/{}", calibrate::encode(&id)))
+                    .await?;
                 println!("Speaker {} removed", id);
             }
 
             SpeakerCommands::Stats { id } => {
-                let stats = client.get(&format!("/speakers/{}/stats", id)).await?;
+                let stats = client
+                    .get(&format!("/speakers/{}/stats", calibrate::encode(&id)))
+                    .await?;
                 println!("{}", serde_json::to_string_pretty(&stats)?);
             }
         },
@@ -598,7 +603,7 @@ async fn main() -> Result<()> {
             TransportCommands::Mode { mode } => {
                 let body = serde_json::json!({ "mode": mode });
                 client.post("/transport/mode", Some(body)).await?;
-                println!("Transport mode set to: {}", mode);
+                println!("The transport mode is {mode}");
             }
         },
 
@@ -726,43 +731,39 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     let client = ApiClient::new(base_url.clone(), token.clone());
-    let base_url_for_events = base_url.clone();
-    let mut app = tui::App::new(base_url);
-
-    // Initial data load
-    if let Ok(status) = client.get("/status").await {
-        app.status = Some(status);
-    }
-    if let Ok(speakers) = client.get("/speakers").await {
-        app.speakers = Some(speakers);
-    }
-    if let Ok(layout) = client.get("/layout").await {
-        app.layout = Some(layout);
-    }
-    if let Ok(transport) = client.get("/transport/playback-status").await {
-        app.transport_status = Some(transport);
-    }
-    if let Ok(now) = client.get("/now-playing").await {
-        app.now_playing = Some(now);
-    }
-    if let Ok(calibration) = client.get("/calibration/status").await {
-        app.calibration_status = Some(calibration);
-    }
-    if let Ok(stats) = client.get("/stats").await {
-        app.stats = Some(stats);
-    }
+    let mut app = tui::App::new();
+    tui::load::all(&mut app, &client).await;
 
     // Live updates; poll only while the event stream is down.
-    let mut events = tui::events::spawn(&base_url_for_events, token);
+    let mut events = tui::events::spawn(&base_url, token);
     let mut last_poll = std::time::Instant::now();
+    let mut shown = app.current_screen;
 
     let result = loop {
         terminal.draw(|f| {
             tui::ui::draw(f, &app);
         })?;
 
-        if tui::handler::handle_input(&mut app).await {
-            break Ok::<(), anyhow::Error>(());
+        if app.current_screen != shown {
+            shown = app.current_screen;
+            tui::load::devices(&mut app, &client).await;
+            continue;
+        }
+
+        match tui::handler::handle_input(&mut app) {
+            tui::handler::Action::None => {}
+            tui::handler::Action::Refresh => {
+                tui::load::all(&mut app, &client).await;
+                tui::load::devices(&mut app, &client).await;
+            }
+            tui::handler::Action::Post { path, body, done } => {
+                match client.post(path, body).await {
+                    Ok(_) => app.notice = Some(done.into()),
+                    Err(e) => app.set_error(format!("{e:#}")),
+                }
+                tui::load::changing(&mut app, &client).await;
+                tui::load::devices(&mut app, &client).await;
+            }
         }
 
         if !app.running {
@@ -786,29 +787,14 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
             }
         }
         if refetch.speakers {
-            if let Ok(v) = client.get("/speakers").await {
-                app.speakers = Some(v);
-            }
-            if let Ok(v) = client.get("/layout").await {
-                app.layout = Some(v);
-            }
+            tui::load::speakers(&mut app, &client).await;
         }
         if refetch.outputs {
-            if let Ok(v) = client.get("/output/status").await {
-                app.output_status = Some(v);
-            }
+            tui::load::devices(&mut app, &client).await;
         }
         if !app.events_live && last_poll.elapsed() >= std::time::Duration::from_secs(2) {
             last_poll = std::time::Instant::now();
-            if let Ok(v) = client.get("/transport/playback-status").await {
-                app.transport_status = Some(v);
-            }
-            if let Ok(v) = client.get("/now-playing").await {
-                app.now_playing = Some(v);
-            }
-            if let Ok(v) = client.get("/calibration/status").await {
-                app.calibration_status = Some(v);
-            }
+            tui::load::changing(&mut app, &client).await;
         }
     };
 

@@ -30,11 +30,6 @@ a *route* is a speaker's wiring to one of its channels. The number after the `@`
 audio-ninja routing set FL=null:8@0 FR=null:8@1,trim=-1.5
 ```
 
-## What does nothing yet
-
-- **`speaker`**: its list is always empty. Network speakers are outputs, so look in `sinks list`.
-- **`transport mode`** changes a word in the daemon's status, not what plays.
-
 ## All commands
 
 <!-- From the program, by crates/cli/src/docs.rs -->
@@ -61,14 +56,14 @@ These go before the command:
 
 Speaker management.
 
-- **`speaker list`**: List all speakers
+- **`speaker list`**: List the speakers on the network
 - **`speaker discover`**: Show how network speakers join
-- **`speaker get <ID>`**: Get information about a specific speaker
-  - `<ID>`: Speaker ID (UUID)
-- **`speaker remove <ID>`**: Remove a speaker
-  - `<ID>`: Speaker ID (UUID)
-- **`speaker stats <ID>`**: Show speaker statistics
-  - `<ID>`: Speaker ID (UUID)
+- **`speaker get <ID>`**: Show one speaker
+  - `<ID>`: Its id, as in `speaker list`, such as rtp:kitchen
+- **`speaker remove <ID>`**: Say how a speaker leaves the list
+  - `<ID>`: Its id, as in `speaker list`
+- **`speaker stats <ID>`**: Show how the output to a speaker is doing
+  - `<ID>`: Its id, as in `speaker list`
 
 ### layout
 
@@ -111,8 +106,8 @@ Transport control.
   - `--rate <RATE>`: Capture rate (default: 48000, else 44100)
 - **`transport seek <FRAMES>`**: Jump to a position, in frames from the start
   - `<FRAMES>`: Position in frames (sample rate × seconds)
-- **`transport mode <MODE>`**: Set transport mode (file/stream/mixed)
-  - `<MODE>`: Transport mode: file (file playback only), stream (live input only), mixed (both)
+- **`transport mode <MODE>`**: Check what kind of thing is loaded: the mode follows it and can't be set
+  - `<MODE>`: file, or stream for a live input, a web address or a receiver
 
 ### input
 

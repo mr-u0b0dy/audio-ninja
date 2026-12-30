@@ -102,23 +102,34 @@ Unix). With `--no-config` the new token lives only until the daemon stops.
 
 ## Speaker management
 
-:::note[These lists are always empty]
-Nothing in version 0.1 adds a speaker here. Network speakers are outputs: see [`GET /sinks`](#get-sinks).
-:::
+These are the speakers on the network. The speakers of your room are in the [layout](#layout-configuration), and every
+output, those of the computer included, is in [`GET /sinks`](#get-sinks).
 
 ### `GET /speakers`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-List all speakers.
+The speakers on the network. Audio Ninja speakers, Snapcast clients, Sendspin players, DLNA renderers and Google Cast
+devices. They join by themselves. Each is also an output with the same id, in `GET /sinks`.
 
 <!-- By hand from here -->
+
+```json
+[
+  { "id": "rtp:kitchen", "name": "Kitchen (network speaker)", "kind": "network_speaker", "online": true, "playing": true },
+  { "id": "snapcast:hall", "name": "Hall (Snapcast)", "kind": "snapcast", "online": true, "playing": false }
+]
+```
+
+- `kind` is `network_speaker`, `snapcast`, `sendspin`, `dlna` or `cast`.
+- `online` is `false` for one that is wired or that you have used, but that isn't there now.
+- `playing` says that something plays and this speaker gets its share.
 
 ### `POST /speakers/discover`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Deprecated, does nothing. Network speakers join by themselves and appear in `GET /sinks`. The route stays so that
+Deprecated, does nothing. Network speakers join by themselves and appear in `GET /speakers`. The route stays so that
 existing clients don't get an error.
 
 | Answer | Meaning |
@@ -131,16 +142,16 @@ existing clients don't get an error.
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Get speaker information.
+One speaker on the network.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `{id}` | text | Speaker UUID |
+| `{id}` | text | The id of the speaker's output, such as `rtp:kitchen` |
 
 | Answer | Meaning |
 | --- | --- |
-| `200` | Speaker information |
-| `404` | Speaker not found |
+| `200` | The speaker |
+| `404` | No such speaker |
 
 <!-- By hand from here -->
 
@@ -148,16 +159,17 @@ Get speaker information.
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Remove speaker.
+Deprecated, always refused. A speaker is listed for as long as it is on the network or wired. The route stays so that
+existing clients get the reason.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `{id}` | text | Speaker UUID |
+| `{id}` | text | The id of the speaker's output, such as `rtp:kitchen` |
 
 | Answer | Meaning |
 | --- | --- |
-| `204` | Speaker removed. No body. |
-| `404` | Speaker not found |
+| `404` | No such speaker |
+| `409` | It is there, and the message says how it leaves the list |
 
 <!-- By hand from here -->
 
@@ -165,18 +177,21 @@ Remove speaker.
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Get speaker statistics.
+How the output to a speaker is doing.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `{id}` | text | Speaker UUID |
+| `{id}` | text | The id of the speaker's output, such as `rtp:kitchen` |
 
 | Answer | Meaning |
 | --- | --- |
-| `200` | Speaker statistics |
-| `404` | Speaker not found |
+| `200` | As in `active` of `GET /sinks/active` |
+| `404` | No such speaker |
+| `409` | Its output isn't open, as nothing was played on it |
 
 <!-- By hand from here -->
+
+The fields are those of `active` in [`GET /sinks/active`](#get-sinksactive).
 
 ## Layout configuration
 
@@ -851,26 +866,31 @@ Get playback status.
 - At most one of `file`, `live` and `stream` is set. `stream` is as in the answer of `load-url`, and its `state` is
   `connecting`, `buffering`, `playing`, `reconnecting`, `ended` or `failed`.
 - `position` is what the output has really played, so it follows what you hear.
-- `last_error` is the last thing that went wrong, and that can be a refused request.
+- `last_error` is the last thing that went wrong with playing, such as a file that can't be read or an output that
+  failed. A request that was only refused isn't kept. Loading something clears it.
+- `mode` is `LiveStream` for a live input, a web address or a receiver, and otherwise `FilePlayback`.
 
 ### `POST /transport/mode`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Set transport mode.
+Deprecated, changes nothing. The mode in `GET /transport/playback-status` follows what is loaded. This answers whether
+it is the one you name, and stays so that existing clients get the reason when it isn't.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `mode` (required) | `file`, `stream` or `mixed` |  |
+| `mode` (required) | `file` or `stream` |  |
 
 | Answer | Meaning |
 | --- | --- |
-| `200` | Transport mode set |
+| `200` | It is this mode already |
 | `400` | Invalid mode |
+| `409` | It is another mode; the message says what to load |
 
 <!-- By hand from here -->
 
-It changes `mode` in `GET /transport/playback-status`, and nothing else. Loading something sets it again.
+To change the mode, load something else: [`load-file`](#post-transportload-file), [`load-input`](#post-transportload-input)
+or [`load-url`](#post-transportload-url).
 
 ## Processing
 
@@ -1210,10 +1230,10 @@ Get system statistics.
 <!-- By hand from here -->
 
 ```json
-{ "total_speakers": 0, "online_speakers": 0, "transport_state": "Playing", "has_layout": true }
+{ "total_speakers": 2, "online_speakers": 2, "transport_state": "Playing", "has_layout": true }
 ```
 
-The two counts are always 0, as [`GET /speakers`](#speaker-management) is always empty.
+The two counts are of [`GET /speakers`](#get-speakers): speakers on the network.
 
 ### `GET /stats/audio-levels`
 
@@ -1288,7 +1308,8 @@ How long sound takes from the file to the speaker.
 - `output_latency_ms` is the total of the master, the output that sets the pace.
 - `timeline_error_ms` is how far the master is behind (+) or ahead (−) of the moment the sound was due. It is `null`
   unless something plays.
-- The fields from `min_ms` on are always 0 and empty.
+- The fields from `min_ms` on are about the [network speakers](#get-speakers) whose output is open: `samples` has the total
+  of each. Without one they are 0 and empty.
 
 ### `GET /stats/daemon`
 
@@ -1302,35 +1323,30 @@ Get daemon process statistics.
 { "cpu_percent": 3.1, "memory_mb": 35.3, "uptime_secs": 3600, "pid": 28725, "version": "0.1.0" }
 ```
 
-`cpu_percent` is since the last time you asked. It and `memory_mb` are measured on Linux only, and 0 on other systems.
-
-### `GET /stats/network`
-
-<!-- From openapi.yaml, by scripts/api-reference.mjs -->
-
-Get network bandwidth statistics.
-
-<!-- By hand from here -->
-
-:::caution[Not measured]
-These numbers are worked out from the sample rate while something plays, whether or not anything goes over the network.
-The packet counts are always 0. For what an output really does, use [`GET /sinks/active`](#get-sinksactive).
-:::
+`cpu_percent` is since the last time you asked, so it is 0 the first time. 100 is one processor core.
 
 ### `GET /stats/sync`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Get speaker synchronization statistics.
+How far the output to each network speaker is off.
 
 <!-- By hand from here -->
 
 ```json
-{ "speakers": [], "overall_status": "no_speakers" }
+{
+  "speakers": [
+    { "id": "rtp:kitchen", "name": "Kitchen (network speaker)", "sync_error_ms": 0.02, "status": "locked" }
+  ],
+  "overall_status": "locked"
+}
 ```
 
-Always this answer, as [`GET /speakers`](#speaker-management) is always empty. How far each output is off is
-`timeline_error_ms` in [`GET /sinks/active`](#get-sinksactive).
+- `sync_error_ms` is `timeline_error_ms` in [`GET /sinks/active`](#get-sinksactive): how far the daemon is behind (+) or
+  ahead (−) of schedule with this speaker's sound. It is `null` unless something plays. What the speaker itself measures
+  isn't known here.
+- `status` is `locked` below 5 ms, `drift` below 20 and `unlocked` from there, or `stopped`. `overall_status` is the worst
+  of them, or `no_speakers`.
 
 ## Sinks & routing
 
@@ -2146,8 +2162,7 @@ speakers are never routed to them one by one.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `zones` (required) | list of text |  |
-| `warnings` | list of text | Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or a Cast device that has not been seen lately). Absent when empty. |
+| `zones` (required) | list of text | Ids of the sinks |
 
 | Answer | Meaning |
 | --- | --- |
@@ -2397,6 +2412,7 @@ The renderer's volume (RenderingControl).
 | Answer | Meaning |
 | --- | --- |
 | `200` | Volume |
+| `404` | No such renderer |
 | `502` | The renderer did not answer, or has no volume control |
 
 <!-- By hand from here -->
@@ -2420,6 +2436,7 @@ Set the renderer's volume.
 | --- | --- |
 | `200` | Volume set |
 | `400` | Volume above 100 |
+| `404` | No such renderer |
 | `502` | The renderer did not answer, or has no volume control |
 
 <!-- By hand from here -->
@@ -2558,6 +2575,7 @@ The device's own volume.
 | Answer | Meaning |
 | --- | --- |
 | `200` | Volume |
+| `404` | No such device |
 | `502` | The device did not answer |
 
 <!-- By hand from here -->
@@ -2581,6 +2599,7 @@ Set the device's own volume.
 | --- | --- |
 | `200` | Volume set |
 | `400` | Volume above 100 |
+| `404` | No such device |
 | `502` | The device did not answer, or its volume is fixed |
 
 <!-- By hand from here -->

@@ -126,3 +126,15 @@ fn settings_page_shows_a_setup_file_that_the_daemon_reads() {
     }
     assert!(examples > 0, "the page has no example");
 }
+
+/// `openapi.yaml` names every topic of the live events.
+#[test]
+fn openapi_has_every_event_topic() {
+    let api = include_str!("../openapi.yaml").replace("\r\n", "\n");
+    let event = api.split_once("\n    Event:\n").unwrap().1;
+    let types = event.split_once("enum: [").unwrap().1;
+    let types: Vec<&str> = types.split_once(']').unwrap().0.split(", ").collect();
+    for topic in audio_ninja_daemon::events::Topic::ALL {
+        assert!(types.contains(&topic.name()), "no {}", topic.name());
+    }
+}
