@@ -17,6 +17,7 @@ use super::{
     bluetooth, consume_into, ring_capacity, too_few_channels, ChannelOrder, LocalOutput, OutputUse,
     RingSink, SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink,
 };
+use crate::device_names::unique;
 
 pub(super) const PREFIX: &str = "cpal:";
 
@@ -43,13 +44,9 @@ fn devices() -> Vec<(String, cpal::Device)> {
     for device in all {
         // Devices whose name cannot be read cannot be addressed; skip them.
         let Ok(name) = device.name() else { continue };
-        let base = format!("{PREFIX}{name}");
-        let mut id = base.clone();
-        let mut n = 2;
-        while out.iter().any(|(existing, _)| *existing == id) {
-            id = format!("{base} #{n}");
-            n += 1;
-        }
+        let id = unique(&format!("{PREFIX}{name}"), |id| {
+            out.iter().any(|(existing, _)| existing == id)
+        });
         out.push((id, device));
     }
     out

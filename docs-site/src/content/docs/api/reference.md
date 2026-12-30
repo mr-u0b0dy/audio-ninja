@@ -727,7 +727,8 @@ List all input devices.
 ```
 
 The first entry is what the computer plays. Give the other calls the `id` or the `name`. Keep the name if you store it:
-the numbers move when a device is plugged in or out. `max_channels` is the most the device offers; a Linux sound server
+the numbers move when a device is plugged in or out. Of several devices with the same name, the second is listed with
+`#2` at the end, the third with `#3`. `max_channels` is the most the device offers; a Linux sound server
 offers 32, whatever the device has.
 
 ### `POST /input/select`
@@ -1681,11 +1682,12 @@ Select output device.
 | --- | --- |
 | `200` | Output device selected |
 | `404` | Output device not found |
+| `409` | It can't be opened, or a calibration is running; the output stays as it was |
 
 <!-- By hand from here -->
 
-It makes a device the default sink, by its `id` in [`GET /output/devices`](#get-outputdevices). `engine_output` in the
-answer is `false` when the device couldn't be opened, and then the default sink stays.
+It makes a device the default sink, by its `id` in [`GET /output/devices`](#get-outputdevices). When that isn't
+possible, the answer says why and the default sink stays.
 [`POST /sinks/default`](#post-sinksdefault) does the same for every kind of sink.
 
 ### `GET /output/status`

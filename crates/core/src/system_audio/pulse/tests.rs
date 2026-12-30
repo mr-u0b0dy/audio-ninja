@@ -23,6 +23,8 @@ struct World {
     /// Connections that asked for events, and ones that record, by output.
     listening: Vec<UnixStream>,
     recording: Vec<(UnixStream, u32)>,
+    /// What people see instead of an output's name.
+    label: Option<&'static str>,
 }
 
 impl World {
@@ -43,7 +45,10 @@ impl World {
             .map(|o| pa::SourceInfo {
                 index: o.index + 100,
                 name: o.monitor_source_name.clone().unwrap(),
-                description: Some(c_string(&format!("Monitor of {}", text(&o.name)))),
+                description: Some(c_string(&format!(
+                    "Monitor of {}",
+                    self.label.unwrap_or(&text(&o.name))
+                ))),
                 monitor_of_sink_index: Some(o.index),
                 sample_spec: o.sample_spec,
                 channel_map: pa::ChannelMap::stereo(),
@@ -319,7 +324,7 @@ fn test_monitors_of_other_outputs() {
     let server = FakeServer::start();
     let _ours = open_at(&server.path, RATE, 10).unwrap();
     let found = monitor_sources(&mut server.connect()).unwrap();
-    let names: Vec<_> = found.iter().map(|(s, _)| label(s)).collect();
+    let names: Vec<_> = found.into_iter().map(|(label, ..)| label).collect();
     assert_eq!(names, ["Monitor of speakers"], "not ours, no microphone");
 
     for device in ["Monitor of speakers", "speakers.monitor"] {
@@ -331,6 +336,33 @@ fn test_monitors_of_other_outputs() {
         assert_eq!(heard(&mut input), [0.5, 0.5]);
     }
     assert!(open_monitor_at(&server.path, "microphone", RATE, 10).is_none());
+}
+
+/// Two sound cards of one kind have one name. The second is told apart.
+#[test]
+fn test_monitors_with_the_same_name() {
+    let server = FakeServer::start();
+    let second = server.world().add_output("second", pa::SinkFlags::empty());
+    server.world().label = Some("Twin");
+    let found = monitors_at(&server.path).unwrap();
+    let names: Vec<_> = found.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(names, ["Monitor of Twin", "Monitor of Twin #2"]);
+
+    for device in &found {
+        let playing = if device.name.ends_with("#2") {
+            second
+        } else {
+            SPEAKERS
+        };
+        for choice in [&device.id, &device.name] {
+            let mut input = open_monitor_at(&server.path, choice, RATE, 10)
+                .expect("a monitor")
+                .unwrap();
+            assert_eq!(input.name(), device.name);
+            server.world().play(playing, &[0.5; 4096]);
+            assert_eq!(heard(&mut input), [0.5, 0.5], "{choice}");
+        }
+    }
 }
 
 /// What we play can't be taken off speakers the user chose: refused at the

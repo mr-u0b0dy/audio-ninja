@@ -1811,7 +1811,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It can't be opened, or a calibration is running; the output stays as it was */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -6460,7 +6471,7 @@ export interface components {
             /** @example 2 */
             channels?: number;
             /**
-             * @description It is the default output now. If false, it can't be opened, and the default stays as it was
+             * @description Always true, because the answer is an error when it can't be the default output
              * @example true
              */
             engine_output?: boolean;

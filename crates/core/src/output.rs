@@ -254,9 +254,9 @@ impl OutputManager {
             .or_else(|| self.devices.first().cloned())
     }
 
-    /// Select output device. Looks for devices again if it isn't known:
-    /// nobody may have asked for the list yet.
-    pub fn select_device(&mut self, device_id: &str) -> Result<OutputDevice, OutputError> {
+    /// [`Self::find_device`], if it can be used. Looks for devices again if
+    /// it isn't known: nobody may have asked for the list yet.
+    pub fn look_up(&mut self, device_id: &str) -> Result<OutputDevice, OutputError> {
         if self.find_device(device_id).is_none() {
             self.enumerate_devices()?;
         }
@@ -270,7 +270,12 @@ impl OutputManager {
                 device_id
             )));
         }
+        Ok(device)
+    }
 
+    /// Select output device
+    pub fn select_device(&mut self, device_id: &str) -> Result<OutputDevice, OutputError> {
+        let device = self.look_up(device_id)?;
         self.active_device = Some(device.clone());
         Ok(device)
     }
@@ -328,6 +333,9 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
         let name = device
             .name()
             .unwrap_or_else(|_| format!("Output Device {}", idx));
+        let name = crate::device_names::unique(&name, |name| {
+            devices.iter().any(|d: &OutputDevice| d.name == name)
+        });
 
         let config = device.default_output_config().ok();
         let (mut channels, sample_rate) = config
@@ -349,9 +357,7 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
             DeviceType::Other
         };
 
-        // Of two with the same name, the first is the one that is found by it.
-        let known = |d: &OutputDevice| d.name == name;
-        let is_default = name == default_name && !devices.iter().any(known);
+        let is_default = name == default_name;
 
         let mut supported_rates = vec![];
         if let Ok(configs) = device.supported_output_configs() {

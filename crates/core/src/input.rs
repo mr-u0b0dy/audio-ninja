@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
 
+#[cfg(feature = "audio-backends")]
+use crate::device_names::unique;
 use crate::system_audio;
 
 /// Input device errors
@@ -291,9 +293,28 @@ impl Default for InputManager {
 }
 
 // ===== cpal Backend for Real Device Enumeration =====
+/// The input devices, by the names they are listed and found under.
+#[cfg(feature = "audio-backends")]
+fn cpal_inputs(host: &cpal::Host) -> Result<Vec<(String, cpal::Device)>, InputError> {
+    use cpal::traits::{DeviceTrait, HostTrait};
+
+    let devices = host
+        .input_devices()
+        .map_err(|e| InputError::BackendError(format!("Failed to enumerate devices: {}", e)))?;
+    let mut named: Vec<(String, cpal::Device)> = Vec::new();
+    for (idx, device) in devices.enumerate() {
+        let name = device
+            .name()
+            .unwrap_or_else(|_| format!("Input Device {}", idx));
+        let name = unique(&name, |name| named.iter().any(|(known, _)| known == name));
+        named.push((name, device));
+    }
+    Ok(named)
+}
+
 #[cfg(feature = "audio-backends")]
 fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
-    use cpal::traits::{DeviceTrait, HostTrait};
+    use cpal::traits::DeviceTrait;
 
     let host = cpal::default_host();
     let mut devices = Vec::new();
@@ -310,15 +331,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
     devices.push(system);
 
     // Enumerate real input devices
-    let input_devices = host
-        .input_devices()
-        .map_err(|e| InputError::BackendError(format!("Failed to enumerate devices: {}", e)))?;
-
-    for (idx, device) in input_devices.enumerate() {
-        let name = device
-            .name()
-            .unwrap_or_else(|_| format!("Input Device {}", idx));
-
+    for (idx, (name, device)) in cpal_inputs(&host)?.into_iter().enumerate() {
         let config = device.default_input_config().ok();
         let (mut channels, sample_rate) = config
             .map(|c| (c.channels() as u32, c.sample_rate().0))
@@ -677,16 +690,19 @@ mod cpal_recorder {
         }
     }
 
-    fn find_device(host: &cpal::Host, device: Option<&str>) -> Result<cpal::Device, InputError> {
+    /// The device and the name it is listed under.
+    fn find_device(
+        host: &cpal::Host,
+        device: Option<&str>,
+    ) -> Result<(String, cpal::Device), InputError> {
         let Some(want) = device else {
-            return host
+            let device = host
                 .default_input_device()
-                .ok_or_else(|| InputError::DeviceNotFound("no default input device".into()));
+                .ok_or_else(|| InputError::DeviceNotFound("no default input device".into()))?;
+            let name = device.name().unwrap_or_else(|_| "input device".into());
+            return Ok((name, device));
         };
-        let devices: Vec<cpal::Device> = host
-            .input_devices()
-            .map_err(|e| InputError::BackendError(format!("enumerate failed: {e}")))?
-            .collect();
+        let devices = super::cpal_inputs(host)?;
         if let Some(index) = want
             .strip_prefix("input_")
             .and_then(|n| n.parse::<usize>().ok())
@@ -697,14 +713,13 @@ mod cpal_recorder {
         }
         devices
             .into_iter()
-            .find(|d| d.name().is_ok_and(|n| n == want))
+            .find(|(name, _)| name == want)
             .ok_or_else(|| InputError::DeviceNotFound(want.to_string()))
     }
 
     pub(super) fn open(device: Option<&str>, rate: u32) -> Result<Box<dyn Recorder>, InputError> {
         let host = cpal::default_host();
-        let device = find_device(&host, device)?;
-        let name = device.name().unwrap_or_else(|_| "input device".into());
+        let (name, device) = find_device(&host, device)?;
         let mut ranges: Vec<_> = device
             .supported_input_configs()
             .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?
@@ -750,8 +765,7 @@ mod cpal_recorder {
         target_ms: u32,
     ) -> Result<crate::live::LiveInput, InputError> {
         let host = cpal::default_host();
-        let device = find_device(&host, device)?;
-        let name = device.name().unwrap_or_else(|_| "input device".into());
+        let (name, device) = find_device(&host, device)?;
         let configs = device
             .supported_input_configs()
             .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?;
@@ -759,8 +773,12 @@ mod cpal_recorder {
         let mut input = play_live(&device, &name, configs, rate, target_ms)?;
         // What is played to a virtual device comes back in here.
         #[cfg(target_os = "macos")]
-        if crate::system_audio::is_virtual_device(&name) {
-            input.set_captures(name);
+        if let Some(output) = device
+            .name()
+            .ok()
+            .filter(|n| crate::system_audio::is_virtual_device(n))
+        {
+            input.set_captures(output);
         }
         Ok(input)
     }

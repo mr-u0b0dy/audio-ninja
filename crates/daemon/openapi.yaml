@@ -829,6 +829,16 @@ paths:
                 $ref: '#/components/schemas/SelectOutputResponse'
         '404':
           description: Output device not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: It can't be opened, or a calibration is running; the output stays as it was
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /output/status:
     get:
@@ -4319,7 +4329,7 @@ components:
           example: 2
         engine_output:
           type: boolean
-          description: It is the default output now. If false, it can't be opened, and the default stays as it was
+          description: Always true, because the answer is an error when it can't be the default output
           example: true
 
     InputStatus:

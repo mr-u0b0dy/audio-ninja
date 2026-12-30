@@ -30,7 +30,8 @@ audio-ninja transport load-input --device "USB Audio CODEC"
 audio-ninja transport play
 ```
 
-The `id` works too, but it can change when you plug something in. Without `--device` you get the system's default input.
+The `id` works too, but it can change when you plug something in. Of two devices with the same name, the second has `#2`
+at the end. Without `--device` you get the system's default input.
 
 What plays goes on until you load something else. Loading a file replaces the input, and the other way round.
 
