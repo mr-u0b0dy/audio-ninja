@@ -82,7 +82,6 @@ pub(crate) fn is_fault(error: &cpal::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cpal::{SampleFormat, SupportedBufferSize};
 
     #[test]
     fn test_devices_are_listed_once_by_a_lasting_name() {
@@ -97,6 +96,8 @@ mod tests {
     #[cfg(not(any(target_vendor = "apple", target_os = "windows")))]
     #[test]
     fn test_buffer_is_kept_within_what_the_device_has() {
+        use cpal::{SampleFormat, SupportedBufferSize};
+
         let range =
             |size| SupportedStreamConfigRange::new(2, 48_000, 48_000, size, SampleFormat::F32);
         let has = |min, max| range(SupportedBufferSize::Range { min, max });

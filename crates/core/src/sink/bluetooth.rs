@@ -212,8 +212,9 @@ mod system {
     //! `BTHHFENUM` or another `BTH…` for Bluetooth, `HDAUDIO` or `USB` for others.
 
     use windows::Win32::Devices::Properties::{
-        DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_FriendlyName, DEVPROPKEY,
+        DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_FriendlyName,
     };
+    use windows::Win32::Foundation::{DEVPROPKEY, PROPERTYKEY};
     use windows::Win32::Media::Audio::{
         eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
@@ -221,7 +222,6 @@ mod system {
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
         STGM_READ,
     };
-    use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
 
     pub fn bluetooth_outputs() -> Vec<String> {
         // SAFETY: COM is initialised on this thread for the calls between
