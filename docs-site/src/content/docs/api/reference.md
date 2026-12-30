@@ -1613,7 +1613,7 @@ position. A new layout drops the routes of speakers it doesn't have.
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Play a 1 kHz, -20 dBFS tone on one speaker (null stops it).
+Play a -20 dBFS tone on one speaker, 1 kHz or 50 Hz on a subwoofer (null stops it).
 
 | Send | Value | Meaning |
 | --- | --- | --- |

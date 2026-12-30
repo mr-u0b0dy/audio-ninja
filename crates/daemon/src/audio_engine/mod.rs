@@ -41,7 +41,7 @@ use audio_ninja::bass::{BassPlan, BassStage, BedSpeaker};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{DecodeError, FileDecoder, MediaInfo};
 use audio_ninja::layout::Label;
-use audio_ninja::listener::RenderMode;
+use audio_ninja::listener::{Limiter, RenderMode};
 use audio_ninja::live::{LiveInput, LiveRead};
 use audio_ninja::meter::measure_into;
 use audio_ninja::netstream::{NetRead, NetStream};
@@ -83,8 +83,10 @@ const PUBLISH_INTERVAL: Duration = Duration::from_millis(20);
 const LISTENER_INTERVAL: Duration = Duration::from_millis(100);
 /// Longest Play waits for a live input to build its backlog.
 const LIVE_START_WAIT: Duration = Duration::from_millis(500);
-/// Test tone: 1 kHz at −20 dBFS.
+/// Test tone at −20 dBFS: 1 kHz, or 50 Hz on a subwoofer, which every
+/// subwoofer plays and which is below its usual crossover.
 const TONE_HZ: f32 = 1000.0;
+const SUBWOOFER_TONE_HZ: f32 = 50.0;
 const TONE_AMPLITUDE: f32 = 0.1;
 /// Output starts this far ahead of now, plus the device's own latency, so
 /// every sink knows exactly when the first frame is heard.
@@ -235,6 +237,7 @@ struct Tone {
     speaker: String,
     /// Bed channel carrying the tone.
     channel: usize,
+    hz: f32,
     phase: f32,
     /// Where the loaded file was before the tone started.
     resume_at: Option<u64>,
@@ -637,6 +640,7 @@ impl EngineThread {
             router,
             blocks: Vec::new(),
             zone_block: AudioBlock::silence(0, 0, rate),
+            zone_limiter: Limiter::default(),
             listeners: Listeners::default(),
             timeline: None,
             emitted: 0,
@@ -1608,6 +1612,10 @@ impl EngineThread {
         self.begin_tone(Tone {
             speaker: speaker.clone(),
             channel,
+            hz: match self.room.get(index) {
+                Some(s) if s.is_subwoofer() => SUBWOOFER_TONE_HZ,
+                _ => TONE_HZ,
+            },
             phase: 0.0,
             resume_at,
             program: None,
@@ -1633,6 +1641,7 @@ impl EngineThread {
         self.begin_tone(Tone {
             speaker: first,
             channel: steps[0].0,
+            hz: TONE_HZ,
             phase: 0.0,
             resume_at,
             program: Some(Program {
@@ -1864,7 +1873,7 @@ impl EngineThread {
             p.pos = to;
             return block;
         }
-        let step = std::f32::consts::TAU * TONE_HZ / rate as f32;
+        let step = std::f32::consts::TAU * tone.hz / rate as f32;
         if let Some(ch) = block.channels.get_mut(tone.channel) {
             for x in ch.iter_mut() {
                 *x = TONE_AMPLITUDE * tone.phase.sin();
@@ -1953,6 +1962,7 @@ impl EngineThread {
         // Stereo zones carry the whole layout, folded into two channels.
         if o.routed < o.sinks.len() {
             o.zone_mix.process(rendered, &mut o.zone_block);
+            o.zone_limiter.process(&mut o.zone_block.channels);
             if let Some(done) = fading {
                 fade_block(&mut o.zone_block, done, fade_total, false);
             }

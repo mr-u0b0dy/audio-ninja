@@ -3456,7 +3456,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Play a 1 kHz, -20 dBFS tone on one speaker (null stops it) */
+        /** Play a -20 dBFS tone on one speaker, 1 kHz or 50 Hz on a subwoofer (null stops it) */
         post: {
             parameters: {
                 query?: never;

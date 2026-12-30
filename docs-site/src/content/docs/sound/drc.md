@@ -31,11 +31,11 @@ It applies at once, to everything that plays, and is saved.
 
 ## The presets
 
-| Preset | Quiet parts come up by | Starts at | Ratio | Lets go in about |
-|---|---|---|---|---|
-| `music` | 13.5 dB | −18 dBFS | 4:1 | 100 ms |
-| `speech` | 10.7 dB | −16 dBFS | 3:1 | 80 ms |
-| `cinema` | 7 dB | −14 dBFS | 2:1 | 150 ms |
+| Preset | Quiet parts come up by | Starts at | Ratio | Reacts in about | Lets go in about |
+|---|---|---|---|---|---|
+| `music` | 13.5 dB | −18 dBFS | 4:1 | 10 ms | 100 ms |
+| `speech` | 10.7 dB | −16 dBFS | 3:1 | 5 ms | 80 ms |
+| `cinema` | 7 dB | −14 dBFS | 2:1 | 20 ms | 150 ms |
 
 ## Check it worked
 

@@ -95,8 +95,6 @@ The last lines say what plays the bass, and how loud it is now.
 - **The bass is far too loud** → an AV receiver adds the 10 dB as well → set the LFE channel to 0 dB.
 - **The subwoofer is silent** → it has no output → [wire it](../speakers/wired.md), and look at `audio-ninja bass show`
   again.
-- **The test tone on the subwoofer is hardly heard** → the tone is 1 kHz, which a subwoofer isn't made for → play
-  something with bass instead.
 - **The subwoofer plays, but almost nothing comes from it with music** → music in stereo has no LFE, and large speakers
   keep their bass → make the speakers small.
 

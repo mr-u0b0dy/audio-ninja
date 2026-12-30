@@ -656,7 +656,12 @@ async fn test_a_noisy_room_stops_the_run_and_offers_a_louder_one() {
     // 80 tones of 0.002 are 20·log10(0.002·√40) = −38 dBFS.
     let (noise, _) = levels[0];
     assert!((noise + 38.0).abs() < 2.0, "{levels:?}");
-    assert!(levels.iter().any(|(noise, level)| *level > noise + 1.0));
+    // The sweep lifts the meter by 1.0 to 1.5 dB, depending on when it is
+    // read. The rumble alone moves it by 0.4 dB at most.
+    assert!(
+        levels.iter().any(|(noise, level)| *level > noise + 0.5),
+        "{levels:?}"
+    );
 
     assert_eq!(status["state"], "failed", "{status}");
     let error = status["error"].as_str().unwrap();
