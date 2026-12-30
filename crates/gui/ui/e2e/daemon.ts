@@ -204,10 +204,10 @@ export function complaintsOf(page: Page): string[] {
 
 /** One microphone in the list: machines that run tests have none. The daemon simulates it. */
 export async function plugInMicrophone(page: Page): Promise<void> {
-  const id = 'Simulated microphone (test)';
+  const microphone = { id: 'input_0', name: 'Simulated microphone', device_type: 'microphone' };
   await page.route('**/api/v1/input/devices', (route) =>
     route.fulfill({
-      json: [{ id, name: id, device_type: 'test', max_channels: 1, available: true }],
+      json: [{ ...microphone, max_channels: 1, available: true }],
     }),
   );
 }
