@@ -573,8 +573,16 @@ paths:
                 $ref: '#/components/schemas/CalibrationStatus'
         '400':
           description: Unknown or repeated speaker, a value out of range, or more than 10 minutes of sweeps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: No layout, playback running, or a calibration already running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /calibration/status:
     get:
@@ -604,6 +612,10 @@ paths:
                 $ref: '#/components/schemas/Routing'
         '409':
           description: No finished calibration, or a measured speaker has no route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /calibration/export:
     get:
@@ -629,8 +641,16 @@ paths:
                 type: string
         '404':
           description: No speaker is routed to this output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: No finished calibration, or a measured speaker has no route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /calibration/cancel:
     post:
@@ -645,6 +665,10 @@ paths:
                 $ref: '#/components/schemas/CalibrationStatus'
         '409':
           description: No calibration is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /stats:
     get:
@@ -1824,7 +1848,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Zones'
+              type: object
+              required: [zones]
+              properties:
+                zones:
+                  type: array
+                  description: Ids of the sinks
+                  items:
+                    type: string
+                  example: ["http:kitchen"]
       responses:
         '200':
           description: Zones applied
@@ -2439,6 +2471,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DlnaVolume'
+        '404':
+          description: No such renderer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '502':
           description: The renderer did not answer, or has no volume control
           content:
@@ -2469,6 +2507,12 @@ paths:
                 $ref: '#/components/schemas/DlnaVolume'
         '400':
           description: Volume above 100
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such renderer
           content:
             application/json:
               schema:
@@ -2634,6 +2678,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CastVolume'
+        '404':
+          description: No such device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '502':
           description: The device did not answer
           content:
@@ -2665,6 +2715,12 @@ paths:
                 $ref: '#/components/schemas/CastVolume'
         '400':
           description: Volume above 100
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such device
           content:
             application/json:
               schema:
@@ -3133,7 +3189,7 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue, receivers]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue, receivers, now_playing]
         seq:
           type: integer
           format: int64
@@ -3149,7 +3205,7 @@ components:
             Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
             `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
             `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-            `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+            `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
             `error` `ErrorEvent`. `heartbeat` is empty.
     HelloEvent:
       type: object

@@ -1181,14 +1181,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description No layout, playback running, or a calibration already running */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1270,7 +1274,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1317,14 +1323,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description No finished calibration, or a measured speaker has no route */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1369,7 +1379,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -3564,7 +3576,15 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["Zones"];
+                    "application/json": {
+                        /**
+                         * @description Ids of the sinks
+                         * @example [
+                         *       "http:kitchen"
+                         *     ]
+                         */
+                        zones: string[];
+                    };
                 };
             };
             responses: {
@@ -4709,6 +4729,15 @@ export interface paths {
                         "application/json": components["schemas"]["DlnaVolume"];
                     };
                 };
+                /** @description No such renderer */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description The renderer did not answer, or has no volume control */
                 502: {
                     headers: {
@@ -4748,6 +4777,15 @@ export interface paths {
                 };
                 /** @description Volume above 100 */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such renderer */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5043,6 +5081,15 @@ export interface paths {
                         "application/json": components["schemas"]["CastVolume"];
                     };
                 };
+                /** @description No such device */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description The device did not answer */
                 502: {
                     headers: {
@@ -5083,6 +5130,15 @@ export interface paths {
                 };
                 /** @description Volume above 100 */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such device */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5573,7 +5629,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers" | "now_playing";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -5589,7 +5645,7 @@ export interface components {
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
              *     `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-             *     `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+             *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
             data: Record<string, never>;

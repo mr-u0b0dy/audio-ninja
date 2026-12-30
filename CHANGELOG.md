@@ -503,6 +503,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `last_error` in the playback status no longer keeps requests that were only refused.
   - The daemon measures its processor time and memory on macOS and Windows too. On a computer with 16 KB memory pages,
     such as a Raspberry Pi 5, the memory was four times too low.
+- **The API description names more of what the daemon answers**: the reasons when a calibration request is refused, a
+  DLNA or Cast device that isn't known, and the `now_playing` event. `warnings` is no longer among what to send to
+  `POST /zones`.
 
 ## [0.1.0] - 2025-12-28
 

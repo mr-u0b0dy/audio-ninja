@@ -2167,8 +2167,7 @@ speakers are never routed to them one by one.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `zones` (required) | list of text |  |
-| `warnings` | list of text | Zones that may not play, and why (a DLNA renderer that cannot reach the daemon, or a Cast device that has not been seen lately). Absent when empty. |
+| `zones` (required) | list of text | Ids of the sinks |
 
 | Answer | Meaning |
 | --- | --- |
@@ -2418,6 +2417,7 @@ The renderer's volume (RenderingControl).
 | Answer | Meaning |
 | --- | --- |
 | `200` | Volume |
+| `404` | No such renderer |
 | `502` | The renderer did not answer, or has no volume control |
 
 <!-- By hand from here -->
@@ -2441,6 +2441,7 @@ Set the renderer's volume.
 | --- | --- |
 | `200` | Volume set |
 | `400` | Volume above 100 |
+| `404` | No such renderer |
 | `502` | The renderer did not answer, or has no volume control |
 
 <!-- By hand from here -->
@@ -2579,6 +2580,7 @@ The device's own volume.
 | Answer | Meaning |
 | --- | --- |
 | `200` | Volume |
+| `404` | No such device |
 | `502` | The device did not answer |
 
 <!-- By hand from here -->
@@ -2602,6 +2604,7 @@ Set the device's own volume.
 | --- | --- |
 | `200` | Volume set |
 | `400` | Volume above 100 |
+| `404` | No such device |
 | `502` | The device did not answer, or its volume is fixed |
 
 <!-- By hand from here -->
