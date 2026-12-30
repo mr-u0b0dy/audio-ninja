@@ -1011,6 +1011,59 @@ fn test_layout_switch_is_refused_during_a_measurement() {
         Err(ControlError::Conflict(_))
     ));
     assert_eq!(h.snapshot().layout_speakers, ids(&["FL"]));
+    // Nor may anything else that changes what the microphone hears.
+    let conflict = |r| matches!(r, Err(ControlError::Conflict(_)));
+    assert!(conflict(h.apply_layout(&layout_of(&["L"]))));
+    assert!(conflict(h.set_routing(vec![route("FL", "null", 1)])));
+    assert!(conflict(h.set_zones(Vec::new())));
+    assert!(conflict(h.set_default_sink("null:6".into())));
+    assert_eq!(h.snapshot().layout_speakers, ids(&["FL"]));
+    assert!(h.snapshot().measurement.is_some(), "it goes on measuring");
+    h.test_tone(None).unwrap();
+    h.apply_layout(&layout_of(&["L"])).unwrap();
+}
+
+/// A zone would be a second, later copy of the sound in the microphone.
+#[test]
+fn test_a_stereo_zone_is_silent_during_a_measurement() {
+    use audio_ninja::sink::http_stream;
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hub = http_stream::StreamHub::new(h.clock());
+    let _ = http_stream::install(hub);
+    let zone = "http:quiet-zone".to_string();
+    http_stream::installed()
+        .unwrap()
+        .add_stream("quiet-zone", 200)
+        .unwrap();
+    h.apply_layout(&SpeakerLayout::stereo()).unwrap();
+    h.set_default_sink("null".into()).unwrap();
+    h.set_zones(vec![zone.clone()]).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    let first = h.snapshot().layout_speakers[0].clone();
+    h.play_signal(SignalPlan {
+        signal: Arc::new(vec![0.1; 48_000]),
+        steps: vec![(first.clone(), 0)],
+        total_frames: 48_000,
+    })
+    .unwrap();
+    let peak = |sink: &str| {
+        let channels = tapped(&tap, sink);
+        let all = channels.iter().flatten();
+        all.fold(0f32, |m, x| m.max(x.abs()))
+    };
+    let long_enough = |sink: &str| {
+        let channels = tapped(&tap, sink);
+        channels.first().is_some_and(|c| c.len() > 16_384)
+    };
+    assert!(wait_for(Duration::from_secs(3), || long_enough(&zone)));
+    assert!(peak("null") > 0.05, "the speaker is measured");
+    assert_eq!(peak(&zone), 0.0);
+
+    // The test tone is for finding a speaker: that one plays there too.
+    h.test_tone(Some(first)).unwrap();
+    assert!(wait_for(Duration::from_secs(3), || peak(&zone) > 0.02));
 }
 
 // ===== Rendering by position =====
