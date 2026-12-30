@@ -430,6 +430,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Loudness of quad, 7.1 and larger files whose channels have no names**: rear speakers counted 1.5 dB too much. Now
+  only those at 60° to 120° do, as in ITU-R BS.1770-5, and the LFE of 7.1.4 doesn't count. `audio-ninja loudness` can
+  show up to 1.5 dB less than before for such files.
+- **Library only, the player doesn't use them**: `vbap::Vbap3D` was silent in stereo and above a 5.1 room, and could
+  pick speakers far from the sound. Every direction plays now, from the speakers around it. `hoa::HoaDecoder` placed
+  second and third order wrongly, and the ready-made layouts had left and right swapped. **If you swapped the sides
+  yourself to make up for it, take that out.**
 - **Very loud deep bass was distorted by the limiter**: it let go within 2 ms, so its gain went up and down with every
   wave of a low note. It now takes about a tenth of a second (100 ms time constant). A 50 Hz tone at full level has
   0.3 % distortion instead of 3.5 %, calculated from the output; nobody has listened to it on speakers yet.
