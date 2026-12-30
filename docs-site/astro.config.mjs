@@ -107,7 +107,7 @@ export default defineConfig({
             { label: "The computer's sound", slug: 'listen/computer-sound' },
             { label: 'Audio formats', slug: 'listen/formats' },
             { label: 'IAMF', slug: 'processing/iamf' },
-            { label: 'Spotify Connect', slug: 'listen/spotify-connect', badge: planned },
+            { label: 'Spotify', slug: 'listen/spotify-connect' },
           ],
         },
         {

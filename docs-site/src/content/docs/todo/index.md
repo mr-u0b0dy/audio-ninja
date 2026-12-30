@@ -30,7 +30,7 @@ every item.
 | [Sound sent from DLNA apps](../listen/receivers.md) | Done | D3 |
 | [Sound sent over AirPlay 1](../listen/receivers.md#which-airplay-senders-work), unencrypted senders only | Done | D4 |
 | [Music Assistant (Sendspin) and Snapcast servers](../listen/music-servers.md) | Done | D6 |
-| [Spotify Connect](../listen/spotify-connect.md), as an experiment that needs Spotify Premium | Planned | D5 |
+| [Spotify](../listen/spotify-connect.md), a guide that uses Spotify's own player. Never tried with Spotify itself | Done | D5 |
 
 ## Speakers
 

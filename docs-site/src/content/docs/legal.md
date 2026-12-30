@@ -43,9 +43,12 @@ whose products it works with.
 - **DLNA and Sonos**: these use the public UPnP specifications.
 - **Snapcast, Sendspin and AES67**: these are written from the protocol descriptions and internet
   standards, without code from other programs.
-- **Spotify Connect**: Audio Ninja can't do this today. The plan is to use librespot, an open-source
-  library that Spotify doesn't make or support. It needs Spotify Premium and would be off unless you
-  turn it on.
+- **Spotify**: Audio Ninja has no Spotify code and doesn't come with Spotify's player. The
+  [guide](listen/spotify-connect.md) uses Spotify Soloist, which you get from Spotify, with your own key
+  and under [Spotify's terms](https://developer.spotify.com/terms) and
+  [policy](https://developer.spotify.com/policy). Among other things, they forbid altering Spotify's
+  content and mixing it with other sound. We found nothing in them about correcting sound for a room, so
+  read them and decide for yourself.
 
 ## Names
 

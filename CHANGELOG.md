@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the computer. Removing a package leaves people's setup and music alone and says where they are. Each package is
   installed, used, updated and removed on six fresh Debian, Ubuntu and Fedora systems in CI, with a virtual sound card.
   None is published yet. A release now takes its text from this file.
+- **A guide for playing Spotify (roadmap D5)**: on Linux, Spotify's own player for computers, Soloist, plays into an output
+  of its own, and Audio Ninja plays that. It needs Spotify Premium and a key from Spotify. Only Audio Ninja's half was
+  tried, with virtual outputs and another program: never with Soloist or a Spotify account. It replaces the planned
+  receiver, because Spotify is reported to refuse the library it would have used.
 - **Get started, rewritten and followed on a fresh computer (roadmap H6)**: installing is one command now, `make install`,
   and the list of what to install has Git, which was missing. The quick start says to pick "Stereo" for two speakers,
   because the app may offer 5.1, and to turn the volume down before the first file. New pages: control Audio Ninja from
