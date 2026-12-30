@@ -430,11 +430,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
-- **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
-  one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
-  passed and every file is on it, checksums and licences included; before, one failed build left a public release without
-  them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
-  three packages that the programs don't need. No release has been made yet, so the last step is untested.
+- **Very loud deep bass was distorted by the limiter**: it let go within 2 ms, so its gain went up and down with every
+  wave of a low note. It now takes about a tenth of a second (100 ms time constant). A 50 Hz tone at full level has
+  0.3 % distortion instead of 3.5 %, calculated from the output; nobody has listened to it on speakers yet.
 - **Five faults in the sound**, all tested in simulation only:
   - One very loud channel made the quiet ones flutter: the limiter now works on each speaker by itself.
   - Loud surround recordings could distort on stereo zones (Cast, DLNA, Bluetooth): their mix has a limiter now.
@@ -486,6 +484,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release workflow: removed orphaned `upload_url` output referencing nonexistent step
 - Release workflow: checksum job now uses `v`-prefixed tag for `gh release download`
 - Playback could underrun right after it started when the engine woke late from its start wait (common on macOS): the engine now moves the start time instead of skipping the late part of its buffer, and the null output starts its run when the engine starts it, not when its thread next wakes
+- **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
+  one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
+  passed and every file is on it, checksums and licences included; before, one failed build left a public release without
+  them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
+  three packages that the programs don't need. No release has been made yet, so the last step is untested.
 
 ## [0.1.0] - 2025-12-28
 
