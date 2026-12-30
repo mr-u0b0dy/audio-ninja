@@ -6440,7 +6440,7 @@ export interface components {
             /** @example 2 */
             channels?: number;
             /**
-             * @description Everything plays there now. When not, the device can't be opened, and the output stays as it was
+             * @description It is the default output now. If false, it can't be opened, and the default stays as it was
              * @example true
              */
             engine_output?: boolean;
