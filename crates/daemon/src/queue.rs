@@ -12,7 +12,8 @@
 //!
 //! When an item that the queue loaded plays to its end, the queue loads and
 //! plays the next one (a watcher task, started the first time the queue
-//! plays something). Anything loaded another way (`load-file`, `load-url`)
+//! plays something). It skips what can't be loaded, and so does `/next`.
+//! Anything loaded another way (`load-file`, `load-url`)
 //! is left alone. The queue is kept in the setup file (`[queue]`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -231,6 +232,54 @@ impl PlayQueue {
 
 /// Load the item at `index` and play it.
 pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, String> {
+    let item = load_index(state, index).await?;
+    start(state).await?;
+    Ok(item)
+}
+
+/// Why [`play_from`] played nothing.
+struct Stuck {
+    /// The last item it tried; `None` if something else was loaded meanwhile.
+    tried: Option<String>,
+    error: String,
+}
+
+/// Play the item at `index`, or the first one after it that can be loaded.
+async fn play_from(state: &AppState, index: usize) -> Result<QueueItem, Stuck> {
+    let audio = state.engine.read().await.audio();
+    let loads = audio.snapshot().load_seq;
+    let mut stuck = Stuck {
+        tried: None,
+        error: format!("the queue has no item {index}"),
+    };
+    let mut at = index;
+    while let Some(QueueItem { id, .. }) = state.queue.item(at) {
+        match load_index(state, at).await {
+            Ok(item) => {
+                return start(state).await.map(|()| item).map_err(|error| Stuck {
+                    tried: Some(id),
+                    error,
+                })
+            }
+            Err(error) => {
+                tracing::warn!("queue: skipped item {at}: {error}");
+                stuck.error = error;
+            }
+        }
+        // A dead address takes a while: somebody may have loaded another
+        // title or changed the queue.
+        if audio.snapshot().load_seq != loads {
+            stuck.tried = None;
+            break;
+        }
+        at = state.queue.index_of(&id).map_or(at, |i| i + 1);
+        stuck.tried = Some(id);
+    }
+    Err(stuck)
+}
+
+/// Load the item at `index` and make it the current one.
+async fn load_index(state: &AppState, index: usize) -> Result<QueueItem, String> {
     let item = state
         .queue
         .item(index)
@@ -259,13 +308,18 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
         q.loaded = q.current.map(|_| (snap.load_seq, snap.track_ends));
         q.named = item.title.clone().map(|t| (snap.load_seq, t));
     }
-    let a = audio.clone();
-    tokio::task::spawn_blocking(move || a.play())
+    Ok(item)
+}
+
+/// Play what was just loaded, and follow it.
+async fn start(state: &AppState) -> Result<(), String> {
+    let audio = state.engine.read().await.audio();
+    tokio::task::spawn_blocking(move || audio.play())
         .await
         .map_err(|e| e.to_string())??;
     ensure_watcher(state);
     remember(state).await;
-    Ok(item)
+    Ok(())
 }
 
 /// Add several items at once, at the end or at `position`.
@@ -328,10 +382,12 @@ async fn watch(state: AppState) {
         };
         let Some(next) = next else { continue };
         if next < state.queue.len() {
-            if let Err(e) = play_index(&state, next).await {
-                tracing::warn!("queue: could not play item {next}: {e}");
-                state.queue.lock().current = Some(next);
-                remember(&state).await;
+            if let Err(Stuck { tried, error }) = play_from(&state, next).await {
+                tracing::warn!("queue: stopped: {error}");
+                if let Some(at) = tried.and_then(|id| state.queue.index_of(&id)) {
+                    state.queue.lock().current = Some(at);
+                    remember(&state).await;
+                }
             }
         } else {
             // The end of the queue: the last item stays current.
@@ -439,13 +495,11 @@ pub async fn move_item(
     Ok(Json(state.queue.view()))
 }
 
-async fn play_and_report(
+fn report(
     state: &AppState,
-    index: usize,
+    played: Result<QueueItem, String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let item = play_index(state, index)
-        .await
-        .map_err(|e| error(StatusCode::BAD_GATEWAY, e))?;
+    let item = played.map_err(|e| error(StatusCode::BAD_GATEWAY, e))?;
     Ok(Json(serde_json::json!({
         "playing": item,
         "queue": state.queue.view(),
@@ -468,16 +522,16 @@ pub async fn play(
     if index >= state.queue.len() {
         return Err(error(StatusCode::CONFLICT, "the queue is empty"));
     }
-    play_and_report(&state, index).await
+    report(&state, play_index(&state, index).await)
 }
 
-/// POST /api/v1/queue/next
+/// POST /api/v1/queue/next - The next item that can be loaded
 pub async fn next(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
     let index = state.queue.current().map_or(0, |c| c + 1);
     if index >= state.queue.len() {
         return Err(error(StatusCode::CONFLICT, "there is no next item"));
     }
-    play_and_report(&state, index).await
+    report(&state, play_from(&state, index).await.map_err(|s| s.error))
 }
 
 /// POST /api/v1/queue/previous - The item before the current one (the
@@ -487,7 +541,7 @@ pub async fn previous(State(state): State<AppState>) -> Result<Json<serde_json::
         return Err(error(StatusCode::CONFLICT, "the queue is empty"));
     }
     let index = state.queue.current().map_or(0, |c| c.saturating_sub(1));
-    play_and_report(&state, index).await
+    report(&state, play_index(&state, index).await)
 }
 
 #[cfg(test)]

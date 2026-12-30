@@ -25,9 +25,13 @@ export function result(
 export class MockCalibration {
   /** Bodies of `POST /calibration/start`. */
   readonly started: Schemas['CalibrationRequest'][] = [];
-  devices: Schemas['InputDeviceInfo'][] = ['UMIK-1 (usb-audio)', 'Webcam (microphone)'].map(
-    (id) => ({ id, name: id, device_type: '', max_channels: 2, available: true }),
-  );
+  devices: Schemas['InputDeviceInfo'][] = ['UMIK-1', 'Webcam'].map((name, i) => ({
+    id: `input_${i}`,
+    name,
+    device_type: 'microphone',
+    max_channels: 2,
+    available: true,
+  }));
   private readonly daemon: MockDaemon;
 
   constructor(daemon: MockDaemon) {

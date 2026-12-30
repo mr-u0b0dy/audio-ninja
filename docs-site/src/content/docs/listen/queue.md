@@ -58,5 +58,6 @@ The [reference](../api/reference.md#play-queue) has the calls that move and remo
 
 ## If something is wrong
 
-- **The music stops in the middle of the queue** → the next item can't be played: the file was moved or deleted, or the
-  address doesn't answer → press next to go on after it, and remove it from the queue.
+- **An item is skipped** → it can't be loaded: the file was moved or deleted, or the address doesn't answer. The daemon's
+  log says which → remove it from the queue, or put the file back.
+- **"File not found"** when you play an item yourself → the same, or the path isn't a full path on the daemon's computer.

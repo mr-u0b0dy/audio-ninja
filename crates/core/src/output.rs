@@ -254,8 +254,12 @@ impl OutputManager {
             .or_else(|| self.devices.first().cloned())
     }
 
-    /// Select output device
+    /// Select output device. Looks for devices again if it isn't known:
+    /// nobody may have asked for the list yet.
     pub fn select_device(&mut self, device_id: &str) -> Result<OutputDevice, OutputError> {
+        if self.find_device(device_id).is_none() {
+            self.enumerate_devices()?;
+        }
         let device = self
             .find_device(device_id)
             .ok_or_else(|| OutputError::DeviceNotFound(device_id.to_string()))?;
@@ -326,7 +330,7 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
             .unwrap_or_else(|_| format!("Output Device {}", idx));
 
         let config = device.default_output_config().ok();
-        let (channels, sample_rate) = config
+        let (mut channels, sample_rate) = config
             .map(|c| (c.channels() as u32, c.sample_rate().0))
             .unwrap_or((2, 48000));
 
@@ -345,11 +349,14 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
             DeviceType::Other
         };
 
-        let is_default = name == default_name;
+        // Of two with the same name, the first is the one that is found by it.
+        let known = |d: &OutputDevice| d.name == name;
+        let is_default = name == default_name && !devices.iter().any(known);
 
         let mut supported_rates = vec![];
         if let Ok(configs) = device.supported_output_configs() {
             for cfg in configs {
+                channels = channels.max(cfg.channels().into());
                 for rate in &[44100u32, 48000, 96000, 192000] {
                     if *rate >= cfg.min_sample_rate().0
                         && *rate <= cfg.max_sample_rate().0
@@ -374,11 +381,6 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
         .with_default(is_default);
         output_device.sample_rates = supported_rates;
         devices.push(output_device);
-    }
-
-    // If no device was marked as default, mark the first one
-    if !devices.is_empty() && !devices.iter().any(|d| d.is_default) {
-        devices[0].is_default = true;
     }
 
     Ok(devices)

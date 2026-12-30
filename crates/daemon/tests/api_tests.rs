@@ -1227,3 +1227,77 @@ async fn test_set_layout_all_presets() {
         );
     }
 }
+
+fn device_app() -> axum::Router {
+    use audio_ninja_daemon::api;
+    use axum::routing::{get, post};
+    axum::Router::new()
+        .route("/input/devices", get(api::list_input_devices))
+        .route("/input/select", post(api::select_input_source))
+        .route("/input/status", get(api::input_status))
+        .route("/output/devices", get(api::list_output_devices))
+        .route("/output/select", post(api::select_output_device))
+        .route("/output/status", get(api::output_status))
+        .with_state(AppState::new(OutputKind::Null))
+}
+
+async fn ask(app: &axum::Router, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let req = Request::builder().uri(uri);
+    let req = match body {
+        None => req.body(Body::empty()),
+        Some(body) => req
+            .method("POST")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string())),
+    };
+    let resp = app.clone().oneshot(req.unwrap()).await.unwrap();
+    let code = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (code, serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+/// What the list of inputs calls a device is what chooses it: what the
+/// computer plays is always there, other inputs only where there are some.
+#[tokio::test]
+async fn test_listed_inputs_can_be_chosen() {
+    let (code, inputs) = ask(&device_app(), "/input/devices", None).await;
+    assert_eq!(code, StatusCode::OK);
+    let inputs = inputs.as_array().unwrap();
+    assert_eq!(inputs[0]["id"], "system");
+    for input in inputs {
+        // By its id or its name, also when the list was never asked for.
+        for key in ["id", "name"] {
+            let app = device_app();
+            let choice = serde_json::json!({ "source_id": input[key] });
+            let (code, chosen) = ask(&app, "/input/select", Some(choice)).await;
+            assert_eq!(code, StatusCode::OK, "{key} of {input}");
+            assert_eq!(chosen["device"], input["name"]);
+            let (_, status) = ask(&app, "/input/status", None).await;
+            assert_eq!(status["device"], input["name"]);
+        }
+    }
+    let choice = serde_json::json!({ "source_id": "input_999" });
+    let (code, _) = ask(&device_app(), "/input/select", Some(choice)).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}
+
+/// Computers that run tests may have no output: then only the refusal is
+/// tested.
+#[tokio::test]
+async fn test_listed_outputs_can_be_chosen() {
+    let (code, outputs) = ask(&device_app(), "/output/devices", None).await;
+    assert_eq!(code, StatusCode::OK);
+    for output in outputs.as_array().unwrap() {
+        let app = device_app();
+        let choice = serde_json::json!({ "device_id": output["id"] });
+        let (code, chosen) = ask(&app, "/output/select", Some(choice)).await;
+        assert_eq!(code, StatusCode::OK, "{output}");
+        assert_eq!(chosen["device"], output["name"]);
+        assert_eq!(chosen["channels"], output["max_channels"]);
+    }
+    let choice = serde_json::json!({ "device_id": "output_999" });
+    let (code, _) = ask(&device_app(), "/output/select", Some(choice)).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}

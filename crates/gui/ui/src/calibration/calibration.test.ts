@@ -52,13 +52,13 @@ it('the microphone’s meter goes from −90 dBFS to full scale', () => {
   expect([-120, -90, -45, 0, 3].map(meterShare)).toEqual([0, 0, 0.5, 1, 1]);
 });
 
-it('microphones go by the bare name the daemon finds them by', () => {
+it('microphones go by their whole name', () => {
   const devices = [
-    { id: 'System Audio Loopback (loopback)', device_type: 'loopback' },
-    { id: 'Monitor of Speakers (monitor)', device_type: 'monitor' },
-    { id: 'UMIK-1 (hw:2,0) (usb-audio)', device_type: 'hw:2,0' },
-    { id: 'Built-in Mic (microphone)', device_type: 'microphone' },
-    { id: 'Built-in Mic (microphone)', device_type: 'microphone' },
+    { name: 'System Audio Loopback', device_type: 'loopback' },
+    { name: 'Monitor of Speakers (USB)', device_type: 'monitor' },
+    { name: 'UMIK-1 (hw:2,0)', device_type: 'usb-audio' },
+    { name: 'Built-in Mic', device_type: 'microphone' },
+    { name: 'Built-in Mic', device_type: 'microphone' },
   ];
   expect(microphones(devices)).toEqual(['UMIK-1 (hw:2,0)', 'Built-in Mic']);
 });

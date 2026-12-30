@@ -1927,9 +1927,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description An id from /input/devices (input_N) or a device name, or `system` for what the
-                         *     computer plays (see /input/system); otherwise the selected input, else the
-                         *     default
+                         * @description An id or name from /input/devices; `system` is what the computer plays (see
+                         *     /input/system). Otherwise the selected input, else the default
                          * @example input_1
                          */
                         device?: string;
@@ -2333,7 +2332,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Load and play the item after the current one */
+        /** Load and play the item after the current one, skipping those that can't be loaded */
         post: {
             parameters: {
                 query?: never;
@@ -6372,13 +6371,24 @@ export interface components {
             clipping: boolean;
         };
         InputDeviceInfo: {
-            /** @example PulseAudio Default (System) */
+            /**
+             * @description What other calls take, as they take the name: `system` for what the computer plays,
+             *     `input_0`, `input_1` and so on in the order of the list, or the name of a monitor (what
+             *     one output plays, on Linux)
+             * @example input_0
+             */
             id: string;
-            /** @example PulseAudio Default */
+            /** @example UMIK-1 */
             name: string;
-            /** @example System */
+            /**
+             * @description `loopback` (what the computer plays), `monitor`, `microphone`, `usb-audio`, `line-in` or `audio-input`
+             * @example microphone
+             */
             device_type: string;
-            /** @example 2 */
+            /**
+             * @description The most channels it offers; a Linux sound server offers 32, whatever the device has
+             * @example 1
+             */
             max_channels: number;
             /** @example true */
             available: boolean;
@@ -6405,9 +6415,13 @@ export interface components {
             id: string;
             /** @example Default Speaker */
             name: string;
-            /** @example Speaker */
+            /** @example speaker */
             device_type: string;
-            /** @example 2 */
+            /**
+             * @description The most channels it takes. A Linux sound server takes 32 and folds them down:
+             *     `local.speaker_channels` in `GET /sinks` says how many speakers there are.
+             * @example 2
+             */
             max_channels: number;
             /** @example true */
             available: boolean;
@@ -6415,7 +6429,10 @@ export interface components {
             is_default: boolean;
         };
         SelectInputRequest: {
-            /** @example PulseAudio Default (System) */
+            /**
+             * @description An id or name from `GET /input/devices`
+             * @example input_0
+             */
             source_id: string;
         };
         SelectInputResponse: {
@@ -6427,7 +6444,10 @@ export interface components {
             device?: string;
         };
         SelectOutputRequest: {
-            /** @example output_0 */
+            /**
+             * @description An id from `GET /output/devices`
+             * @example output_0
+             */
             device_id: string;
         };
         SelectOutputResponse: {

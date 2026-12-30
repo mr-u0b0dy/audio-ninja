@@ -97,19 +97,22 @@ describe('phones and apps', () => {
 
 describe('capture', () => {
   const mic = {
-    id: 'USB Mic (microphone)',
-    name: 'USB Mic',
+    id: 'input_1',
+    name: 'USB Mic (2- Scarlett)',
     device_type: 'microphone',
     max_channels: 2,
     available: true,
   };
 
   it('plays the input that is chosen', async () => {
-    daemon.inputs = [{ ...mic, id: 'Line In (line-in)' }, mic];
+    daemon.inputs = [{ ...mic, id: 'input_0', name: 'Line In' }, mic];
     await open();
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Input' }), 'USB Mic');
+    const input = await screen.findByRole('combobox', { name: 'Input' });
+    await user.selectOptions(input, 'USB Mic (2- Scarlett)');
     await user.click(button('Play this input'));
-    expect(daemon.bodies['POST /transport/load-input']).toEqual([{ device: 'USB Mic' }]);
+    expect(daemon.bodies['POST /transport/load-input']).toEqual([
+      { device: 'USB Mic (2- Scarlett)' },
+    ]);
     await waitFor(() => {
       expect(daemon.requests).toContain('POST /transport/play');
     });
@@ -155,7 +158,7 @@ describe('capture', () => {
     expect(capture.getByText(/no sound system/)).toBeInTheDocument();
     daemon.on('GET /input/devices', () => ({ body: [mic] }));
     await user.click(capture.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('option', { name: 'USB Mic' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: mic.name })).toBeInTheDocument();
   });
 });
 

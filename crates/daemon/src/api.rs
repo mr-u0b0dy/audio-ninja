@@ -16,7 +16,9 @@ use crate::{
     AppState,
 };
 use audio_ninja::calibration::SpeakerCorrection;
+use audio_ninja::input::InputDevice;
 use audio_ninja::meter::DBFS_FLOOR;
+use audio_ninja::output::OutputDevice;
 use audio_ninja::router::Route;
 use audio_ninja::sink::{probe_sink, SinkCodec};
 use audio_ninja::system_audio::{self, SystemAudio};
@@ -787,59 +789,29 @@ pub struct SeekRequest {
 
 /// GET /api/v1/input/devices - List all input devices
 pub async fn list_input_devices(State(state): State<AppState>) -> Json<Vec<InputDeviceInfo>> {
-    let mut engine = state.engine.write().await;
-    if let Ok(devices) = engine.enumerate_input_devices() {
-        let system = engine.input_manager.get_loopback_devices();
-        let system = system.iter().any(|d| d.available);
-        let infos: Vec<InputDeviceInfo> = devices
-            .iter()
-            .map(|d| {
-                let parts: Vec<&str> = d.split(" (").collect();
-                let is_system = parts[0] == system_audio::DEVICE_NAME;
-                InputDeviceInfo {
-                    id: d.clone(),
-                    name: parts.first().map(|s| s.to_string()).unwrap_or_default(),
-                    device_type: parts
-                        .get(1)
-                        .map(|s| s.trim_end_matches(')').to_string())
-                        .unwrap_or_default(),
-                    max_channels: 2,
-                    available: !is_system || system,
-                }
-            })
-            .collect();
-        Json(infos)
-    } else {
-        Json(vec![])
-    }
+    let devices = state.engine.write().await.enumerate_input_devices();
+    let info = |d: InputDevice| InputDeviceInfo {
+        id: d.id,
+        name: d.name,
+        device_type: d.device_type,
+        max_channels: d.max_channels,
+        available: d.available,
+    };
+    Json(devices.unwrap_or_default().into_iter().map(info).collect())
 }
 
 /// GET /api/v1/output/devices - List all output devices
 pub async fn list_output_devices(State(state): State<AppState>) -> Json<Vec<OutputDeviceInfo>> {
-    let mut engine = state.engine.write().await;
-    if let Ok(devices) = engine.enumerate_output_devices() {
-        let infos: Vec<OutputDeviceInfo> = devices
-            .iter()
-            .enumerate()
-            .map(|(idx, d)| {
-                let parts: Vec<&str> = d.split(" (").collect();
-                OutputDeviceInfo {
-                    id: format!("output_{}", idx),
-                    name: parts.first().map(|s| s.to_string()).unwrap_or_default(),
-                    device_type: parts
-                        .get(1)
-                        .map(|s| s.trim_end_matches(')').to_string())
-                        .unwrap_or_default(),
-                    max_channels: 2,
-                    available: true,
-                    is_default: idx == 0,
-                }
-            })
-            .collect();
-        Json(infos)
-    } else {
-        Json(vec![])
-    }
+    let devices = state.engine.write().await.enumerate_output_devices();
+    let info = |d: OutputDevice| OutputDeviceInfo {
+        id: d.id,
+        name: d.name,
+        device_type: d.device_type.to_string(),
+        max_channels: d.max_channels,
+        available: d.available,
+        is_default: d.is_default,
+    };
+    Json(devices.unwrap_or_default().into_iter().map(info).collect())
 }
 
 /// POST /api/v1/input/select - Select input source

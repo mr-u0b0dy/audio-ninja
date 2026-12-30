@@ -125,9 +125,9 @@ describe('getting ready', () => {
   it('needs a microphone', async () => {
     runs.devices = [
       {
-        id: 'System Audio Loopback (loopback)',
-        name: '',
-        device_type: '',
+        id: 'system',
+        name: 'System Audio Loopback',
+        device_type: 'loopback',
         max_channels: 2,
         available: true,
       },

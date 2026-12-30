@@ -676,7 +676,7 @@ Play a live input (line in, a microphone, or what the computer plays).
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `device` | text | An id from /input/devices (input_N) or a device name, or `system` for what the computer plays (see /input/system); otherwise the selected input, else the default |
+| `device` | text | An id or name from /input/devices; `system` is what the computer plays (see /input/system). Otherwise the selected input, else the default |
 | `sample_rate` | whole number | Capture rate; otherwise 48000, else 44100 |
 
 | Answer | Meaning |
@@ -689,8 +689,6 @@ Play a live input (line in, a microphone, or what the computer plays).
 ```json
 { "device": "system" }
 ```
-
-The list of devices doesn't show the `input_N` ids: [`GET /input/devices`](#get-inputdevices) says how to count them.
 
 The answer:
 
@@ -721,20 +719,16 @@ List all input devices.
 ```json
 [
   {
-    "id": "System Audio Loopback (loopback)", "name": "System Audio Loopback", "device_type": "loopback",
+    "id": "system", "name": "System Audio Loopback", "device_type": "loopback",
     "max_channels": 2, "available": false
   },
-  { "id": "USB Audio (usb-audio)", "name": "USB Audio", "device_type": "usb-audio", "max_channels": 2, "available": true }
+  { "id": "input_0", "name": "UMIK-1", "device_type": "usb-audio", "max_channels": 1, "available": true }
 ]
 ```
 
-The first entry is what the computer plays, which the other calls name `system`. For any other device give them its
-`name`, or `input_0` for the first device after that entry, `input_1` for the next, and so on.
-
-:::caution[Not the `id`]
-No other call takes the `id` in this list, and a `name` is cut short where it has a bracket: use `input_…` for such a
-device. `max_channels` is always 2, whatever the device has.
-:::
+The first entry is what the computer plays. Give the other calls the `id` or the `name`. Keep the name if you store it:
+the numbers move when a device is plugged in or out. `max_channels` is the most the device offers; a Linux sound server
+offers 32, whatever the device has.
 
 ### `POST /input/select`
 
@@ -744,7 +738,7 @@ Select input source.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `source_id` (required) | text |  |
+| `source_id` (required) | text | An id or name from `GET /input/devices` |
 
 | Answer | Meaning |
 | --- | --- |
@@ -753,8 +747,8 @@ Select input source.
 
 <!-- By hand from here -->
 
-`system`, or `input_0`, `input_1` and so on, as in [`GET /input/devices`](#get-inputdevices). It becomes the default of
-`POST /transport/load-input`, and plays nothing by itself.
+An `id` or `name` from [`GET /input/devices`](#get-inputdevices). It becomes the default of `POST /transport/load-input`,
+and plays nothing by itself.
 
 ### `GET /input/status`
 
@@ -1670,7 +1664,8 @@ The audio devices of the daemon's computer.
 ]
 ```
 
-`max_channels` is always 2, and `is_default` always the first: [`GET /sinks`](#get-sinks) has the real ones.
+`max_channels` is the most a device takes. A Linux sound server takes 32 and folds them down: `local.speaker_channels` in
+[`GET /sinks`](#get-sinks) says how many speakers there are.
 
 ### `POST /output/select`
 
@@ -1680,7 +1675,7 @@ Select output device.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `device_id` (required) | text |  |
+| `device_id` (required) | text | An id from `GET /output/devices` |
 
 | Answer | Meaning |
 | --- | --- |
@@ -1689,10 +1684,9 @@ Select output device.
 
 <!-- By hand from here -->
 
-It makes a device the default sink, by its `id` in [`GET /output/devices`](#get-outputdevices). Ask for that list
-first, because the daemon knows no device before. `engine_output` in the answer is `false` when the device couldn't be
-opened, and then the default sink stays. [`POST /sinks/default`](#post-sinksdefault) does the same for every kind of
-sink.
+It makes a device the default sink, by its `id` in [`GET /output/devices`](#get-outputdevices). `engine_output` in the
+answer is `false` when the device couldn't be opened, and then the default sink stays.
+[`POST /sinks/default`](#post-sinksdefault) does the same for every kind of sink.
 
 ### `GET /output/status`
 
@@ -1869,7 +1863,7 @@ The answer is `{ "playing": …, "queue": … }`, also for `next` and `previous`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Load and play the item after the current one.
+Load and play the item after the current one, skipping those that can't be loaded.
 
 | Answer | Meaning |
 | --- | --- |
