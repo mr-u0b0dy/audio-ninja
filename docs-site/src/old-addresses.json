@@ -13,7 +13,7 @@
       "systemd-service-with-restart-policy": "start-it-with-the-computer",
       "installation": "build-it",
       "building-from-source": "build-it",
-      "prerequisites": "what-you-need",
+      "prerequisites": "what-you-need-to-build-it",
       "_4-install-systemd-service": "start-it-with-the-computer"
     }
   },
@@ -26,7 +26,7 @@
       "systemd-service-with-restart-policy": "start-it-with-the-computer",
       "installation": "build-it",
       "building-from-source": "build-it",
-      "prerequisites": "what-you-need"
+      "prerequisites": "what-you-need-to-build-it"
     }
   },
   "api/events.html": {
@@ -263,7 +263,7 @@
   "guide/installation.html": {
     "to": "get-started/install/",
     "headings": {
-      "system-requirements": "what-you-need",
+      "system-requirements": "what-you-need-to-build-it",
       "clone-repository": "build-it",
       "build-from-source": "build-it",
       "release-build-optimized": "build-it",
@@ -278,7 +278,7 @@
   "guide/installation/index.html": {
     "to": "get-started/install/",
     "headings": {
-      "system-requirements": "what-you-need",
+      "system-requirements": "what-you-need-to-build-it",
       "linux-ubuntu-2004-debian-11": "linux",
       "macos-intel--apple-silicon": "macos",
       "clone-repository": "build-it",

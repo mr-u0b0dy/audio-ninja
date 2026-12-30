@@ -22,8 +22,12 @@ If you already have Snapcast clients, you can [use those](snapcast.md) instead.
 
 ## Put the program on the speaker's computer
 
-There is nothing to download yet. [Build it from source](../get-started/install.md) on that computer. The speaker program
-doesn't need Node.js or the app, so after the `git clone` this is enough:
+On Debian, Ubuntu or Fedora, download the `audio-ninja-speaker` package from the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases)
+and install it as in [Install](../get-started/install.md#download-it). For other systems, the program is in the file with
+all three programs there.
+
+Or build it. It doesn't need Node.js or the app, so after the `git clone` in
+[Install](../get-started/install.md#build-it) this is enough:
 
 ```bash
 cargo install --path crates/speaker

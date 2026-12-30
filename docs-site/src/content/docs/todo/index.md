@@ -80,7 +80,7 @@ every item.
 
 ## Packages to install
 
-Until these are done, you [build Audio Ninja from source](../get-started/quick-start.md).
+Until these are done, you [download packages or programs](../get-started/install.md) from the releases page.
 
 | What | Status | Items |
 |---|---|---|

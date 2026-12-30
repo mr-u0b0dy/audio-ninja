@@ -2,13 +2,12 @@
 title: Release process
 ---
 
-How a version of Audio Ninja would be published: a tag starts a workflow that builds the programs and puts them on a
+How a version of Audio Ninja is published: a tag starts a workflow that builds the programs and puts them on a
 GitHub release page.
 
-:::caution[Status: never run]
-There has been no release and no tag yet. The builds, the Linux packages and the checksums have run on a branch, but the
-last step, which makes the release page, hasn't. Homebrew and an installer for Windows are planned: tasks F3 and F4 on
-the [roadmap](../todo/index.md).
+:::caution[Status: run once]
+It made the test version 0.2.0-rc.1. Homebrew and winget are planned: tasks F3 and F4 on the
+[roadmap](../todo/index.md).
 :::
 
 ## What you need
@@ -57,6 +56,9 @@ git push origin v0.2.0
 ```
 
 A version such as `0.2.0-rc.1` is published as a pre-release: people who look for the latest version don't get it.
+
+Without a computer, **Draft a new release** on GitHub makes the tag too. Paste the text yourself then, and tick
+**Set as a pre-release** for a test version. That page is public at once, and gets its files when they are built.
 
 `make tag` asks for the version, checks it, and makes the same tag, without pushing it.
 

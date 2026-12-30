@@ -14,8 +14,7 @@ without sound. Nobody has tried any of them with real speakers yet.
 
 ## What you need
 
-- Linux with systemd, and [a package](install.md#make-packages-for-linux). There is none to download yet, but you can
-  make one yourself
+- Linux with systemd, and the `audio-ninja` [package](install.md#download-it)
 - No other daemon that starts by itself. If you once set one up under `/etc/systemd/system`, see
   [Move from a service you made](#move-from-a-service-you-made)
 

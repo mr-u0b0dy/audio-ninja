@@ -16,9 +16,9 @@ hero:
 ---
 
 :::caution[Early version, tested with simulated sound]
-You build it from source: there is no release or installer yet. Nearly everything on this page was tested with
-simulated or virtual sound only, not with real speakers, microphones, phones, or Bluetooth, Cast and DLNA devices.
-Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/audio-ninja/issues).
+The first version to [download](https://github.com/mr-u0b0dy/audio-ninja/releases) is a test version. Nearly
+everything on this page was tested with simulated or virtual sound only, not with real speakers, microphones, phones, or
+Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/audio-ninja/issues).
 :::
 
 ![The app's Now playing screen: a track with its play button and volume on the left, and a plan of a 5.1 room on the right.](../../../../crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
