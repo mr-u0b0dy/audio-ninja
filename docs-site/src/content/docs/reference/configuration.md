@@ -10,7 +10,8 @@ The options of `audio-ninja-daemon`, who may reach it, and the file it keeps you
 audio-ninja-daemon --bind 0.0.0.0 --verbose
 ```
 
-`audio-ninja-daemon --help` prints the same list as this one.
+`audio-ninja-daemon --help` prints the same list as this one. The service of the Linux package takes them from
+[a file](../get-started/background-service.md#give-it-options).
 
 <!-- From the program, by crates/daemon/src/docs.rs -->
 

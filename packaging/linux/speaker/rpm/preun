@@ -1,0 +1,4 @@
+# 0 when it is removed, 1 in an update.
+if [ "$1" = 0 ]; then
+  systemctl disable --now audio-ninja-speaker.service > /dev/null 2>&1 || :
+fi

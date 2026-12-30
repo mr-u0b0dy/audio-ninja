@@ -1,0 +1,12 @@
+# $1 is 1 for a new install and 2 for an update, which keeps a `systemctl disable`.
+if [ "$1" = 1 ]; then
+  systemctl enable audio-ninja-speaker.service > /dev/null 2>&1 || :
+fi
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || :
+  if [ "$1" = 1 ]; then
+    systemctl start audio-ninja-speaker.service || :
+  else
+    systemctl try-restart audio-ninja-speaker.service || :
+  fi
+fi

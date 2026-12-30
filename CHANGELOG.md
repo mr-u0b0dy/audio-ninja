@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tested in simulation and loopback only.
 
 ### Added
+- **Linux packages (roadmap F1)**: `scripts/build-packages.sh` makes `.deb` and `.rpm` packages of the daemon with the
+  command line, the desktop window, and the network speaker program. The daemon's service starts for everyone who logs in,
+  with their own sound and music, and takes options from `~/.config/audio-ninja/daemon.env`. The speaker's service starts
+  with the computer. Removing a package leaves people's setup and music alone and says where they are. Each package is
+  installed, used, updated and removed on six fresh Debian, Ubuntu and Fedora systems in CI, with a virtual sound card.
+  None is published yet. A release now takes its text from this file.
 - **A guide for playing Spotify (roadmap D5)**: on Linux, Spotify's own player for computers, Soloist, plays into an output
   of its own, and Audio Ninja plays that. It needs Spotify Premium and a key from Spotify. Only Audio Ninja's half was
   tried, with virtual outputs and another program: never with Soloist or a Spotify account. It replaces the planned
@@ -389,6 +395,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Daemon**: Per-speaker sync status classification (locked/drift/unlocked)
 
 ### Changed
+- **The app's ID is `io.github.mr-u0b0dy.audioninja`** instead of `com.audio-ninja.app`. The desktop window takes its
+  settings along the first time it starts.
+- **The daemon's systemd service belongs to a person** instead of the whole system, and moved from `crates/daemon/` to
+  `packaging/linux/daemon/`. A service that you set up by hand keeps running. The docs say how to move.
 - **The LFE channel plays 10 dB louder when a layout is set (roadmap L4)**, as films are mixed for. If
   you had turned your subwoofer up to make up for it, turn it down again. **If an AV receiver plays
   your speakers over HDMI, it adds the 10 dB itself: run `audio-ninja bass set --lfe-gain 0`.** A

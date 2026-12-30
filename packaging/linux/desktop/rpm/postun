@@ -1,0 +1,4 @@
+# cargo-generate-rpm can't say that a folder belongs to the package.
+if [ "$1" = 0 ]; then
+  rmdir /usr/share/licenses/audio-ninja-desktop 2> /dev/null || :
+fi

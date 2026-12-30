@@ -1,0 +1,5 @@
+# $1 is 1 for a new install and 2 for an update, which keeps a `systemctl --global disable`.
+if [ "$1" = 1 ]; then
+  systemctl --global enable audio-ninja-daemon.service > /dev/null 2>&1 || :
+fi
+/usr/lib/audio-ninja/user-service refresh

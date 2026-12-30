@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Ninja
+Comment=Play music on every speaker in the room
+Exec=audio-ninja-gui
+Icon=io.github.mr-u0b0dy.audioninja
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;speakers;surround;
+StartupWMClass=audio-ninja-gui

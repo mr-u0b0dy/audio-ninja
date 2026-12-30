@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure | abort-upgrade | abort-deconfigure | abort-remove)
+    # Remembers an administrator's `systemctl disable` across updates.
+    if deb-systemd-helper --quiet was-enabled audio-ninja-speaker.service; then
+      deb-systemd-helper enable audio-ninja-speaker.service > /dev/null || true
+    else
+      deb-systemd-helper update-state audio-ninja-speaker.service > /dev/null || true
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload || true
+      # Leaves it alone if it is disabled.
+      deb-systemd-invoke restart audio-ninja-speaker.service > /dev/null || true
+    fi
+    ;;
+esac

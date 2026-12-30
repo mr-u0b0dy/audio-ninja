@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# For the package scripts, which run as root while the service belongs to each person:
+#   user-service refresh   after installing or updating: read the unit again, restart
+#                          the service where it runs, start it where it should
+#   user-service stop      before removing
+unit=audio-ninja-daemon.service
+
+# Building an image, or a system without systemd: nothing runs.
+[ -d /run/systemd/system ] || exit 0
+
+for uid in $(systemctl list-units --plain --no-legend --state=active 'user@*.service' |
+  sed -n 's/^user@\([0-9]*\)\.service.*/\1/p'); do
+  name=$(id -nu "$uid") || continue
+  theirs() {
+    runuser -u "$name" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user --quiet "$@"
+  }
+  case "$1" in
+    refresh)
+      theirs daemon-reload
+      theirs try-restart "$unit"
+      # Not where they disabled or masked it.
+      if theirs is-enabled "$unit"; then theirs start "$unit"; fi
+      ;;
+    stop) theirs stop "$unit" ;;
+  esac
+done 2> /dev/null
+exit 0
