@@ -6,16 +6,17 @@ How a version of Audio Ninja would be published: a tag starts a workflow that bu
 GitHub release page.
 
 :::caution[Status: never run]
-There has been no release and no tag yet, so nobody has seen this workflow finish. Read
-[what will probably go wrong](#what-will-probably-go-wrong) first. Packages such as `.deb`, Homebrew and an installer for
+There has been no release and no tag yet. The five builds and the checksums have run on a branch, but the last step, which
+makes the release page, hasn't. Packages such as `.deb`, Homebrew and an installer for
 Windows are planned: tasks F1 to F4 on the [roadmap](../todo/index.md).
 :::
 
 ## What you need
 
 - The right to push tags to the repository. Pushing one publishes: there is no draft and no question in between.
-- A green `main`. To also build the release programs on Linux, macOS and Windows, open **CI** under **Actions** and use
-  **Run workflow**. That publishes nothing.
+- A green `main`.
+- A trial run: open **Release** under **Actions** and use **Run workflow** on `main`. It builds everything a release has and
+  stops before the release page. The files are in `release-files`, at the bottom of the run's page, for a week.
 
 ## 1. Set the version
 
@@ -54,8 +55,9 @@ git push origin v0.2.0
 
 ## 4. Check the release
 
-`.github/workflows/release.yml` starts by itself. It checks the licences, builds for each system below, and adds the
-files to the release page as each build finishes.
+`.github/workflows/release.yml` starts by itself. It checks the licences and builds for each system below. When every build
+has passed, it puts the files on a draft release, and makes the draft public once all of them are there. If a build fails,
+nothing is published: use **Re-run failed jobs** on the run's page, or fix the fault and release a new version.
 
 | System | Name in the files | All three programs in one file |
 |---|---|---|
@@ -72,8 +74,8 @@ For each system the page should then have:
 - the command line, such as `audio-ninja-cli-audio-ninja-linux-x86_64`
 - the network speaker program, such as `audio-ninja-speaker-audio-ninja-linux-x86_64`
 
-On Windows the single programs end in `.exe`. When every build has passed, `checksums.txt` and the three licence files
-join them. The desktop window isn't built, and nothing is signed.
+On Windows the single programs end in `.exe`. The three licence files and `checksums.txt`, which covers every other file,
+are there once for all systems. The desktop window isn't built, and nothing is signed.
 
 Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody. The
 programs keep their long names after unpacking.
@@ -82,19 +84,6 @@ programs keep their long names after unpacking.
 
 The workflow leaves the text of the release empty. Edit the release on GitHub: what is new, what stops working the old
 way, and what was only tested in simulation. The changelog has the facts.
-
-## What will probably go wrong
-
-Found by reading the workflow and trying parts of it, not by running it:
-
-- **Linux ARM 64-bit doesn't build.** The workflow builds it on an Intel computer, but has no ARM version of the ALSA
-  and OpenSSL libraries and doesn't say which linker to use. Trying the same build stops at
-  `pkg-config has not been configured to support cross-compilation`.
-- **Then `checksums.txt` is missing too**, because that step waits for all five builds to pass.
-- **The macOS builds install packages that they don't need** (`gtk4`, `libsoup`, `webkit2gtk`). If Homebrew can't
-  install one of them, both builds stop there. The tests on macOS install none of them and pass.
-- **Run workflow on a branch goes wrong**: the workflow takes the version from the tag, and a branch has none. Use it
-  only with a tag chosen, to repeat a release.
 
 ## Build it on your computer
 

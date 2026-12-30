@@ -430,6 +430,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
+  one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
+  passed and every file is on it, checksums and licences included; before, one failed build left a public release without
+  them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
+  three packages that the programs don't need. No release has been made yet, so the last step is untested.
 - **Five faults in the sound**, all tested in simulation only:
   - One very loud channel made the quiet ones flutter: the limiter now works on each speaker by itself.
   - Loud surround recordings could distort on stereo zones (Cast, DLNA, Bluetooth): their mix has a limiter now.
