@@ -57,7 +57,8 @@ For Linux there are two more packages: `audio-ninja-desktop` opens the app in a 
 `audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
 files for these two have only the programs for a terminal.
 
-Audio Ninja tells you when a newer version is out. It doesn't install it by itself.
+Audio Ninja asks GitHub once a day whether a newer version is out, and tells you. It doesn't install it by itself. You can
+turn this off in **Settings**.
 
 `checksums.txt` has the SHA-256 of every file. Please
 [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
