@@ -275,8 +275,8 @@ fn test_layout_speaker_counts() {
 #[test]
 fn test_layout_speaker_positions() {
     let stereo = create_stereo_hoa_layout();
-    assert_eq!(stereo[0].azimuth, -30.0);
-    assert_eq!(stereo[1].azimuth, 30.0);
+    assert_eq!(stereo[0].azimuth, 30.0, "the left is positive");
+    assert_eq!(stereo[1].azimuth, -30.0);
 
     let cube = create_cube_hoa_layout();
     // Verify height speakers have elevation

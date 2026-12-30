@@ -280,3 +280,86 @@ fn test_vbap_energy_preservation() {
         assert!(energy <= 1.5); // Reasonable upper bound
     }
 }
+
+fn at(panner: &Vbap3D, azimuth: f32, elevation: f32) -> Vec<f32> {
+    panner.render(&Vec3::from_spherical(azimuth, elevation, 1.0))
+}
+
+/// Every direction plays on every layout, always with the same power.
+#[test]
+fn test_no_direction_is_silent() {
+    for speakers in [
+        create_stereo_layout(),
+        create_5_1_layout(),
+        create_7_1_4_layout(),
+        vec![Speaker3D::new(0, 0.0, 0.0)],
+    ] {
+        let panner = Vbap3D::new(speakers);
+        for azimuth in (-180..=180).step_by(5) {
+            for elevation in (-90..=90).step_by(5) {
+                let gains = at(&panner, azimuth as f32, elevation as f32);
+                let power: f32 = gains.iter().map(|g| g * g).sum();
+                assert!(
+                    (power - 1.0).abs() < 1e-3 && gains.iter().all(|g| *g >= 0.0),
+                    "{azimuth} {elevation}: {gains:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_stereo_pans_between_the_two() {
+    let panner = Vbap3D::new(create_stereo_layout());
+    let half = 0.5f32.sqrt();
+    let near = |azimuth, want: [f32; 2]| {
+        let got = at(&panner, azimuth, 0.0);
+        assert!(
+            (got[0] - want[0]).abs() < 1e-3 && (got[1] - want[1]).abs() < 1e-3,
+            "{azimuth}: {got:?}"
+        );
+    };
+    near(0.0, [half, half]);
+    near(30.0, [1.0, 0.0]);
+    near(-90.0, [0.0, 1.0]);
+    near(180.0, [half, half]);
+    let left = at(&panner, 15.0, 0.0);
+    assert!(left[0] > left[1] && left[1] > 0.1, "{left:?}");
+}
+
+/// The speakers around the direction play, and none further away.
+#[test]
+fn test_the_nearest_speakers_play() {
+    let panner = Vbap3D::new(create_7_1_4_layout());
+    let playing = |azimuth, elevation| -> Vec<usize> {
+        let gains = at(&panner, azimuth, elevation);
+        (0..gains.len()).filter(|&i| gains[i] > 1e-3).collect()
+    };
+    for (speaker, azimuth, elevation) in [(0, 30.0, 0.0), (4, 90.0, 0.0), (8, 45.0, 45.0)] {
+        assert_eq!(playing(azimuth, elevation), [speaker]);
+    }
+    assert_eq!(playing(15.0, 0.0), [0, 2], "between front left and centre");
+    // Once front right (1) got a share of this.
+    assert!(!playing(30.0, 15.0).contains(&1));
+    assert_eq!(playing(0.0, 90.0), [8, 9, 10, 11], "straight above");
+    let above = at(&panner, 0.0, 90.0);
+    assert!(above[8..].iter().all(|g| (g - 0.5).abs() < 1e-3));
+}
+
+/// A small step of the source is a small step of the gains.
+#[test]
+fn test_a_moving_source_does_not_jump() {
+    for speakers in [create_5_1_layout(), create_7_1_4_layout()] {
+        let panner = Vbap3D::new(speakers);
+        for elevation in [-20.0, 0.0, 20.0, 40.0, 60.0] {
+            let mut before = at(&panner, -180.0, elevation);
+            for step in 1..=1440 {
+                let gains = at(&panner, -180.0 + step as f32 / 4.0, elevation);
+                for (a, b) in gains.iter().zip(&before) {
+                    assert!((a - b).abs() < 0.08, "{step} at {elevation}: {a} {b}");
+                }
+                before = gains;
+            }
+        }
+    }
+}

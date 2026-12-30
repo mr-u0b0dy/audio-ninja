@@ -2,10 +2,13 @@
 
 //! Higher-Order Ambisonics (HOA) decoder for scene-based spatial audio rendering
 //!
-//! A sampling decoder: real spherical harmonics (channels in ACN order) at the
-//! speakers' directions, transposed. The formulas are the textbook ones up to
-//! second order; third order and the max-rE and in-phase weights are
+//! A sampling decoder: real spherical harmonics (channels in ACN order, N3D
+//! levels) at the speakers' directions, transposed. The formulas are the
+//! textbook ones up to third order; the max-rE and in-phase weights are
 //! simplified. No decoder matrix from another project is used.
+//!
+//! Angles are positive to the left and up: X points to the front, Y to the
+//! left and Z up.
 
 /// Ambisonic order (1 = B-format, 2 = 2nd order, 3 = 3rd order)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +49,7 @@ pub enum DecodingMode {
 #[derive(Clone, Debug)]
 pub struct HoaSpeaker {
     pub id: usize,
-    pub azimuth: f32,   // degrees
+    pub azimuth: f32,   // degrees, positive to the left
     pub elevation: f32, // degrees
 }
 
@@ -234,61 +237,44 @@ impl HoaDecoder {
     }
 }
 
-/// Compute spherical harmonics up to given order at (azimuth, elevation)
-/// Returns vector of Y_nm values in ACN (Ambisonic Channel Numbering) order
+/// The orthonormal real spherical harmonics at (azimuth, elevation), in ACN
+/// (Ambisonic Channel Numbering) order. Those above third order stay 0.
 fn compute_spherical_harmonics(order: AmbisonicOrder, azimuth: f32, elevation: f32) -> Vec<f32> {
-    let num_channels = order.channel_count();
-    let mut harmonics = vec![0.0; num_channels];
+    use std::f32::consts::PI;
+    let x = elevation.cos() * azimuth.cos();
+    let y = elevation.cos() * azimuth.sin();
+    let z = elevation.sin();
 
-    let cos_el = elevation.cos();
-    let sin_el = elevation.sin();
-
-    let mut idx = 0;
-
-    // Degree 0 (W channel)
-    harmonics[idx] = 0.5 * (1.0 / std::f32::consts::PI).sqrt();
-    idx += 1;
-
+    let mut harmonics = vec![0.5 * (1.0 / PI).sqrt()];
     if order.0 >= 1 {
-        // Degree 1 (X, Y, Z) - 3 channels
-        let k1 = (3.0 / (4.0 * std::f32::consts::PI)).sqrt();
-        harmonics[idx] = k1 * cos_el * azimuth.sin(); // Y_1,-1 (Y)
-        idx += 1;
-        harmonics[idx] = k1 * sin_el; // Y_1,0 (Z)
-        idx += 1;
-        harmonics[idx] = k1 * cos_el * azimuth.cos(); // Y_1,1 (X)
-        idx += 1;
+        let k = (3.0 / (4.0 * PI)).sqrt();
+        harmonics.extend([k * y, k * z, k * x]);
     }
-
     if order.0 >= 2 {
-        // Degree 2 (5 channels)
-        let k2 = (5.0 / (16.0 * std::f32::consts::PI)).sqrt();
-        let cos_az = azimuth.cos();
-        let sin_az = azimuth.sin();
-        let cos2_el = cos_el * cos_el;
-        let sin2_el = sin_el * sin_el;
-
-        harmonics[idx] = k2 * 3.0 * cos_el * sin_el * sin_az;
-        idx += 1;
-        harmonics[idx] = k2 * 3.0 * sin_el * cos_az;
-        idx += 1;
-        harmonics[idx] = k2 * (3.0 * sin2_el - 1.0);
-        idx += 1;
-        harmonics[idx] = k2 * 3.0 * cos_el * sin_el * cos_az;
-        idx += 1;
-        harmonics[idx] = k2 * 3.0 * cos2_el * (2.0 * cos_az * cos_az - 1.0);
-        idx += 1;
+        let k = 0.5 * (15.0 / PI).sqrt();
+        harmonics.extend([
+            k * x * y,
+            k * y * z,
+            0.25 * (5.0 / PI).sqrt() * (3.0 * z * z - 1.0),
+            k * x * z,
+            0.5 * k * (x * x - y * y),
+        ]);
     }
-
     if order.0 >= 3 {
-        // Degree 3 (7 channels) - simplified approximation
-        let k3 = (7.0 / (16.0 * std::f32::consts::PI)).sqrt();
-        for _ in 0..7 {
-            harmonics[idx] = k3 * sin_el.powi(idx as i32 % 3) * azimuth.cos();
-            idx += 1;
-        }
+        let k1 = 0.25 * (21.0 / (2.0 * PI)).sqrt();
+        let k2 = 0.25 * (105.0 / PI).sqrt();
+        let k3 = 0.25 * (35.0 / (2.0 * PI)).sqrt();
+        harmonics.extend([
+            k3 * y * (3.0 * x * x - y * y),
+            2.0 * k2 * x * y * z,
+            k1 * y * (5.0 * z * z - 1.0),
+            0.25 * (7.0 / PI).sqrt() * z * (5.0 * z * z - 3.0),
+            k1 * x * (5.0 * z * z - 1.0),
+            k2 * z * (x * x - y * y),
+            k3 * x * (x * x - 3.0 * y * y),
+        ]);
     }
-
+    harmonics.resize(order.channel_count(), 0.0);
     harmonics
 }
 
@@ -335,19 +321,19 @@ fn transpose_matrix(matrix: &[Vec<f32>]) -> Vec<Vec<f32>> {
 /// Stereo layout (not ideal for HOA but useful for testing)
 pub fn create_stereo_hoa_layout() -> Vec<HoaSpeaker> {
     vec![
-        HoaSpeaker::new(0, -30.0, 0.0),
-        HoaSpeaker::new(1, 30.0, 0.0),
+        HoaSpeaker::new(0, 30.0, 0.0),
+        HoaSpeaker::new(1, -30.0, 0.0),
     ]
 }
 
 /// 5.1 layout for HOA
 pub fn create_5_1_hoa_layout() -> Vec<HoaSpeaker> {
     vec![
-        HoaSpeaker::new(0, -30.0, 0.0),  // Front Left
-        HoaSpeaker::new(1, 30.0, 0.0),   // Front Right
+        HoaSpeaker::new(0, 30.0, 0.0),   // Front Left
+        HoaSpeaker::new(1, -30.0, 0.0),  // Front Right
         HoaSpeaker::new(2, 0.0, 0.0),    // Center
-        HoaSpeaker::new(3, -110.0, 0.0), // Surround Left
-        HoaSpeaker::new(4, 110.0, 0.0),  // Surround Right
+        HoaSpeaker::new(3, 110.0, 0.0),  // Surround Left
+        HoaSpeaker::new(4, -110.0, 0.0), // Surround Right
         HoaSpeaker::new(5, 180.0, 0.0),  // Back (for better coverage)
     ]
 }
@@ -356,33 +342,33 @@ pub fn create_5_1_hoa_layout() -> Vec<HoaSpeaker> {
 pub fn create_7_1_4_hoa_layout() -> Vec<HoaSpeaker> {
     vec![
         // Ear level
-        HoaSpeaker::new(0, -30.0, 0.0),
-        HoaSpeaker::new(1, 30.0, 0.0),
+        HoaSpeaker::new(0, 30.0, 0.0),
+        HoaSpeaker::new(1, -30.0, 0.0),
         HoaSpeaker::new(2, 0.0, 0.0),
-        HoaSpeaker::new(3, -90.0, 0.0),
-        HoaSpeaker::new(4, 90.0, 0.0),
-        HoaSpeaker::new(5, -135.0, 0.0),
-        HoaSpeaker::new(6, 135.0, 0.0),
+        HoaSpeaker::new(3, 90.0, 0.0),
+        HoaSpeaker::new(4, -90.0, 0.0),
+        HoaSpeaker::new(5, 135.0, 0.0),
+        HoaSpeaker::new(6, -135.0, 0.0),
         HoaSpeaker::new(7, 180.0, 0.0),
         // Height
-        HoaSpeaker::new(8, -30.0, 30.0),
-        HoaSpeaker::new(9, 30.0, 30.0),
-        HoaSpeaker::new(10, -135.0, 30.0),
-        HoaSpeaker::new(11, 135.0, 30.0),
+        HoaSpeaker::new(8, 30.0, 30.0),
+        HoaSpeaker::new(9, -30.0, 30.0),
+        HoaSpeaker::new(10, 135.0, 30.0),
+        HoaSpeaker::new(11, -135.0, 30.0),
     ]
 }
 
 /// Cube layout (8 speakers) - ideal for 1st order HOA
 pub fn create_cube_hoa_layout() -> Vec<HoaSpeaker> {
     vec![
-        HoaSpeaker::new(0, -45.0, 0.0),    // Front Left
-        HoaSpeaker::new(1, 45.0, 0.0),     // Front Right
-        HoaSpeaker::new(2, -135.0, 0.0),   // Back Left
-        HoaSpeaker::new(3, 135.0, 0.0),    // Back Right
-        HoaSpeaker::new(4, -45.0, 35.26),  // Top Front Left
-        HoaSpeaker::new(5, 45.0, 35.26),   // Top Front Right
-        HoaSpeaker::new(6, -135.0, 35.26), // Top Back Left
-        HoaSpeaker::new(7, 135.0, 35.26),  // Top Back Right
+        HoaSpeaker::new(0, 45.0, 0.0),     // Front Left
+        HoaSpeaker::new(1, -45.0, 0.0),    // Front Right
+        HoaSpeaker::new(2, 135.0, 0.0),    // Back Left
+        HoaSpeaker::new(3, -135.0, 0.0),   // Back Right
+        HoaSpeaker::new(4, 45.0, 35.26),   // Top Front Left
+        HoaSpeaker::new(5, -45.0, 35.26),  // Top Front Right
+        HoaSpeaker::new(6, 135.0, 35.26),  // Top Back Left
+        HoaSpeaker::new(7, -135.0, 35.26), // Top Back Right
     ]
 }
 
@@ -411,6 +397,84 @@ mod tests {
         assert_eq!(harmonics.len(), 4);
         // W channel should be non-zero
         assert!(harmonics[0] > 0.0);
+    }
+
+    /// Directions evenly around: (azimuth, sine of the elevation).
+    fn sphere() -> impl Iterator<Item = (f32, f32)> {
+        (0..4000).map(|i| {
+            let z = 1.0 - (2.0 * i as f32 + 1.0) / 4000.0;
+            (i as f32 * 2.399_963, z)
+        })
+    }
+
+    /// The harmonics are told apart by nothing else than this.
+    #[test]
+    fn test_harmonics_are_orthonormal() {
+        let mut sums = vec![vec![0.0f64; 16]; 16];
+        for (azimuth, z) in sphere() {
+            let y = compute_spherical_harmonics(AmbisonicOrder::THIRD, azimuth, z.asin());
+            for (row, a) in sums.iter_mut().zip(&y) {
+                for (sum, b) in row.iter_mut().zip(&y) {
+                    *sum += (a * b) as f64 * 4.0 * std::f64::consts::PI / 4000.0;
+                }
+            }
+        }
+        for (i, row) in sums.iter().enumerate() {
+            for (j, sum) in row.iter().enumerate() {
+                let want = if i == j { 1.0 } else { 0.0 };
+                assert!((sum - want).abs() < 0.01, "{i} and {j}: {sum}");
+            }
+        }
+    }
+
+    /// A sound encoded in the direction of a speaker is loudest there, and
+    /// more so in second and third order than in first.
+    #[test]
+    fn test_a_sound_comes_from_where_it_was_encoded() {
+        for speakers in [create_5_1_hoa_layout(), create_7_1_4_hoa_layout()] {
+            for target in &speakers {
+                let mut first = None;
+                for order in [
+                    AmbisonicOrder::FIRST,
+                    AmbisonicOrder::SECOND,
+                    AmbisonicOrder::THIRD,
+                ] {
+                    let input = compute_spherical_harmonics(
+                        order,
+                        target.azimuth.to_radians(),
+                        target.elevation.to_radians(),
+                    );
+                    let decoder = HoaDecoder::new(order, DecodingMode::Basic, speakers.clone());
+                    let out = decoder.decode(&input);
+                    let most = out.iter().copied().fold(f32::MIN, f32::max);
+                    assert_eq!(out[target.id], most, "{order:?} {target:?}: {out:?}");
+                    let share = most * most / out.iter().map(|x| x * x).sum::<f32>();
+                    let least = *first.get_or_insert(share);
+                    assert!(share >= least, "{order:?} {target:?}: {share} {least}");
+                }
+            }
+        }
+    }
+
+    /// The channel order starts W, Y (left), Z (up), X (front).
+    #[test]
+    fn test_ready_made_layouts_have_left_on_the_left() {
+        for (speakers, left, right) in [
+            (create_stereo_hoa_layout(), vec![0], vec![1]),
+            (create_5_1_hoa_layout(), vec![0, 3], vec![1, 4]),
+            (
+                create_7_1_4_hoa_layout(),
+                vec![0, 3, 5, 8, 10],
+                vec![1, 4, 6, 9, 11],
+            ),
+            (create_cube_hoa_layout(), vec![0, 2, 4, 6], vec![1, 3, 5, 7]),
+        ] {
+            let decoder = HoaDecoder::new(AmbisonicOrder::FIRST, DecodingMode::Basic, speakers);
+            let out = decoder.decode(&[1.0, 1.0, 0.0, 0.0]);
+            for (l, r) in left.iter().zip(&right) {
+                assert!(out[*l] > out[*r], "{out:?}");
+            }
+        }
     }
 
     #[test]
