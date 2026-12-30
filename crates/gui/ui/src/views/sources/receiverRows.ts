@@ -20,7 +20,13 @@ interface Kind {
 }
 
 const KINDS: readonly Kind[] = [
-  { label: 'Spotify Connect', ids: ['spotify'], missing: 'Spotify isn’t in this build' },
+  // Not a receiver, and no build has one: the guide is `listen/spotify-connect.md` of the docs.
+  {
+    label: 'Spotify',
+    ids: [],
+    missing:
+      'Plays through Spotify’s own player, on Linux. See “Play Spotify” in the documentation',
+  },
   {
     label: 'AirPlay',
     ids: ['airplay'],

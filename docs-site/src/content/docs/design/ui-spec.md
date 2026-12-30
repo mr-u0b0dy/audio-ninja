@@ -99,7 +99,7 @@ Each view lists what it must contain and the states it must handle, with its moc
   daemon's folders), radio, streams and queue (D2), system capture (D1), receivers (D3, D4, D6:
   UPnP, AirPlay, Snapcast/Sendspin), each with its status. Unavailable items say why
   ("AirPlay isn't in this build"). Spotify is not a receiver: it plays through
-  [Spotify's own player](../listen/spotify-connect.md) (D5).
+  [Spotify's own player](../listen/spotify-connect.md) (D5), and its row names that guide.
 - **Room** (`room.html`, `room-edit-layout.html`, `android-room.html`): the plan; a table of
   speakers (label, name, output it's wired to, delay, level, battery where reported); stereo
   zones with on/off and "x s behind"; layout editor: start from a preset (L2), drag speakers,
@@ -145,7 +145,6 @@ Compared with the app's code on December 29, 2026.
 | View or part | Missing |
 |---|---|
 | Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
-| Sources | The row "Spotify isn't in this build" should point to the guide instead, because no build will have it (D5) |
 | Room | Auto-place (L8). Phones as headphone listeners (K4) |
 | Sound | Measured head shapes for headphones (I1), noise compensation (N1), anti-noise (N4) |
 | Calibrate | A phone as the microphone (L7) |

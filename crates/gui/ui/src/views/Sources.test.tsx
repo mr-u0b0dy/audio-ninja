@@ -68,7 +68,7 @@ describe('phones and apps', () => {
     const box = phones.getByRole('switch', { name: 'DLNA / UPnP' });
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription('Off');
-    expect(phones.getByText('Spotify isn’t in this build')).toBeInTheDocument();
+    expect(phones.getByText('AirPlay isn’t in this build')).toBeInTheDocument();
     expect(phones.getAllByRole('switch')).toHaveLength(1);
     await user.click(box);
     expect(daemon.bodies['POST /receivers/dlna']).toEqual([{ enabled: true }]);

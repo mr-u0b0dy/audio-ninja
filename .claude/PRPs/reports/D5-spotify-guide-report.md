@@ -29,11 +29,12 @@ It works while it is there. When Audio Ninja loads something else the output goe
 speakers: the tone jumped from -32 to -12 dB. It stayed there when the output came back, until the player was restarted.
 A player started before the output exists ends up on the speakers too. An output that is always there has neither problem.
 
-## Found, not changed
+## Found, and fixed in a second change
 
-- [Play the computer's sound](../../../docs-site/src/content/docs/listen/computer-sound.md) says that programs "go back to
-  the one they had" when the output goes. It doesn't say that they can be much louder there, or that they don't return.
-- The app's Sources view still lists "Spotify Connect: Spotify isn't in this build", which no build will change.
+- [Play the computer's sound](../../../docs-site/src/content/docs/listen/computer-sound.md) said that programs "go back to
+  the one they had" when the output goes. It now warns that they can be much louder there, and that they don't return.
+- The app's Sources view said "Spotify Connect: Spotify isn't in this build". The row is "Spotify" now and names the
+  guide, in words: the app has no links to websites, and the desktop window has nothing to open one with.
 
 ## Needs a human
 

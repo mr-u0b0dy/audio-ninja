@@ -25,8 +25,14 @@ What you do next depends on the system.
 
 While it plays, the computer has one more output, called **Audio Ninja**. Choose it in the sound settings, for
 everything or for a single program. What plays there plays through Audio Ninja, and not on the computer's own speakers.
-Its volume control works. When you load something else or stop the daemon, the output is gone and programs go back to
-the one they had.
+Its volume control works.
+
+:::caution[It can suddenly be loud]
+When you load something else in Audio Ninja or stop the daemon, this output is gone. Programs that still play move to
+the computer's normal output, and Audio Ninja no longer turns them down. In a test with Audio Ninja's volume at -20 dB,
+the sound came back 20 dB louder. It also stayed there when the "Audio Ninja" output was back, until the program was
+started again. Pause what plays before you load something else.
+:::
 
 - It needs PipeWire or PulseAudio, and the daemon has to run as the user who is logged in. As a system service with a
   user of its own, it can't reach your sound.
