@@ -72,6 +72,19 @@ jobs:
       - name: Build the packages
         run: scripts/build-packages.sh
 
+      # For Linux systems without a package.
+      - name: Pack the programs
+        run: >-
+          scripts/pack-programs.sh audio-ninja-linux-${{ matrix.arch }}
+          target/release target/THIRD-PARTY-LICENSES.txt target/programs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-${{ matrix.arch }}
+          path: target/programs/*
+          if-no-files-found: error
+          retention-days: 7
+
       - name: The same as an older version, to update from
         run: scripts/build-packages.sh --no-build --version 0.0.1 --out target/old-packages
 

@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
-| < 0.1   | :x:                |
+| 0.2.x   | :white_check_mark: |
+| < 0.2   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -13,21 +13,16 @@ We take the security of Audio Ninja seriously. If you believe you have found a s
 
 ### How to Report
 
-**Please DO NOT file a public issue.** Instead:
+**Please don't file a public issue.** Use GitHub's private form instead:
+[Report a vulnerability](https://github.com/mr-u0b0dy/audio-ninja/security/advisories/new). You need a GitHub account,
+and only the maintainer sees what you write.
 
-1. Email security details to: [INSERT EMAIL ADDRESS]
-2. Include:
-   - Description of the vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Suggested fix (if available)
+Please say what the problem is, how to make it happen, and what it could be used for. If you know a fix, add it.
 
 ### What to Expect
 
-- **Acknowledgment**: Within 48 hours of your report
-- **Initial Assessment**: Within 7 days
-- **Status Updates**: Every 7 days until resolution
-- **Disclosure**: Coordinated disclosure after fix is available
+One person looks after this project in their own time, and answers as soon as they can. The problem is made public
+together with you, once a fix is out.
 
 ### The daemon's control API
 

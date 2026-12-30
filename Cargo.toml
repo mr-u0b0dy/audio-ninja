@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/core", "crates/daemon", "crates/gui", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0-rc.1"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Audio Ninja Contributors"]

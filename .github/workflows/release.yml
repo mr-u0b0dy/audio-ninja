@@ -29,9 +29,16 @@ jobs:
         run: scripts/check-version.sh ${TAG:+"$TAG"}
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-      # A tag needs its own part of the changelog; a trial run shows what is unreleased.
+      # A tag needs its own part of the changelog; a trial run shows what is unreleased
+      # while the version has none.
       - name: Take the notes from the changelog
-        run: scripts/release-notes.sh ${TAG:+"${TAG#v}"} > RELEASE-NOTES.md
+        run: |
+          version="${TAG#v}"
+          if [ -z "$version" ]; then
+            version=$(sed -nE 's/^version = "(.*)"$/\1/p' Cargo.toml | head -n 1)
+            scripts/release-notes.sh "$version" > /dev/null || version=Unreleased
+          fi
+          scripts/release-notes.sh "$version" | tee RELEASE-NOTES.md
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v4
@@ -59,35 +66,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Linux is in `packages` below.
   build-binaries:
-    name: Build ${{ matrix.target }}
+    name: Build ${{ matrix.name }}
     needs: licences
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            artifact_name: audio-ninja
-            asset_name: audio-ninja-linux-x86_64
-          # An ARM computer, so nothing is built for another processor.
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            artifact_name: audio-ninja
-            asset_name: audio-ninja-linux-aarch64
           - os: macos-latest
             target: x86_64-apple-darwin
-            artifact_name: audio-ninja
-            asset_name: audio-ninja-macos-x86_64
+            name: macos-x86_64
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact_name: audio-ninja
-            asset_name: audio-ninja-macos-aarch64
+            name: macos-aarch64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact_name: audio-ninja.exe
-            asset_name: audio-ninja-windows-x86_64
+            name: windows-x86_64
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -96,12 +95,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-
-      # ALSA for the daemon, OpenSSL for the command line. macOS and Windows
-      # need nothing more.
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libssl-dev pkg-config
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -124,93 +117,38 @@ jobs:
       - name: Build the app
         working-directory: crates/gui/ui
         run: npm ci --no-audit --no-fund && npm run build
-        shell: bash
 
-      - name: Build daemon
+      - name: Build the programs
         run: |
-          cargo build -p audio-ninja-daemon --release --target ${{ matrix.target }}
-          if [ "${{ runner.os }}" == "Windows" ]; then
-            mv "target/${{ matrix.target }}/release/audio-ninja-daemon.exe" "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}.exe"
-          else
-            mv "target/${{ matrix.target }}/release/audio-ninja-daemon" "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}"
-          fi
-        shell: bash
+          for program in daemon cli speaker; do
+            cargo build -p "audio-ninja-$program" --release --target ${{ matrix.target }}
+          done
 
-      - name: Build CLI
+      # The macOS computer is an ARM one, which can run programs for Intel too.
+      - name: Start each program
         run: |
-          cargo build -p audio-ninja-cli --release --target ${{ matrix.target }}
-          if [ "${{ runner.os }}" == "Windows" ]; then
-            mv "target/${{ matrix.target }}/release/audio-ninja.exe" "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}.exe"
-          else
-            mv "target/${{ matrix.target }}/release/audio-ninja" "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}"
-          fi
-        shell: bash
-
-      - name: Build speaker
-        run: |
-          cargo build -p audio-ninja-speaker --release --target ${{ matrix.target }}
-          if [ "${{ runner.os }}" == "Windows" ]; then
-            mv "target/${{ matrix.target }}/release/audio-ninja-speaker.exe" "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}.exe"
-          else
-            mv "target/${{ matrix.target }}/release/audio-ninja-speaker" "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}"
-          fi
-        shell: bash
+          for program in audio-ninja-daemon audio-ninja audio-ninja-speaker; do
+            target/${{ matrix.target }}/release/$program --help > /dev/null
+          done
 
       - name: Get the third-party licences
         uses: actions/download-artifact@v4
         with:
           name: third-party-licences
 
-      - name: Add the licences
-        run: cp LICENSE NOTICE THIRD-PARTY-LICENSES.txt target/${{ matrix.target }}/release/
-        shell: bash
-
-      - name: Create archive (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: |
-          cd target/${{ matrix.target }}/release
-          tar -czf ${{ matrix.asset_name }}.tar.gz \
-            audio-ninja-daemon-${{ matrix.asset_name }} \
-            audio-ninja-cli-${{ matrix.asset_name }} \
-            audio-ninja-speaker-${{ matrix.asset_name }} \
-            LICENSE NOTICE THIRD-PARTY-LICENSES.txt
-
-      - name: Create archive (Windows)
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          cd "target\${{ matrix.target }}\release"
-          $compress = @{
-            Path = "audio-ninja-daemon-${{ matrix.asset_name }}.exe", "audio-ninja-cli-${{ matrix.asset_name }}.exe", "audio-ninja-speaker-${{ matrix.asset_name }}.exe", "LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt"
-            DestinationPath = "${{ matrix.asset_name }}.zip"
-          }
-          # The cache of target/ may hold the one of an earlier run.
-          Compress-Archive @compress -Force
-
-      - name: Create artifact directory
-        run: |
-          mkdir -p artifacts
-          if [ "${{ runner.os }}" == "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}.exe" artifacts/
-            cp "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}.exe" artifacts/
-            cp "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}.exe" artifacts/
-            [ -f "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.zip" ] && cp "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.zip" artifacts/
-          else
-            cp "target/${{ matrix.target }}/release/audio-ninja-daemon-${{ matrix.asset_name }}" artifacts/
-            cp "target/${{ matrix.target }}/release/audio-ninja-cli-${{ matrix.asset_name }}" artifacts/
-            cp "target/${{ matrix.target }}/release/audio-ninja-speaker-${{ matrix.asset_name }}" artifacts/
-            [ -f "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.tar.gz" ] && cp "target/${{ matrix.target }}/release/${{ matrix.asset_name }}.tar.gz" artifacts/
-          fi
-        shell: bash
+      - name: Pack them
+        run: >-
+          scripts/pack-programs.sh audio-ninja-${{ matrix.name }}
+          target/${{ matrix.target }}/release THIRD-PARTY-LICENSES.txt artifacts
 
       - uses: actions/upload-artifact@v4
         with:
-          name: build-${{ matrix.asset_name }}
+          name: build-${{ matrix.name }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 7
 
-  # .deb and .rpm, and a test of each on the systems they are for.
+  # The programs for Linux, .deb and .rpm, and a test of each package on the systems it is for.
   packages:
     name: Linux packages
     needs: licences
@@ -218,8 +156,8 @@ jobs:
     with:
       arm: true
 
-  # Everything for the release page, with its checksums. Runs only when all five
-  # builds and the packages have passed, so a release never misses a system.
+  # Everything for the release page, with its checksums. Runs only when
+  # everything above has passed, so a release never misses a system.
   collect:
     name: Collect the files
     needs: [licences, build-binaries, packages]
@@ -235,11 +173,10 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: packages-*
+          pattern: '{packages,programs}-*'
           path: files
           merge-multiple: true
 
-      # Next to the programs too, for whoever downloads a single one.
       - uses: actions/download-artifact@v4
         with:
           name: third-party-licences
@@ -249,6 +186,11 @@ jobs:
         run: |
           cp LICENSE NOTICE files/
           cd files
+          # GitHub would put a dot in place of the ~ in 0.2.0~rc.1, and the checksums
+          # would name files that aren't there.
+          for file in *~*; do
+            if [ -e "$file" ]; then mv "$file" "${file//\~/-}"; fi
+          done
           sha256sum -- * > ../checksums.txt
           mv ../checksums.txt .
           cat checksums.txt

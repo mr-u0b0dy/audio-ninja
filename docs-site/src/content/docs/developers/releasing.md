@@ -40,8 +40,10 @@ In `CHANGELOG.md`, give the entries under **Unreleased** a heading of their own 
 `## [0.2.0] - 2027-01-15`, and leave an empty **Unreleased** above it. Send both changes as a pull request like any
 other and merge it.
 
-This part becomes the text of the release page, and `scripts/release-notes.sh 0.2.0` prints it. A release stops before
-it builds anything if its version has none.
+Start the version's part with a text for people who want to use it: what it is, what was only tested in simulation, which
+file is for which system, and how to start it. This becomes the text of the release page. The lists under `### Added`
+and the other headings aren't on it, so link to them. `scripts/release-notes.sh 0.2.0` prints the text. A release stops
+before it builds anything if its version has none.
 
 ## 3. Push the tag
 
@@ -65,35 +67,31 @@ installs, uses, updates and removes the Linux packages on fresh systems. When al
 files on a draft release, and makes the draft public once they are all there. If anything fails, nothing is published:
 use **Re-run failed jobs** on the run's page, or fix the fault and release a new version.
 
-| System | Name in the files | All three programs in one file |
-|---|---|---|
-| Linux, Intel and AMD | `linux-x86_64` | `audio-ninja-linux-x86_64.tar.gz` |
-| Linux, ARM 64-bit | `linux-aarch64` | `audio-ninja-linux-aarch64.tar.gz` |
-| macOS, Intel | `macos-x86_64` | `audio-ninja-macos-x86_64.tar.gz` |
-| macOS, Apple silicon | `macos-aarch64` | `audio-ninja-macos-aarch64.tar.gz` |
-| Windows, Intel and AMD | `windows-x86_64` | `audio-ninja-windows-x86_64.zip` |
+The page should then have:
 
-For each system the page should then have:
+| System | File with the three programs |
+|---|---|
+| Linux, Intel and AMD | `audio-ninja-linux-x86_64.tar.gz` |
+| Linux, ARM 64-bit | `audio-ninja-linux-aarch64.tar.gz` |
+| macOS, Intel | `audio-ninja-macos-x86_64.tar.gz` |
+| macOS, Apple silicon | `audio-ninja-macos-aarch64.tar.gz` |
+| Windows, Intel and AMD | `audio-ninja-windows-x86_64.zip` |
 
-- the packed file, which also holds `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`
-- the daemon, with the app inside, such as `audio-ninja-daemon-audio-ninja-linux-x86_64`
-- the command line, such as `audio-ninja-cli-audio-ninja-linux-x86_64`
-- the network speaker program, such as `audio-ninja-speaker-audio-ninja-linux-x86_64`
+- **The programs** are the daemon with the app inside, the command line and the network speaker. `LICENSE`, `NOTICE` and
+  `THIRD-PARTY-LICENSES.txt` are with them.
+- **The Linux packages** are there as `.deb` and `.rpm` for both processors: `audio-ninja`, `audio-ninja-desktop` and
+  `audio-ninja-speaker`. They name "Audio Ninja Contributors" as the maintainer, without an address.
+- **Once for all systems**: the three licence files, and `checksums.txt`, which covers every other file.
 
-For Linux it also has the packages, each as `.deb` and `.rpm` for both processors: `audio-ninja`,
-`audio-ninja-desktop` and `audio-ninja-speaker`. They are built on Debian 12, so they need glibc 2.36 or newer. They
-name "Audio Ninja Contributors" as the maintainer, without an address.
+Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. The desktop window is built for Linux only,
+and nothing is signed.
 
-On Windows the single programs end in `.exe`. The three licence files and `checksums.txt`, which covers every other
-file, are there once for all systems. The desktop window is built for Linux only, and nothing is signed.
-
-Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody. The
-programs keep their long names after unpacking.
+Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody.
 
 ## 5. Read the notes
 
-The text of the release is the version's part of the changelog. Edit it on GitHub if it needs a word on top: what stops
-working the old way, and what was only tested in simulation.
+Read the page as somebody who has never seen Audio Ninja: does every file it names exist, and does every command work? You
+can edit the text on GitHub.
 
 ## The Linux packages
 

@@ -31,8 +31,8 @@ Every image, font and sound in the repository, and its licence. Add a line here 
 
 | Files | Where from | Licence |
 |-------|------------|---------|
-| `assets/logo.png` and its small copies in `docs-site/` | Made with an AI image tool and added by the maintainer on 2026-01-01 (confirmed 2026-12-29) | the project's own artwork; which tool made it, and its terms, aren't recorded |
-| `assets/github/banner.png` | Made with an AI image tool and added by the maintainer on 2026-01-01 (confirmed 2026-12-29) | the project's own artwork; which tool made it, and its terms, aren't recorded |
+| `assets/logo.png` and its small copies in `docs-site/` | Made with an AI image tool and added by the maintainer on 2026-01-01 (confirmed 2026-12-29) | the project's own artwork. The maintainer thinks the tool was Gemini, but isn't sure (2026-12-30). [Google's terms](https://policies.google.com/terms) claim no ownership of what it makes |
+| `assets/github/banner.png` | Made with an AI image tool and added by the maintainer on 2026-01-01 (confirmed 2026-12-29) | the project's own artwork. The maintainer thinks the tool was Gemini, but isn't sure (2026-12-30). [Google's terms](https://policies.google.com/terms) claim no ownership of what it makes |
 | `crates/gui/icons/` | Made from `assets/logo.png` by `make icons` | as the logo |
 | Icons in the app (`crates/gui/ui/src/components/Icon.tsx`) | Drawn in code for this project | Apache-2.0 |
 | `crates/gui/ui/src/assets/fonts/` | Schibsted Grotesk, from the `@fontsource-variable/schibsted-grotesk` package | SIL Open Font License 1.1 (`OFL.txt` next to it) |
