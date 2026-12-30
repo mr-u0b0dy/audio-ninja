@@ -1,0 +1,25 @@
+# A network speaker, for a computer that does nothing else: it runs without anybody
+# logged in.
+[Unit]
+Description=Audio Ninja network speaker
+Documentation=https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/
+Wants=network-online.target
+After=network-online.target sound.target
+# A USB sound card may come minutes later: never stop trying.
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=-/etc/default/audio-ninja-speaker
+ExecStart=/usr/bin/audio-ninja-speaker $SPEAKER_OPTIONS
+# Like Ctrl+C: the daemon hears that the speaker is gone.
+KillSignal=SIGINT
+Restart=always
+RestartSec=5
+# A user of its own while it runs, which may use the sound cards and write nothing.
+DynamicUser=yes
+SupplementaryGroups=audio
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -29,6 +29,17 @@ jobs:
         run: scripts/check-version.sh ${TAG:+"$TAG"}
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      # A tag needs its own part of the changelog; a trial run shows what is unreleased.
+      - name: Take the notes from the changelog
+        run: scripts/release-notes.sh ${TAG:+"${TAG#v}"} > RELEASE-NOTES.md
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: RELEASE-NOTES.md
+          if-no-files-found: error
+          retention-days: 7
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
@@ -198,11 +209,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # .deb and .rpm, and a test of each on the systems they are for.
+  packages:
+    name: Linux packages
+    needs: licences
+    uses: ./.github/workflows/packages.yml
+    with:
+      arm: true
+
   # Everything for the release page, with its checksums. Runs only when all five
-  # builds have passed, so a release never misses a system.
+  # builds and the packages have passed, so a release never misses a system.
   collect:
     name: Collect the files
-    needs: [licences, build-binaries]
+    needs: [licences, build-binaries, packages]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -210,6 +229,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: build-*
+          path: files
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
           path: files
           merge-multiple: true
 
@@ -248,10 +273,16 @@ jobs:
           name: release-files
           path: files
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      # v0.2.0-rc.1 is marked as a pre-release, and "latest" stays where it is.
       - name: Publish
         run: |
+          case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes ""
+            gh release create "$TAG" --draft $pre --verify-tag --title "$TAG" --notes-file RELEASE-NOTES.md
           gh release upload "$TAG" files/* --clobber
           gh release edit "$TAG" --draft=false
         env:

@@ -1,5 +1,6 @@
 [package]
 name = "audio-ninja-gui"
+description = "The Audio Ninja app in a window of its own"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +9,8 @@ license.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tokio.workspace = true
+# Where the window keeps its data. Tauri has it already; MIT or Apache-2.0.
+dirs = "6"
 
 [[bin]]
 name = "audio-ninja-gui"
@@ -16,7 +19,50 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build.workspace = true
 
+[dev-dependencies]
+tempfile = "3.12"
+
 [features]
 # Serve the built UI (ui/dist) instead of the Vite dev server. `tauri build`
 # turns this on; `make run-gui` and `make release` do too.
 custom-protocol = ["tauri/custom-protocol"]
+
+# The Linux packages: scripts/build-packages.sh, docs-site "Release process".
+[package.metadata.deb]
+name = "audio-ninja-desktop"
+maintainer = "Audio Ninja Contributors"
+section = "sound"
+license-file = ["../../LICENSE", "0"]
+extended-description = """
+The same app as in a browser, in a window of its own. It controls the Audio
+Ninja service on this computer or on another one."""
+recommends = "audio-ninja"
+assets = [
+    ["target/release/audio-ninja-gui", "/usr/bin/", "755"],
+    ["../../packaging/linux/desktop/io.github.mr-u0b0dy.audioninja.desktop", "/usr/share/applications/", "644"],
+    ["icons/32x32.png", "/usr/share/icons/hicolor/32x32/apps/io.github.mr-u0b0dy.audioninja.png", "644"],
+    ["icons/128x128.png", "/usr/share/icons/hicolor/128x128/apps/io.github.mr-u0b0dy.audioninja.png", "644"],
+    ["icons/128x128@2x.png", "/usr/share/icons/hicolor/256x256/apps/io.github.mr-u0b0dy.audioninja.png", "644"],
+    ["icons/icon.png", "/usr/share/icons/hicolor/512x512/apps/io.github.mr-u0b0dy.audioninja.png", "644"],
+    ["../../NOTICE", "/usr/share/doc/audio-ninja-desktop/", "644"],
+    ["../../target/THIRD-PARTY-LICENSES.txt", "/usr/share/doc/audio-ninja-desktop/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "audio-ninja-desktop"
+vendor = "Audio Ninja Contributors"
+url = "https://mr-u0b0dy.github.io/audio-ninja/"
+assets = [
+    { source = "target/release/audio-ninja-gui", dest = "/usr/bin/", mode = "755" },
+    { source = "packaging/linux/desktop/io.github.mr-u0b0dy.audioninja.desktop", dest = "/usr/share/applications/", mode = "644" },
+    { source = "crates/gui/icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
+    { source = "crates/gui/icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
+    { source = "crates/gui/icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
+    { source = "crates/gui/icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
+    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja-desktop/", mode = "644", doc = true },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja-desktop/", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja-desktop/LICENSE", mode = "644" },
+]
+
+[package.metadata.generate-rpm.recommends]
+audio-ninja = "*"

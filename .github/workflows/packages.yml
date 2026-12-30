@@ -1,0 +1,123 @@
+name: Linux packages
+
+# Builds the .deb and .rpm packages, then installs, uses, updates and removes them on
+# fresh systems (packaging/linux/test/). Release and CI both call this. Nothing here
+# publishes: the packages can be downloaded from the run for a week.
+
+on:
+  workflow_call:
+    inputs:
+      arm:
+        description: Build and test for ARM too
+        type: boolean
+        default: false
+      quick:
+        description: Build faster, for programs that are larger and slower
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    # The oldest system the packages are for: programs built here run on newer ones, but
+    # not the other way round.
+    container: debian:12
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.arm && '["x86_64", "aarch64"]' || '["x86_64"]') }}
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.quick && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.quick && 16 || 1 }}
+    steps:
+      # rpm finds out which libraries the .rpm needs, dpkg-dev does it for the .deb.
+      - name: Install build tools and libraries
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl dpkg-dev \
+            file git jq libasound2-dev libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev pkg-config rpm unzip xz-utils
+
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ inputs.quick && 'quick' || 'full' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Packaging tools, both MIT or Apache-2.0. Nothing of them is in the packages.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about,cargo-deb@3.8.0,cargo-generate-rpm@0.21.1
+
+      - name: Build the packages
+        run: scripts/build-packages.sh
+
+      - name: The same as an older version, to update from
+        run: scripts/build-packages.sh --no-build --version 0.0.1 --out target/old-packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: target/packages/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: old-packages-${{ matrix.arch }}
+          path: target/old-packages/*
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Install on ${{ matrix.image }} (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'debian:13', 'ubuntu:24.04', 'ubuntu:26.04', 'fedora:44', 'fedora:45']
+        arch: ${{ fromJSON(inputs.arm && '["x86_64", "aarch64"]' || '["x86_64"]') }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: new
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: old-packages-${{ matrix.arch }}
+          path: old
+
+      - name: Install, use, update and remove
+        run: packaging/linux/test/run.sh "$IMAGE" old new
+        env:
+          IMAGE: ${{ matrix.image }}

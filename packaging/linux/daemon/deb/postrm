@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+  echo "Audio Ninja is removed. What people set up and uploaded stays in their home folders:"
+  echo "  ~/.config/audio-ninja and ~/.local/share/audio-ninja"
+fi
+if [ "$1" = purge ] && command -v deb-systemd-helper > /dev/null; then
+  deb-systemd-helper --user purge audio-ninja-daemon.service > /dev/null || true
+fi

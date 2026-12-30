@@ -1,5 +1,6 @@
 [package]
 name = "audio-ninja-daemon"
+description = "Music on any mix of speakers in one room"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -52,3 +53,46 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "rin
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-tungstenite = "0.30.0"
 futures-util = "0.3"
+
+# The Linux packages: scripts/build-packages.sh, docs-site "Release process".
+[package.metadata.deb]
+name = "audio-ninja"
+maintainer = "Audio Ninja Contributors"
+section = "sound"
+license-file = ["../../LICENSE", "0"]
+extended-description = """
+Audio Ninja plays music on any mix of speakers in one room. This package has
+the background service, which starts for everyone who logs in and serves the
+app at http://localhost:8080, and the audio-ninja command."""
+maintainer-scripts = "../../packaging/linux/daemon/deb"
+# Without one of these, sound goes past PipeWire or PulseAudio to the sound card.
+recommends = "pipewire-alsa | libasound2-plugins"
+suggests = "audio-ninja-desktop"
+assets = [
+    ["target/release/audio-ninja-daemon", "/usr/bin/", "755"],
+    ["target/release/audio-ninja", "/usr/bin/", "755"],
+    ["../../packaging/linux/daemon/audio-ninja-daemon.service", "/usr/lib/systemd/user/", "644"],
+    ["../../packaging/linux/daemon/user-service", "/usr/lib/audio-ninja/", "755"],
+    ["../../NOTICE", "/usr/share/doc/audio-ninja/", "644"],
+    ["../../target/THIRD-PARTY-LICENSES.txt", "/usr/share/doc/audio-ninja/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "audio-ninja"
+vendor = "Audio Ninja Contributors"
+url = "https://mr-u0b0dy.github.io/audio-ninja/"
+post_install_script = "packaging/linux/daemon/rpm/post"
+pre_uninstall_script = "packaging/linux/daemon/rpm/preun"
+post_uninstall_script = "packaging/linux/daemon/rpm/postun"
+assets = [
+    { source = "target/release/audio-ninja-daemon", dest = "/usr/bin/", mode = "755" },
+    { source = "target/release/audio-ninja", dest = "/usr/bin/", mode = "755" },
+    { source = "packaging/linux/daemon/audio-ninja-daemon.service", dest = "/usr/lib/systemd/user/", mode = "644" },
+    { source = "packaging/linux/daemon/user-service", dest = "/usr/lib/audio-ninja/", mode = "755" },
+    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja/", mode = "644", doc = true },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja/", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja/LICENSE", mode = "644" },
+]
+
+[package.metadata.generate-rpm.recommends]
+pipewire-alsa = "*"

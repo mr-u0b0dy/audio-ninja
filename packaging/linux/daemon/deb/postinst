@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure | abort-upgrade | abort-deconfigure | abort-remove)
+    # Remembers an administrator's `systemctl --global disable` across updates.
+    if deb-systemd-helper --quiet --user was-enabled audio-ninja-daemon.service; then
+      deb-systemd-helper --user enable audio-ninja-daemon.service > /dev/null || true
+    else
+      deb-systemd-helper --user update-state audio-ninja-daemon.service > /dev/null || true
+    fi
+    /usr/lib/audio-ninja/user-service refresh
+    ;;
+esac

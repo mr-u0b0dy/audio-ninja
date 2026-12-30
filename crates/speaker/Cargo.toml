@@ -1,6 +1,6 @@
 [package]
 name = "audio-ninja-speaker"
-description = "Reference network speaker for Audio Ninja: plays one channel in sync with the daemon"
+description = "Network speaker that plays in time with Audio Ninja"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -21,3 +21,39 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+
+# The Linux packages: scripts/build-packages.sh, docs-site "Release process".
+[package.metadata.deb]
+name = "audio-ninja-speaker"
+maintainer = "Audio Ninja Contributors"
+section = "sound"
+license-file = ["../../LICENSE", "0"]
+extended-description = """
+This turns a computer into a network speaker for Audio Ninja, which runs on
+another one. The service starts with the computer. It looks for Audio Ninja on
+the network and plays one speaker of its layout."""
+conf-files = ["/etc/default/audio-ninja-speaker"]
+maintainer-scripts = "../../packaging/linux/speaker/deb"
+assets = [
+    ["target/release/audio-ninja-speaker", "/usr/bin/", "755"],
+    ["../../packaging/linux/speaker/audio-ninja-speaker.service", "/usr/lib/systemd/system/", "644"],
+    ["../../packaging/linux/speaker/audio-ninja-speaker.default", "/etc/default/audio-ninja-speaker", "644"],
+    ["../../NOTICE", "/usr/share/doc/audio-ninja-speaker/", "644"],
+    ["../../target/THIRD-PARTY-LICENSES.txt", "/usr/share/doc/audio-ninja-speaker/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "audio-ninja-speaker"
+vendor = "Audio Ninja Contributors"
+url = "https://mr-u0b0dy.github.io/audio-ninja/"
+post_install_script = "packaging/linux/speaker/rpm/post"
+pre_uninstall_script = "packaging/linux/speaker/rpm/preun"
+post_uninstall_script = "packaging/linux/speaker/rpm/postun"
+assets = [
+    { source = "target/release/audio-ninja-speaker", dest = "/usr/bin/", mode = "755" },
+    { source = "packaging/linux/speaker/audio-ninja-speaker.service", dest = "/usr/lib/systemd/system/", mode = "644" },
+    { source = "packaging/linux/speaker/audio-ninja-speaker.default", dest = "/etc/default/audio-ninja-speaker", mode = "644", config = "noreplace" },
+    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja-speaker/", mode = "644", doc = true },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja-speaker/", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja-speaker/LICENSE", mode = "644" },
+]

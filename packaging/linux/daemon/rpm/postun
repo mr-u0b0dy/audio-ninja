@@ -1,0 +1,4 @@
+if [ "$1" = 0 ]; then
+  echo "Audio Ninja is removed. What people set up and uploaded stays in their home folders:"
+  echo "  ~/.config/audio-ninja and ~/.local/share/audio-ninja"
+fi

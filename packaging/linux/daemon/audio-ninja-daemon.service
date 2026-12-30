@@ -1,0 +1,23 @@
+# The daemon in the background, for everyone who logs in: it plays through the
+# sound of their own session and can read the music in their home folder.
+[Unit]
+Description=Audio Ninja
+Documentation=https://mr-u0b0dy.github.io/audio-ninja/get-started/background-service/
+# Not for root, the login screen and other accounts that aren't people.
+ConditionUser=!@system
+# The outputs the setup names have to be there when it is restored.
+After=pipewire.service wireplumber.service pipewire-pulse.service pulseaudio.service
+# Another program may have the port: try for a while, then leave it.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+# DAEMON_OPTIONS, for what the setup file can't say, in ~/.config/audio-ninja/daemon.env.
+EnvironmentFile=-%E/audio-ninja/daemon.env
+ExecStart=/usr/bin/audio-ninja-daemon $DAEMON_OPTIONS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

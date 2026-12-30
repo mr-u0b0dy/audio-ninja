@@ -7,7 +7,7 @@ name: CI
 #   (crates/daemon/openapi.yaml) changed, App End to End when the app, the daemon
 #   or the core changed, Docs Site only when docs-site/, the API description, or
 #   the app's colours or font, which it uses, changed, Licences when a dependency, vendored code or a
-#   licence rule changed.
+#   licence rule changed, Linux packages when what goes into them changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
@@ -56,6 +56,7 @@ jobs:
       ui: ${{ steps.pick.outputs.ui }}
       e2e: ${{ steps.pick.outputs.e2e }}
       licences: ${{ steps.pick.outputs.licences }}
+      packages: ${{ steps.pick.outputs.packages }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -70,20 +71,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\npackages=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true true true true ;;
+            workflow_dispatch) pick true true true true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false false false false
+                pick false false false false false false false false
               fi
-              pick true true false true true true true
+              pick true true false true true true true true
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -96,7 +97,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false true true true
+            pick true true true false true true true true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -104,10 +105,10 @@ jobs:
 
           # No crate embeds a Markdown file (include_str!). If one ever does,
           # its file has to count as code here.
-          docs='\.md$|^(docs-site|\.claude|assets)/|^(LICENSE|NOTICE)$'
-          # The desktop app isn't built in CI, and no other crate depends on
+          docs='\.md$|^(docs-site|\.claude|assets|packaging)/|^(LICENSE|NOTICE)$'
+          # Only Linux packages builds the desktop app, and no other crate depends on
           # it, so the tests have nothing to say about it. Lint formats it.
-          # The daemon serves ui/dist, which only the nightly jobs build.
+          # The daemon serves ui/dist, which only the nightly jobs and Linux packages build.
           gui='^crates/gui/'
           # The app's UI is a Node project with its own job; Rust lint has
           # nothing to say about it.
@@ -119,20 +120,21 @@ jobs:
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')
+          packages=$(any '^packaging/|^scripts/build-packages|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/(ci|packages)\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ] || [ "$packages" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false ui=false e2e=false licences=false
+              lint=false test=false ui=false e2e=false licences=false packages=false
             fi
           fi
-          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences"
+          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences" "$packages"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -385,6 +387,15 @@ jobs:
           npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
           scripts/third-party-licenses.sh
 
+  # The .deb and .rpm packages, installed and used on fresh systems (roadmap F1).
+  packages:
+    name: Linux packages
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    uses: ./.github/workflows/packages.yml
+    with:
+      quick: ${{ github.event_name == 'pull_request' }}
+
   # Builds the site (docs-site/README.md) and checks it: links, Markdown, and the
   # pages in a browser. A push to main publishes what this job built.
   docs-site:
@@ -457,7 +468,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, ui, e2e, licences, docs-site]
+    needs: [changes, lint, test, ui, e2e, licences, packages, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -475,6 +486,7 @@ jobs:
               and (.ui.result == "success" or ($c.outputs.ui == "false" and .ui.result == "skipped"))
               and (.e2e.result == "success" or ($c.outputs.e2e == "false" and .e2e.result == "skipped"))
               and (.licences.result == "success" or ($c.outputs.licences == "false" and .licences.result == "skipped"))
+              and (.packages.result == "success" or ($c.outputs.packages == "false" and .packages.result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 

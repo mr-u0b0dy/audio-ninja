@@ -1,0 +1,8 @@
+# Options for the Audio Ninja speaker service. `audio-ninja-speaker --help` lists them.
+# After a change: sudo systemctl restart audio-ninja-speaker
+#
+# For example, a fixed id, a name, and a sound card from `sudo audio-ninja-speaker --list-outputs`:
+#SPEAKER_OPTIONS='--status-every 0 --id living-left --name "Living room left" --output cpal:hw:CARD=DAC,DEV=0'
+
+# Without the line about its status that it would log every 10 seconds.
+SPEAKER_OPTIONS='--status-every 0'
