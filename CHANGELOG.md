@@ -7,13 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- MP3, Ogg Vorbis and Opus files play without the short silence that encoders add at the start and the end
-- Secure connections, to internet radio for example, no longer use the system's OpenSSL, but still trust the certificates
-  that your system trusts
-- Building from source needs Rust 1.97 or newer
-
 ## [0.2.0-rc.1] - 2026-12-30
 
 Open-source software that plays music on the speakers you have as one surround system. This is its first release, and a
@@ -466,6 +459,10 @@ Everything that changed is in the
 - **Daemon**: Per-speaker sync status classification (locked/drift/unlocked)
 
 ### Changed
+- **MP3, Ogg Vorbis and Opus files play without the short silence** that encoders add at the start and the end.
+- **Secure connections, to internet radio for example, no longer use the system's OpenSSL.** They still trust the
+  certificates that your system trusts.
+- **Building from source needs Rust 1.97** or newer.
 - **The app's ID is `io.github.mr-u0b0dy.audioninja`** instead of `com.audio-ninja.app`. The desktop window takes its
   settings along the first time it starts.
 - **The daemon's systemd service belongs to a person** instead of the whole system, and moved from `crates/daemon/` to
