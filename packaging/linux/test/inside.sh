@@ -188,7 +188,7 @@ grep -qi '"audio-ninja-gui"' /tmp/window || fail "the window's class isn't what 
 [ -e "$data/$id/from-the-old-id" ] || fail "the data of the old app ID was left behind"
 
 step "Remove"
-remove "${all[@]}" | tee /tmp/removed
+remove "${all[@]}" 2>&1 | tee /tmp/removed
 grep -q 'stays in their home folders' /tmp/removed || fail "removing doesn't say what stays"
 sleep 1
 if pgrep -f /usr/bin/audio-ninja; then fail "something still runs"; fi
