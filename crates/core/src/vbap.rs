@@ -5,8 +5,13 @@
 //! The method is Ville Pulkki's ("Virtual Sound Source Positioning Using Vector
 //! Base Amplitude Panning", J. Audio Eng. Soc. 45(6), 1997): the gains of a
 //! speaker triplet are the source direction times the inverse of the matrix of
-//! the speakers' directions. Every triplet is tried, so there is
-//! no triangulation.
+//! the speakers' directions. The triplets are the triangles of the Delaunay
+//! triangulation on the sphere, found by trying them all: those with no other
+//! speaker in the circle around them. Where four or more speakers are on one
+//! such circle, all the ways to divide it count, in equal parts.
+//!
+//! A direction outside all triangles (in stereo that is every one) plays from
+//! the nearest point between two speakers, or from the nearest speaker.
 
 /// 3D position in Cartesian coordinates
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +92,9 @@ impl Speaker3D {
     }
 }
 
+/// What rounding may add up to in the comparisons here.
+const EPSILON: f32 = 1e-4;
+
 /// Speaker triplet (triangle) for 3D VBAP
 #[derive(Clone, Debug)]
 pub struct SpeakerTriplet {
@@ -154,8 +162,10 @@ impl SpeakerTriplet {
             + self.inverse_matrix[2][1] * src_norm.y
             + self.inverse_matrix[2][2] * src_norm.z;
 
-        // Check if all gains are non-negative (source is inside the triplet)
-        if g1 >= 0.0 && g2 >= 0.0 && g3 >= 0.0 {
+        // Check if all gains are non-negative (source is inside the triplet,
+        // or on its edge but for rounding)
+        if g1 >= -EPSILON && g2 >= -EPSILON && g3 >= -EPSILON {
+            let (g1, g2, g3) = (g1.max(0.0), g2.max(0.0), g3.max(0.0));
             // Normalize gains for energy preservation
             let sum = g1 * g1 + g2 * g2 + g3 * g3;
             if sum > 0.0 {
@@ -186,21 +196,14 @@ impl Vbap3D {
         renderer
     }
 
-    /// Find all valid speaker triplets (Delaunay triangulation approximation)
+    /// Find the triangles between neighbouring speakers.
     fn find_triplets(&mut self) {
         let n = self.speakers.len();
-
-        if n < 3 {
-            return;
-        }
-
-        // Brute force: try all combinations of 3 speakers
         for i in 0..n {
             for j in (i + 1)..n {
                 for k in (j + 1)..n {
                     if let Some(triplet) = SpeakerTriplet::new(i, j, k, &self.speakers) {
-                        // Check if triplet forms a valid triangle (not too flat)
-                        if self.is_valid_triplet(&triplet) {
+                        if self.is_empty_circle(&triplet) {
                             self.triplets.push(triplet);
                         }
                     }
@@ -209,37 +212,79 @@ impl Vbap3D {
         }
     }
 
-    /// Check if a triplet is valid (forms a reasonable triangle)
-    fn is_valid_triplet(&self, triplet: &SpeakerTriplet) -> bool {
-        let [i, j, k] = triplet.speakers;
-        let p1 = &self.speakers[i].position;
-        let p2 = &self.speakers[j].position;
-        let p3 = &self.speakers[k].position;
-
-        // Compute normal vector of the triangle
-        let v1 = p2.sub(p1);
-        let v2 = p3.sub(p1);
-        let normal = v1.cross(&v2);
-
-        // Triangle should have sufficient area
-        normal.length() > 0.1
+    /// Whether no other speaker is in the circle through these three: beyond
+    /// their plane, seen from the listener.
+    fn is_empty_circle(&self, triplet: &SpeakerTriplet) -> bool {
+        let [p1, p2, p3] = triplet.speakers.map(|i| &self.speakers[i].position);
+        let normal = p2.sub(p1).cross(&p3.sub(p1)).normalize();
+        let distance = normal.dot(p1);
+        self.speakers
+            .iter()
+            .all(|s| (normal.dot(&s.position) - distance) * distance.signum() < EPSILON)
     }
 
-    /// Render a sound source to speaker gains
+    /// Render a sound source to speaker gains. The squares of the gains add
+    /// up to 1.
     pub fn render(&self, source: &Vec3) -> Vec<f32> {
         let mut gains = vec![0.0; self.speakers.len()];
-
-        // Find the triplet that contains the source
         for triplet in &self.triplets {
             if let Some(trip_gains) = triplet.calculate_gains(source) {
-                for (i, &speaker_idx) in triplet.speakers.iter().enumerate() {
-                    gains[speaker_idx] = trip_gains[i];
+                for (&speaker, gain) in triplet.speakers.iter().zip(trip_gains) {
+                    gains[speaker] += gain;
                 }
-                break;
             }
         }
-
+        if gains.iter().all(|g| *g == 0.0) {
+            self.render_outside(&source.normalize(), &mut gains);
+        }
+        let power: f32 = gains.iter().map(|g| g * g).sum();
+        if power > 0.0 {
+            gains.iter_mut().for_each(|g| *g /= power.sqrt());
+        }
         gains
+    }
+
+    /// A source outside all triangles moves to the nearest speaker, or to the
+    /// nearest point between two of them. Equally near ones share it; of arcs
+    /// over the same point, the shortest plays.
+    fn render_outside(&self, source: &Vec3, gains: &mut [f32]) {
+        // How near (the cosine of the angle), how short (likewise), and who.
+        let mut best = (f32::MIN, f32::MIN);
+        let mut offer = |near: f32, short: f32, play: &[(usize, f32)]| {
+            let nearer = near > best.0 + EPSILON;
+            let as_near = near > best.0 - EPSILON;
+            if nearer || (as_near && short > best.1 + EPSILON) {
+                best = (near, short);
+                gains.fill(0.0);
+            } else if !as_near || short < best.1 - EPSILON {
+                return;
+            }
+            for &(speaker, gain) in play {
+                gains[speaker] += gain;
+            }
+        };
+        for (i, a) in self.speakers.iter().enumerate() {
+            let a = a.position.normalize();
+            offer(source.dot(&a), 1.0, &[(i, 1.0)]);
+            for (j, b) in self.speakers.iter().enumerate().skip(i + 1) {
+                let b = b.position.normalize();
+                let between = a.dot(&b);
+                let area = 1.0 - between * between;
+                if area < EPSILON {
+                    continue; // The same direction, or opposite ones.
+                }
+                // The part of the source in the plane of the two, in shares
+                // of each. Its length is the cosine of the angle to it.
+                let (to_a, to_b) = (source.dot(&a), source.dot(&b));
+                let ga = (to_a - between * to_b) / area;
+                let gb = (to_b - between * to_a) / area;
+                if ga > 0.0 && gb > 0.0 {
+                    let length = (ga * to_a + gb * to_b).max(0.0).sqrt();
+                    let norm = ga.hypot(gb);
+                    offer(length, between, &[(i, ga / norm), (j, gb / norm)]);
+                }
+            }
+        }
     }
 
     pub fn speaker_count(&self) -> usize {
