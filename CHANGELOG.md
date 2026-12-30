@@ -40,6 +40,7 @@ test version.
 |---|---|
 | Debian 12, Ubuntu 24.04, or newer | `audio-ninja_0.2.0-rc.1-1_amd64.deb`, or `_arm64.deb` for ARM |
 | Fedora 44 or newer | `audio-ninja-0.2.0-rc.1-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
+| Arch Linux | `audio-ninja-0.2.0rc.1-1-x86_64.pkg.tar.zst` |
 | Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
 | Mac with Apple silicon | `audio-ninja-macos-aarch64.tar.gz` |
 | Mac with Intel | `audio-ninja-macos-x86_64.tar.gz` |
@@ -49,11 +50,13 @@ test version.
 
 - **Debian and Ubuntu:** `sudo apt install ./audio-ninja_0.2.0-rc.1-1_amd64.deb`
 - **Fedora:** `sudo dnf install ./audio-ninja-0.2.0-rc.1-1.x86_64.rpm`
+- **Arch:** `sudo pacman -U ./audio-ninja-0.2.0rc.1-1-x86_64.pkg.tar.zst`, then
+  `systemctl --user enable --now audio-ninja-daemon`
 - **The others:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
 
-Then open `http://localhost:8080` in a browser on the same computer. With a `.deb` or `.rpm`, it already runs in the
-background and starts at each login. The [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/)
-goes on from there.
+Then open `http://localhost:8080` in a browser on the same computer. With a Linux package, it
+already runs in the background and starts at each login. The
+[quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
 
 For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
 `audio-ninja-speaker` turns another computer into a speaker. There are no automatic updates.
@@ -82,6 +85,9 @@ Everything that changed is in the
   with the computer. Removing a package leaves people's setup and music alone and says where they are. Each package is
   installed, used, updated and removed on six fresh Debian, Ubuntu and Fedora systems in CI, with a virtual sound card.
   A release takes its text from this file.
+- **Packages for Arch Linux** (roadmap F2): `scripts/build-arch-packages.sh` makes them from the `.deb` packages, with the
+  same programs and services. As usual on Arch, people turn the services on themselves. CI installs, uses, updates and
+  removes them on a fresh Arch system.
 - **Programs for systems without a package**: one file for each of Linux, macOS and Windows, with the three programs under
   their own names. The ones for Linux are built on Debian 12, so they also run on systems older than the newest Ubuntu.
 - **A guide for playing Spotify (roadmap D5)**: on Linux, Spotify's own player for computers, Soloist, plays into an output

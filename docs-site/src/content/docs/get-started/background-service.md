@@ -6,8 +6,8 @@ With a Linux package, the daemon is a service: it starts when you log in, plays 
 and can read the music in your home folder.
 
 :::caution[Status: tested in simulation only]
-Installed, used, updated and removed on fresh Debian 12 and 13, Ubuntu 24.04 and 26.04, and Fedora 44 and 45, with a
-virtual sound card. Nobody has tried it with real speakers yet.
+Installed, used, updated and removed on fresh Debian 12 and 13, Ubuntu 24.04 and 26.04, Fedora 44 and 45, and Arch
+Linux, with a virtual sound card. Nobody has tried it with real speakers yet.
 :::
 
 ## What you need
@@ -19,8 +19,14 @@ virtual sound card. Nobody has tried it with real speakers yet.
 
 ## Start it
 
-Install the package. The service starts at once for everyone who is logged in, and at each login from then on. Open
-`http://localhost:8080` and go on with the [quick start](quick-start.md#2-open-the-app).
+Install the package. The service starts at once for everyone who is logged in, and at each login from then on. On Arch
+you turn it on yourself, once:
+
+```bash
+systemctl --user enable --now audio-ninja-daemon
+```
+
+Open `http://localhost:8080` and go on with the [quick start](quick-start.md#2-open-the-app).
 
 These commands are for your own service, without `sudo`:
 
@@ -79,6 +85,7 @@ An update keeps both.
 ```bash
 sudo apt remove audio-ninja     # Debian and Ubuntu
 sudo dnf remove audio-ninja     # Fedora
+sudo pacman -R audio-ninja      # Arch
 ```
 
 This stops the service. It deletes nothing of yours, and `apt purge` doesn't either. If you want that gone too, delete:

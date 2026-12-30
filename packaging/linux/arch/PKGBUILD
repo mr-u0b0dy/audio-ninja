@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Maintainer: Audio Ninja Contributors
+#
+# Makes the Arch packages from the .deb packages, which have the same programs and
+# services in them. scripts/build-arch-packages.sh puts those here and sets the version.
+
+pkgbase=audio-ninja
+pkgname=(audio-ninja audio-ninja-desktop audio-ninja-speaker)
+pkgver=@VERSION@
+pkgrel=1
+arch=(x86_64)
+url=https://mr-u0b0dy.github.io/audio-ninja/
+license=(Apache-2.0)
+source=("${pkgname[@]/%/.deb}")
+noextract=("${source[@]}")
+sha256sums=(SKIP SKIP SKIP)
+# The programs are stripped already.
+options=(!strip !debug)
+
+# Arch keeps licences in a folder of their own.
+_unpack() {
+  bsdtar -xOf "$srcdir/$pkgname.deb" 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  install -d "$pkgdir/usr/share/licenses"
+  mv "$pkgdir/usr/share/doc/$pkgname" "$pkgdir/usr/share/licenses/"
+  mv "$pkgdir/usr/share/licenses/$pkgname/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  rmdir "$pkgdir/usr/share/doc"
+  chown -R root:root "$pkgdir"
+}
+
+package_audio-ninja() {
+  pkgdesc='Plays music on any mix of speakers in one room: the background service, the app in a browser and the command line'
+  depends=(alsa-lib gcc-libs glibc openssl)
+  optdepends=('pipewire-alsa: sound through PipeWire'
+    'pulseaudio-alsa: sound through PulseAudio'
+    'audio-ninja-desktop: the app in a window of its own')
+  install=audio-ninja.install
+  _unpack
+}
+
+package_audio-ninja-desktop() {
+  pkgdesc='The Audio Ninja app in a window of its own'
+  depends=(cairo dbus gdk-pixbuf2 glib2 glibc gtk3 hicolor-icon-theme gcc-libs libsoup3 webkit2gtk-4.1)
+  optdepends=('audio-ninja: to play on this computer')
+  _unpack
+}
+
+package_audio-ninja-speaker() {
+  pkgdesc='Network speaker that plays in time with Audio Ninja'
+  depends=(alsa-lib glibc gcc-libs)
+  backup=(etc/default/audio-ninja-speaker)
+  install=audio-ninja-speaker.install
+  _unpack
+}

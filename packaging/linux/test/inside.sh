@@ -36,6 +36,13 @@ if command -v dnf > /dev/null; then
   purge() { remove "$@"; }
   packages() { ls /packages/"$1"/"$2"-[0-9]*.rpm; }
   version() { rpm -q --qf '%{VERSION}' "$1"; }
+elif command -v pacman > /dev/null; then
+  licences=/usr/share/licenses
+  install() { pacman -U --noconfirm "$@"; }
+  remove() { pacman -R --noconfirm "$@"; }
+  purge() { pacman -Rn --noconfirm "$@"; }
+  packages() { ls /packages/"$1"/"$2"-[0-9]*.pkg.tar.zst; }
+  version() { pacman -Q "$1" | cut -d ' ' -f 2; }
 else
   licences=/usr/share/doc
   install() { DEBIAN_FRONTEND=noninteractive apt-get install -yq --allow-downgrades "$@"; }
@@ -49,6 +56,18 @@ install_all() {
   local files=()
   for p in "${all[@]}"; do files+=("$(packages "$1" "$p")"); done
   install "${files[@]}" > /tmp/install.log 2>&1 || { tail -n 30 /tmp/install.log; fail "installing the $1 version"; }
+}
+
+# Arch leaves it to people to turn services on.
+first_install() {
+  install_all "$1"
+  if command -v pacman > /dev/null; then
+    grep -q 'enable --now audio-ninja-daemon' /tmp/install.log || fail "installing doesn't say how to start it"
+    if api /api/v1/status 2> /dev/null; then fail "installing started the service"; fi
+    systemctl --quiet --global enable audio-ninja-daemon
+    as_listener systemctl --user start audio-ninja-daemon
+    systemctl --quiet enable --now audio-ninja-speaker
+  fi
 }
 
 step "One person is logged in, with a virtual sound card"
@@ -68,7 +87,7 @@ wait_for "the virtual sound card" sh -c "$(declare -f as_listener); as_listener 
 wait_for "the virtual sound card as the default" as_listener pactl set-default-sink virtual
 
 step "Install the old version"
-install_all old
+first_install old
 old_version=$(version audio-ninja)
 wait_for "the service doesn't answer after installing" api /api/v1/status
 api / | grep -q '<title>Audio Ninja' || fail "the service has no app in it"
@@ -199,11 +218,11 @@ done
 cmp /tmp/before.toml /home/listener/.config/audio-ninja/daemon.toml || fail "removing touched the setup"
 
 step "Install again, then purge"
-install_all new
+first_install new
 wait_for "the service after installing again" api /api/v1/status
 purge "${all[@]}"
 left=$(find /etc /var/lib -name '*audio-ninja*' -not -path '/var/lib/systemd/coredump/*' \
-  -not -name '*.rpmsave' -not -path '/var/lib/private*')
+  -not -name '*.rpmsave' -not -name '*.pacsave' -not -path '/var/lib/private*')
 [ -z "$left" ] || fail "left behind: $left"
 [ -s /home/listener/.config/audio-ninja/daemon.toml ] || fail "purging deleted a person's setup"
 
