@@ -4,7 +4,7 @@
 
 use audio_ninja::measure::{add_click, analyze, detect_clicks, ClickTrack, MeasureError};
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 
 /// A mono "recording" of `track` where channel `c` arrives `delays_ms[c]`
 /// late with gain `gains[c]`, starting `start_s` into the track, with white

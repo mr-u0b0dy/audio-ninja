@@ -2041,14 +2041,14 @@ where
 
 /// A usable address for an announced player: not loopback or unspecified
 /// (also as IPv4-mapped IPv6), with a valid absolute path.
-fn advertised_target(info: &mdns_sd::ServiceInfo, path: &str) -> Option<SocketAddr> {
+fn advertised_target(info: &mdns_sd::ResolvedService, path: &str) -> Option<SocketAddr> {
     if !valid_path(path) {
         return None;
     }
     let mut addrs: Vec<IpAddr> = info
         .get_addresses()
         .iter()
-        .copied()
+        .map(mdns_sd::ScopedIp::to_ip_addr)
         .filter(|ip| usable_ip(*ip))
         .collect();
     addrs.sort_by_key(|a| !a.is_ipv4());

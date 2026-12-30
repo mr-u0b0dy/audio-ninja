@@ -19,13 +19,12 @@ use audio_ninja::sink::http_stream::{
 use audio_ninja::sink::{
     list_sinks, open_sink, open_sink_with_channels, probe_sink, SinkKind, SpeakerSink,
 };
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 const RATE: u32 = 48_000;
 
@@ -79,25 +78,27 @@ fn decode(bytes: Vec<u8>, ext: &str) -> (u32, usize, Vec<f32>) {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();
     hint.with_extension(ext);
-    let probed = symphonia::default::get_probe()
-        .format(
+    let mut format = symphonia::default::get_probe()
+        .probe(
             &hint,
             mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
+            FormatOptions::default(),
+            MetadataOptions::default(),
         )
         .expect("probe");
-    let mut format = probed.format;
-    let track = format.default_track().expect("track").clone();
-    let rate = track.codec_params.sample_rate.expect("rate");
-    let channels = track.codec_params.channels.expect("channels").count();
+    let track = format.default_track(TrackType::Audio).expect("track");
+    let params = track.codec_params.as_ref().unwrap().audio().unwrap();
+    let rate = params.sample_rate.expect("rate");
+    let channels = params.channels.as_ref().expect("channels").count();
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions { verify: true })
+        .make_audio_decoder(params, &AudioDecoderOptions::default().verify(true))
         .expect("decoder");
     let mut out = Vec::new();
+    let mut samples = Vec::<f32>::new();
     loop {
         let packet = match format.next_packet() {
-            Ok(p) => p,
+            Ok(Some(p)) => p,
+            Ok(None) => break,
             // A stream cut off mid-way ends in an incomplete packet.
             Err(Error::IoError(_)) => break,
             Err(e) => panic!("packet: {e}"),
@@ -105,9 +106,8 @@ fn decode(bytes: Vec<u8>, ext: &str) -> (u32, usize, Vec<f32>) {
         let Ok(decoded) = decoder.decode(&packet) else {
             break;
         };
-        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-        buf.copy_interleaved_ref(decoded);
-        out.extend_from_slice(buf.samples());
+        decoded.copy_to_vec_interleaved(&mut samples);
+        out.extend_from_slice(&samples);
     }
     (rate, channels, out)
 }

@@ -12,7 +12,7 @@
 //! whatever the code is.
 
 use curve25519_dalek::montgomery::MontgomeryPoint;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha512};
 
 const DSI: &[u8] = b"CPace255";

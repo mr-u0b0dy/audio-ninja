@@ -7,7 +7,7 @@
 
 use std::sync::OnceLock;
 
-use symphonia::core::codecs::CodecRegistry;
+use symphonia::core::codecs::registry::CodecRegistry;
 
 /// The shared codec registry.
 pub fn registry() -> &'static CodecRegistry {
@@ -15,7 +15,7 @@ pub fn registry() -> &'static CodecRegistry {
     REGISTRY.get_or_init(|| {
         let mut r = CodecRegistry::new();
         symphonia::default::register_enabled_codecs(&mut r);
-        r.register_all::<crate::opus::OpusDecoder>();
+        r.register_audio_decoder::<crate::opus::OpusDecoder>();
         r
     })
 }

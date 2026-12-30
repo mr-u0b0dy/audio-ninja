@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
 
-#[cfg(feature = "audio-backends")]
-use crate::device_names::unique;
 use crate::system_audio;
+#[cfg(feature = "audio-backends")]
+use crate::{cpal_devices, device_names::unique};
 
 /// Input device errors
 #[derive(Debug, Error)]
@@ -296,16 +296,11 @@ impl Default for InputManager {
 /// The input devices, by the names they are listed and found under.
 #[cfg(feature = "audio-backends")]
 fn cpal_inputs(host: &cpal::Host) -> Result<Vec<(String, cpal::Device)>, InputError> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-
-    let devices = host
-        .input_devices()
+    let devices = cpal_devices::inputs(host)
         .map_err(|e| InputError::BackendError(format!("Failed to enumerate devices: {}", e)))?;
     let mut named: Vec<(String, cpal::Device)> = Vec::new();
-    for (idx, device) in devices.enumerate() {
-        let name = device
-            .name()
-            .unwrap_or_else(|_| format!("Input Device {}", idx));
+    for (idx, device) in devices.into_iter().enumerate() {
+        let name = cpal_devices::name(&device).unwrap_or_else(|| format!("Input Device {}", idx));
         let name = unique(&name, |name| named.iter().any(|(known, _)| known == name));
         named.push((name, device));
     }
@@ -334,7 +329,7 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
     for (idx, (name, device)) in cpal_inputs(&host)?.into_iter().enumerate() {
         let config = device.default_input_config().ok();
         let (mut channels, sample_rate) = config
-            .map(|c| (c.channels() as u32, c.sample_rate().0))
+            .map(|c| (c.channels() as u32, c.sample_rate()))
             .unwrap_or((2, 48000));
 
         let device_type = if name.to_lowercase().contains("mic") {
@@ -352,8 +347,8 @@ fn cpal_enumerate_input_devices() -> Result<Vec<InputDevice>, InputError> {
             for cfg in configs {
                 channels = channels.max(cfg.channels().into());
                 for rate in &[44100u32, 48000, 96000, 192000] {
-                    if *rate >= cfg.min_sample_rate().0
-                        && *rate <= cfg.max_sample_rate().0
+                    if *rate >= cfg.min_sample_rate()
+                        && *rate <= cfg.max_sample_rate()
                         && !supported_rates.contains(rate)
                     {
                         supported_rates.push(*rate);
@@ -478,7 +473,7 @@ impl CpalCaptureStream {
 impl CaptureStream for CpalCaptureStream {
     fn start(&mut self) -> Result<(), InputError> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        use cpal::{SampleRate, StreamConfig};
+        use cpal::StreamConfig;
 
         if self.running.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(()); // already running
@@ -491,7 +486,7 @@ impl CaptureStream for CpalCaptureStream {
 
         let config = StreamConfig {
             channels: self.channels as u16,
-            sample_rate: SampleRate(self.sample_rate),
+            sample_rate: self.sample_rate,
             buffer_size: cpal::BufferSize::Default,
         };
 
@@ -500,7 +495,7 @@ impl CaptureStream for CpalCaptureStream {
 
         let stream = device
             .build_input_stream(
-                &config,
+                config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                     if running.load(std::sync::atomic::Ordering::Relaxed) {
                         if let Ok(mut buf) = buffer.lock() {
@@ -628,8 +623,8 @@ pub fn open_live_input(
 /// The output that [`open_loopback`] captures: the default one.
 #[cfg(all(target_os = "windows", feature = "audio-backends"))]
 pub(crate) fn loopback_output() -> Option<String> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-    cpal::default_host().default_output_device()?.name().ok()
+    use cpal::traits::HostTrait;
+    cpal_devices::name(&cpal::default_host().default_output_device()?)
 }
 
 /// Capture what the default output plays. WASAPI does that when an output
@@ -645,16 +640,15 @@ pub(crate) fn open_loopback(
 /// The names of the input devices.
 #[cfg(all(target_os = "macos", feature = "audio-backends"))]
 pub(crate) fn input_names() -> Vec<String> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-    cpal::default_host()
-        .input_devices()
-        .map(|devices| devices.filter_map(|d| d.name().ok()).collect())
+    cpal_devices::inputs(&cpal::default_host())
+        .map(|devices| devices.iter().filter_map(cpal_devices::name).collect())
         .unwrap_or_default()
 }
 
 #[cfg(feature = "audio-backends")]
 mod cpal_recorder {
     use super::{InputError, Recorder, SendSyncStream, MAX_RECORDING_SECONDS};
+    use crate::cpal_devices;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{SampleFormat, SizedSample, StreamConfig};
     use std::sync::{Arc, Mutex};
@@ -699,7 +693,7 @@ mod cpal_recorder {
             let device = host
                 .default_input_device()
                 .ok_or_else(|| InputError::DeviceNotFound("no default input device".into()))?;
-            let name = device.name().unwrap_or_else(|_| "input device".into());
+            let name = cpal_devices::name(&device).unwrap_or_else(|| "input device".into());
             return Ok((name, device));
         };
         let devices = super::cpal_inputs(host)?;
@@ -723,7 +717,7 @@ mod cpal_recorder {
         let mut ranges: Vec<_> = device
             .supported_input_configs()
             .map_err(|e| InputError::BackendError(format!("{name}: {e}")))?
-            .filter(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
+            .filter(|c| c.min_sample_rate() <= rate && rate <= c.max_sample_rate())
             .filter(|c| {
                 matches!(
                     c.sample_format(),
@@ -736,14 +730,17 @@ mod cpal_recorder {
             InputError::InvalidFormat(format!("{name} cannot record at {rate} Hz"))
         })?;
         let format = range.sample_format();
-        let config: StreamConfig = range.with_sample_rate(cpal::SampleRate(rate)).config();
+        let config = StreamConfig {
+            buffer_size: cpal_devices::buffer_size(&range, rate, PERIOD_MS),
+            ..range.with_sample_rate(rate).config()
+        };
 
         let samples = Arc::new(Mutex::new(Vec::with_capacity(rate as usize * 30)));
         let error = Arc::new(Mutex::new(None));
         let stream = match format {
-            SampleFormat::F32 => build::<f32>(&device, &config, &samples, &error),
-            SampleFormat::I16 => build::<i16>(&device, &config, &samples, &error),
-            _ => build::<u16>(&device, &config, &samples, &error),
+            SampleFormat::F32 => build::<f32>(&device, config, &samples, &error),
+            SampleFormat::I16 => build::<i16>(&device, config, &samples, &error),
+            _ => build::<u16>(&device, config, &samples, &error),
         }?;
         stream
             .play()
@@ -755,6 +752,9 @@ mod cpal_recorder {
             error,
         }))
     }
+
+    /// How much audio a device hands over at a time, where that can be chosen.
+    const PERIOD_MS: u32 = 25;
 
     /// Most channels a live input captures.
     const MAX_LIVE_CHANNELS: u16 = 8;
@@ -773,10 +773,8 @@ mod cpal_recorder {
         let mut input = play_live(&device, &name, configs, rate, target_ms)?;
         // What is played to a virtual device comes back in here.
         #[cfg(target_os = "macos")]
-        if let Some(output) = device
-            .name()
-            .ok()
-            .filter(|n| crate::system_audio::is_virtual_device(n))
+        if let Some(output) =
+            cpal_devices::name(&device).filter(|n| crate::system_audio::is_virtual_device(n))
         {
             input.set_captures(output);
         }
@@ -791,7 +789,7 @@ mod cpal_recorder {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or_else(|| InputError::DeviceNotFound("no sound output to capture".into()))?;
-        let name = device.name().unwrap_or_else(|_| "default output".into());
+        let name = cpal_devices::name(&device).unwrap_or_else(|| "default output".into());
         // An output has no input formats: it is captured in one it plays.
         let configs = device
             .supported_output_configs()
@@ -810,7 +808,7 @@ mod cpal_recorder {
         target_ms: u32,
     ) -> Result<crate::live::LiveInput, InputError> {
         let mut ranges: Vec<_> = configs
-            .filter(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
+            .filter(|c| c.min_sample_rate() <= rate && rate <= c.max_sample_rate())
             .filter(|c| c.channels() <= MAX_LIVE_CHANNELS)
             .filter(|c| {
                 matches!(
@@ -830,13 +828,16 @@ mod cpal_recorder {
             InputError::InvalidFormat(format!("{name} cannot record at {rate} Hz"))
         })?;
         let format = range.sample_format();
-        let config: StreamConfig = range.with_sample_rate(cpal::SampleRate(rate)).config();
+        let config = StreamConfig {
+            buffer_size: cpal_devices::buffer_size(&range, rate, PERIOD_MS),
+            ..range.with_sample_rate(rate).config()
+        };
         let channels = config.channels as usize;
         let (writer, mut input) = crate::live::channel(name, rate, channels, target_ms);
         let stream = match format {
-            SampleFormat::F32 => build_live::<f32>(device, &config, writer),
-            SampleFormat::I16 => build_live::<i16>(device, &config, writer),
-            _ => build_live::<u16>(device, &config, writer),
+            SampleFormat::F32 => build_live::<f32>(device, config, writer),
+            SampleFormat::I16 => build_live::<i16>(device, config, writer),
+            _ => build_live::<u16>(device, config, writer),
         }?;
         stream
             .play()
@@ -847,7 +848,7 @@ mod cpal_recorder {
 
     fn build_live<T>(
         device: &cpal::Device,
-        config: &StreamConfig,
+        config: StreamConfig,
         writer: crate::live::LiveWriter,
     ) -> Result<cpal::Stream, InputError>
     where
@@ -867,6 +868,9 @@ mod cpal_recorder {
                     }
                 },
                 move |e| {
+                    if !cpal_devices::is_fault(&e) {
+                        return;
+                    }
                     if let Ok(w) = errors.lock() {
                         w.fail(e.to_string());
                     }
@@ -878,7 +882,7 @@ mod cpal_recorder {
 
     fn build<T>(
         device: &cpal::Device,
-        config: &StreamConfig,
+        config: StreamConfig,
         samples: &Arc<Mutex<Vec<f32>>>,
         error: &Arc<Mutex<Option<String>>>,
     ) -> Result<cpal::Stream, InputError>
@@ -887,7 +891,7 @@ mod cpal_recorder {
         f32: cpal::FromSample<T>,
     {
         let channels = config.channels as usize;
-        let limit = (config.sample_rate.0 * MAX_RECORDING_SECONDS) as usize;
+        let limit = (config.sample_rate * MAX_RECORDING_SECONDS) as usize;
         let samples = samples.clone();
         let error = error.clone();
         device
@@ -904,6 +908,9 @@ mod cpal_recorder {
                     }
                 },
                 move |e| {
+                    if !cpal_devices::is_fault(&e) {
+                        return;
+                    }
                     if let Ok(mut slot) = error.lock() {
                         slot.get_or_insert_with(|| e.to_string());
                     }

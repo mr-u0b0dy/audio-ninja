@@ -7,44 +7,44 @@
 use std::io::Cursor;
 
 use audio_ninja::flac::{FlacEncoder, MIN_BLOCK};
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 /// Decode a whole FLAC stream to interleaved i32 (at the stream's depth).
 fn decode(bytes: Vec<u8>, bits: u32) -> Vec<i32> {
     let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();
     hint.with_extension("flac");
-    let probed = symphonia::default::get_probe()
-        .format(
+    let mut format = symphonia::default::get_probe()
+        .probe(
             &hint,
             mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
+            FormatOptions::default(),
+            MetadataOptions::default(),
         )
         .expect("probe");
-    let mut format = probed.format;
-    let track = format.default_track().expect("track").clone();
+    let track = format.default_track(TrackType::Audio).expect("track");
+    let params = track.codec_params.as_ref().unwrap().audio().unwrap();
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions { verify: true })
+        .make_audio_decoder(params, &AudioDecoderOptions::default().verify(true))
         .expect("decoder");
     let mut out = Vec::new();
+    let mut samples = Vec::<i32>::new();
     loop {
         let packet = match format.next_packet() {
-            Ok(p) => p,
+            Ok(Some(p)) => p,
+            Ok(None) => break,
             Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
             Err(e) => panic!("packet: {e}"),
         };
         let decoded = decoder.decode(&packet).expect("decode");
-        let mut buf = SampleBuffer::<i32>::new(decoded.capacity() as u64, *decoded.spec());
-        buf.copy_interleaved_ref(decoded);
+        decoded.copy_to_vec_interleaved(&mut samples);
         // symphonia scales to the full i32 range.
-        out.extend(buf.samples().iter().map(|&s| s >> (32 - bits)));
+        out.extend(samples.iter().map(|&s| s >> (32 - bits)));
     }
     out
 }

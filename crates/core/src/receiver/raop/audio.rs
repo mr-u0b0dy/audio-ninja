@@ -4,9 +4,10 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{CodecParameters, Decoder, DecoderOptions, CODEC_TYPE_ALAC};
-use symphonia::core::formats::Packet;
+use symphonia::core::codecs::audio::well_known::CODEC_ID_ALAC;
+use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
+use symphonia::core::packet::PacketRef;
+use symphonia::core::units::{Duration, Timestamp};
 
 /// Frames in a packet when the sender does not say (as PCM).
 const DEFAULT_FRAMES: u32 = 352;
@@ -132,8 +133,7 @@ fn frames_claimed(payload: &[u8]) -> Option<u32> {
 /// Decodes one session's packets.
 pub struct PacketDecoder {
     format: Format,
-    alac: Option<Box<dyn Decoder>>,
-    samples: Option<SampleBuffer<f32>>,
+    alac: Option<Box<dyn AudioDecoder>>,
     /// The last packet, interleaved.
     out: Vec<f32>,
 }
@@ -142,13 +142,13 @@ impl PacketDecoder {
     pub fn new(format: Format) -> Result<Self, String> {
         let alac = match &format {
             Format::Alac(c) => {
-                let mut p = CodecParameters::new();
-                p.for_codec(CODEC_TYPE_ALAC)
+                let mut p = AudioCodecParameters::new();
+                p.for_codec(CODEC_ID_ALAC)
                     .with_sample_rate(c.rate)
                     .with_max_frames_per_packet(c.frame_length.into())
                     .with_extra_data(c.header());
                 let d = crate::codecs::registry()
-                    .make(&p, &DecoderOptions::default())
+                    .make_audio_decoder(&p, &AudioDecoderOptions::default())
                     .map_err(|e| e.to_string())?;
                 Some(d)
             }
@@ -157,7 +157,6 @@ impl PacketDecoder {
         Ok(Self {
             format,
             alac,
-            samples: None,
             out: Vec::new(),
         })
     }
@@ -184,25 +183,15 @@ impl PacketDecoder {
         let mut data = Vec::with_capacity(payload.len() + 4);
         data.extend_from_slice(payload);
         data.extend([0xff; 4]);
-        let packet = Packet::new_from_boxed_slice(0, 0, 0, data.into());
+        let packet = PacketRef::new(0, Timestamp::ZERO, Duration::ZERO, &data);
         // The decoder was written for files and trusts them: a packet made
         // to break it must cost only itself.
-        let result = catch_unwind(AssertUnwindSafe(|| alac.decode(&packet).map(|_| ())))
+        let result = catch_unwind(AssertUnwindSafe(|| alac.decode_ref(&packet).map(|_| ())))
             .map_err(|_| "the decoder failed".to_string())?;
         result.map_err(|e| e.to_string())?;
         let decoded = alac.last_decoded();
-        let spec = *decoded.spec();
-        if decoded.frames() == 0 {
-            return Ok(&self.out);
-        }
-        let need = decoded.capacity() * spec.channels.count();
-        let buf = match &mut self.samples {
-            Some(b) if b.capacity() >= need => b,
-            s => s.insert(SampleBuffer::new(decoded.capacity() as u64, spec)),
-        };
-        buf.copy_interleaved_ref(decoded);
-        if spec.channels.count() == channels {
-            self.out.extend_from_slice(buf.samples());
+        if decoded.spec().channels().count() == channels {
+            decoded.copy_to_vec_interleaved(&mut self.out);
         }
         Ok(&self.out)
     }

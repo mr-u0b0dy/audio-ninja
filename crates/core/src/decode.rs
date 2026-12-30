@@ -17,18 +17,24 @@ use crate::tags::{self, Tags};
 use crate::{AudioBlock, SpeakerDescriptor};
 use serde::Serialize;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use symphonia::core::audio::{Channels, SampleBuffer};
-use symphonia::core::codecs::{Decoder as SymDecoder, DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::audio::{Channels, Position};
+use symphonia::core::codecs::audio::{
+    AudioCodecParameters, AudioDecoder, AudioDecoderOptions, CODEC_ID_NULL_AUDIO,
+};
 use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_ISOMP4;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType};
 use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::well_known::{METADATA_ID_APEV1, METADATA_ID_APEV2, METADATA_ID_ID3V1};
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
+use symphonia::core::units::Timestamp;
 
 #[cfg(feature = "iamf")]
 mod iamf;
+mod wide_wav;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
@@ -94,51 +100,53 @@ pub struct MixName {
 /// first). Files without a mask are given the lowest bits for their channel
 /// count; past 5.1 that names channels no mix uses, so such a mask is read
 /// by count instead.
-fn labels_from_mask(mask: Channels) -> Vec<Label> {
+fn labels_from_channels(channels: &Channels) -> Vec<Label> {
     use Layer::{Middle, Top, Upper};
-    let count = mask.count();
-    let unspecified = count > 6 && mask.bits() == (1u32 << count) - 1;
+    let count = channels.count();
+    let Channels::Positioned(mask) = *channels else {
+        // Numbered channels: nothing but their count to go by.
+        return match channels {
+            Channels::Discrete(_) => crate::spatial::labels_for_count(count).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+    };
+    let unspecified = count > 6 && Position::from_count(count as u32) == Some(mask);
     if unspecified {
         return crate::spatial::labels_for_count(count).unwrap_or_default();
     }
-    let has = |c: Channels| mask.contains(c);
+    let has = |c: Position| mask.contains(c);
     // One pair of surrounds, tagged as sides or as backs, is the 5.1 pair;
     // without a centre the backs are those of quad.
-    let (side, back) = if has(Channels::SIDE_LEFT) && has(Channels::REAR_LEFT) {
+    let (side, back) = if has(Position::SIDE_LEFT) && has(Position::REAR_LEFT) {
         (90, 135)
-    } else if has(Channels::FRONT_CENTRE) {
+    } else if has(Position::FRONT_CENTER) {
         (110, 110)
     } else {
         (90, 135)
     };
     let table = [
-        (Channels::FRONT_LEFT, Middle, 30),
-        (Channels::FRONT_RIGHT, Middle, -30),
-        (Channels::FRONT_CENTRE, Middle, 0),
-        (Channels::REAR_LEFT, Middle, back),
-        (Channels::REAR_RIGHT, Middle, -back),
-        (Channels::FRONT_LEFT_CENTRE, Middle, 15),
-        (Channels::FRONT_RIGHT_CENTRE, Middle, -15),
-        (Channels::REAR_CENTRE, Middle, 180),
-        (Channels::SIDE_LEFT, Middle, side),
-        (Channels::SIDE_RIGHT, Middle, -side),
-        (Channels::TOP_CENTRE, Top, 0),
-        (Channels::TOP_FRONT_LEFT, Upper, 45),
-        (Channels::TOP_FRONT_CENTRE, Upper, 0),
-        (Channels::TOP_FRONT_RIGHT, Upper, -45),
-        (Channels::TOP_REAR_LEFT, Upper, 135),
-        (Channels::TOP_REAR_CENTRE, Upper, 180),
-        (Channels::TOP_REAR_RIGHT, Upper, -135),
-        (Channels::REAR_LEFT_CENTRE, Middle, 160),
-        (Channels::REAR_RIGHT_CENTRE, Middle, -160),
-        (Channels::FRONT_LEFT_WIDE, Middle, 60),
-        (Channels::FRONT_RIGHT_WIDE, Middle, -60),
-        (Channels::FRONT_LEFT_HIGH, Upper, 30),
-        (Channels::FRONT_CENTRE_HIGH, Upper, 0),
-        (Channels::FRONT_RIGHT_HIGH, Upper, -30),
+        (Position::FRONT_LEFT, Middle, 30),
+        (Position::FRONT_RIGHT, Middle, -30),
+        (Position::FRONT_CENTER, Middle, 0),
+        (Position::REAR_LEFT, Middle, back),
+        (Position::REAR_RIGHT, Middle, -back),
+        (Position::FRONT_LEFT_CENTER, Middle, 15),
+        (Position::FRONT_RIGHT_CENTER, Middle, -15),
+        (Position::REAR_CENTER, Middle, 180),
+        (Position::SIDE_LEFT, Middle, side),
+        (Position::SIDE_RIGHT, Middle, -side),
+        (Position::TOP_CENTER, Top, 0),
+        (Position::TOP_FRONT_LEFT, Upper, 45),
+        (Position::TOP_FRONT_CENTER, Upper, 0),
+        (Position::TOP_FRONT_RIGHT, Upper, -45),
+        (Position::TOP_REAR_LEFT, Upper, 135),
+        (Position::TOP_REAR_CENTER, Upper, 180),
+        (Position::TOP_REAR_RIGHT, Upper, -135),
+        (Position::FRONT_LEFT_WIDE, Middle, 60),
+        (Position::FRONT_RIGHT_WIDE, Middle, -60),
     ];
     // A lone channel is mono, whichever speaker its codec names.
-    if count == 1 && mask == Channels::FRONT_LEFT {
+    if count == 1 && mask == Position::FRONT_LEFT {
         return vec![Label::Position {
             layer: Middle,
             angle: 0,
@@ -146,8 +154,8 @@ fn labels_from_mask(mask: Channels) -> Vec<Label> {
     }
     mask.iter()
         .filter_map(|c| match c {
-            Channels::LFE1 => Some(Label::Lfe(1)),
-            Channels::LFE2 => Some(Label::Lfe(2)),
+            Position::LFE1 => Some(Label::Lfe(1)),
+            Position::LFE2 => Some(Label::Lfe(2)),
             _ => table
                 .iter()
                 .find(|(t, _, _)| *t == c)
@@ -192,7 +200,7 @@ impl FileDecoder {
     /// Decode from any byte stream (a network stream, which cannot seek),
     /// with symphonia. `hint` names the format when it is known, e.g. from a
     /// content type.
-    pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
+    pub fn open_stream(mss: MediaSourceStream<'static>, hint: &Hint) -> Result<Self, DecodeError> {
         Ok(Self {
             backend: Backend::Symphonia(Box::new(SymphoniaSource::open_stream(mss, hint)?)),
         })
@@ -284,17 +292,63 @@ impl FileDecoder {
     }
 }
 
+/// What a track says about its audio.
+fn audio_params(track: &Track) -> Result<&AudioCodecParameters, DecodeError> {
+    track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .ok_or_else(|| DecodeError::Unsupported("no audio track".into()))
+}
+
+fn known_codec(track: &Track) -> bool {
+    audio_params(track).is_ok_and(|p| p.codec != CODEC_ID_NULL_AUDIO)
+}
+
+/// Open `path` for symphonia, and find out what it is.
+fn probe_file(path: &Path) -> Result<Box<dyn FormatReader>, DecodeError> {
+    let source = File::open(path)
+        .and_then(wide_wav::source)
+        .map_err(|e| DecodeError::Open(e.to_string()))?;
+    let mss = MediaSourceStream::new(source, Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    probe(mss, &hint)
+}
+
+fn probe(
+    mss: MediaSourceStream<'static>,
+    hint: &Hint,
+) -> Result<Box<dyn FormatReader>, DecodeError> {
+    symphonia::default::get_probe()
+        .probe(
+            hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|e| DecodeError::Unsupported(e.to_string()))
+}
+
 /// The symphonia backend of [`FileDecoder`].
 struct SymphoniaSource {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn SymDecoder>,
+    /// The file, unless it is a network stream.
+    path: Option<PathBuf>,
+    /// `format` was read to its end.
+    read_out: bool,
+    decoder: Box<dyn AudioDecoder>,
     track_id: u32,
     info: MediaInfo,
     tags: Tags,
     cover: Option<Artwork>,
     /// Decoded frames not yet delivered, channel-major.
     pending: Vec<Vec<f32>>,
-    sample_buf: Option<SampleBuffer<f32>>,
+    /// The last packet, interleaved. Kept to save allocations.
+    samples: Vec<f32>,
     /// Frames to drop after an inexact seek.
     skip_frames: u64,
     position: u64,
@@ -304,85 +358,83 @@ struct SymphoniaSource {
 impl SymphoniaSource {
     /// Open `path` and select its default audio track.
     pub fn open(path: &Path) -> Result<Self, DecodeError> {
-        let file = File::open(path).map_err(|e| DecodeError::Open(e.to_string()))?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
-
-        let mut hint = Hint::new();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            hint.with_extension(ext);
-        }
-        Self::open_stream(mss, &hint)
+        let mut source = Self::new(probe_file(path)?)?;
+        source.path = Some(path.to_path_buf());
+        Ok(source)
     }
 
     /// Open the default audio track of a byte stream.
-    pub fn open_stream(mss: MediaSourceStream, hint: &Hint) -> Result<Self, DecodeError> {
-        let mut probed = symphonia::default::get_probe()
-            .format(
-                hint,
-                mss,
-                &FormatOptions::default(),
-                &MetadataOptions::default(),
-            )
-            .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
-        // Tags before the container (ID3v2), then its own.
+    pub fn open_stream(mss: MediaSourceStream<'static>, hint: &Hint) -> Result<Self, DecodeError> {
+        Self::new(probe(mss, hint)?)
+    }
+
+    fn new(mut format: Box<dyn FormatReader>) -> Result<Self, DecodeError> {
+        // Tags before the container (ID3v2), then its own, then those at the
+        // end of the file. ID3v1 cuts titles off, so it only fills gaps.
+        let mut metadata = format.metadata();
+        let mut revisions = Vec::new();
+        while let Some(revision) = metadata.pop() {
+            revisions.push(revision);
+        }
+        revisions.extend(metadata.current().cloned());
+        revisions.sort_by_key(|r| match r.info.metadata {
+            METADATA_ID_ID3V1 => 2,
+            METADATA_ID_APEV1 | METADATA_ID_APEV2 => 1,
+            _ => 0,
+        });
         let mut tags = Tags::default();
-        let mut cover = None;
-        if let Some(revision) = probed.metadata.get().as_ref().and_then(|m| m.current()) {
-            tags.fill(revision);
-            cover = tags::cover(revision);
+        for revision in &revisions {
+            tags.fill(&revision.media);
         }
-        let mut format = probed.format;
-        if let Some(revision) = format.metadata().current() {
-            tags.fill(revision);
-            cover = cover.or_else(|| tags::cover(revision));
-        }
+        let cover = revisions.iter().find_map(|r| tags::cover(&r.media));
 
         let track = format
-            .default_track()
-            .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            .or_else(|| {
-                format
-                    .tracks()
-                    .iter()
-                    .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            })
+            .default_track(TrackType::Audio)
+            .filter(|t| known_codec(t))
+            .or_else(|| format.first_track_known_codec(TrackType::Audio))
             .ok_or_else(|| DecodeError::Unsupported("no audio track".into()))?;
 
-        let params = &track.codec_params;
+        let params = audio_params(track)?;
         let sample_rate = params
             .sample_rate
             .ok_or_else(|| DecodeError::Unsupported("unknown sample rate".into()))?;
         // MP4 (AAC, ALAC) may not declare the channels: then the first
         // decoded packet tells.
-        let channels = params.channels.map(|c| c.count()).unwrap_or(0);
+        let channels = params.channels.as_ref().map_or(0, Channels::count);
         let codec = crate::codecs::registry()
-            .get_codec(params.codec)
-            .map(|d| d.short_name.to_string())
+            .get_audio_decoder(params.codec)
+            .map(|d| d.codec.info.short_name.to_string())
             .unwrap_or_else(|| "unknown".into());
 
         let decoder = crate::codecs::registry()
-            .make(params, &DecoderOptions::default())
+            .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
 
         let info = MediaInfo {
             sample_rate,
             channels,
-            total_frames: params.n_frames,
+            total_frames: track.num_frames,
             codec,
-            channel_labels: params.channels.map(labels_from_mask).unwrap_or_default(),
+            channel_labels: params
+                .channels
+                .as_ref()
+                .map(labels_from_channels)
+                .unwrap_or_default(),
             iamf: None,
         };
         let track_id = track.id;
 
         let mut source = Self {
             format,
+            path: None,
+            read_out: false,
             decoder,
             track_id,
             pending: vec![Vec::new(); channels],
             info,
             tags,
             cover,
-            sample_buf: None,
+            samples: Vec::new(),
             skip_frames: 0,
             position: 0,
             eof: false,
@@ -453,19 +505,28 @@ impl SymphoniaSource {
             return Ok(target);
         }
 
+        // symphonia 0.6 can't go back in an MP4 file from its end.
+        if self.read_out && self.format.format_info().format == FORMAT_ID_ISOMP4 {
+            if let Some(path) = &self.path {
+                self.format = probe_file(path)?;
+                self.read_out = false;
+            }
+        }
+
         let seeked = self
             .format
             .seek(
                 SeekMode::Accurate,
-                SeekTo::TimeStamp {
-                    ts: target,
+                SeekTo::Timestamp {
+                    ts: Timestamp::new(target as i64),
                     track_id: self.track_id,
                 },
             )
             .map_err(|e| DecodeError::Seek(e.to_string()))?;
         self.decoder.reset();
 
-        self.skip_frames = target.saturating_sub(seeked.actual_ts);
+        // A decoder drops what comes before 0 itself.
+        self.skip_frames = target.saturating_sub(seeked.actual_ts.get().max(0) as u64);
         self.position = target;
         self.eof = false;
         Ok(target)
@@ -477,7 +538,12 @@ impl SymphoniaSource {
 
     fn decode_next_packet(&mut self) -> Result<(), DecodeError> {
         let packet = match self.format.next_packet() {
-            Ok(p) => p,
+            Ok(Some(p)) => p,
+            Ok(None) => {
+                self.eof = true;
+                self.read_out = true;
+                return Ok(());
+            }
             Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                 self.eof = true;
                 return Ok(());
@@ -489,7 +555,7 @@ impl SymphoniaSource {
             Err(e) => return Err(DecodeError::Decode(e.to_string())),
         };
 
-        if packet.track_id() != self.track_id {
+        if packet.track_id != self.track_id {
             return Ok(());
         }
 
@@ -504,32 +570,22 @@ impl SymphoniaSource {
             Err(e) => return Err(DecodeError::Decode(e.to_string())),
         };
 
-        let spec = *decoded.spec();
-        let src_channels = spec.channels.count();
-        let needed = decoded.capacity() * src_channels;
-        if self
-            .sample_buf
-            .as_ref()
-            .map(|b| b.capacity() < needed)
-            .unwrap_or(true)
-        {
-            self.sample_buf = Some(SampleBuffer::new(decoded.capacity() as u64, spec));
+        let src_channels = decoded.spec().channels().count();
+        if src_channels == 0 {
+            return Ok(());
         }
-        let buf = self.sample_buf.as_mut().expect("sample buffer allocated");
-        buf.copy_interleaved_ref(decoded);
-
-        let samples = buf.samples();
-        let frames = samples.len() / src_channels.max(1);
+        decoded.copy_to_vec_interleaved(&mut self.samples);
+        let frames = self.samples.len() / src_channels;
         let skip = (self.skip_frames as usize).min(frames);
         self.skip_frames -= skip as u64;
 
         if self.info.channels == 0 {
             self.info.channels = src_channels;
-            self.info.channel_labels = labels_from_mask(spec.channels);
+            self.info.channel_labels = labels_from_channels(decoded.spec().channels());
             self.pending = vec![Vec::new(); src_channels];
         }
         let channels = self.info.channels;
-        for frame in samples.chunks_exact(src_channels).skip(skip) {
+        for frame in self.samples.chunks_exact(src_channels).skip(skip) {
             for (ch, pending) in self.pending.iter_mut().enumerate().take(channels) {
                 pending.push(frame.get(ch).copied().unwrap_or(0.0));
             }
@@ -545,7 +601,7 @@ impl SymphoniaSource {
             .find(|t| t.id == self.track_id)
             .ok_or_else(|| DecodeError::Decode("track disappeared".into()))?;
         self.decoder = crate::codecs::registry()
-            .make(&track.codec_params, &DecoderOptions::default())
+            .make_audio_decoder(audio_params(track)?, &AudioDecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
         Ok(())
     }

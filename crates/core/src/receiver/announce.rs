@@ -40,6 +40,8 @@ pub struct Announcement {
     bind: Ipv4Addr,
     port: u16,
     announced: Vec<IpAddr>,
+    /// The full name it is announced under, to take that back.
+    fullname: String,
 }
 
 impl Announcement {
@@ -54,6 +56,7 @@ impl Announcement {
             bind,
             port,
             announced: Vec::new(),
+            fullname: String::new(),
         };
         ad.register(addresses(bind))?;
         Ok(ad)
@@ -70,14 +73,16 @@ impl Announcement {
 
     fn register(&mut self, addresses: Vec<IpAddr>) -> Result<(), mdns_sd::Error> {
         // Only IPv4 addresses: that is what the receiver listens on.
-        self.daemon.register(mdns_sd::ServiceInfo::new(
+        let info = mdns_sd::ServiceInfo::new(
             self.service.kind,
             &self.service.instance,
             &self.service.host,
             &addresses[..],
             self.port,
             Some(self.service.properties.clone()),
-        )?)?;
+        )?;
+        self.fullname = info.get_fullname().to_string();
+        self.daemon.register(info)?;
         self.announced = addresses;
         Ok(())
     }
@@ -86,8 +91,7 @@ impl Announcement {
 impl Drop for Announcement {
     fn drop(&mut self) {
         // Says goodbye, so senders forget it at once.
-        let name = format!("{}.{}", self.service.instance, self.service.kind);
-        if let Ok(done) = self.daemon.unregister(&name) {
+        if let Ok(done) = self.daemon.unregister(&self.fullname) {
             let _ = done.recv_timeout(std::time::Duration::from_millis(500));
         }
         let _ = self.daemon.shutdown();

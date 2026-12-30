@@ -322,24 +322,22 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
     // Try to identify the default output device
     let default_name = host
         .default_output_device()
-        .and_then(|d| d.name().ok())
+        .and_then(|d| crate::cpal_devices::name(&d))
         .unwrap_or_default();
 
-    let output_devices = host
-        .output_devices()
+    let output_devices = crate::cpal_devices::outputs(&host)
         .map_err(|e| OutputError::BackendError(format!("Failed to enumerate devices: {}", e)))?;
 
-    for (idx, device) in output_devices.enumerate() {
-        let name = device
-            .name()
-            .unwrap_or_else(|_| format!("Output Device {}", idx));
+    for (idx, device) in output_devices.into_iter().enumerate() {
+        let name =
+            crate::cpal_devices::name(&device).unwrap_or_else(|| format!("Output Device {}", idx));
         let name = crate::device_names::unique(&name, |name| {
             devices.iter().any(|d: &OutputDevice| d.name == name)
         });
 
         let config = device.default_output_config().ok();
         let (mut channels, sample_rate) = config
-            .map(|c| (c.channels() as u32, c.sample_rate().0))
+            .map(|c| (c.channels() as u32, c.sample_rate()))
             .unwrap_or((2, 48000));
 
         let name_lower = name.to_lowercase();
@@ -364,8 +362,8 @@ fn cpal_enumerate_output_devices() -> Result<Vec<OutputDevice>, OutputError> {
             for cfg in configs {
                 channels = channels.max(cfg.channels().into());
                 for rate in &[44100u32, 48000, 96000, 192000] {
-                    if *rate >= cfg.min_sample_rate().0
-                        && *rate <= cfg.max_sample_rate().0
+                    if *rate >= cfg.min_sample_rate()
+                        && *rate <= cfg.max_sample_rate()
                         && !supported_rates.contains(rate)
                     {
                         supported_rates.push(*rate);
@@ -485,7 +483,7 @@ impl CpalPlaybackStream {
 impl PlaybackStream for CpalPlaybackStream {
     fn start(&mut self) -> Result<(), OutputError> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        use cpal::{SampleRate, StreamConfig};
+        use cpal::StreamConfig;
 
         if self.running.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(());
@@ -498,7 +496,7 @@ impl PlaybackStream for CpalPlaybackStream {
 
         let config = StreamConfig {
             channels: self.channels as u16,
-            sample_rate: SampleRate(self.sample_rate),
+            sample_rate: self.sample_rate,
             buffer_size: cpal::BufferSize::Default,
         };
 
@@ -507,7 +505,7 @@ impl PlaybackStream for CpalPlaybackStream {
 
         let stream = device
             .build_output_stream(
-                &config,
+                config,
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     if !running.load(std::sync::atomic::Ordering::Relaxed) {
                         // Fill with silence when not running

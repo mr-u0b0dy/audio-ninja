@@ -5,6 +5,8 @@ pub mod bass;
 pub mod calibration;
 pub mod clock;
 pub mod codecs;
+#[cfg(feature = "audio-backends")]
+mod cpal_devices;
 pub mod decode;
 #[cfg(any(test, feature = "audio-backends"))]
 mod device_names;

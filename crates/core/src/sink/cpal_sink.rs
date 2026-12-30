@@ -17,6 +17,7 @@ use super::{
     bluetooth, consume_into, ring_capacity, too_few_channels, ChannelOrder, LocalOutput, OutputUse,
     RingSink, SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink,
 };
+use crate::cpal_devices;
 use crate::device_names::unique;
 
 pub(super) const PREFIX: &str = "cpal:";
@@ -30,20 +31,19 @@ fn devices() -> Vec<(String, cpal::Device)> {
     #[cfg(target_os = "linux")]
     super::alsa_speakers::look_at_cards();
     let host = cpal::default_host();
-    let mut all: Vec<cpal::Device> = host
-        .output_devices()
-        .map(|d| d.collect())
-        .unwrap_or_default();
+    let mut all = cpal_devices::outputs(&host).unwrap_or_default();
     if let Some(default) = host.default_output_device() {
-        let name = default.name().ok();
-        if name.is_some() && !all.iter().any(|d| d.name().ok() == name) {
+        let name = cpal_devices::name(&default);
+        if name.is_some() && !all.iter().any(|d| cpal_devices::name(d) == name) {
             all.insert(0, default);
         }
     }
     let mut out: Vec<(String, cpal::Device)> = Vec::new();
     for device in all {
         // Devices whose name cannot be read cannot be addressed; skip them.
-        let Ok(name) = device.name() else { continue };
+        let Some(name) = cpal_devices::name(&device) else {
+            continue;
+        };
         let id = unique(&format!("{PREFIX}{name}"), |id| {
             out.iter().any(|(existing, _)| existing == id)
         });
@@ -53,7 +53,7 @@ fn devices() -> Vec<(String, cpal::Device)> {
 }
 
 /// cpal lists no more channels than this on ALSA.
-const CPAL_MOST: usize = 32;
+const CPAL_MOST: usize = 64;
 
 /// The order of a device's channels and, where the system tells, the number
 /// of its speakers.
@@ -76,7 +76,7 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
         for cfg in configs {
             max_channels = max_channels.max(cfg.channels() as usize);
             for rate in PROBE_RATES {
-                if (cfg.min_sample_rate().0..=cfg.max_sample_rate().0).contains(&rate)
+                if (cfg.min_sample_rate()..=cfg.max_sample_rate()).contains(&rate)
                     && !rates.contains(&rate)
                 {
                     rates.push(rate);
@@ -114,7 +114,7 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
 /// The default device's id. It is the first device with its name, so it
 /// never carries a ` #n` suffix.
 pub(super) fn default_id() -> Option<String> {
-    let name = cpal::default_host().default_output_device()?.name().ok()?;
+    let name = cpal_devices::name(&cpal::default_host().default_output_device()?)?;
     Some(format!("{PREFIX}{name}"))
 }
 
@@ -126,7 +126,7 @@ pub(super) fn list() -> Vec<SinkInfo> {
         .into_iter()
         .filter_map(|(id, device)| {
             let is_default = default.as_deref() == Some(id.as_str());
-            let is_bluetooth = bluetooth.is_bluetooth(&device.name().ok()?);
+            let is_bluetooth = bluetooth.is_bluetooth(&cpal_devices::name(&device)?);
             Some(as_used(describe(id, &device, is_default)?, is_bluetooth))
         })
         .collect()
@@ -149,7 +149,7 @@ fn find(id: &str) -> Result<(cpal::Device, SinkInfo, bool), SinkError> {
         id: id.to_string(),
         reason: "cannot query the device's output format".into(),
     })?;
-    let name = device.name().unwrap_or_default();
+    let name = cpal_devices::name(&device).unwrap_or_default();
     let is_bluetooth = bluetooth::Detector::new().is_bluetooth(&name);
     Ok((device, info, is_bluetooth))
 }
@@ -164,14 +164,17 @@ unsafe impl Send for SendStream {}
 /// Largest device callback converted in one pass; bigger ones are chunked.
 const SCRATCH_FRAMES: usize = 8192;
 
-/// Pick channels and sample format: at least `min_channels` (and the
+/// How much audio a device asks for at a time, where that can be chosen.
+const PERIOD_MS: u32 = 50;
+
+/// Pick channels, sample format and buffer: at least `min_channels` (and the
 /// device's default count), as few as possible, preferring `f32`, then
 /// `i32`, then `i16`. Raw ALSA `hw`/`hdmi` devices often take integers only.
 fn choose_config(
     device: &cpal::Device,
     min_channels: usize,
     sample_rate: u32,
-) -> Option<(usize, cpal::SampleFormat)> {
+) -> Option<(usize, cpal::SampleFormat, cpal::BufferSize)> {
     use cpal::SampleFormat::{F32, I16, I32};
     let rank = |f: cpal::SampleFormat| [F32, I32, I16].iter().position(|x| *x == f);
     let default_channels = device.default_output_config().ok()?.channels() as usize;
@@ -180,24 +183,25 @@ fn choose_config(
         .supported_output_configs()
         .ok()?
         .filter(|c| c.channels() as usize >= want)
-        .filter(|c| (c.min_sample_rate().0..=c.max_sample_rate().0).contains(&sample_rate))
+        .filter(|c| (c.min_sample_rate()..=c.max_sample_rate()).contains(&sample_rate))
         .filter_map(|c| {
             Some((
                 c.channels() as usize,
                 rank(c.sample_format())?,
                 c.sample_format(),
+                cpal_devices::buffer_size(&c, sample_rate, PERIOD_MS),
             ))
         })
-        .min_by_key(|(ch, r, _)| (*ch, *r))
-        .map(|(ch, _, f)| (ch, f))
+        .min_by_key(|(ch, r, ..)| (*ch, *r))
+        .map(|(ch, _, f, buffer)| (ch, f, buffer))
 }
 
 fn build_stream<T>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     mut consumer: rtrb::Consumer<f32>,
     shared: Arc<SinkShared>,
-) -> Result<cpal::Stream, cpal::BuildStreamError>
+) -> Result<cpal::Stream, cpal::Error>
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
 {
@@ -209,7 +213,8 @@ where
         config,
         move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
             let ts = info.timestamp();
-            let latency = ts.playback.duration_since(&ts.callback);
+            // `None` when the device doesn't say.
+            let latency = ts.playback.checked_duration_since(ts.callback);
             if let Some(latency) = latency {
                 shared
                     .device_latency_ns
@@ -225,8 +230,10 @@ where
                 }
             }
         },
-        move |_err| {
-            err_shared.device_errors.fetch_add(1, Ordering::Relaxed);
+        move |error| {
+            if cpal_devices::is_fault(&error) {
+                err_shared.device_errors.fetch_add(1, Ordering::Relaxed);
+            }
         },
         None,
     )
@@ -285,8 +292,8 @@ fn open_device(
         }
     };
 
-    let (channels, format) =
-        choose_config(&device, min_channels, sample_rate).ok_or_else(|| {
+    let (channels, format, buffer_size) = choose_config(&device, min_channels, sample_rate)
+        .ok_or_else(|| {
             open_err(format!(
                 "no output format with {} or more channels at {sample_rate} Hz; \
              resampling is not available yet",
@@ -297,16 +304,16 @@ fn open_device(
 
     let config = cpal::StreamConfig {
         channels: channels as u16,
-        sample_rate: cpal::SampleRate(sample_rate),
-        buffer_size: cpal::BufferSize::Default,
+        sample_rate,
+        buffer_size,
     };
     let (producer, consumer) = rtrb::RingBuffer::<f32>::new(ring_capacity(sample_rate, channels));
     let shared = Arc::new(SinkShared::default());
 
     let stream = match format {
-        cpal::SampleFormat::I16 => build_stream::<i16>(&device, &config, consumer, shared.clone()),
-        cpal::SampleFormat::I32 => build_stream::<i32>(&device, &config, consumer, shared.clone()),
-        _ => build_stream::<f32>(&device, &config, consumer, shared.clone()),
+        cpal::SampleFormat::I16 => build_stream::<i16>(&device, config, consumer, shared.clone()),
+        cpal::SampleFormat::I32 => build_stream::<i32>(&device, config, consumer, shared.clone()),
+        _ => build_stream::<f32>(&device, config, consumer, shared.clone()),
     }
     .map_err(|e| open_err(format!("{sample_rate} Hz / {channels} ch / {format}: {e}")))?;
     // The stream runs continuously; `running` gates consumption so flushes
