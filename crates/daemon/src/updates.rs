@@ -25,6 +25,7 @@ use tokio::sync::Notify;
 use tracing::{debug, info};
 
 use crate::api::{error_response, ApiError};
+use crate::netstream::http_client;
 use crate::AppState;
 
 /// The releases, test versions included. GitHub's "latest release" leaves
@@ -187,11 +188,11 @@ fn newest(releases: Vec<GitHubRelease>, current: &str) -> Option<Found> {
 
 async fn ask(url: &str) -> Result<Vec<GitHubRelease>, String> {
     // GitHub refuses a request without a `User-Agent`.
-    let client = reqwest::Client::builder()
-        .user_agent("audio-ninja")
-        .timeout(TIMEOUT)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client(|| {
+        reqwest::Client::builder()
+            .user_agent("audio-ninja")
+            .timeout(TIMEOUT)
+    })?;
     let answer = client
         .get(url)
         .header("Accept", "application/vnd.github+json")

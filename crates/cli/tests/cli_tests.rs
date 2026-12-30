@@ -237,3 +237,18 @@ fn test_closed_error_output_does_not_stop_the_command() {
     assert!(output.status.success(), "{:?}", output.status);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "new-one\n");
 }
+
+/// A small system may have no certificates. The daemon doesn't need them.
+#[test]
+fn test_works_without_certificates() {
+    let output = Command::new(env!("CARGO_BIN_EXE_audio-ninja"))
+        // Nothing listens there.
+        .args(["--daemon", "http://127.0.0.1:1", "status"])
+        .env("SSL_CERT_FILE", "/nonexistent")
+        .env("SSL_CERT_DIR", "/nonexistent")
+        .output()
+        .expect("Failed to execute CLI");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(!stderr.contains("panicked"), "{stderr}");
+}

@@ -66,6 +66,21 @@ pub fn check_url(url: &str) -> Result<reqwest::Url, String> {
     }
 }
 
+/// The client that `builder` describes. On a system without any certificates
+/// (a small one that lacks `ca-certificates`) reqwest makes none at all; then
+/// it is one that trusts nobody, so `http` works and `https` doesn't.
+pub fn http_client(
+    builder: impl Fn() -> reqwest::ClientBuilder,
+) -> Result<reqwest::Client, String> {
+    builder()
+        .build()
+        .or_else(|e| {
+            warn!("https addresses can't be opened: {e:?}");
+            builder().tls_certs_only([]).build()
+        })
+        .map_err(|e| e.to_string())
+}
+
 /// Fetches one URL over HTTP(S) for the stream reader.
 pub struct HttpConnector {
     url: reqwest::Url,
@@ -76,11 +91,11 @@ pub struct HttpConnector {
 impl HttpConnector {
     /// `rt`: the runtime the fetches run on.
     pub fn new(url: reqwest::Url, rt: Handle) -> Result<Self, String> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = http_client(|| {
+            reqwest::Client::builder()
+                .connect_timeout(CONNECT_TIMEOUT)
+                .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
+        })?;
         Ok(Self { url, client, rt })
     }
 
@@ -109,25 +124,27 @@ pub fn client_for(
     if !allows_url(&*allowed, url) {
         return Err(refusal(url));
     }
-    let to = allowed.clone();
-    let redirects = reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() > max_redirects {
-            attempt.error("too many redirects")
-        } else if !allows_url(&*to, attempt.url()) {
-            let why = refusal(attempt.url());
-            attempt.error(why)
-        } else {
-            attempt.follow()
-        }
-    });
-    reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
-        .no_proxy()
-        .redirect(redirects)
-        .dns_resolver(Arc::new(SenderResolver { allowed }))
-        .build()
-        .map_err(|e| e.to_string())
+    http_client(|| {
+        let to = allowed.clone();
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() > max_redirects {
+                attempt.error("too many redirects")
+            } else if !allows_url(&*to, attempt.url()) {
+                let why = refusal(attempt.url());
+                attempt.error(why)
+            } else {
+                attempt.follow()
+            }
+        });
+        reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
+            .no_proxy()
+            .redirect(redirects)
+            .dns_resolver(Arc::new(SenderResolver {
+                allowed: allowed.clone(),
+            }))
+    })
 }
 
 fn refusal(url: &reqwest::Url) -> String {
