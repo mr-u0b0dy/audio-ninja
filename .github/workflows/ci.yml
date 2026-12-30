@@ -120,7 +120,7 @@ jobs:
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
           e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')
-          packages=$(any '^packaging/|^scripts/(build-packages|pack-programs)|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/(ci|packages)\.yml$')
+          packages=$(any '^packaging/|^scripts/(build-packages|build-arch-packages|pack-programs)|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/(ci|packages)\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
@@ -387,7 +387,7 @@ jobs:
           npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
           scripts/third-party-licenses.sh
 
-  # The .deb and .rpm packages, installed and used on fresh systems (roadmap F1).
+  # The .deb, .rpm and Arch packages, installed and used on fresh systems (roadmap F1, F2).
   packages:
     name: Linux packages
     needs: changes

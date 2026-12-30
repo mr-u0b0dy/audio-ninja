@@ -5,7 +5,7 @@
 # with systemd, one person logged in and a virtual sound card.
 #
 # Usage: packaging/linux/test/run.sh IMAGE OLD NEW
-#   IMAGE   debian:12, ubuntu:24.04, fedora:43 or another version of these
+#   IMAGE   debian:12, ubuntu:24.04, fedora:44, another version of these, or archlinux:latest
 #   OLD     a folder with packages of an older version, to update from
 #   NEW     a folder with the packages to test
 #
@@ -20,6 +20,13 @@ case "$image" in
     setup='dnf install -yq systemd procps-ng util-linux curl python3 file desktop-file-utils
       pipewire pipewire-alsa pipewire-pulseaudio wireplumber pulseaudio-utils
       xorg-x11-server-Xvfb xorg-x11-xauth xdotool xprop dbus-daemon'
+    ;;
+  archlinux:*)
+    # Without what sets the Docker image apart: it leaves out documentation.
+    setup="sed -i '/^NoExtract/d' /etc/pacman.conf; pacman -Syu --noconfirm --needed systemd
+      systemd-sysvcompat procps-ng util-linux curl python file diffutils desktop-file-utils
+      pipewire pipewire-alsa pipewire-pulse wireplumber libpulse
+      xorg-server-xvfb xorg-xauth xdotool xorg-xprop dbus"
     ;;
   *)
     # Without what sets the Docker images apart from a real system: they leave out

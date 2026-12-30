@@ -1,0 +1,20 @@
+# On Arch, people turn services on themselves.
+post_install() {
+  echo 'Start Audio Ninja now and at each login, without sudo:'
+  echo '  systemctl --user enable --now audio-ninja-daemon'
+  echo 'Then open http://localhost:8080 in a browser.'
+}
+
+post_upgrade() {
+  /usr/lib/audio-ninja/user-service refresh
+}
+
+pre_remove() {
+  /usr/lib/audio-ninja/user-service stop
+  systemctl --global --quiet disable audio-ninja-daemon.service 2> /dev/null || true
+}
+
+post_remove() {
+  echo 'Audio Ninja is removed. What people set up and uploaded stays in their home folders:'
+  echo '  ~/.config/audio-ninja and ~/.local/share/audio-ninja'
+}

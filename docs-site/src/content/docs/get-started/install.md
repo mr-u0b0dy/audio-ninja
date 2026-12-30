@@ -169,6 +169,13 @@ sudo dnf install ./target/packages/audio-ninja-[0-9]*.rpm       # Fedora
 The programs go to `/usr/bin`. If you used `make install` before, remove that copy, or the terminal may find the old one:
 `cargo uninstall audio-ninja-daemon audio-ninja-cli`. Your setup stays, because both keep it in the same place.
 
+For Arch Linux, this makes packages from the `.deb` ones, on Arch or anywhere with Docker:
+
+```bash
+scripts/build-arch-packages.sh target/packages target/arch
+sudo pacman -U target/arch/audio-ninja-[0-9]*.pkg.tar.zst       # On Arch
+```
+
 To update, get the newest code, make the packages again and install them the same way.
 
 ## Start it with the computer

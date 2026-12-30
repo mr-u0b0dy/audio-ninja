@@ -1,0 +1,18 @@
+# On Arch, people turn services on themselves.
+post_install() {
+  echo 'Start the speaker now and with the computer:'
+  echo '  sudo systemctl enable --now audio-ninja-speaker'
+}
+
+post_upgrade() {
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl try-restart audio-ninja-speaker.service
+  fi
+}
+
+pre_remove() {
+  if [ -d /run/systemd/system ]; then
+    systemctl --quiet disable --now audio-ninja-speaker.service 2> /dev/null || true
+  fi
+}
