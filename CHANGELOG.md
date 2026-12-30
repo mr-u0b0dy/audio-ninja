@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-rc.1] - 2026-12-30
+
+Open-source software that plays music on the speakers you have as one surround system. This is its first release, and a
+test version.
+
+**Before you start:**
+
+- **It has only played through simulated and virtual sound.** Nobody has reported trying it on real speakers yet. Turn
+  your amplifier down before the first sound.
+- **Nobody has tried the macOS and Windows programs by hand yet.** Every change is tested on both automatically, without
+  sound.
+- **Nothing is signed.** macOS and Windows may warn you or stop a program the first time you open it.
+
+**What it does:**
+
+- Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
+- Uses wired outputs, other computers, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth speakers together
+- Measures your room with a microphone and corrects each speaker
+- You control it in a browser, on a phone too, from the command line, or from Home Assistant
+
+**Get it for your system:**
+
+| System | File |
+|---|---|
+| Debian 12, Ubuntu 24.04, or newer | `audio-ninja_0.2.0-rc.1-1_amd64.deb`, or `_arm64.deb` for ARM |
+| Fedora 44 or newer | `audio-ninja-0.2.0-rc.1-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
+| Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
+| Mac with Apple silicon | `audio-ninja-macos-aarch64.tar.gz` |
+| Mac with Intel | `audio-ninja-macos-x86_64.tar.gz` |
+| Windows, Intel and AMD | `audio-ninja-windows-x86_64.zip` |
+
+**Start it:**
+
+- **Debian and Ubuntu:** `sudo apt install ./audio-ninja_0.2.0-rc.1-1_amd64.deb`
+- **Fedora:** `sudo dnf install ./audio-ninja-0.2.0-rc.1-1.x86_64.rpm`
+- **The others:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
+
+Then open `http://localhost:8080` in a browser on the same computer. With a `.deb` or `.rpm`, it already runs in the
+background and starts at each login. The [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/)
+goes on from there.
+
+For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
+`audio-ninja-speaker` turns another computer into a speaker. There are no automatic updates.
+
+`checksums.txt` has the SHA-256 of every file. Please
+[say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
+[privately](https://github.com/mr-u0b0dy/audio-ninja/security/advisories/new).
+
+Everything that changed is in the
+[changelog](https://github.com/mr-u0b0dy/audio-ninja/blob/v0.2.0-rc.1/CHANGELOG.md).
+
 ### Security
 - **Daemon API token (A3)**: remote access is opt-in (`--bind 0.0.0.0`, or `bind` under
   `[api]` in the setup file) and requests from other devices need
@@ -23,7 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with their own sound and music, and takes options from `~/.config/audio-ninja/daemon.env`. The speaker's service starts
   with the computer. Removing a package leaves people's setup and music alone and says where they are. Each package is
   installed, used, updated and removed on six fresh Debian, Ubuntu and Fedora systems in CI, with a virtual sound card.
-  None is published yet. A release now takes its text from this file.
+  A release takes its text from this file.
+- **Programs for systems without a package**: one file for each of Linux, macOS and Windows, with the three programs under
+  their own names. The ones for Linux are built on Debian 12, so they also run on systems older than the newest Ubuntu.
 - **A guide for playing Spotify (roadmap D5)**: on Linux, Spotify's own player for computers, Soloist, plays into an output
   of its own, and Audio Ninja plays that. It needs Spotify Premium and a key from Spotify. Only Audio Ninja's half was
   tried, with virtual outputs and another program: never with Soloist or a Spotify account. It replaces the planned
@@ -553,7 +606,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
   passed and every file is on it, checksums and licences included; before, one failed build left a public release without
   them. Run by hand on a branch, the workflow builds everything and publishes nothing. The macOS builds no longer install
-  three packages that the programs don't need. No release has been made yet, so the last step is untested.
+  three packages that the programs don't need. 
 - **One version number**: the core library takes its version from the workspace like the other crates, and
   `scripts/check-version.sh` compares the three files that still have one. Pull requests fail when they differ, and a
   release stops before it builds anything if its tag has another version.
@@ -562,6 +615,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README's list of what to install has Git.
 
 ## [0.1.0] - 2025-12-28
+
+This version was never published.
 
 ### Added
 
@@ -667,5 +722,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No Windows or macOS support yet
 - Some unused variables and dead code warnings in core library
 
-[Unreleased]: https://github.com/mr-u0b0dy/audio-ninja/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mr-u0b0dy/audio-ninja/compare/v0.2.0-rc.1...HEAD
+[0.2.0-rc.1]: https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.2.0-rc.1

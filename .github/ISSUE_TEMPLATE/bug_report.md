@@ -72,7 +72,7 @@ body:
       placeholder: |
         - OS: Ubuntu 24.04 / macOS 14.0 / Windows 11
         - Rust version: 1.75
-        - Audio Ninja version: 0.1.0
+        - Audio Ninja version: 0.2.0-rc.1
         - Audio device: USB, ALSA, PulseAudio, etc.
     validations:
       required: true
