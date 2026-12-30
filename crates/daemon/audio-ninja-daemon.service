@@ -1,13 +1,17 @@
 [Unit]
 Description=Audio Ninja Engine Daemon
-Documentation=https://github.com/yourusername/audio-ninja
+Documentation=https://mr-u0b0dy.github.io/audio-ninja/
 After=network.target sound.target
 
 [Service]
 Type=simple
 User=audio-ninja
 Group=audio
-ExecStart=/usr/local/bin/audio-ninja-daemon --bind 127.0.0.1 --port 8080
+# The setup, the API token and uploads are kept in the state directory: the service user
+# has no home folder, and everything else is read-only below.
+ExecStart=/usr/local/bin/audio-ninja-daemon --bind 127.0.0.1 --port 8080 --config /var/lib/audio-ninja/daemon.toml
+StateDirectory=audio-ninja
+StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=5s
 
@@ -16,7 +20,6 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/audio-ninja
 
 # Resource limits
 LimitNOFILE=65536

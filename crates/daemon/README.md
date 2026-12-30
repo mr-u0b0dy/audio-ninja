@@ -75,10 +75,6 @@ sudo cp target/release/audio-ninja-daemon /usr/local/bin/
 # Create service user
 sudo useradd -r -s /bin/false -G audio audio-ninja
 
-# Create state directory
-sudo mkdir -p /var/lib/audio-ninja
-sudo chown audio-ninja:audio /var/lib/audio-ninja
-
 # Install systemd service
 sudo cp crates/daemon/audio-ninja-daemon.service /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -89,6 +85,10 @@ sudo systemctl start audio-ninja-daemon
 sudo systemctl status audio-ninja-daemon
 sudo journalctl -u audio-ninja-daemon -f
 ```
+
+The service keeps its setup, the API token and uploaded files in `/var/lib/audio-ninja`, which systemd makes. Show the
+token with `sudo audio-ninja token show --file /var/lib/audio-ninja/api-token`. The service can't see `/home`, so keep
+music folders somewhere else, such as `/srv/music`.
 
 ## Options
 

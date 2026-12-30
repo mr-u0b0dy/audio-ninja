@@ -20,16 +20,16 @@ Windows are planned: tasks F1 to F4 on the [roadmap](../todo/index.md).
 
 ## 1. Set the version
 
-Audio Ninja uses [semantic versioning](https://semver.org/). The version is written in five places, and nothing checks
-that they agree:
+Audio Ninja uses [semantic versioning](https://semver.org/). Write the new version in three files:
 
 | File | What shows it |
 |---|---|
-| `Cargo.toml`, under `[workspace.package]` | The daemon, the API, the app, the command line |
-| `crates/core/Cargo.toml` | What network speakers tell the daemon, and what DLNA players see |
+| `Cargo.toml`, under `[workspace.package]` | The daemon, the API, the app, the command line, network speakers and DLNA |
 | `crates/gui/tauri.conf.json` | The installers of the desktop window |
-| `crates/gui/ui/package.json` | Nothing yet |
 | `crates/daemon/openapi.yaml`, under `info` | The description of the API |
+
+Then run `scripts/check-version.sh`, which says if they differ. A pull request fails while they do, and a release stops
+before it builds anything if the tag has another version.
 
 `Cargo.lock` isn't in the repository, so there is nothing to commit for it. It also means that the workflow takes the
 newest allowed version of every library on the day it runs.
@@ -51,7 +51,7 @@ git tag -a v0.2.0 -m "Release v0.2.0"
 git push origin v0.2.0
 ```
 
-`make tag` asks for the version and makes the same tag, without pushing it.
+`make tag` asks for the version, checks it, and makes the same tag, without pushing it.
 
 ## 4. Check the release
 

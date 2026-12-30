@@ -430,6 +430,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **One version number**: the core library takes its version from the workspace like the other crates, and
+  `scripts/check-version.sh` compares the three files that still have one. Pull requests fail when they differ, and a
+  release stops before it builds anything if its tag has another version.
+- **The systemd service keeps its setup**: it tried to write into a home folder that its user doesn't have. The setup, the
+  API token and uploads are now in `/var/lib/audio-ninja`, which systemd makes, and the placeholder address is gone.
+- The README's list of what to install has Git.
 - **A release is complete or it isn't published**: the workflow builds Linux for ARM on an ARM computer, because the Intel
   one had no ARM version of ALSA and OpenSSL and couldn't. The release page becomes public only when all five builds have
   passed and every file is on it, checksums and licences included; before, one failed build left a public release without
