@@ -183,6 +183,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: A calibration is running; nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /layouts:
     get:
@@ -1558,7 +1564,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: The sink cannot open at the current sample rate
+          description: The sink cannot open at the current sample rate, or a calibration is running
           content:
             application/json:
               schema:
@@ -1716,7 +1722,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: No layout is set, or a sink cannot open
+          description: No layout is set, a sink cannot open, or a calibration is running
           content:
             application/json:
               schema:
@@ -1806,7 +1812,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: A sink cannot open
+          description: A sink cannot open, or a calibration is running
           content:
             application/json:
               schema:

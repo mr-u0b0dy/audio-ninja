@@ -445,6 +445,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the volume or in the Sound view started the loudness gain again at 0 dB, so a loud title played much too loud for
   about two seconds. The gain now stays, and glides when you pick another target. The compressor and the limiter go on
   from where they are too, and so does the gain when the output's sample rate changes. Tested in simulation only.
+- **Nothing disturbs a calibration any more**, tested in simulation only:
+  - Choosing another layout while it measured was accepted, and the measurement then failed with "barely above the noise".
+    The layout, the wiring, the stereo zones and the output now stay as they are until it is done or cancelled.
+  - Stereo zones (Cast, DLNA, Bluetooth, web address) played its sounds too, a moment after the speaker that was
+    measured. They are silent now while it runs.
 - **5.1 and 7.1 on Linux**: the centre and the left surround no longer change places, nor the subwoofer and the right
   surround. Audio Ninja asks ALSA and the sound server which speaker each channel is for, and the first setup and the
   automatic wiring go by that. The automatic wiring also uses all speakers of an output now, where it played only the
