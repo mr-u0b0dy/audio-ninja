@@ -114,8 +114,10 @@ been tried with the program.
 - **"Set a speaker layout before calibrating"** → there is nothing to measure yet → [choose one](preset-layouts.mdx).
 - **"The input records at 44100 Hz, the outputs play at 48000 Hz"** → the microphone runs at another rate → change its
   rate in the computer's sound settings.
-- **"Speaker … is barely above the noise"** → it is off or not connected, something loud is running, or you changed the
-  layout while it measured → check the speaker with **Test** in the **Room** view, and measure again.
+- **"Speaker … is barely above the noise"** → it is off or not connected, or something loud is running → check the
+  speaker with **Test** in the **Room** view, and measure again.
+- **"A calibration is running"** → the layout, the wiring, the zones and the output can't change while it measures → wait,
+  or run `audio-ninja calibration cancel`.
 - **"Too noisy below 200 Hz"** → a fan, a fridge or traffic → switch it off, or measure louder.
 - **"Noises came and went"** → the tones of a speaker differ too much to tell which are right → measure again when it is
   quiet.
