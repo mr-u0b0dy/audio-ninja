@@ -8,25 +8,52 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::{
-    consume_into_counting, ring_capacity, RingSink, SinkCapabilities, SinkInfo, SinkKind,
-    SinkShared,
+    consume_into_counting, ring_capacity, ChannelOrder, LocalOutput, RingSink, SinkCapabilities,
+    SinkInfo, SinkKind, SinkShared,
 };
 
-/// The sink as it is used.
-pub(super) fn info(channels: usize) -> SinkInfo {
-    super::local::as_used(device(channels), false)
+/// Which null sink it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Output {
+    pub channels: usize,
+    /// In ALSA's order it is what surround outputs are on Linux, for tests.
+    pub order: ChannelOrder,
 }
 
-pub(super) fn device(channels: usize) -> SinkInfo {
+impl Output {
+    pub fn wave(channels: usize) -> Self {
+        Self {
+            channels,
+            order: ChannelOrder::Wave,
+        }
+    }
+
+    /// The channels it opens with by default.
+    fn usual(self) -> usize {
+        match self.order {
+            ChannelOrder::Wave => self.channels,
+            ChannelOrder::Alsa => self.channels.min(2),
+        }
+    }
+}
+
+/// The sink as it is used.
+pub(super) fn info(output: Output) -> SinkInfo {
+    super::local::as_used(device(output), false)
+}
+
+pub(super) fn device(output: Output) -> SinkInfo {
+    let channels = output.channels;
+    let (id, name) = match output.order {
+        ChannelOrder::Wave if channels == 2 => ("null".to_string(), String::new()),
+        ChannelOrder::Wave => (format!("null:{channels}"), String::new()),
+        ChannelOrder::Alsa => (format!("null:{channels}:alsa"), ", ALSA order".to_string()),
+    };
     SinkInfo {
-        id: if channels == 2 {
-            "null".to_string()
-        } else {
-            format!("null:{channels}")
-        },
-        name: format!("Null output ({channels} ch)"),
+        id,
+        name: format!("Null output ({channels} ch{name})"),
         kind: SinkKind::Null,
-        channels,
+        channels: output.usual(),
         capabilities: SinkCapabilities {
             discrete_channels: true,
             max_channels: channels,
@@ -36,7 +63,7 @@ pub(super) fn device(channels: usize) -> SinkInfo {
         clock_domain: "system".to_string(),
         is_default: false,
         codec: None,
-        local: None,
+        local: Some(LocalOutput::wired(channels, output.order)),
     }
 }
 
@@ -74,7 +101,9 @@ fn frames_since_run_start(shared: &SinkShared, now: Instant, sample_rate: u32) -
     (now.saturating_duration_since(start).as_secs_f64() * sample_rate as f64) as usize
 }
 
-pub(super) fn open(channels: usize, sample_rate: u32) -> RingSink {
+/// With at least `min_channels` channels, which it has to have.
+pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> RingSink {
+    let channels = output.usual().max(min_channels);
     let (producer, mut consumer) =
         rtrb::RingBuffer::<f32>::new(ring_capacity(sample_rate, channels));
     let shared = Arc::new(SinkShared::default());
@@ -143,7 +172,10 @@ pub(super) fn open(channels: usize, sample_rate: u32) -> RingSink {
     };
 
     RingSink {
-        info: device(channels),
+        info: SinkInfo {
+            channels,
+            ..device(output)
+        },
         sample_rate,
         producer,
         shared,

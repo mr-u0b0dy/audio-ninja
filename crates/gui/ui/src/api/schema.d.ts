@@ -6532,7 +6532,7 @@ export interface components {
             /** @enum {string} */
             kind: "local_device" | "null" | "snapcast" | "network_speaker" | "sendspin" | "aes67" | "http_stream" | "dlna" | "cast";
             /**
-             * @description Default channel count; routes may use up to max_channels
+             * @description Default channel count. Without routes it opens as wide as the layout needs, up to local.speaker_channels; routes may use up to max_channels
              * @example 2
              */
             channels: number;
@@ -6561,6 +6561,16 @@ export interface components {
              * @example 200
              */
             expected_latency_ms: number;
+            /**
+             * @description How many speakers it has, as far as the system tells; max_channels can be more where a sound server folds them down
+             * @example 6
+             */
+            speaker_channels: number;
+            /**
+             * @description Which speaker each channel is for. Most have the centre and the LFE as their third and fourth channel; ALSA (Linux) has the first two surrounds there, and the centre and the LFE after them
+             * @enum {string}
+             */
+            channel_order: "wave" | "alsa";
         };
         /** @enum {string} */
         SinkCodec: "pcm" | "flac" | "opus";
