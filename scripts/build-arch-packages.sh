@@ -34,6 +34,7 @@ done
 # 0.2.0-rc.1, or 0.2.0~rc.1 as in a .deb, is 0.2.0rc.1 here: that comes before 0.2.0.
 name="$(basename "$debs"/audio-ninja_[0-9]*_amd64.deb)"
 version="${name#audio-ninja_}"
+version="${version%_amd64.deb}"
 version="${version%-*}"
 version="${version//[-\~]/}"
 sed -i "s/@VERSION@/$version/" "$work/PKGBUILD"

@@ -133,7 +133,7 @@ PY
 hear
 
 step "Options for the service, and the speaker program finds it"
-as_listener sh -c "echo \"DAEMON_OPTIONS='--speaker-port 4850 --timesync-port 4851'\" > ~/.config/audio-ninja/daemon.env"
+as_listener sh -c "echo \"DAEMON_OPTIONS='--speaker-port 4850 --timesync-port 4851 --updates-url http://127.0.0.1:9999/releases.json'\" > ~/.config/audio-ninja/daemon.env"
 as_listener systemctl --user restart audio-ninja-daemon
 wait_for "the service with options" api /api/v1/status
 sed -i "s/^SPEAKER_OPTIONS=.*/SPEAKER_OPTIONS='--id test --name \"In the kitchen\" --output null'/" \
@@ -156,6 +156,25 @@ wait_for "the service doesn't answer after the update" api /api/v1/status
 cmp /tmp/before.toml /home/listener/.config/audio-ninja/daemon.toml || fail "the update changed the setup"
 wait_for "the speaker after the update" speaker_there
 grep -q 'In the kitchen' /etc/default/audio-ninja-speaker || fail "the speaker's options are gone"
+
+step "What the app says about the next update"
+mkdir -p /tmp/releases
+# As the release page has them, which knows no ~.
+python3 - > /tmp/releases/releases.json << 'PY'
+import json, os
+files = [{"name": f.replace("~", "-")} for f in sorted(os.listdir("/packages/new"), reverse=True)]
+print(json.dumps([{"tag_name": "v9.0.0", "assets": files}]))
+PY
+python3 -m http.server 9999 --bind 127.0.0.1 -d /tmp/releases > /dev/null 2>&1 &
+wait_for "the made-up releases" curl -fsS http://127.0.0.1:9999/releases.json
+as_listener audio-ninja updates check
+file=$(packages new audio-ninja)
+file=$(basename "$file" | tr '~' -)
+if command -v dnf > /dev/null; then tool="dnf install"; elif command -v pacman > /dev/null; then
+  tool="pacman -U"; else tool="apt install"; fi
+[ "$(api /api/v1/updates | python3 -c 'import json, sys; print(json.load(sys.stdin)["command"])')" = "sudo $tool ./$file" ] ||
+  fail "the command for the update isn't sudo $tool ./$file"
+api /api/v1/updates | grep -q 'the new audio-ninja-desktop' || fail "the update steps leave out the window"
 
 step "It starts at the next login, and plays"
 systemctl stop user@1234

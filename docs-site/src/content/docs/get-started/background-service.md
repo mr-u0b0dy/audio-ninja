@@ -3,11 +3,13 @@ title: Run it in the background
 ---
 
 With a Linux package, the daemon is a service: it starts when you log in, plays through the sound of your own session,
-and can read the music in your home folder.
+and can read the music in your home folder. The installers for [Windows](#on-windows) and [macOS](#on-macos) set up the
+same.
 
 :::caution[Status: tested in simulation only]
 Installed, used, updated and removed on fresh Debian 12 and 13, Ubuntu 24.04 and 26.04, Fedora 44 and 45, and Arch
-Linux, with a virtual sound card. Nobody has tried it with real speakers yet.
+Linux, with a virtual sound card. The Windows and macOS installers went through the same,
+without sound. Nobody has tried any of them with real speakers yet.
 :::
 
 ## What you need
@@ -94,6 +96,37 @@ This stops the service. It deletes nothing of yours, and `apt purge` doesn't eit
 - `~/.local/share/audio-ninja`: music that was [sent to the daemon](../listen/send-files.md)
 
 Music in your own folders is never touched.
+
+## On Windows
+
+The daemon starts when you sign in, without a window. It keeps what you set up in the folder `audio-ninja` under
+`%APPDATA%`.
+
+- **Options**: write the same [`daemon.env`](#give-it-options) in that folder. They count from the next sign-in.
+- **What it says**: `daemon.log`, in the folder `audio-ninja` under `%LOCALAPPDATA%`. Each start begins a new one.
+- **Turn it off**: in **Settings**, **Apps**, **Startup**. An update keeps that.
+- **Stop it now**: `taskkill /F /IM audio-ninja-daemon.exe` in a terminal. To start it again, sign out and in.
+- **The firewall**: Windows asks once whether the daemon may use your network. Speakers and players on other devices need
+  that, on private networks.
+- **Remove it**: in **Settings**, **Apps**, **Installed apps**. What you set up and sent to it stays in the two folders.
+
+## On macOS
+
+The daemon starts when you log in. It keeps what you set up, and music that was sent to it, in
+`~/Library/Application Support/audio-ninja`.
+
+- **Options**: write the same [`daemon.env`](#give-it-options) in that folder, then restart it.
+- **What it says**: `daemon.log`, in that folder. Each start begins a new one.
+- **The local network**: macOS asks once whether Audio Ninja may find devices there. Speakers and players on other devices
+  need that. You can change it in **System Settings**, **Privacy & Security**, **Local Network**.
+- **Turn it off**: in **System Settings**, **General**, **Login Items & Extensions**. An update keeps that.
+
+```bash
+# Restart it
+launchctl kickstart -k "gui/$(id -u)/io.github.mr-u0b0dy.audioninja.daemon"
+# Remove the app, the daemon and the commands. Your setup stays
+sudo "/Applications/Audio Ninja.app/Contents/Resources/uninstall"
+```
 
 ## Move from a service you made
 

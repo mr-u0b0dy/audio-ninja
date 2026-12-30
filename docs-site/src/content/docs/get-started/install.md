@@ -182,5 +182,5 @@ To update, get the newest code, make the packages again and install them the sam
 ## Start it with the computer
 
 On Linux, make and install [the packages](#make-packages-for-linux): they come with
-[a service](background-service.md) for the daemon and one for a network speaker. On macOS and Windows there is no tested
-way yet, so start the daemon yourself.
+[a service](background-service.md) for the daemon and one for a network speaker. The installers for
+Windows and macOS [do the same](background-service.md#on-windows). If you built it yourself there, start it yourself too.

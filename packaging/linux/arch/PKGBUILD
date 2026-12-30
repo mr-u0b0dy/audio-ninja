@@ -29,7 +29,7 @@ _unpack() {
 
 package_audio-ninja() {
   pkgdesc='Plays music on any mix of speakers in one room: the background service, the app in a browser and the command line'
-  depends=(alsa-lib gcc-libs glibc openssl)
+  depends=(alsa-lib gcc-libs glibc)
   optdepends=('pipewire-alsa: sound through PipeWire'
     'pulseaudio-alsa: sound through PulseAudio'
     'audio-ninja-desktop: the app in a window of its own')

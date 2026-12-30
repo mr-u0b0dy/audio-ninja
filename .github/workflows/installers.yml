@@ -1,0 +1,195 @@
+name: Windows and macOS installers
+
+# Builds the installers and the programs for systems without one, then installs, uses,
+# updates and removes them on the same computer (packaging/{windows,macos}/). Release and
+# CI both call this. Nothing here publishes: the files can be downloaded from the run for
+# a week.
+
+on:
+  workflow_call:
+    inputs:
+      intel_mac:
+        description: Build for Macs with Intel too
+        type: boolean
+        default: false
+      quick:
+        description: Build faster, for programs that are larger and slower
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.quick && 'off' || 'thin' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.quick && 16 || 1 }}
+  # The oldest macOS with a Safari that shows the app.
+  MACOSX_DEPLOYMENT_TARGET: '13.3'
+
+jobs:
+  # The same list for every system, so it's made once.
+  licences:
+    name: Licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --prefix crates/gui/ui --ignore-scripts --no-audit --no-fund
+          scripts/third-party-licenses.sh THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-licences
+          path: THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ startsWith(matrix.name, 'windows') && 'windows-latest' || 'macos-latest' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(inputs.intel_mac && '["windows-x86_64", "macos-aarch64", "macos-x86_64"]' || '["windows-x86_64", "macos-aarch64"]') }}
+        include:
+          - name: windows-x86_64
+            target: x86_64-pc-windows-msvc
+            # Not every Windows has Microsoft's C runtime, so it goes into the programs.
+            rustflags: -C target-feature=+crt-static
+          - name: macos-aarch64
+            target: aarch64-apple-darwin
+    env:
+      TARGET: ${{ matrix.target || 'x86_64-apple-darwin' }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target || 'x86_64-apple-darwin' }}
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}-${{ inputs.quick && 'quick' || 'full' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      # The daemon and the window have the app built into them.
+      - name: Build the app
+        working-directory: crates/gui/ui
+        run: npm ci --no-audit --no-fund && npm run build
+
+      # The window is on its own: together, they would share features they don't need.
+      - name: Build the programs
+        run: |
+          cargo build --release --target "$TARGET" -p audio-ninja-gui --features custom-protocol
+          for program in daemon cli speaker; do
+            cargo build --release --target "$TARGET" -p "audio-ninja-$program"
+          done
+          mkdir ${{ matrix.name }}
+          for program in audio-ninja-daemon audio-ninja audio-ninja-speaker audio-ninja-gui; do
+            cp target/"$TARGET"/release/"$program"${{ startsWith(matrix.name, 'windows') && '.exe' || '' }} ${{ matrix.name }}/
+          done
+
+      # In an archive, because an artifact forgets which files are programs.
+      - run: tar -cf unpacked-${{ matrix.name }}.tar ${{ matrix.name }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unpacked-${{ matrix.name }}
+          path: unpacked-${{ matrix.name }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Windows installer
+    needs: [licences, build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{installer-licences,unpacked-windows-x86_64}'
+          merge-multiple: true
+
+      # Inno Setup is free to use, also for this; its licence covers what it makes.
+      - name: Get Inno Setup
+        run: |
+          if [ ! -e "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+            choco install innosetup --no-progress -y
+          fi
+
+      - name: Make the installer, and one of an older version
+        run: |
+          tar -xf unpacked-windows-x86_64.tar
+          scripts/pack-programs.sh audio-ninja-windows-x86_64 windows-x86_64 THIRD-PARTY-LICENSES.txt out
+          scripts/build-windows-installer.sh windows-x86_64 THIRD-PARTY-LICENSES.txt out
+          scripts/build-windows-installer.sh windows-x86_64 THIRD-PARTY-LICENSES.txt old 0.0.1
+          ls -l out old
+
+      - name: Install, use, update and remove
+        shell: pwsh
+        run: >-
+          packaging/windows/test.ps1 old/audio-ninja-windows-x86_64-setup.exe
+          out/audio-ninja-windows-x86_64-setup.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-windows
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS installer
+    needs: [licences, build]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{installer-licences,unpacked-macos-*}'
+          merge-multiple: true
+
+      - name: Make the installer, and one of an older version
+        run: |
+          for archive in unpacked-macos-*.tar; do tar -xf "$archive"; done
+          for folder in macos-*; do
+            scripts/pack-programs.sh "audio-ninja-$folder" "$folder" THIRD-PARTY-LICENSES.txt out
+          done
+          scripts/build-macos-installer.sh THIRD-PARTY-LICENSES.txt out macos-*
+          scripts/build-macos-installer.sh --version 0.0.1 THIRD-PARTY-LICENSES.txt old macos-*
+
+      - name: Install, use, update and remove
+        run: packaging/macos/test.sh old/audio-ninja-macos.pkg out/audio-ninja-macos.pkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-macos
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7

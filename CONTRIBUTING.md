@@ -112,7 +112,8 @@ Feature requests are welcome! Please:
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
 | Licences | PRs that change a `Cargo.toml`, `package-lock.json`, vendored code or a licence rule; nightly | Linux | Every crate and npm package has a licence we can ship, and the list of them for packages can be made: see [Licences](#licences) |
 | Docs Site | PRs that change `docs-site/`, `crates/daemon/openapi.yaml`, the app's colours or font, or the workflow | Linux | The site builds without a broken link, markdownlint, the roadmap page has the statuses of the plan, the API reference has what `openapi.yaml` says, and the pages in a browser: accessibility in both themes, phone width, search, old addresses, Lighthouse. See [docs-site/README.md](docs-site/README.md) |
-| Linux packages | PRs that change `packaging/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Debian, Ubuntu, Fedora | The `.deb` and `.rpm` packages build, and can be installed, used, updated and removed on fresh systems: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-linux-packages) |
+| Linux packages | PRs that change `packaging/linux/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Debian, Ubuntu, Fedora, Arch | The `.deb`, `.rpm` and Arch packages build, and can be installed, used, updated and removed on fresh systems: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-linux-packages) |
+| Installers | PRs that change `packaging/windows/` or `packaging/macos/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Windows, macOS | The installers build, and can be installed, used, updated and removed: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-windows-and-macos-installers) |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
@@ -125,7 +126,7 @@ Feature requests are welcome! Please:
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
 - The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
-- The desktop app's Rust code (`crates/gui`) is compiled only in Linux packages, on Linux. Clippy and its tests don't run in CI. Its UI (`crates/gui/ui/`) has the UI job. The Test job compiles the daemon without the UI, so it checks how the daemon serves files but not the real ones; the nightly release build includes them. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
+- The desktop app's Rust code (`crates/gui`) is compiled only in Linux packages and Installers. Clippy and its tests don't run in CI. Its UI (`crates/gui/ui/`) has the UI job. The Test job compiles the daemon without the UI, so it checks how the daemon serves files but not the real ones; the nightly release build includes them. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
 
 `main` is protected by the `protected` ruleset:
 

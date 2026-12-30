@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts the daemon for everyone who logs in, with their own sound and music. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.mr-u0b0dy.audioninja.daemon</string>
+  <!-- Under this name in System Settings, General, Login Items. -->
+  <key>AssociatedBundleIdentifiers</key>
+  <string>io.github.mr-u0b0dy.audioninja</string>
+  <!-- The app may be in the bin already: then this ends without an error, for good. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>[ ! -x "$0" ] || exec "$0" --start-daemon</string>
+    <string>/Applications/Audio Ninja.app/Contents/MacOS/audio-ninja-gui</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <!-- Sound must not wait for other work. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+</dict>
+</plist>

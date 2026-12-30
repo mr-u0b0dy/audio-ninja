@@ -1,0 +1,5 @@
+#!/bin/sh
+# The old daemon, if there is one.
+agent="/Applications/Audio Ninja.app/Contents/Resources/agent"
+if [ -x "$agent" ]; then "$agent" stop; fi
+exit 0

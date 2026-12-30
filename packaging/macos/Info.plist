@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Of the app in the installer: scripts/build-macos-installer.sh sets the version. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.mr-u0b0dy.audioninja</string>
+  <key>CFBundleName</key>
+  <string>Audio Ninja</string>
+  <key>CFBundleDisplayName</key>
+  <string>Audio Ninja</string>
+  <key>CFBundleExecutable</key>
+  <string>audio-ninja-gui</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.music</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.3</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <!-- The daemon is inside the app, so macOS asks with these words when it needs them. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Audio Ninja listens to its test sounds when you measure your room, and plays inputs that you choose.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Audio Ninja finds speakers and music in your home network and plays on them.</string>
+  <!-- The window talks to the daemon over HTTP, on this computer or another one at home. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

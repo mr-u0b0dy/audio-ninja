@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+app="/Applications/Audio Ninja.app/Contents"
+mkdir -p /usr/local/bin
+for program in audio-ninja audio-ninja-daemon audio-ninja-speaker; do
+  ln -sf "$app/MacOS/$program" /usr/local/bin/
+done
+"$app/Resources/agent" start
