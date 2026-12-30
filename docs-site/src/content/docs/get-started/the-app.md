@@ -50,7 +50,7 @@ The title, artist and cover, if they are known. Below them:
 - **The format**: how many channels the music has and where it plays, such as "Stereo → your 5.1 room. 48 kHz."
 - **The place in the file**: drag it, or use the arrow keys for 5 seconds each. Radio and live inputs show "Live" instead
 - **Previous**, **Play** and **Next**
-- **The volume**, from silent to 0 dB, which is full
+- **The volume**, from silent to 0 dB, which is full. A new setup starts at −20 dB
 - **Up next**: the next three items of the queue
 
 ### The room plan
@@ -223,6 +223,6 @@ it for good on this device, and **Settings → Set up the speakers again** opens
 | Step | What it does |
 |---|---|
 | Connect | Goes on by itself as soon as a daemon on this computer answers. For another computer, type its address and [code](phone-and-other-computers.md) |
-| Speakers | You pick an output, and the app suggests a layout with no more speakers than the output has channels. **Choose another layout** lists the others that fit. Network speakers count as one output together. This replaces the layout and wiring in use, but no saved layout |
+| Speakers | You pick an output, and the app suggests a layout with no more speakers than the output has, as far as the system tells. **Choose another layout** lists all that its channels are enough for. Network speakers count as one output together. This replaces the layout and wiring in use, but no saved layout |
 | Hear it | Plays a tone on each speaker. If the app wired them to channels itself, you can swap two there. Otherwise swap the cables, or change the channel in Room |
 | Play something | Goes on to Sources |

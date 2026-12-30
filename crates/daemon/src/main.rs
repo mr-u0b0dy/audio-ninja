@@ -30,6 +30,7 @@ use audio_ninja_daemon::{
     origin_guard::AllowedOrigins,
     outputs,
     persist::ConfigStore,
+    processing::ProcessingConfig,
     queue, receivers, sendspin_players, simulated_mic, streams, ui, AppState, OutputKind,
 };
 
@@ -388,7 +389,10 @@ async fn main() -> Result<()> {
         }
         None => {
             info!("Setup is not saved (--no-config, or no config directory)");
-            (AppState::new(args.output), false)
+            let state = AppState::new(args.output);
+            let audio = state.engine.read().await.audio();
+            audio.set_processing(ProcessingConfig::for_new_setup());
+            (state, false)
         }
     };
     if args.simulated_mic {

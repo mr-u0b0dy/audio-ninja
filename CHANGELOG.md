@@ -449,6 +449,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still play on the same speakers. If an earlier first setup left the centre on a surround speaker, change the channels
   in Room, or go back to the automatic wiring with `audio-ninja routing auto`. `GET /sinks` has `speaker_channels` and
   `channel_order` for each output of the computer. Tested with virtual PulseAudio outputs only.
+- **The first setup offered 5.1 on a stereo computer**: on Linux it now goes by the number of speakers the sound server
+  or the sound card reports, not by the channels an output accepts, and suggests stereo if nothing tells. The other
+  layouts are still in the list. Tested with virtual PulseAudio outputs only.
+- **A new setup starts at −20 dB**, not at full volume. A saved setup keeps its volume, also one from a version that
+  didn't save any.
 - **Exporting a calibration before applying it** works for every automatic wiring; the button was off for 7.1.
 - **The first play on a newly opened output could be a second or two off** until it was stopped and started again, when
   the output needed that long to wake up. The music now waits for the output, for 3 seconds at most, so the first play can

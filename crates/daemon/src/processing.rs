@@ -63,11 +63,24 @@ impl Default for ProcessingConfig {
     }
 }
 
+/// The volume of a new setup: quiet enough that the first title does not come
+/// out at full level, loud enough to hear.
+pub const NEW_SETUP_VOLUME_DB: f32 = -20.0;
+
 pub const HEADROOM_RANGE_DB: std::ops::RangeInclusive<f32> = 0.1..=20.0;
 pub const CUSTOM_LUFS_RANGE: std::ops::RangeInclusive<f32> = -40.0..=0.0;
 pub const VOLUME_RANGE_DB: std::ops::RangeInclusive<f32> = -80.0..=0.0;
 
 impl ProcessingConfig {
+    /// What a daemon without a saved setup starts with. A setup file without a
+    /// volume is an older one, and plays at full volume as it did.
+    pub fn for_new_setup() -> Self {
+        Self {
+            volume_db: NEW_SETUP_VOLUME_DB,
+            ..Self::default()
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if !self.headroom_db.is_finite() || !HEADROOM_RANGE_DB.contains(&self.headroom_db) {
             return Err(format!(

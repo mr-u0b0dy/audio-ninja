@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { readPresets } from '../test/presets';
-import { hdmi, presets, sink, speakers } from '../test/room';
+import { alsa, hdmi, presets, sink, speakers } from '../test/room';
 import { NETWORK_ID, fitting, outputChoices, routesFor, suggest, swapRoutes } from './choices';
 import type { OutputChoice } from './choices';
 
@@ -60,6 +60,18 @@ describe('the layouts', () => {
     expect(suggest(all, only(stereo))?.id).toBe('stereo');
     expect(suggest(all, only(den, rear))?.id).toBe('stereo');
     expect(suggest(all, only(den))).toBeUndefined();
+  });
+
+  it('suggested go by the speakers of an output that takes any number of channels', () => {
+    const pair = only(alsa(2));
+    expect(pair.detail).toBe('Stereo');
+    expect(suggest(all, pair)?.id).toBe('stereo');
+    expect(fitting(all, pair).map((p) => p.id)).toContain('5.1');
+    const six = only(alsa(6));
+    expect(six.detail).toBe('6 channels. Good for 5.1');
+    expect(suggest(all, six)?.id).toBe('5.1');
+    const routes = routesFor({ speakers: speakers('FL', 'FR', 'C', 'LFE', 'SL', 'SR') }, six);
+    expect(routes.map((r) => r.channel)).toEqual([0, 1, 4, 5, 2, 3]);
   });
 });
 

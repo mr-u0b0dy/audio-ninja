@@ -176,7 +176,7 @@ bind = "0.0.0.0"
 port = 8080
 
 [processing]
-volume_db = -6.0        # -80 is silent, 0 is full
+volume_db = -6.0        # -80 is silent, 0 is full; a new setup has -20
 loudness = "film_home"  # television, streaming_music, film_theatrical, film_home
 drc = "music"           # speech, music, cinema
 headroom_db = 3.0

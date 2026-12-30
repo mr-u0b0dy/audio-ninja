@@ -42,8 +42,8 @@ The app asks **Where should the sound come out?**
    the **Layout** list. For two speakers that is **Stereo, 2 speakers**, near the top.
 3. Press the blue button, such as **Continue with Stereo**.
 
-The app goes by how many channels an output says it has. On Linux that is often many more than there are speakers, so
-it may offer 5.1 for a stereo pair.
+The app goes by how many speakers the system says an output has. On Linux it asks the sound server, and suggests
+stereo if nothing tells.
 
 ### Hear each speaker
 
@@ -57,7 +57,7 @@ swap the cables, or change the channel later in **Room**. Then press **Continue*
 ## 3. Play something
 
 1. Press **Open Sources**.
-2. Draw the **Volume** at the bottom down to about −20 dB. It starts at 0 dB, which is as loud as it gets.
+2. Look at the **Volume** at the bottom. It starts at −20 dB, which is quiet. 0 dB is as loud as it gets.
 3. Press **Open file**, at the top right, and pick a music file. It plays at once.
 4. Draw the volume up until it is right.
 
