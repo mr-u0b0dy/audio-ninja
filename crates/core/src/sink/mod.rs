@@ -12,6 +12,7 @@
 //! |---|---|
 //! | `null` | discards 2 channels at real-time pace |
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
+//! | `null:<n>:alsa` | like a surround output on Linux, for tests: `n` channels in ALSA's order ([`ChannelOrder`]), stereo until more are needed |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature); a Bluetooth one is a stereo zone ([`OutputUse`]) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
 //! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
@@ -22,6 +23,8 @@
 //! | `cast:<id>` | a Google Cast device or speaker group, a stereo zone ([`cast`]) |
 
 pub mod aes67;
+#[cfg(all(target_os = "linux", feature = "audio-backends"))]
+mod alsa_speakers;
 #[cfg(feature = "audio-backends")]
 mod bluetooth;
 pub mod cast;
@@ -44,11 +47,14 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use thiserror::Error;
 
+use crate::spatial::auto_channels;
+use crate::SpeakerDescriptor;
+
 #[cfg(all(target_os = "macos", feature = "audio-backends"))]
 pub(crate) use bluetooth::aggregate_devices;
 pub use codec::{CodecStatus, SinkCodec};
 pub use local::{
-    output_settings, set_output_settings, LocalOutput, OutputSettings, OutputUse,
+    output_settings, set_output_settings, ChannelOrder, LocalOutput, OutputSettings, OutputUse,
     DEFAULT_BLUETOOTH_LATENCY_MS, MAX_LATENCY_MS,
 };
 
@@ -119,6 +125,34 @@ pub struct SinkInfo {
     /// a stereo zone or one speaker.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local: Option<LocalOutput>,
+}
+
+impl SinkInfo {
+    /// The channels it plays `speakers` speakers on that share it without
+    /// routes: one each, as far as it has speakers of its own.
+    pub fn channels_for(&self, speakers: usize) -> usize {
+        match self.local {
+            Some(l) => speakers.min(l.speaker_channels).max(self.channels),
+            None => self.channels,
+        }
+    }
+
+    /// Its channel for each of `channels` in the order used everywhere else.
+    pub fn device_channels(&self, channels: usize) -> Vec<usize> {
+        let order = self.local.map(|l| l.channel_order).unwrap_or_default();
+        let device = |c| order.device_channel(c, channels);
+        (0..channels).map(device).collect()
+    }
+
+    /// The channel each of `room`'s speakers plays on when it is opened with
+    /// `channels` and used without routes ([`auto_channels`]).
+    pub fn auto_channels(&self, room: &[SpeakerDescriptor], channels: usize) -> Vec<Option<usize>> {
+        let device = self.device_channels(channels);
+        auto_channels(room, channels)
+            .into_iter()
+            .map(|channel| channel.and_then(|c| device.get(c).copied()))
+            .collect()
+    }
 }
 
 /// State shared between the engine thread and a sink's consumer.
@@ -379,14 +413,18 @@ pub(crate) fn consume_into_counting(
 /// inserting silence.
 const SLIP_REPEAT_MAX: usize = 4;
 
-/// Parse `null` / `null:<n>` into a channel count.
-fn null_channels(id: &str) -> Option<Result<usize, SinkError>> {
+/// Parse `null` / `null:<n>` / `null:<n>:alsa`.
+fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
     if id == "null" {
-        return Some(Ok(2));
+        return Some(Ok(null::Output::wave(2)));
     }
     let n = id.strip_prefix("null:")?;
+    let (n, order) = match n.strip_suffix(":alsa") {
+        Some(n) => (n, ChannelOrder::Alsa),
+        None => (n, ChannelOrder::Wave),
+    };
     Some(match n.parse::<usize>() {
-        Ok(n) if (1..=MAX_NULL_CHANNELS).contains(&n) => Ok(n),
+        Ok(n) if (1..=MAX_NULL_CHANNELS).contains(&n) => Ok(null::Output { channels: n, order }),
         _ => Err(SinkError::NotFound(format!(
             "{id} (null sinks take 1-{MAX_NULL_CHANNELS} channels)"
         ))),
@@ -395,7 +433,7 @@ fn null_channels(id: &str) -> Option<Result<usize, SinkError>> {
 
 /// An output of this computer, whether or not it is there.
 fn is_local(id: &str) -> bool {
-    id.starts_with("cpal:") || matches!(null_channels(id), Some(Ok(_)))
+    id.starts_with("cpal:") || matches!(null_output(id), Some(Ok(_)))
 }
 
 /// A local output as it would be used with `chosen`, if that is possible.
@@ -425,8 +463,8 @@ pub fn check_output_settings(id: &str, chosen: OutputSettings) -> Result<SinkInf
 /// A local device as it is, whatever was chosen for it, and whether it was
 /// recognised as Bluetooth.
 fn local_device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
-    if let Some(ch) = null_channels(id) {
-        return Ok((null::device(ch?), false));
+    if let Some(output) = null_output(id) {
+        return Ok((null::device(output?), false));
     }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
@@ -444,7 +482,10 @@ fn local_device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
 /// All sinks that can be opened now. Device sinks need `audio-backends`.
 pub fn list_sinks() -> Vec<SinkInfo> {
     #[allow(unused_mut)] // extended only with `audio-backends`
-    let mut sinks = vec![null::info(2), null::info(8)];
+    let mut sinks = vec![
+        null::info(null::Output::wave(2)),
+        null::info(null::Output::wave(8)),
+    ];
     #[cfg(feature = "audio-backends")]
     sinks.extend(cpal_sink::list());
     if let Some(server) = snapcast::installed() {
@@ -622,8 +663,8 @@ pub fn probe_wired(id: &str) -> Result<SinkInfo, SinkError> {
 
 /// Describe a sink without opening it.
 pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
-    if let Some(ch) = null_channels(id) {
-        return Ok(null::info(ch?));
+    if let Some(output) = null_output(id) {
+        return Ok(null::info(output?));
     }
     if let Some(client) = snapcast_client(id) {
         let (server, client) = client?;
@@ -667,6 +708,25 @@ pub fn open_sink(id: &str, sample_rate: u32) -> Result<Box<dyn SpeakerSink>, Sin
     open_sink_with_channels(id, sample_rate, 0)
 }
 
+/// Open a sink for `speakers` speakers that share its channels: as wide as they
+/// need and as it has speakers of its own ([`LocalOutput::speaker_channels`]).
+/// Sinks that are not outputs of this computer have one width.
+pub fn open_sink_for_speakers(
+    id: &str,
+    sample_rate: u32,
+    speakers: usize,
+) -> Result<Box<dyn SpeakerSink>, SinkError> {
+    if let Some(output) = null_output(id) {
+        let width = null::info(output?).channels_for(speakers);
+        return open_sink_with_channels(id, sample_rate, width);
+    }
+    #[cfg(feature = "audio-backends")]
+    if id.starts_with(cpal_sink::PREFIX) {
+        return cpal_sink::open_for_speakers(id, sample_rate, speakers);
+    }
+    open_sink(id, sample_rate)
+}
+
 /// Open a sink with at least `min_channels` channels, up to
 /// `capabilities.max_channels`. Devices whose default is stereo (HDMI, many
 /// interfaces) are opened wider when routes need more channels.
@@ -675,11 +735,12 @@ pub fn open_sink_with_channels(
     sample_rate: u32,
     min_channels: usize,
 ) -> Result<Box<dyn SpeakerSink>, SinkError> {
-    if let Some(ch) = null_channels(id) {
-        let ch = ch?;
-        let info = null::info(ch);
+    if let Some(output) = null_output(id) {
+        let output = output?;
+        let info = null::info(output);
         too_few_channels(&info, min_channels)?;
-        return Ok(local::fit(null::open(ch, sample_rate), info));
+        let sink = null::open(output, min_channels, sample_rate);
+        return Ok(local::fit(sink, info));
     }
     if let Some(client) = snapcast_client(id) {
         let (server, client) = client?;
@@ -783,12 +844,14 @@ mod tests {
 
     #[test]
     fn test_null_ids() {
-        assert_eq!(null_channels("null"), Some(Ok(2)));
-        assert_eq!(null_channels("null:6"), Some(Ok(6)));
-        assert!(matches!(null_channels("null:0"), Some(Err(_))));
-        assert!(matches!(null_channels("null:65"), Some(Err(_))));
-        assert!(matches!(null_channels("null:x"), Some(Err(_))));
-        assert_eq!(null_channels("cpal:x"), None);
+        let channels = |id| null_output(id).map(|o| o.map(|o| o.channels));
+        assert_eq!(channels("null"), Some(Ok(2)));
+        assert_eq!(channels("null:6"), Some(Ok(6)));
+        assert_eq!(channels("null:6:alsa"), Some(Ok(6)));
+        assert!(matches!(channels("null:0"), Some(Err(_))));
+        assert!(matches!(channels("null:65"), Some(Err(_))));
+        assert!(matches!(channels("null:x"), Some(Err(_))));
+        assert_eq!(channels("cpal:x"), None);
     }
 
     #[test]

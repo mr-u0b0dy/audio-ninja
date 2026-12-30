@@ -12,7 +12,7 @@ readme = "README.md"
 
 [features]
 default = ["iamf"]
-audio-backends = ["cpal", "dep:windows", "dep:pulseaudio"]
+audio-backends = ["cpal", "dep:windows", "dep:pulseaudio", "dep:alsa"]
 # IAMF file playback through libiamf (built from vendored C source; needs
 # CMake and a C compiler).
 iamf = ["dep:audio-ninja-iamf"]
@@ -63,6 +63,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # protocol itself: no system library.
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3.2", optional = true }
+# Which channel is which speaker. The version cpal uses.
+alsa = { version = "0.9", optional = true }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]

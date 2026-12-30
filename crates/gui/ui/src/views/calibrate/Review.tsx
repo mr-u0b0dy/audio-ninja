@@ -4,7 +4,7 @@ import { useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
 import { sentence } from '../../calibration/run';
 import type { Result, RunStatus } from '../../calibration/run';
-import { autoChannels, changeRoutes } from '../../room/wiring';
+import { changeRoutes } from '../../room/wiring';
 import { href } from '../../shell/router';
 import { download } from '../room/download';
 import type { Action } from '../room/useAction';
@@ -40,13 +40,10 @@ export function Review({
   const automatic = source?.speakers.routing_mode === 'auto';
 
   /*
-   * Wired automatically, there are no routes to put the corrections in. The daemon would write
-   * some in the layout's order, but it plays by position (`auto_channels`), which can differ:
-   * on 7.1 the sides and backs would swap. So the routes that play now are written down first.
+   * Wired automatically, there are no routes to put the corrections in. The ones that play now are
+   * written down first, which also shows who would be silent.
    */
   const written = source && automatic ? changeRoutes(source, '', NO_CHANGE) : null;
-  const inOrder = !source || autoChannels(source).every((channel, i) => channel === i);
-  const canExport = !automatic || inOrder;
 
   const apply = () =>
     void action.run('apply the corrections', async () => {
@@ -145,7 +142,6 @@ export function Review({
             {written?.silenced.length
               ? ` ${listNames(written.silenced.map(nameOf))} will be silent: there is no channel left, and the others stop playing that part.`
               : null}
-            {canExport ? null : ' You can export them once they are applied.'}
           </p>
         ) : null}
         <button type="button" className="button" disabled={disabled} onClick={onAgain}>
@@ -154,7 +150,7 @@ export function Review({
         <button
           type="button"
           className="button"
-          disabled={disabled || action.busy || stale || !canExport}
+          disabled={disabled || action.busy || stale}
           onClick={save}
         >
           Export for CamillaDSP

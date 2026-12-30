@@ -4424,7 +4424,7 @@ components:
           enum: [local_device, "null", snapcast, network_speaker, sendspin, aes67, http_stream, dlna, cast]
         channels:
           type: integer
-          description: Default channel count; routes may use up to max_channels
+          description: Default channel count. Without routes it opens as wide as the layout needs, up to local.speaker_channels; routes may use up to max_channels
           example: 2
         capabilities:
           type: object
@@ -4454,7 +4454,7 @@ components:
     LocalOutput:
       type: object
       description: How an output of this computer is used; only on those
-      required: [bluetooth, use_as, expected_latency_ms]
+      required: [bluetooth, use_as, expected_latency_ms, speaker_channels, channel_order]
       properties:
         bluetooth:
           type: boolean
@@ -4468,6 +4468,14 @@ components:
           type: integer
           description: The latency assumed until the device reports a plausible one; 0 for a wired output
           example: 200
+        speaker_channels:
+          type: integer
+          description: How many speakers it has, as far as the system tells; max_channels can be more where a sound server folds them down
+          example: 6
+        channel_order:
+          type: string
+          enum: [wave, alsa]
+          description: Which speaker each channel is for. Most have the centre and the LFE as their third and fourth channel; ALSA (Linux) has the first two surrounds there, and the centre and the LFE after them
 
     SinkCodec:
       type: string

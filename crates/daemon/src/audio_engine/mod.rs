@@ -20,7 +20,7 @@
 //! The renderer places the content's channels by position onto the *bed*: one
 //! channel per layout speaker, or per channel of the sink when there is no
 //! layout. *Auto* routing (no routes) plays it on the default sink, each
-//! speaker on the channel [`auto_channels`] gives it. *Manual* routing wires each layout speaker to a sink channel.
+//! speaker on the channel [`SinkInfo::auto_channels`] gives it. *Manual* routing wires each layout speaker to a sink channel.
 //! The first sink is the master: it paces decoding and its consumed frames
 //! are the audible position. Other sinks take what fits; the rest is counted
 //! as overruns. Network speakers that ask for a channel or a mix of their own
@@ -51,12 +51,11 @@ use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
 };
 use audio_ninja::sink::{
-    default_sink_id, open_sink_with_channels, probe_sink, probe_wired, rtp, OutputUse, SinkInfo,
-    SinkKind, SpeakerSink,
+    default_sink_id, open_sink_for_speakers, open_sink_with_channels, probe_sink, probe_wired, rtp,
+    OutputUse, SinkError, SinkInfo, SinkKind, SpeakerSink,
 };
 use audio_ninja::spatial::{
-    auto_channels, labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap,
-    Spread,
+    labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap, Spread,
 };
 use audio_ninja::{AudioBlock, SpeakerDescriptor, SpeakerLayout};
 use tracing::{info, warn};
@@ -588,7 +587,29 @@ impl EngineThread {
             .map_err(|e| ControlError::Invalid(e.to_string()))
     }
 
-    /// Channels the routes need on `sink_id` (0 in auto mode).
+    /// The sink that the layout's speakers share without routes.
+    fn is_auto_sink(&self, id: &str) -> bool {
+        self.routes.is_empty() && !self.zones.iter().any(|z| z == id)
+    }
+
+    fn open_sink(&self, id: &str, rate: u32) -> Result<Box<dyn SpeakerSink>, SinkError> {
+        if self.is_auto_sink(id) {
+            return open_sink_for_speakers(id, rate, self.layout.len());
+        }
+        open_sink_with_channels(id, rate, self.needed_channels(id))
+    }
+
+    /// `sink` is as wide as it would be opened now.
+    fn is_wide_enough(&self, sink: &dyn SpeakerSink) -> bool {
+        let needed = if self.is_auto_sink(sink.id()) {
+            sink.info().channels_for(self.layout.len())
+        } else {
+            self.needed_channels(sink.id())
+        };
+        sink.channels() >= needed
+    }
+
+    /// Channels the routes need on `sink_id`.
     fn needed_channels(&self, sink_id: &str) -> usize {
         self.routes
             .iter()
@@ -601,7 +622,7 @@ impl EngineThread {
     fn open_outputs(&self, ids: &[String], rate: u32) -> Result<Outputs, ControlError> {
         let mut sinks = ids
             .iter()
-            .map(|id| open_sink_with_channels(id, rate, self.needed_channels(id)))
+            .map(|id| self.open_sink(id, rate))
             .collect::<Result<Vec<_>, _>>()?;
         // The master paces everything: rather a wired output than a speaker
         // that can be switched off or walk out of range.
@@ -638,9 +659,7 @@ impl EngineThread {
         // In any order: a Bluetooth output is not opened as the master.
         sorted(o.ids()) == sorted(ids.to_vec())
             && o.routed == self.routed_count(ids)
-            && o.sinks
-                .iter()
-                .all(|s| s.channels() >= self.needed_channels(s.id()))
+            && o.sinks.iter().all(|s| self.is_wide_enough(s.as_ref()))
     }
 
     /// Make the open sinks match the routing at `rate`. Sinks that are
@@ -911,6 +930,7 @@ impl EngineThread {
             return;
         };
         let auto_sink = (o.router.is_none() && o.routed > 0).then(|| o.master().channels());
+        let sink_order = auto_sink.map(|channels| o.master().info().device_channels(channels));
         self.sink_fold = None;
         // The speakers content is placed on, and their channels when what is
         // rendered goes to the auto sink as it is.
@@ -1000,7 +1020,11 @@ impl EngineThread {
         });
         let place = |labels: &[Label], channels: usize, spread: Spread| {
             if speakers.is_empty() {
-                return PositionMap::for_sink(labels, channels, auto_sink.unwrap_or(2), spread);
+                let map = PositionMap::for_sink(labels, channels, auto_sink.unwrap_or(2), spread);
+                return match &sink_order {
+                    Some(order) => map.rewired(order, order.len()),
+                    None => map,
+                };
             }
             let mut speakers = speakers.clone();
             // Channels without a known meaning have no LFE among them.
@@ -1074,11 +1098,19 @@ impl EngineThread {
 
     /// Work out which channel of the auto sink each layout speaker plays on.
     fn wire_auto_sink(&mut self) {
-        let channels = match &self.outputs {
-            Some(o) if o.routed > 0 => o.master().channels(),
-            _ => 0,
+        let auto = self.outputs.as_ref().filter(|o| o.routed > 0);
+        let (channels, wires) = match auto.map(Outputs::master) {
+            Some(sink) => (
+                sink.channels(),
+                sink.info().auto_channels(&self.room, sink.channels()),
+            ),
+            None => (0, vec![None; self.room.len()]),
         };
-        self.auto_channels = auto_channels(&self.room, channels);
+        self.auto_channels = wires;
+        self.snap.auto_channels = match auto {
+            Some(o) if o.router.is_none() => self.auto_channels.clone(),
+            _ => Vec::new(),
+        };
         self.auto_wiring = PositionMap::wiring(&self.auto_channels, channels);
     }
 
@@ -1088,12 +1120,19 @@ impl EngineThread {
             return ZoneDownmix::from_gains(self.zone_gains.clone());
         }
         // Without a layout the bed is the auto sink's channels, or stereo.
-        let channels = match sinks.first() {
-            Some(s) if routed > 0 => s.channels(),
-            _ => 2,
-        };
+        let sink = sinks.first().filter(|_| routed > 0);
+        let channels = sink.map_or(2, |s| s.channels());
         ZoneDownmix::from_gains(match speakers_for_count(channels) {
-            Some(speakers) => speakers.iter().map(stereo_zone_gains_for).collect(),
+            Some(speakers) => {
+                let mut gains = vec![(0.0, 0.0); channels];
+                let device = sink.map_or((0..channels).collect(), |s| {
+                    s.info().device_channels(channels)
+                });
+                for (speaker, channel) in speakers.iter().zip(device) {
+                    gains[channel] = stereo_zone_gains_for(speaker);
+                }
+                gains
+            }
             None => vec![(1.0, 0.0), (0.0, 1.0)],
         })
     }

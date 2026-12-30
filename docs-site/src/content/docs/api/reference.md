@@ -1342,14 +1342,16 @@ Always this answer, as [`GET /speakers`](#speaker-management) is always empty. H
 *Routing* says which channel of which sink each speaker of the layout plays on.
 
 - **Automatic**, while there are no routes: everything plays on the default sink. If it has 1 to 8 channels, they are
-  taken for the usual speakers in the usual order (for 5.1: left, right, centre, LFE, left surround, right surround),
-  and each speaker of the layout plays on its own. A layout with other speakers goes in order, the first speaker on
+  taken for the usual speakers in the output's `channel_order` (`wave` for 5.1: left, right, centre, LFE, left surround,
+  right surround; `alsa`: left, right, left surround, right surround, centre, LFE), and each speaker of the layout plays
+  on its own. A layout with other speakers goes in order, the first speaker on
   channel 0. A 5.1 file is folded down for a stereo device.
 - **By hand**: each speaker has a sink, a channel, a trim and a delay. One without a route is silent. Several sinks can
   play at once, and the first in the list is the *master*, which sets the pace.
 
 Sinks are opened when something is loaded or a test tone starts. A device is opened with its usual number of channels,
-or with more when a route needs them.
+or with more when a route needs them, or when the layout has more speakers and the output does too
+(`speaker_channels`).
 
 ### `GET /sinks`
 
@@ -1375,7 +1377,7 @@ List sinks, the default sink and the open sinks.
       },
       "clock_domain": "cpal:hdmi:CARD=PCH,DEV=0",
       "is_default": false,
-      "local": { "bluetooth": false, "use_as": "speakers", "expected_latency_ms": 0 }
+      "local": { "bluetooth": false, "use_as": "speakers", "expected_latency_ms": 0, "speaker_channels": 8, "channel_order": "alsa" }
     }
   ],
   "default_sink": "cpal:default",
@@ -1512,7 +1514,7 @@ only. The answer has the sink as in `GET /sinks`, and a `warning` that says what
 {
   "sink": {
     "id": "cpal:JBL Flip 5",
-    "local": { "bluetooth": true, "use_as": "one_speaker", "latency_ms": 240, "expected_latency_ms": 240 }
+    "local": { "bluetooth": true, "use_as": "one_speaker", "latency_ms": 240, "expected_latency_ms": 240, "speaker_channels": 1, "channel_order": "wave" }
   },
   "warning": "While JBL Flip 5 is one speaker, everything plays about 240 ms later to stay in time with it, and its sync can wander."
 }

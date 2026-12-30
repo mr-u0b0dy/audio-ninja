@@ -148,19 +148,38 @@ const USUAL: Record<number, readonly string[]> = {
   8: [...BED, 'M+135', 'M-135', 'M+090', 'M-090'],
 };
 
+/** How wide an output opens for `speakers` speakers that share it: `SinkInfo::channels_for`. */
+const channelsFor = ({ channels, local }: Pick<Sink, 'channels' | 'local'>, speakers: number) =>
+  Math.max(channels, Math.min(speakers, local?.speaker_channels ?? 0));
+
+/** An output's channel for `channel` of `channels` in the usual order: `ChannelOrder` in
+ * `crates/core/src/sink/local.rs`. ALSA has the first surrounds before the centre and the LFE. */
+function deviceChannel(sink: Pick<Sink, 'local'>, channel: number, channels: number): number {
+  if (sink.local?.channel_order !== 'alsa' || channels < 5) return channel;
+  const alsa: Record<number, readonly number[]> = {
+    5: [0, 1, 4, 2, 3],
+    7: [0, 1, 4, 5, 6, 2, 3],
+  };
+  return (alsa[channels] ?? [0, 1, 4, 5, 2, 3])[channel] ?? channel;
+}
+
 /**
  * The channel of the default output each speaker gets when wired automatically, or null when there
- * is none left: `auto_channels` in `crates/core/src/spatial.rs`. The API doesn't tell.
+ * is none left: `SinkInfo::auto_channels` in `crates/core/src/sink/mod.rs`. The API doesn't tell.
  */
 export function autoChannels({ layout, sinks, defaultSink, active }: WiringSource) {
+  const { speakers } = layout;
+  const sink = sinks.find((s) => s.id === defaultSink);
   const channels =
     active.find((s) => s.id === defaultSink)?.channels ??
-    sinks.find((s) => s.id === defaultSink)?.channels ??
-    0;
+    (sink ? channelsFor(sink, speakers.length) : 0);
   const usual = USUAL[channels] ?? [];
-  const own = layout.speakers.map(({ label }) => usual.indexOf(label ?? ''));
-  if (own.every((channel) => channel >= 0)) return own;
-  return layout.speakers.map((_, index) => (index < channels ? index : null));
+  const own = speakers.map(({ label }) => usual.indexOf(label ?? ''));
+  const wires = own.every((channel) => channel >= 0)
+    ? own
+    : speakers.map((_, index) => (index < channels ? index : null));
+  if (!sink) return wires;
+  return wires.map((channel) => channel && deviceChannel(sink, channel, channels));
 }
 
 export function wiringOf(source: WiringSource): Wiring {

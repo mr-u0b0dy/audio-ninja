@@ -14,8 +14,8 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use super::local::{as_used, fit};
 use super::{
-    bluetooth, consume_into, ring_capacity, too_few_channels, OutputUse, RingSink,
-    SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink,
+    bluetooth, consume_into, ring_capacity, too_few_channels, ChannelOrder, LocalOutput, OutputUse,
+    RingSink, SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink,
 };
 
 pub(super) const PREFIX: &str = "cpal:";
@@ -26,6 +26,8 @@ const PROBE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 /// always included: on ALSA it ("default", usually PipeWire or PulseAudio)
 /// is not part of the enumeration.
 fn devices() -> Vec<(String, cpal::Device)> {
+    #[cfg(target_os = "linux")]
+    super::alsa_speakers::look_at_cards();
     let host = cpal::default_host();
     let mut all: Vec<cpal::Device> = host
         .output_devices()
@@ -53,6 +55,22 @@ fn devices() -> Vec<(String, cpal::Device)> {
     out
 }
 
+/// cpal lists no more channels than this on ALSA.
+const CPAL_MOST: usize = 32;
+
+/// The order of a device's channels and, where the system tells, the number
+/// of its speakers.
+#[cfg(target_os = "linux")]
+fn speakers(name: &str) -> (ChannelOrder, Option<usize>) {
+    let speakers = super::alsa_speakers::of(name);
+    (speakers.order, speakers.count)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn speakers(_name: &str) -> (ChannelOrder, Option<usize>) {
+    (ChannelOrder::Wave, None)
+}
+
 fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkInfo> {
     let channels = device.default_output_config().ok()?.channels() as usize;
     let mut max_channels = channels;
@@ -71,6 +89,10 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
     }
     rates.sort_unstable();
     let name = id[PREFIX.len()..].to_string();
+    let (order, count) = speakers(&name);
+    // More than any card has: the device takes whatever it is given.
+    let known = max_channels < CPAL_MOST;
+    let speaker_channels = count.unwrap_or(if known { max_channels } else { channels });
     Some(SinkInfo {
         clock_domain: id.clone(),
         id,
@@ -85,7 +107,10 @@ fn describe(id: String, device: &cpal::Device, is_default: bool) -> Option<SinkI
         },
         is_default,
         codec: None,
-        local: None,
+        local: Some(LocalOutput::wired(
+            speaker_channels.clamp(channels, max_channels),
+            order,
+        )),
     })
 }
 
@@ -210,16 +235,48 @@ where
     )
 }
 
+/// As wide as `speakers` speakers need, as far as the device has them.
+pub(super) fn open_for_speakers(
+    id: &str,
+    sample_rate: u32,
+    speakers: usize,
+) -> Result<Box<dyn SpeakerSink>, SinkError> {
+    let (device, info, is_bluetooth) = find(id)?;
+    let width = as_used(info.clone(), is_bluetooth).channels_for(speakers);
+    if width <= info.channels {
+        return open_device((device, info, is_bluetooth), sample_rate, 0);
+    }
+    // At another rate it may have the channels: let the caller go on to that.
+    let refused = choose_config(&device, width, sample_rate).is_none();
+    let elsewhere = PROBE_RATES
+        .iter()
+        .any(|rate| choose_config(&device, width, *rate).is_some());
+    let wide = open_device((device, info, is_bluetooth), sample_rate, width);
+    if wide.is_ok() || (refused && elsewhere) {
+        return wide;
+    }
+    // Rather what it takes by default than nothing.
+    open(id, sample_rate, 0)
+}
+
 pub(super) fn open(
     id: &str,
     sample_rate: u32,
     min_channels: usize,
 ) -> Result<Box<dyn SpeakerSink>, SinkError> {
+    open_device(find(id)?, sample_rate, min_channels)
+}
+
+fn open_device(
+    (device, mut info, is_bluetooth): (cpal::Device, SinkInfo, bool),
+    sample_rate: u32,
+    min_channels: usize,
+) -> Result<Box<dyn SpeakerSink>, SinkError> {
+    let id = info.id.clone();
     let open_err = |reason: String| SinkError::Open {
-        id: id.to_string(),
+        id: id.clone(),
         reason,
     };
-    let (device, mut info, is_bluetooth) = find(id)?;
     let used = as_used(info.clone(), is_bluetooth);
     // A zone or a single speaker takes the device as it comes, and is fitted
     // to its channels.

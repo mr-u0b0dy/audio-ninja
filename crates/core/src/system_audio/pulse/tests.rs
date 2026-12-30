@@ -415,3 +415,17 @@ fn test_real_server() {
     drop(input);
     assert!(!has_our_output(&mut server).unwrap());
 }
+
+#[test]
+fn test_channels_of_the_default_output() {
+    let server = FakeServer::start();
+    let name = server.world().outputs[0].name.clone();
+    server.world().default = name;
+    server.world().outputs[0].sample_spec.channels = 6;
+    assert_eq!(channels_of_default(&mut server.connect()), Some(6));
+    // Ours stands for no speakers.
+    let ours = c_string(OUTPUT);
+    server.world().add_output(OUTPUT, Default::default());
+    server.world().default = ours;
+    assert_eq!(channels_of_default(&mut server.connect()), None);
+}

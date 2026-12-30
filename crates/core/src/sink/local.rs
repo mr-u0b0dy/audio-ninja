@@ -66,6 +66,34 @@ pub struct OutputSettings {
     pub latency_ms: Option<u32>,
 }
 
+/// Which speaker each channel of a device is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelOrder {
+    /// As in WAVE files, and as everything here has it: front left and right,
+    /// centre, LFE, then the surrounds (backs before sides).
+    #[default]
+    Wave,
+    /// ALSA's: the first two surrounds come before the centre and the LFE.
+    Alsa,
+}
+
+impl ChannelOrder {
+    /// The device's channel for `channel` of `channels` in WAVE order.
+    pub fn device_channel(self, channel: usize, channels: usize) -> usize {
+        let order: &[usize] = match (self, channels) {
+            (Self::Wave, _) | (_, ..=4) => &[],
+            // L R C Ls Rs → L R Ls Rs C
+            (Self::Alsa, 5) => &[0, 1, 4, 2, 3],
+            // L R C LFE Cs Ls Rs → L R Ls Rs C LFE Cs
+            (Self::Alsa, 7) => &[0, 1, 4, 5, 6, 2, 3],
+            // L R C LFE Ls Rs … → L R Ls Rs C LFE …
+            (Self::Alsa, _) => &[0, 1, 4, 5, 2, 3],
+        };
+        order.get(channel).copied().unwrap_or(channel)
+    }
+}
+
 /// A local output as it is used, in [`SinkInfo::local`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct LocalOutput {
@@ -76,9 +104,26 @@ pub struct LocalOutput {
     pub latency_ms: Option<u32>,
     /// The latency assumed before the device has reported one.
     pub expected_latency_ms: u32,
+    /// How many speakers it has, as far as the system tells; at least the
+    /// channels it opens with by default. A Linux sound server takes many more
+    /// channels than that and folds them down.
+    pub speaker_channels: usize,
+    pub channel_order: ChannelOrder,
 }
 
 impl LocalOutput {
+    /// A wired device, before anything was chosen for it.
+    pub(super) fn wired(speaker_channels: usize, channel_order: ChannelOrder) -> Self {
+        Self {
+            bluetooth: false,
+            use_as: OutputUse::Speakers,
+            latency_ms: None,
+            expected_latency_ms: 0,
+            speaker_channels,
+            channel_order,
+        }
+    }
+
     /// Its latency is known not to be what the device reports.
     pub fn corrects_latency(&self) -> bool {
         self.bluetooth || self.latency_ms.is_some()
@@ -159,6 +204,10 @@ pub(super) fn used_with(
         info.channels = channels;
         info.capabilities.max_channels = channels;
     }
+    let (speaker_channels, channel_order) = match (info.local, channels) {
+        (Some(l), None) => (l.speaker_channels, l.channel_order),
+        _ => (info.capabilities.max_channels, ChannelOrder::Wave),
+    };
     info.capabilities.stereo_zone = use_as == OutputUse::StereoZone;
     info.capabilities.discrete_channels = use_as != OutputUse::StereoZone;
     let mut local = LocalOutput {
@@ -166,6 +215,8 @@ pub(super) fn used_with(
         use_as,
         latency_ms: chosen.latency_ms,
         expected_latency_ms: 0,
+        speaker_channels,
+        channel_order,
     };
     local.expected_latency_ms = (local.latency_ns(0) / 1_000_000) as u32;
     info.local = Some(local);
@@ -281,7 +332,7 @@ mod tests {
 
     #[test]
     fn test_a_wired_device_is_speakers() {
-        let info = as_used(null::device(8), false);
+        let info = as_used(null::device(null::Output::wave(8)), false);
         assert!(info.capabilities.discrete_channels && !info.capabilities.stereo_zone);
         assert_eq!((info.channels, info.capabilities.max_channels), (8, 8));
         let local = info.local.unwrap();
@@ -290,8 +341,26 @@ mod tests {
     }
 
     #[test]
+    fn test_alsa_has_the_surrounds_before_the_centre() {
+        let order = |order: ChannelOrder, n| -> Vec<usize> {
+            (0..n).map(|c| order.device_channel(c, n)).collect()
+        };
+        assert_eq!(order(ChannelOrder::Alsa, 2), [0, 1]);
+        assert_eq!(order(ChannelOrder::Alsa, 4), [0, 1, 2, 3]);
+        assert_eq!(order(ChannelOrder::Alsa, 5), [0, 1, 4, 2, 3]);
+        assert_eq!(order(ChannelOrder::Alsa, 6), [0, 1, 4, 5, 2, 3]);
+        assert_eq!(order(ChannelOrder::Alsa, 7), [0, 1, 4, 5, 6, 2, 3]);
+        assert_eq!(order(ChannelOrder::Alsa, 8), [0, 1, 4, 5, 2, 3, 6, 7]);
+        assert_eq!(order(ChannelOrder::Wave, 8), [0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    #[test]
     fn test_bluetooth_is_a_stereo_zone_and_late_by_default() {
-        let info = used_with(null::device(2), true, OutputSettings::default());
+        let info = used_with(
+            null::device(null::Output::wave(2)),
+            true,
+            OutputSettings::default(),
+        );
         assert!(info.capabilities.stereo_zone && !info.capabilities.discrete_channels);
         let local = info.local.unwrap();
         assert_eq!(local.use_as, OutputUse::StereoZone);
@@ -314,7 +383,7 @@ mod tests {
             bluetooth: Some(false),
             ..Default::default()
         };
-        let info = used_with(null::device(2), true, chosen);
+        let info = used_with(null::device(null::Output::wave(2)), true, chosen);
         assert_eq!(info.local.unwrap().use_as, OutputUse::Speakers);
     }
 

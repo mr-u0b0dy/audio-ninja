@@ -92,6 +92,13 @@ pub fn monitors() -> Vec<InputDevice> {
     system::monitors()
 }
 
+/// How many channels the sound server's default output has, unless that is our
+/// own (Linux).
+#[cfg(all(target_os = "linux", feature = "audio-backends"))]
+pub(crate) fn default_output_channels() -> Option<usize> {
+    pulse::default_output_channels()
+}
+
 /// Capture one of [`monitors`], by its id or name. `None` if it is no
 /// such input.
 pub fn open_monitor(

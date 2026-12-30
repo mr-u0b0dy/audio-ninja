@@ -77,6 +77,25 @@ export function bluetooth(id: string, name: string, oneSpeaker = false): Sink {
       bluetooth: true,
       use_as: oneSpeaker ? 'one_speaker' : 'stereo_zone',
       expected_latency_ms: 200,
+      speaker_channels: oneSpeaker ? 1 : 2,
+      channel_order: 'wave',
+    },
+  };
+}
+
+/** A surround output on Linux: stereo until more is asked for, in ALSA's order. */
+export function alsa(speakerChannels: number): Sink {
+  const plain = sink('cpal:default', 'local_device', 'default', 2);
+  return {
+    ...plain,
+    // A sound server takes any number of channels.
+    capabilities: { ...plain.capabilities, max_channels: 32 },
+    local: {
+      bluetooth: false,
+      use_as: 'speakers',
+      expected_latency_ms: 0,
+      speaker_channels: speakerChannels,
+      channel_order: 'alsa',
     },
   };
 }
