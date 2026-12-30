@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn test_a_wired_device_is_speakers() {
-        let info = as_used(null::device(null::Output::wave(8)), false);
+        let info = as_used(null::device(null::Output::plain(8)), false);
         assert!(info.capabilities.discrete_channels && !info.capabilities.stereo_zone);
         assert_eq!((info.channels, info.capabilities.max_channels), (8, 8));
         let local = info.local.unwrap();
@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn test_bluetooth_is_a_stereo_zone_and_late_by_default() {
         let info = used_with(
-            null::device(null::Output::wave(2)),
+            null::device(null::Output::plain(2)),
             true,
             OutputSettings::default(),
         );
@@ -383,7 +383,7 @@ mod tests {
             bluetooth: Some(false),
             ..Default::default()
         };
-        let info = used_with(null::device(null::Output::wave(2)), true, chosen);
+        let info = used_with(null::device(null::Output::plain(2)), true, chosen);
         assert_eq!(info.local.unwrap().use_as, OutputUse::Speakers);
     }
 

@@ -50,6 +50,8 @@ pub(super) struct Outputs {
     pub(super) next_drift_ns: i64,
     /// How the sinks start together in this run.
     pub(super) start: StartPlan,
+    /// The outputs of this computer had their time to wake up.
+    pub(super) awaited: bool,
     /// When the master ran empty at the end of the stream (engine clock).
     pub(super) emptied_ns: Option<i64>,
 }
@@ -129,6 +131,10 @@ impl StartPlan {
 
 /// Start errors beyond this are left alone: something else is wrong.
 const MAX_ALIGN_MS: f64 = 250.0;
+/// Times a device has asked for audio when it plays: the first fills its own
+/// buffer at once, whether or not anything takes from that, and the second
+/// comes with it still partly empty.
+const AWAKE: u64 = 3;
 /// How often each sink's drift from the timeline is checked.
 const DRIFT_CHECK_NS: i64 = 100_000_000;
 /// A smoothed error past this is walked back by slipping single frames.
@@ -227,6 +233,16 @@ impl Outputs {
 
     fn frames(&self, ns: i64) -> usize {
         (ns.max(0) as u128 * self.rate as u128 / 1_000_000_000) as usize
+    }
+
+    /// An output of this computer does not play yet since it was opened: a
+    /// sound server or a card that was asleep can take a second or two. A run
+    /// started before that would be heard that much too late.
+    pub(super) fn asleep(&self) -> bool {
+        self.sinks
+            .iter()
+            .filter(|s| s.info().local.is_some())
+            .any(|s| s.shared().asked.load(Ordering::Acquire) < AWAKE)
     }
 
     /// The master, or a device whose latency is corrected, has not reported

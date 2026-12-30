@@ -12,27 +12,40 @@ use super::{
     SinkInfo, SinkKind, SinkShared,
 };
 
+/// What a null sink behaves like; all but the first are for tests.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Like {
+    Plain,
+    /// A surround output on Linux: ALSA's order, and stereo until more
+    /// channels are needed.
+    Alsa,
+    /// One that has to wake up: it fills its buffer, then takes nothing for
+    /// [`WAKES_AFTER`].
+    Late,
+}
+
+const WAKES_AFTER: Duration = Duration::from_secs(1);
+
 /// Which null sink it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Output {
     pub channels: usize,
-    /// In ALSA's order it is what surround outputs are on Linux, for tests.
-    pub order: ChannelOrder,
+    pub like: Like,
 }
 
 impl Output {
-    pub fn wave(channels: usize) -> Self {
+    pub fn plain(channels: usize) -> Self {
         Self {
             channels,
-            order: ChannelOrder::Wave,
+            like: Like::Plain,
         }
     }
 
     /// The channels it opens with by default.
     fn usual(self) -> usize {
-        match self.order {
-            ChannelOrder::Wave => self.channels,
-            ChannelOrder::Alsa => self.channels.min(2),
+        match self.like {
+            Like::Alsa => self.channels.min(2),
+            Like::Plain | Like::Late => self.channels,
         }
     }
 }
@@ -44,10 +57,14 @@ pub(super) fn info(output: Output) -> SinkInfo {
 
 pub(super) fn device(output: Output) -> SinkInfo {
     let channels = output.channels;
-    let (id, name) = match output.order {
-        ChannelOrder::Wave if channels == 2 => ("null".to_string(), String::new()),
-        ChannelOrder::Wave => (format!("null:{channels}"), String::new()),
-        ChannelOrder::Alsa => (format!("null:{channels}:alsa"), ", ALSA order".to_string()),
+    let (suffix, name, order) = match output.like {
+        Like::Plain => ("", "", ChannelOrder::Wave),
+        Like::Alsa => (":alsa", ", ALSA order", ChannelOrder::Alsa),
+        Like::Late => (":late", ", wakes up late", ChannelOrder::Wave),
+    };
+    let id = match (channels, output.like) {
+        (2, Like::Plain) => "null".to_string(),
+        _ => format!("null:{channels}{suffix}"),
     };
     SinkInfo {
         id,
@@ -63,7 +80,7 @@ pub(super) fn device(output: Output) -> SinkInfo {
         clock_domain: "system".to_string(),
         is_default: false,
         codec: None,
-        local: Some(LocalOutput::wired(channels, output.order)),
+        local: Some(LocalOutput::wired(channels, order)),
     }
 }
 
@@ -116,6 +133,11 @@ pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> Rin
             .name("audio-ninja-null-sink".into())
             .spawn(move || {
                 let mut scratch = vec![0.0f32; sample_rate as usize * channels];
+                if output.like == Like::Late {
+                    let buffer = &mut scratch[..sample_rate as usize / 10 * channels];
+                    consume_into_counting(&mut consumer, &shared, buffer, channels, None, false);
+                    std::thread::sleep(WAKES_AFTER);
+                }
                 let started = Instant::now();
                 let mut frames_due: u64 = 0;
                 let mut was_running = false;

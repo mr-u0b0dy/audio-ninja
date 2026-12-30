@@ -98,6 +98,8 @@ const START_MARGIN_NS: i64 = 20_000_000;
 const PREFILL_GUARD_NS: i64 = 5_000_000;
 /// How long to wait for a just-opened device to report its latency.
 const DEVICE_LATENCY_WAIT: Duration = Duration::from_millis(250);
+/// Longest wait for a device to start playing after it was opened.
+const DEVICE_WAKE_WAIT: Duration = Duration::from_secs(3);
 /// Rates the outputs fall back to, in order, when a sink refuses the
 /// file's: the file is then resampled.
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 96_000];
@@ -650,6 +652,7 @@ impl EngineThread {
             slipped: Vec::new(),
             next_drift_ns: 0,
             start: StartPlan::default(),
+            awaited: false,
             emptied_ns: None,
         })
     }
@@ -2000,6 +2003,13 @@ impl EngineThread {
     /// first frame is heard exactly at the timeline's anchor.
     fn start_output(&mut self) {
         let Some(o) = &mut self.outputs else { return };
+        // Only once: one that never asks for audio must not hold up every start.
+        if !std::mem::replace(&mut o.awaited, true) {
+            let deadline = Instant::now() + DEVICE_WAKE_WAIT;
+            while o.asleep() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
         // A device reports its latency from its first callback; one opened
         // a moment ago may not have run yet.
         let deadline = Instant::now() + DEVICE_LATENCY_WAIT;
