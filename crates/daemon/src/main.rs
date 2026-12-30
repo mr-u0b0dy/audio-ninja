@@ -31,7 +31,7 @@ use audio_ninja_daemon::{
     outputs,
     persist::ConfigStore,
     processing::ProcessingConfig,
-    queue, receivers, sendspin_players, simulated_mic, streams, ui, AppState, OutputKind,
+    queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -544,10 +544,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/info", get(api::info))
         .route("/api/v1/config", get(api::get_config))
         // Speaker management
-        .route("/api/v1/speakers", get(api::list_speakers))
-        .route("/api/v1/speakers/discover", post(api::discover_speakers))
-        .route("/api/v1/speakers/{id}", get(api::get_speaker))
-        .route("/api/v1/speakers/{id}", delete(api::remove_speaker))
+        .route("/api/v1/speakers", get(speakers::list))
+        .route("/api/v1/speakers/discover", post(speakers::discover))
+        .route("/api/v1/speakers/{id}", get(speakers::get_one))
+        .route("/api/v1/speakers/{id}", delete(speakers::remove))
         // Layout configuration
         .route("/api/v1/layout", get(api::get_layout))
         .route("/api/v1/layout", post(api::set_layout))
@@ -619,12 +619,11 @@ async fn main() -> Result<()> {
         .route("/api/v1/calibration/export", get(api::calibration_export))
         // Statistics and monitoring
         .route("/api/v1/stats", get(api::stats))
-        .route("/api/v1/stats/network", get(api::stats_network))
         .route("/api/v1/stats/latency", get(api::stats_latency))
         .route("/api/v1/stats/daemon", get(api::stats_daemon))
-        .route("/api/v1/stats/sync", get(api::stats_sync))
+        .route("/api/v1/stats/sync", get(speakers::sync))
         .route("/api/v1/stats/audio-levels", get(api::stats_audio_levels))
-        .route("/api/v1/speakers/{id}/stats", get(api::speaker_stats))
+        .route("/api/v1/speakers/{id}/stats", get(speakers::stats))
         // HTTP audio streams and stereo zones (streams.rs). /api/v1/streams
         // and /api/v1/zones need the API token like the rest; /stream/ is
         // left alone by the token check (auth.rs) and checks its own stream

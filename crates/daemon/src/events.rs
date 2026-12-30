@@ -304,23 +304,11 @@ fn without(mut v: Value, fields: &[&str]) -> Value {
 
 async fn sample(state: &AppState, sent: &mut Sent) {
     let hub = &state.events;
-    let (snap, mode, mut discovered) = {
-        let engine = state.engine.read().await;
-        let discovered: Vec<Value> = engine
-            .speakers
-            .values()
-            .map(|s| json!({ "id": s.id, "name": s.name, "online": s.online }))
-            .collect();
-        (
-            engine.audio().snapshot(),
-            engine.transport_mode.clone(),
-            discovered,
-        )
-    };
+    let snap = state.engine.read().await.audio().snapshot();
     let now = Instant::now();
 
     // Transport: everything but the fields that move on their own.
-    let transport = crate::api::playback_status_view(&mode, &snap);
+    let transport = crate::api::playback_status_view(&snap);
     // Position and timeline error go out as `position` events.
     let key = without(
         transport.clone(),
@@ -404,28 +392,11 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     });
     publish_if_changed(hub, sent, Topic::Sinks, sinks.clone(), sinks);
 
-    // DLNA renderers count as discovered speakers too.
-    if let Some(server) = audio_ninja::sink::dlna::installed() {
-        discovered.extend(
-            server
-                .statuses()
-                .into_iter()
-                .map(|r| json!({ "id": r.id, "name": r.name, "online": r.online, "kind": "dlna" })),
-        );
-    }
-
-    // So do Cast devices.
-    if let Some(server) = audio_ninja::sink::cast::installed() {
-        discovered.extend(
-            server
-                .statuses()
-                .into_iter()
-                .map(|d| json!({ "id": d.id, "name": d.name, "online": d.online, "kind": "cast" })),
-        );
-    }
-
     // Speakers.
-    discovered.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    let discovered: Vec<Value> = crate::speakers::known(&snap)
+        .into_iter()
+        .map(|s| json!({ "id": s.id, "name": s.name, "online": s.online, "kind": s.kind }))
+        .collect();
     let speakers = json!({
         "layout_speakers": snap.layout_speakers,
         "active_layout": state.layouts.library().active(),

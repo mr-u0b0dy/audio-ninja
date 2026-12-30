@@ -119,7 +119,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all speakers */
+        /**
+         * The speakers on the network
+         * @description Audio Ninja speakers, Snapcast clients, Sendspin players, DLNA renderers and Google Cast devices. They join by themselves. Each is also an output with the same id, in `GET /sinks`.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -129,7 +132,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description List of speakers */
+                /** @description The speakers, by id */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -160,7 +163,7 @@ export interface paths {
         /**
          * Deprecated, does nothing
          * @deprecated
-         * @description Network speakers join by themselves and appear in `GET /sinks`. The route stays so that existing clients don't get an error.
+         * @description Network speakers join by themselves and appear in `GET /speakers`. The route stays so that existing clients don't get an error.
          */
         post: {
             parameters: {
@@ -193,20 +196,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get speaker information */
+        /** One speaker on the network */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Speaker UUID */
+                    /** @description The id of the speaker's output, such as `rtp:kitchen` */
                     id: components["parameters"]["SpeakerId"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Speaker information */
+                /** @description The speaker */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -215,43 +218,53 @@ export interface paths {
                         "application/json": components["schemas"]["SpeakerInfo"];
                     };
                 };
-                /** @description Speaker not found */
+                /** @description No such speaker */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
         put?: never;
         post?: never;
-        /** Remove speaker */
+        /**
+         * Deprecated, always refused
+         * @deprecated
+         * @description A speaker is listed for as long as it is on the network or wired. The route stays so that existing clients get the reason.
+         */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Speaker UUID */
+                    /** @description The id of the speaker's output, such as `rtp:kitchen` */
                     id: components["parameters"]["SpeakerId"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Speaker removed */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Speaker not found */
+                /** @description No such speaker */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It is there, and the message says how it leaves the list */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -267,34 +280,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get speaker statistics */
+        /** How the output to a speaker is doing */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Speaker UUID */
+                    /** @description The id of the speaker's output, such as `rtp:kitchen` */
                     id: components["parameters"]["SpeakerId"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Speaker statistics */
+                /** @description As in `active` of `GET /sinks/active` */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SpeakerStats"];
+                        "application/json": components["schemas"]["SinkStatus"];
                     };
                 };
-                /** @description Speaker not found */
+                /** @description No such speaker */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Its output isn't open, as nothing was played on it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1166,14 +1190,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description No layout, playback running, or a calibration already running */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1255,7 +1283,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1302,14 +1332,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
                 /** @description No finished calibration, or a measured speaker has no route */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1354,7 +1388,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -1388,42 +1424,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SystemStats"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/stats/network": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get network bandwidth statistics */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Network bandwidth metrics */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NetworkStats"];
                     };
                 };
             };
@@ -1515,7 +1515,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get speaker synchronization statistics */
+        /** How far the output to each network speaker is off */
         get: {
             parameters: {
                 query?: never;
@@ -1525,7 +1525,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Per-speaker sync error and phase status */
+                /** @description The network speakers whose output is open */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2966,7 +2966,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set transport mode */
+        /**
+         * Deprecated, changes nothing
+         * @deprecated
+         * @description The mode in `GET /transport/playback-status` follows what is loaded. This answers whether it is the one you name, and stays so that existing clients get the reason when it isn't.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2980,7 +2984,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Transport mode set */
+                /** @description It is this mode already */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2994,7 +2998,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description It is another mode; the message says what to load */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -3570,7 +3585,15 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["Zones"];
+                    "application/json": {
+                        /**
+                         * @description Ids of the sinks
+                         * @example [
+                         *       "http:kitchen"
+                         *     ]
+                         */
+                        zones: string[];
+                    };
                 };
             };
             responses: {
@@ -4715,6 +4738,15 @@ export interface paths {
                         "application/json": components["schemas"]["DlnaVolume"];
                     };
                 };
+                /** @description No such renderer */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description The renderer did not answer, or has no volume control */
                 502: {
                     headers: {
@@ -4754,6 +4786,15 @@ export interface paths {
                 };
                 /** @description Volume above 100 */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such renderer */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5049,6 +5090,15 @@ export interface paths {
                         "application/json": components["schemas"]["CastVolume"];
                     };
                 };
+                /** @description No such device */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description The device did not answer */
                 502: {
                     headers: {
@@ -5089,6 +5139,15 @@ export interface paths {
                 };
                 /** @description Volume above 100 */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such device */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5347,7 +5406,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
             };
         };
@@ -5579,7 +5640,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers" | "now_playing";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -5595,7 +5656,7 @@ export interface components {
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
              *     `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-             *     `receivers` `ReceiversView`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+             *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
             data: Record<string, never>;
@@ -5711,7 +5772,7 @@ export interface components {
                 id: string;
                 name: string;
                 online: boolean;
-                /** @description `dlna` for a DLNA renderer, `cast` for a Google Cast device */
+                /** @description As in `GET /speakers`: `network_speaker`, `snapcast`, `sendspin`, `dlna` or `cast` */
                 kind?: string;
             }[];
         };
@@ -5748,67 +5809,26 @@ export interface components {
              */
             features: string[];
         };
-        SpeakerPosition: {
-            /**
-             * Format: float
-             * @description Horizontal angle in degrees (-180 to 180)
-             * @example -30
-             */
-            azimuth: number;
-            /**
-             * Format: float
-             * @description Vertical angle in degrees (-90 to 90)
-             * @example 0
-             */
-            elevation: number;
-            /**
-             * Format: float
-             * @description Distance in meters
-             * @example 2
-             */
-            distance: number;
-        };
         SpeakerInfo: {
             /**
-             * Format: uuid
-             * @example 550e8400-e29b-41d4-a716-446655440000
+             * @description The id of its output
+             * @example rtp:kitchen
              */
             id: string;
-            /** @example Left Speaker */
+            /** @example Kitchen (network speaker) */
             name: string;
-            /** @example 192.168.1.100 */
-            address: string;
-            position?: components["schemas"]["SpeakerPosition"];
-            /** @example true */
+            /** @enum {string} */
+            kind: "network_speaker" | "snapcast" | "sendspin" | "dlna" | "cast";
+            /**
+             * @description It is there now. One that isn't is listed while speakers are wired to it, or while its settings are kept
+             * @example true
+             */
             online: boolean;
-        };
-        SpeakerStats: {
             /**
-             * Format: int64
-             * @example 10000
+             * @description Something plays, and this speaker gets its share
+             * @example true
              */
-            packets_sent: number;
-            /**
-             * Format: int64
-             * @example 5
-             */
-            packets_lost: number;
-            /**
-             * Format: float
-             * @example 12.5
-             */
-            latency_ms: number;
-            /**
-             * Format: float
-             * @example 2.1
-             */
-            jitter_ms: number;
-            /**
-             * Format: float
-             * @description Buffer fill level (0.0 to 1.0)
-             * @example 0.75
-             */
-            buffer_fill: number;
+            playing: boolean;
         };
         SpeakerLayout: {
             /** @example Living room */
@@ -6127,46 +6147,16 @@ export interface components {
             /** @example Speaker not found */
             error: string;
         };
-        NetworkStats: {
-            /**
-             * Format: double
-             * @example 1536
-             */
-            sent_kbps: number;
-            /**
-             * Format: double
-             * @example 15.36
-             */
-            received_kbps: number;
-            /**
-             * Format: double
-             * @example 1843.2
-             */
-            peak_sent_kbps: number;
-            /**
-             * Format: double
-             * @example 23.04
-             */
-            peak_received_kbps: number;
-            /**
-             * Format: int64
-             * @example 0
-             */
-            packets_sent: number;
-            /**
-             * Format: int64
-             * @example 0
-             */
-            packets_received: number;
-        };
         LatencyStats: {
             /**
              * Format: double
+             * @description The shortest in `samples`
              * @example 8.5
              */
             min_ms: number;
             /**
              * Format: double
+             * @description The longest in `samples`
              * @example 22.3
              */
             max_ms: number;
@@ -6181,6 +6171,7 @@ export interface components {
              */
             stddev_ms: number;
             /**
+             * @description From decoding to hearing it, for each network speaker whose output is open
              * @example [
              *       8.5,
              *       12,
@@ -6190,7 +6181,10 @@ export interface components {
              *     ]
              */
             samples: number[];
-            /** @example 5 */
+            /**
+             * @description How many are in `samples`
+             * @example 5
+             */
             speaker_count: number;
             /**
              * @description Total latency of the master sink's path; null until a sink is open
@@ -6282,6 +6276,7 @@ export interface components {
         DaemonStats: {
             /**
              * Format: double
+             * @description Of one processor core, since the last time you asked; 0 the first time
              * @example 2.5
              */
             cpu_percent: number;
@@ -6302,26 +6297,28 @@ export interface components {
         };
         SyncStats: {
             speakers: {
-                /** Format: uuid */
+                /** @example rtp:kitchen */
                 id: string;
-                /** @example Left Speaker */
+                /** @example Kitchen (network speaker) */
                 name: string;
                 /**
-                 * Format: float
+                 * @description How far the daemon's output to it is behind (+) or ahead (-) of schedule; null unless playing. What the speaker itself measures isn't known here
                  * @example 1.2
                  */
-                sync_error_ms: number;
+                sync_error_ms: number | null;
                 /**
+                 * @description `locked` is less than 5 ms off, `drift` less than 20
                  * @example locked
                  * @enum {string}
                  */
-                status: "locked" | "drift" | "unlocked";
+                status: "locked" | "drift" | "unlocked" | "stopped";
             }[];
             /**
+             * @description The worst of them
              * @example locked
              * @enum {string}
              */
-            overall_status: "no_speakers" | "locked" | "drift";
+            overall_status: "no_speakers" | "locked" | "drift" | "unlocked" | "stopped";
         };
         AudioLevels: {
             /**
@@ -6442,6 +6439,11 @@ export interface components {
             device_type?: string;
             /** @example 2 */
             channels?: number;
+            /**
+             * @description It is the default output now. If false, it can't be opened, and the default stays as it was
+             * @example true
+             */
+            engine_output?: boolean;
         };
         InputStatus: {
             /** @example true */
@@ -7019,7 +7021,7 @@ export interface components {
              * @example file
              * @enum {string}
              */
-            mode: "file" | "stream" | "mixed";
+            mode: "file" | "stream";
         };
         SetTransportModeResponse: {
             /** @example true */
@@ -7028,8 +7030,12 @@ export interface components {
             mode?: string;
         };
         PlaybackStatus: {
-            /** @example FilePlayback */
-            mode: string;
+            /**
+             * @description `LiveStream` for a live input, a web address or a receiver
+             * @example FilePlayback
+             * @enum {string}
+             */
+            mode: "FilePlayback" | "LiveStream";
             /** @example /home/user/music/song.wav */
             file: string | null;
             /**
@@ -7074,6 +7080,7 @@ export interface components {
             live: components["schemas"]["LiveInputStatus"] | null;
             /** @description The network stream being played, if any */
             stream: components["schemas"]["NetStreamStatus"] | null;
+            /** @description The last thing that went wrong with playing. Loading something clears it */
             last_error: string | null;
         };
     };
@@ -7123,7 +7130,7 @@ export interface components {
         };
     };
     parameters: {
-        /** @description Speaker UUID */
+        /** @description The id of the speaker's output, such as `rtp:kitchen` */
         SpeakerId: string;
     };
     requestBodies: never;

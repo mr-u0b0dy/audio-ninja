@@ -246,11 +246,6 @@ pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, Str
         })
         .await
         .map_err(|e| e.to_string())??;
-        state
-            .engine
-            .write()
-            .await
-            .set_transport_mode(crate::engine::TransportMode::FilePlayback);
     } else if let Some(url) = &item.url {
         crate::netstream::load_url(state, url, audio_ninja::netstream::DEFAULT_BUFFER_MS).await?;
     } else {

@@ -357,11 +357,6 @@ pub async fn load_url(
     })
     .await
     .map_err(|e| e.to_string())??;
-    state
-        .engine
-        .write()
-        .await
-        .set_transport_mode(crate::engine::TransportMode::LiveStream);
     Ok((info, status))
 }
 

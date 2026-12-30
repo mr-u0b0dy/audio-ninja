@@ -148,25 +148,39 @@ fn draw_speakers(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(block, area);
 
     let mut text = vec![Line::from(Span::styled(
-        "Connected Speakers",
+        "Speakers on the network",
         Style::default()
             .fg(Color::Green)
             .add_modifier(Modifier::BOLD),
     ))];
-
-    if let Some(speakers) = &app.speakers {
-        text.push(Line::from(format!("{}", speakers)));
-    } else {
-        text.push(Line::from(Span::styled(
-            "None here. Network speakers join as outputs: audio-ninja sinks list",
-            Style::default().fg(Color::Yellow),
-        )));
-    }
+    text.extend(match app.speakers.as_ref().map(|s| s.as_array()) {
+        Some(Some(speakers)) if speakers.is_empty() => {
+            vec![Line::from(
+                "None here. They join by themselves once they run",
+            )]
+        }
+        Some(Some(speakers)) => speakers.iter().map(speaker_line).collect(),
+        _ => vec![Line::from(LOADING)],
+    });
 
     let para = Paragraph::new(text)
         .block(Block::default().borders(Borders::LEFT))
         .wrap(Wrap { trim: true });
     f.render_widget(para, inner);
+}
+
+/// A speaker from `GET /speakers`.
+fn speaker_line(speaker: &serde_json::Value) -> Line<'static> {
+    let name = speaker["name"].as_str().unwrap_or("?");
+    let (state, color) = match (&speaker["online"], &speaker["playing"]) {
+        (_, serde_json::Value::Bool(true)) => ("playing", Color::Green),
+        (serde_json::Value::Bool(true), _) => ("ready", Color::Cyan),
+        _ => ("not there", Color::Yellow),
+    };
+    Line::from(vec![
+        Span::raw(format!("  {name}: ")),
+        Span::styled(state, Style::default().fg(color)),
+    ])
 }
 
 fn draw_layout(f: &mut Frame, area: Rect, app: &App) {
@@ -230,7 +244,7 @@ fn draw_transport(f: &mut Frame, area: Rect, app: &App) {
     }
 
     text.push(Line::from(""));
-    text.push(Line::from("Controls: [P]lay  [S]top  [R]esume"));
+    text.push(Line::from("Keys: [p] play or pause  [s] stop"));
 
     let para = Paragraph::new(text)
         .block(Block::default().borders(Borders::LEFT))
@@ -319,7 +333,11 @@ fn draw_calibration(f: &mut Frame, area: Rect, app: &App) {
     }
 
     text.push(Line::from(""));
-    text.push(Line::from("Controls: [C]alibrate  [A]pply"));
+    text.push(Line::from(if app.is_calibrating() {
+        "Keys: [c] cancel"
+    } else {
+        "Keys: [c] calibrate  [a] apply the corrections"
+    }));
 
     let para = Paragraph::new(text)
         .block(Block::default().borders(Borders::LEFT))
@@ -333,23 +351,29 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             format!("Error: {}", error),
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
         ))
+    } else if let Some(notice) = &app.notice {
+        Line::from(Span::styled(
+            notice.clone(),
+            Style::default().fg(Color::Green),
+        ))
     } else {
-        Line::from(vec![
-            Span::raw("Navigation: "),
-            Span::styled("[←/→]", Style::default().fg(Color::Yellow)),
-            Span::raw(" Tabs • "),
-            Span::styled("[↑/↓]", Style::default().fg(Color::Yellow)),
-            Span::raw(" Select • "),
-            Span::styled("[q]", Style::default().fg(Color::Yellow)),
-            Span::raw(" Quit • "),
-            Span::styled("[r]", Style::default().fg(Color::Yellow)),
-            Span::raw(" Refresh • "),
-            if app.events_live {
-                Span::styled("live", Style::default().fg(Color::Green))
-            } else {
-                Span::styled("polling", Style::default().fg(Color::Yellow))
-            },
-        ])
+        let mut keys = vec![("[←/→]", "Screens")];
+        if matches!(app.current_screen, Screen::Input | Screen::Output) {
+            keys.extend([("[↑/↓]", "Mark"), ("[Enter]", "Use")]);
+        }
+        keys.extend([("[p]", "Play/pause"), ("[s]", "Stop")]);
+        keys.extend([("[r]", "Refresh"), ("[q]", "Quit")]);
+        let mut spans = Vec::new();
+        for (key, does) in keys {
+            spans.push(Span::styled(key, Style::default().fg(Color::Yellow)));
+            spans.push(Span::raw(format!(" {does} • ")));
+        }
+        spans.push(if app.events_live {
+            Span::styled("live", Style::default().fg(Color::Green))
+        } else {
+            Span::styled("polling", Style::default().fg(Color::Yellow))
+        });
+        Line::from(spans)
     };
 
     let footer = Paragraph::new(help_text)
@@ -358,136 +382,110 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
 
     f.render_widget(footer, area);
 }
+
 fn draw_input(f: &mut Frame, area: Rect, app: &App) {
-    let block = Block::default()
-        .title("Input Devices & Sources")
-        .borders(Borders::ALL)
-        .style(Style::default().fg(Color::Cyan));
-
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .margin(1)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)].as_ref())
-        .split(inner);
-
-    // Input devices list
-    let mut devices_text = vec![Line::from(Span::styled(
-        "Available Input Devices",
-        Style::default()
-            .fg(Color::Green)
-            .add_modifier(Modifier::BOLD),
-    ))];
-
-    if let Some(devices) = &app.input_devices {
-        devices_text.push(Line::from(format!("{}", devices)));
-    } else {
-        devices_text.push(Line::from(Span::styled(
-            "System Audio Loopback (default)",
-            Style::default().fg(Color::Yellow),
-        )));
-        devices_text.push(Line::from(Span::styled(
-            "External Microphone",
-            Style::default().fg(Color::White),
-        )));
-    }
-
-    let devices_para = Paragraph::new(devices_text)
-        .block(Block::default().borders(Borders::LEFT))
-        .wrap(Wrap { trim: true });
-    f.render_widget(devices_para, chunks[0]);
-
-    // Current input status
-    let mut status_text = vec![Line::from(Span::styled(
-        "Current Input Source",
-        Style::default()
-            .fg(Color::Green)
-            .add_modifier(Modifier::BOLD),
-    ))];
-
-    if let Some(status) = &app.input_status {
-        status_text.push(Line::from(format!("{}", status)));
-    } else {
-        status_text.push(Line::from(Span::styled(
-            "No input source active",
-            Style::default().fg(Color::Yellow),
-        )));
-    }
-
-    let status_para = Paragraph::new(status_text)
-        .block(Block::default().borders(Borders::LEFT))
-        .wrap(Wrap { trim: true });
-    f.render_widget(status_para, chunks[1]);
+    let chosen = match &app.input_status {
+        Some(status) => match status["device"].as_str() {
+            Some(device) => format!("Chosen: {device}"),
+            None => "None chosen, so the system's default input is used".into(),
+        },
+        None => LOADING.into(),
+    };
+    draw_devices(
+        f,
+        area,
+        app,
+        "Input",
+        "Inputs of the daemon's computer",
+        vec![chosen],
+    );
 }
 
 fn draw_output(f: &mut Frame, area: Rect, app: &App) {
+    let playing = app.transport_status.as_ref().map(|s| &s["output"]);
+    let chosen = app.output_status.as_ref().map(|s| &s["device"]);
+    let mut lines = Vec::new();
+    if let Some(device) = chosen.and_then(|d| d.as_str()) {
+        lines.push(format!("Chosen:  {device}"));
+    }
+    lines.push(match playing {
+        Some(output) => format!("Playing: {}", output.as_str().unwrap_or("nothing now")),
+        None => LOADING.into(),
+    });
+    lines.push("All outputs, network speakers included: audio-ninja sinks list".into());
+    draw_devices(
+        f,
+        area,
+        app,
+        "Output",
+        "Sound cards of the daemon's computer",
+        lines,
+    );
+}
+
+const LOADING: &str = "Loading...";
+
+/// A list of devices, the marked one shown as such, and what is in use.
+fn draw_devices(
+    f: &mut Frame,
+    area: Rect,
+    app: &App,
+    title: &str,
+    heading: &str,
+    in_use: Vec<String>,
+) {
     let block = Block::default()
-        .title("Output Devices")
+        .title(title.to_string())
         .borders(Borders::ALL)
         .style(Style::default().fg(Color::Cyan));
 
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .margin(1)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)].as_ref())
-        .split(inner);
-
-    // Output devices list
-    let mut devices_text = vec![Line::from(Span::styled(
-        "Available Output Devices",
+    let mut text: Vec<Line> = in_use.into_iter().map(Line::from).collect();
+    text.push(Line::from(""));
+    text.push(Line::from(Span::styled(
+        heading.to_string(),
         Style::default()
             .fg(Color::Green)
             .add_modifier(Modifier::BOLD),
-    ))];
-
-    if let Some(devices) = &app.output_devices {
-        devices_text.push(Line::from(format!("{}", devices)));
-    } else {
-        devices_text.push(Line::from(Span::styled(
-            "Built-in Speaker",
-            Style::default().fg(Color::Yellow),
-        )));
-        devices_text.push(Line::from(Span::styled(
-            "Headphones (3.5mm jack)",
-            Style::default().fg(Color::White),
-        )));
-        devices_text.push(Line::from(Span::styled(
-            "HDMI Audio",
-            Style::default().fg(Color::White),
-        )));
+    )));
+    match app.devices() {
+        None => text.push(Line::from(LOADING)),
+        Some(devices) if devices.is_empty() => text.push(Line::from("None found")),
+        Some(devices) => {
+            let marked = app.selected_index.min(devices.len() - 1);
+            let first = text.len();
+            text.extend(devices.iter().enumerate().map(|(i, d)| {
+                if i == marked {
+                    let style = Style::default().fg(Color::Yellow);
+                    Line::from(Span::styled(format!("> {}", device_text(d)), style))
+                } else {
+                    Line::from(format!("  {}", device_text(d)))
+                }
+            }));
+            // Keep the marked one in view when the list is longer than the screen.
+            let below = (first + marked + 1).saturating_sub(inner.height as usize);
+            text.drain(first..first + below.min(marked));
+        }
     }
 
-    let devices_para = Paragraph::new(devices_text)
-        .block(Block::default().borders(Borders::LEFT))
-        .wrap(Wrap { trim: true });
-    f.render_widget(devices_para, chunks[0]);
+    let para = Paragraph::new(text).block(Block::default().borders(Borders::LEFT));
+    f.render_widget(para, inner);
+}
 
-    // Current output status
-    let mut status_text = vec![Line::from(Span::styled(
-        "Current Output Device",
-        Style::default()
-            .fg(Color::Green)
-            .add_modifier(Modifier::BOLD),
-    ))];
-
-    if let Some(status) = &app.output_status {
-        status_text.push(Line::from(format!("{}", status)));
-    } else {
-        status_text.push(Line::from(Span::styled(
-            "Built-in Speaker",
-            Style::default().fg(Color::Yellow),
-        )));
+fn device_text(device: &serde_json::Value) -> String {
+    let mut text = device["name"].as_str().unwrap_or("?").to_string();
+    if let Some(kind) = device["device_type"].as_str().filter(|k| !k.is_empty()) {
+        text.push_str(&format!(" ({kind})"));
     }
-
-    let status_para = Paragraph::new(status_text)
-        .block(Block::default().borders(Borders::LEFT))
-        .wrap(Wrap { trim: true });
-    f.render_widget(status_para, chunks[1]);
+    if device["is_default"] == true {
+        text.push_str(", the system's default");
+    }
+    if device["available"] == false {
+        text.push_str(", can't be used now");
+    }
+    text
 }
 
 #[cfg(test)]
@@ -513,5 +511,101 @@ mod tests {
             text(transport_lines(&station))[1],
             "Source:   Stream: Radio One"
         );
+    }
+
+    /// A whole screen as text, on a terminal of 100 by `height`.
+    fn screen(app: &App, height: u16) -> String {
+        let backend = ratatui::backend::TestBackend::new(100, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let cells = buffer.content.chunks(buffer.area.width as usize);
+        cells
+            .map(|row| row.iter().map(|c| c.symbol()).collect::<String>() + "\n")
+            .collect()
+    }
+
+    #[test]
+    fn devices_are_the_daemons_and_never_made_up() {
+        let mut app = App::new();
+        for (tab, mine) in [(Screen::Input, "USB Audio"), (Screen::Output, "HDA Intel")] {
+            app.current_screen = tab;
+            let before = screen(&app, 24);
+            assert!(before.contains("Loading..."), "{before}");
+            for made_up in ["Microphone", "Loopback", "Built-in", "HDMI", "Headphones"] {
+                assert!(!before.contains(made_up), "{before}");
+            }
+            let list = json!([
+                { "id": "a", "name": "First", "device_type": "line-in", "available": false },
+                { "id": "b", "name": mine, "device_type": "", "is_default": true },
+            ]);
+            app.input_devices = Some(list.clone());
+            app.output_devices = Some(list);
+            app.selected_index = 1;
+            let after = screen(&app, 24);
+            assert!(
+                after.contains("  First (line-in), can't be used now"),
+                "{after}"
+            );
+            let marked = format!("> {mine}, the system's default");
+            assert!(after.contains(&marked), "{after}");
+            app = App::new();
+        }
+    }
+
+    #[test]
+    fn network_speakers_are_listed_with_how_they_do() {
+        let mut app = App::new();
+        app.current_screen = Screen::Speakers;
+        app.speakers = Some(json!([]));
+        assert!(screen(&app, 24).contains("None here"));
+        app.speakers = Some(json!([
+            { "name": "Den (network speaker)", "online": true, "playing": true },
+            { "name": "Hall (Snapcast)", "online": true, "playing": false },
+            { "name": "TV", "online": false, "playing": false },
+        ]));
+        let shown = screen(&app, 24);
+        for line in [
+            "Den (network speaker): playing",
+            "Hall (Snapcast): ready",
+            "TV: not there",
+        ] {
+            assert!(shown.contains(line), "{shown}");
+        }
+    }
+
+    #[test]
+    fn no_devices_is_said() {
+        let mut app = App::new();
+        app.current_screen = Screen::Output;
+        app.output_devices = Some(json!([]));
+        app.transport_status = Some(json!({ "output": null }));
+        let shown = screen(&app, 24);
+        assert!(shown.contains("None found"), "{shown}");
+        assert!(shown.contains("Playing: nothing now"), "{shown}");
+    }
+
+    #[test]
+    fn the_marked_device_stays_in_view() {
+        let mut app = App::new();
+        app.current_screen = Screen::Input;
+        let many: Vec<_> = (0..40)
+            .map(|i| json!({ "name": format!("Mic {i}") }))
+            .collect();
+        app.input_devices = Some(json!(many));
+        for marked in [0, 20, 39] {
+            app.selected_index = marked;
+            let shown = screen(&app, 16);
+            assert!(shown.contains(&format!("> Mic {marked}")), "{shown}");
+        }
+    }
+
+    #[test]
+    fn the_result_of_a_key_is_shown() {
+        let mut app = App::new();
+        app.notice = Some("Paused".into());
+        assert!(screen(&app, 24).contains("Paused"));
+        app.set_error("nothing is loaded".into());
+        assert!(screen(&app, 24).contains("Error: nothing is loaded"));
     }
 }

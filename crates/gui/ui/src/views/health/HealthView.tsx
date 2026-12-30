@@ -194,7 +194,7 @@ function Tile({ title, value, hint }: { title: string; value: string | null; hin
   );
 }
 
-/** The daemon measures itself only on Linux, and answers zeros elsewhere. */
+/** The daemon answers zeros where the system doesn’t let it measure itself. */
 function DaemonTile() {
   const { data } = usePolled(readDaemon, DAEMON_MS);
   if (!data) return <Tile title="Daemon" value={null} hint="Measuring" />;

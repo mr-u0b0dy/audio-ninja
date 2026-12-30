@@ -32,21 +32,18 @@ fn create_test_app() -> Router {
             "/api/v1/input/system",
             get(audio_ninja_daemon::api::system_audio_status),
         )
-        .route(
-            "/api/v1/speakers",
-            get(audio_ninja_daemon::api::list_speakers),
-        )
+        .route("/api/v1/speakers", get(audio_ninja_daemon::speakers::list))
         .route(
             "/api/v1/speakers/discover",
-            post(audio_ninja_daemon::api::discover_speakers),
+            post(audio_ninja_daemon::speakers::discover),
         )
         .route(
             "/api/v1/speakers/{id}",
-            get(audio_ninja_daemon::api::get_speaker),
+            get(audio_ninja_daemon::speakers::get_one),
         )
         .route(
             "/api/v1/speakers/{id}",
-            delete(audio_ninja_daemon::api::remove_speaker),
+            delete(audio_ninja_daemon::speakers::remove),
         )
         .route("/api/v1/layout", get(audio_ninja_daemon::api::get_layout))
         .route("/api/v1/layout", post(audio_ninja_daemon::api::set_layout))
@@ -90,11 +87,11 @@ fn create_test_app() -> Router {
             "/api/v1/calibration/cancel",
             post(audio_ninja_daemon::api::calibration_cancel),
         )
-        .route("/api/v1/stats", get(audio_ninja_daemon::api::stats))
         .route(
-            "/api/v1/stats/network",
-            get(audio_ninja_daemon::api::stats_network),
+            "/api/v1/transport/mode",
+            post(audio_ninja_daemon::api::set_transport_mode),
         )
+        .route("/api/v1/stats", get(audio_ninja_daemon::api::stats))
         .route(
             "/api/v1/stats/latency",
             get(audio_ninja_daemon::api::stats_latency),
@@ -105,7 +102,7 @@ fn create_test_app() -> Router {
         )
         .route(
             "/api/v1/stats/sync",
-            get(audio_ninja_daemon::api::stats_sync),
+            get(audio_ninja_daemon::speakers::sync),
         )
         .route(
             "/api/v1/stats/audio-levels",
@@ -113,7 +110,7 @@ fn create_test_app() -> Router {
         )
         .route(
             "/api/v1/speakers/{id}/stats",
-            get(audio_ninja_daemon::api::speaker_stats),
+            get(audio_ninja_daemon::speakers::stats),
         )
         .route(
             "/api/v1/processing",
@@ -919,25 +916,6 @@ async fn test_load_unsupported_format() {
 // ===== New Stats Sub-Endpoint Tests =====
 
 #[tokio::test]
-async fn test_stats_network() {
-    let app = create_test_app();
-
-    let request = Request::builder()
-        .uri("/api/v1/stats/network")
-        .body(Body::empty())
-        .unwrap();
-
-    let response = app.oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = json_body(response.into_body()).await;
-    assert!(body["sent_kbps"].is_number());
-    assert!(body["received_kbps"].is_number());
-    assert!(body["peak_sent_kbps"].is_number());
-    assert!(body["packets_sent"].is_number());
-}
-
-#[tokio::test]
 async fn test_stats_latency() {
     let app = create_test_app();
 
@@ -979,6 +957,64 @@ async fn test_stats_daemon() {
     assert!(body["uptime_secs"].is_number());
     assert!(body["pid"].is_number());
     assert!(body["version"].is_string());
+}
+
+/// On every system, not only on Linux.
+#[tokio::test]
+async fn test_stats_daemon_measures_itself() {
+    let app = create_test_app();
+    let stats = || async {
+        let request = Request::builder()
+            .uri("/api/v1/stats/daemon")
+            .body(Body::empty())
+            .unwrap();
+        json_body(app.clone().oneshot(request).await.unwrap().into_body()).await
+    };
+    let memory = stats().await["memory_mb"].as_f64().unwrap();
+    assert!((1.0..4096.0).contains(&memory), "{memory} MB");
+
+    // Other tests ask too, so one answer may cover too short a time.
+    let mut cpu = 0.0;
+    for _ in 0..10 {
+        let busy = std::time::Instant::now();
+        while busy.elapsed() < std::time::Duration::from_millis(300) {
+            std::hint::spin_loop();
+        }
+        cpu = stats().await["cpu_percent"].as_f64().unwrap();
+        if cpu > 0.0 {
+            break;
+        }
+    }
+    assert!(cpu > 0.0);
+}
+
+/// The mode is what is loaded, whatever is asked for.
+#[tokio::test]
+async fn test_transport_mode_follows_what_is_loaded() {
+    let app = create_test_app();
+    let ask = |mode: &str| {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/transport/mode")
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "mode": mode }).to_string()))
+            .unwrap();
+        app.clone().oneshot(request)
+    };
+    assert_eq!(ask("file").await.unwrap().status(), StatusCode::OK);
+    let refused = ask("stream").await.unwrap();
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    let why = json_body(refused.into_body()).await;
+    assert!(why["error"].as_str().unwrap().contains("load an input"));
+    assert_eq!(ask("mixed").await.unwrap().status(), StatusCode::CONFLICT);
+    assert_eq!(ask("x").await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    let request = Request::builder()
+        .uri("/api/v1/transport/playback-status")
+        .body(Body::empty())
+        .unwrap();
+    let status = json_body(app.clone().oneshot(request).await.unwrap().into_body()).await;
+    assert_eq!(status["mode"], "FilePlayback");
 }
 
 #[tokio::test]

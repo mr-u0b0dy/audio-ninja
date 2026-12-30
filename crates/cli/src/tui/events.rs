@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn transport_and_position_merge() {
-        let mut app = super::super::App::new("http://x".into());
+        let mut app = super::super::App::new();
         apply(
             &mut app,
             &json!({"type": "transport", "seq": 1, "data": {"transport_state": "Playing", "position": 0, "file": "a.wav"}}),
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn structural_events_ask_for_a_refetch() {
-        let mut app = super::super::App::new("http://x".into());
+        let mut app = super::super::App::new();
         let r = apply(&mut app, &json!({"type": "speakers", "seq": 1, "data": {}}));
         assert!(r.speakers && !r.outputs);
         let r = apply(&mut app, &json!({"type": "sinks", "seq": 2, "data": {}}));
