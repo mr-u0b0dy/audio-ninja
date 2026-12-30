@@ -74,8 +74,8 @@ it is louder.
   programs can use it, and start the daemon again.
 - **The page doesn't open** → the daemon isn't running → look in its terminal for a line that starts
   with `Error:`.
-- **`Address already in use` in the terminal** → another program uses port 8080, maybe another daemon → stop it, or start
-  the daemon with `--port 8090` and open `http://localhost:8090`.
+- **`can't listen on http://127.0.0.1:8080` in the terminal** → another program uses port 8080, maybe another
+  daemon → stop it, or start the daemon with `--port 8090` and open `http://localhost:8090`.
 - **You see the app, but not the questions** → this daemon has speakers already → open **Settings → Saved setup** and
   press **Set up the speakers again**.
 
