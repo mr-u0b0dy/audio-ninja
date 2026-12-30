@@ -430,6 +430,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **Very loud deep bass was distorted by the limiter**: it let go within 2 ms, so its gain went up and down with every
+  wave of a low note. It now takes about a tenth of a second (100 ms time constant). A 50 Hz tone at full level has
+  0.3 % distortion instead of 3.5 %, calculated from the output; nobody has listened to it on speakers yet.
 - **Five faults in the sound**, all tested in simulation only:
   - One very loud channel made the quiet ones flutter: the limiter now works on each speaker by itself.
   - Loud surround recordings could distort on stereo zones (Cast, DLNA, Bluetooth): their mix has a limiter now.
