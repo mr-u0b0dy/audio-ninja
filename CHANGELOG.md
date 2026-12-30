@@ -59,7 +59,8 @@ already runs in the background and starts at each login. The
 [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
 
 For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
-`audio-ninja-speaker` turns another computer into a speaker. There are no automatic updates.
+`audio-ninja-speaker` turns another computer into a speaker. Audio Ninja
+tells you when a newer version is out, and doesn't install it by itself.
 
 `checksums.txt` has the SHA-256 of every file. Please
 [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
@@ -79,6 +80,10 @@ Everything that changed is in the
   Tested in simulation and loopback only.
 
 ### Added
+- **A notice when a newer version is out**: the daemon asks GitHub once a day, and the app and `audio-ninja updates` say so
+  and how to get it on that system. Test versions are told of newer test versions. Nothing is installed by
+  itself, and the request says nothing about the user, the setup or the version. It can be turned off in the app, with
+  `audio-ninja updates off` or with `--no-update-check`. Tested with made-up releases, because there is no real one yet.
 - **Linux packages (roadmap F1)**: `scripts/build-packages.sh` makes `.deb` and `.rpm` packages of the daemon with the
   command line, the desktop window, and the network speaker program. The daemon's service starts for everyone who logs in,
   with their own sound and music, and takes options from `~/.config/audio-ninja/daemon.env`. The speaker's service starts

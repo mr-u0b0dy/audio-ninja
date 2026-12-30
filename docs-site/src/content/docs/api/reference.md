@@ -1715,8 +1715,9 @@ Live events over a WebSocket. Upgrades to a WebSocket (send the usual `Upgrade: 
 JSON events (see `Event`): first `hello`, then the current state of each subscribed topic, then changes. Topics:
 `transport` (same data as `/transport/playback-status`), `position` (at most 4 Hz while playing), `meters` (same data
 as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `calibration` (same data as
-`/calibration/status`), `config` and `now_playing` (same data as `/now-playing`). Control messages: `hello`,
-`subscribed`, `heartbeat` (every 15 s), `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
+`/calibration/status`), `config`, `now_playing` (same data as `/now-playing`) and `updates` (same data as `/updates`).
+Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s), `lagged`, `error`. At most 64 clients; client
+messages up to 4 KB.
 
 Change topics by sending `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`. OpenAPI 3.0 cannot describe
 WebSocket messages; see the Live Events page in the docs for every event.
@@ -2791,6 +2792,70 @@ Forget a paired server. It is disconnected, and is then a server like any other.
 | `200` | The receiver |
 | `404` | No such receiver or server, or the receiver has no pairing |
 | `409` | The receiver is off |
+
+<!-- By hand from here -->
+
+## Updates
+
+See [Update Audio Ninja](../get-started/update.md).
+
+### `GET /updates`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Whether a newer version is out, and how to update the daemon's computer. What the last check found; this asks nobody.
+The daemon asks GitHub a minute after it starts and then once a day, unless that is off.
+
+<!-- By hand from here -->
+
+```json
+{
+  "current": "0.2.0",
+  "available": true,
+  "latest": {
+    "version": "0.3.0",
+    "page": "https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.3.0",
+    "published_at": "2027-01-05T10:00:00Z",
+    "test_version": false
+  },
+  "guidance": "Download audio-ninja_0.3.0-1_amd64.deb from the release page on the daemon's computer, …",
+  "command": "sudo apt install ./audio-ninja_0.3.0-1_amd64.deb",
+  "automatic": true,
+  "automatic_allowed": true,
+  "checked_at_ms": 1799143200000,
+  "error": null
+}
+```
+
+- `latest` is the newest release for this daemon: one with a test version is told of test versions too. It is `null` until
+  GitHub has answered, and while there is no release.
+- `guidance` and `command` are `null` while `available` is `false`. `command` is there only for a `.deb`, `.rpm` or Arch
+  package.
+- `checked_at_ms` is when GitHub last answered, in milliseconds since 1970. `error` says why the last check didn't work.
+
+### `POST /updates`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Turn the daily check on or off (saved).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `automatic` (required) | `true` or `false` | Ask GitHub once a day |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | What is known |
+| `409` | The daemon was started with `--no-update-check` |
+
+<!-- By hand from here -->
+
+### `POST /updates/check`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Ask GitHub now whether a newer version is out. An answer from the last minute is used again. If GitHub can't be asked,
+`error` says why, and what was known stays.
 
 <!-- By hand from here -->
 

@@ -45,6 +45,7 @@ audio-ninja-daemon --bind 0.0.0.0 --verbose
 | `--http-stream <NAME>` | Serve an HTTP audio stream named NAME (the stereo-zone sink `http:NAME`, at /stream/http:NAME.wav\|.l16\|.flac). Repeatable; streams made through the API are saved in the setup instead |
 | `--no-dlna-search` | Don't search for DLNA/UPnP renderers (Sonos included) with SSDP. Renderers saved in the setup are still known |
 | `--no-cast-search` | Don't look for Google Cast devices and speaker groups with mDNS. Devices saved in the setup are still known |
+| `--no-update-check` | Don't ask GitHub once a day whether a newer version is out. Asking on demand still works |
 
 <!-- By hand from here -->
 
@@ -156,6 +157,7 @@ Every part is optional. What is missing has its default.
 | `[library]` | Music folders and how uploads are kept | [Music library and uploads](../listen/music-library.md) |
 | `[receivers]` | What phones, apps and music servers can play to | [Play from your phone](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) |
 | `[mqtt]` | The broker of Home Assistant | [Home Assistant](../home-assistant.md) |
+| `[updates]` | `automatic`: look for a newer version once a day | [Update Audio Ninja](../get-started/update.md) |
 | `[[http_streams]]` | Streams that players fetch | [HTTP audio streams](../speakers/http-stream.md) |
 | `[[dlna]]`, `[[cast]]` | Devices you have used, so that they work before they are found again | [DLNA and Sonos](../speakers/dlna.md), [Google Cast](../speakers/google-cast.md) |
 | `[[codecs]]` | Network speakers and Snapcast clients that get FLAC or Opus. The others get PCM | [Network speakers](../speakers/network-speakers.md) |
@@ -306,6 +308,9 @@ unpaired_access = false # only paired servers may play
 [mqtt]
 broker = "homeassistant.local"
 username = "audio-ninja"
+
+[updates]
+automatic = false
 
 [[http_streams]]
 name = "kitchen"

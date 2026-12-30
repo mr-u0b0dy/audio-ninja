@@ -12,6 +12,7 @@ import { ReceiversSection } from './settings/ReceiversSection';
 import { SendspinSection } from './settings/SendspinSection';
 import { SetupSection } from './settings/SetupSection';
 import { ThemeSection } from './settings/ThemeSection';
+import { UpdatesSection } from './settings/UpdatesSection';
 import './settings/settings.css';
 
 /**
@@ -41,6 +42,7 @@ export function Settings() {
         <ReceiversSection />
         <LibrarySection />
         <SetupSection />
+        <UpdatesSection />
         <AboutSection />
       </div>
     </View>

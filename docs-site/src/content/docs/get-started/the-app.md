@@ -206,6 +206,7 @@ the setup file.
 | Play from a phone | The [receivers](../listen/receivers.md): on or off, the name that apps show, the port, and who wins when two play. For Sendspin, also pairing. The address of a Snapcast server is set with [`audio-ninja receivers`](../listen/music-servers.md#snapcast) |
 | Music library | The [folders](../listen/music-library.md) on the daemon's computer, whether other devices may send files, when sent files are deleted and how much space they may take |
 | Saved setup | Where the daemon keeps your setup, and **Set up the speakers again** |
+| Updates | Whether [a newer version](update.md) is out and how to get it, **Check now**, and the switch for the daily check |
 | About | The daemon's version |
 
 While a receiver is on, any device on your network can play to it and change the volume, without the code.

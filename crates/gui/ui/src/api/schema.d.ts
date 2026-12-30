@@ -5428,6 +5428,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a newer version is out, and how to update the daemon's computer
+         * @description What the last check found; this asks nobody. The daemon asks GitHub a minute after it starts and then once a day, unless that is off.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is known */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Updates"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Turn the daily check on or off (saved) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Ask GitHub once a day */
+                        automatic: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description What is known */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Updates"];
+                    };
+                };
+                /** @description The daemon was started with `--no-update-check` */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask GitHub now whether a newer version is out
+         * @description An answer from the last minute is used again. If GitHub can't be asked, `error` says why, and what was known stays.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is known now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Updates"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -5443,8 +5557,9 @@ export interface paths {
          *     `transport` (same data as `/transport/playback-status`), `position`
          *     (at most 4 Hz while playing), `meters` (same data as
          *     `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
-         *     `calibration` (same data as `/calibration/status`), `config` and
-         *     `now_playing` (same data as `/now-playing`).
+         *     `calibration` (same data as `/calibration/status`), `config`,
+         *     `now_playing` (same data as `/now-playing`) and `updates` (same data
+         *     as `/updates`).
          *     Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
          *     `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
          *
@@ -5650,7 +5765,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers" | "now_playing";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers" | "now_playing" | "updates";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -5666,7 +5781,7 @@ export interface components {
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
              *     `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-             *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+             *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
             data: Record<string, never>;
@@ -6237,6 +6352,10 @@ export interface components {
                 library?: Record<string, never>;
                 /** @description The takeover policy and each receiver's settings; absent until one is set up */
                 receivers?: Record<string, never>;
+                /** @description Looking for a newer version; absent while it has the default, which is on */
+                updates?: {
+                    automatic?: boolean;
+                };
                 /** @description The MQTT broker for Home Assistant, without its password; absent until one is set */
                 mqtt?: Record<string, never>;
                 /** @description Network speakers and Snapcast clients sent FLAC or Opus; absent when there are none */
@@ -6659,6 +6778,46 @@ export interface components {
          * @enum {string}
          */
         TakeoverPolicy: "last_wins" | "keep_playing";
+        Updates: {
+            /**
+             * @description The version of this daemon
+             * @example 0.2.0
+             */
+            current: string;
+            /** @description Whether `latest` is newer than `current` */
+            available: boolean;
+            /** @description The newest release, or `null` until GitHub has answered and while there is none. A daemon that is a test version is told of test versions too. */
+            latest: {
+                /** @example 0.3.0 */
+                version: string;
+                /**
+                 * @description Its page on GitHub
+                 * @example https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.3.0
+                 */
+                page: string;
+                /** @example 2027-01-05T10:00:00Z */
+                published_at: string | null;
+                test_version: boolean;
+            } | null;
+            /** @description How to update the daemon's computer when something newer is out */
+            guidance: string | null;
+            /**
+             * @description A command that installs the downloaded file
+             * @example sudo apt install ./audio-ninja_0.3.0-1_amd64.deb
+             */
+            command: string | null;
+            /** @description Whether the daemon asks once a day */
+            automatic: boolean;
+            /** @description `false` if the daemon was started with `--no-update-check` */
+            automatic_allowed: boolean;
+            /**
+             * Format: int64
+             * @description When GitHub last answered, in milliseconds since 1970 (UTC)
+             */
+            checked_at_ms: number | null;
+            /** @description Why the last check didn't work */
+            error: string | null;
+        };
         Mqtt: {
             /**
              * @description connecting: not connected; it keeps trying
