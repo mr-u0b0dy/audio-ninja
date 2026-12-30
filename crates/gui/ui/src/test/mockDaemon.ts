@@ -115,6 +115,17 @@ function initialTopics(): TopicData {
     queue: { items: [], current: null, current_index: null },
     receivers: { policy: 'last_wins', active: null, receivers: [] },
     now_playing: { kind: null, title: null, artist: null, album: null, artwork: null },
+    updates: {
+      current: '0.2.0',
+      available: false,
+      latest: null,
+      guidance: null,
+      command: null,
+      automatic: true,
+      automatic_allowed: true,
+      checked_at_ms: null,
+      error: null,
+    },
   };
 }
 

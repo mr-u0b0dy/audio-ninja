@@ -96,6 +96,8 @@ Other problems:
 
 ## Update it
 
+The app [tells you](update.md) when a newer version is out.
+
 Stop the daemon. Then get the newest code in the `audio-ninja` folder, and build again:
 
 ```bash

@@ -233,7 +233,7 @@ describe('the keyboard', () => {
     play();
     await open('#/settings');
     await screen.findByRole('textbox', { name: 'Largest file' });
-    expect(await walk(21)).toEqual([
+    expect(await walk(23)).toEqual([
       'Skip to content',
       ...VIEWS,
       'This computer, connected. Choose a daemon',
@@ -247,6 +247,9 @@ describe('the keyboard', () => {
       '500 MB',
       '5000 MB',
       'Set up the speakers again',
+      // Updates: once now, and once a day.
+      'Check now',
+      'on',
       'Pause',
       'Tidal LinesFLAC file',
       '0',

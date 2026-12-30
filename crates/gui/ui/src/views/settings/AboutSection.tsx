@@ -2,7 +2,7 @@ import { useDaemonState, useDaemonStore } from '../../api';
 import { daemonName } from '../../daemons/known';
 import { Section } from './parts';
 
-/** Updates and the list of licences come with the release packages (A6). */
+/** The list of licences comes with the release packages (A6). */
 export function AboutSection() {
   const store = useDaemonStore();
   const version = useDaemonState((s) =>

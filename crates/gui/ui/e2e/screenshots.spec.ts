@@ -29,3 +29,18 @@ test('every screen looks as before', async ({ page, daemon }) => {
     }
   }
 });
+
+test.describe('with a newer version out', () => {
+  test.use({ newer: '99.0.0' });
+
+  test('the notice looks as before', async ({ page, daemon }) => {
+    await daemon.setUp();
+    await daemon.post('/updates/check');
+    for (const width of ['phone', 'desktop'] as const) {
+      await page.setViewportSize(WIDTHS[width]);
+      await page.goto('/#/sound');
+      await expect(page.getByText('Audio Ninja 99.0.0 is out.')).toBeVisible();
+      await expect.soft(page).toHaveScreenshot(`update-notice-${width}.png`);
+    }
+  });
+});

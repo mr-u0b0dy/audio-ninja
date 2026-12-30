@@ -78,10 +78,12 @@ pub enum Topic {
     Receivers,
     /// Title, artist, album and cover of what is loaded.
     NowPlaying,
+    /// Whether a newer version is out.
+    Updates,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 10] = [
+    pub const ALL: [Topic; 11] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
@@ -92,6 +94,7 @@ impl Topic {
         Topic::Queue,
         Topic::Receivers,
         Topic::NowPlaying,
+        Topic::Updates,
     ];
 
     pub fn name(self) -> &'static str {
@@ -106,6 +109,7 @@ impl Topic {
             Topic::Queue => "queue",
             Topic::Receivers => "receivers",
             Topic::NowPlaying => "now_playing",
+            Topic::Updates => "updates",
         }
     }
 
@@ -439,6 +443,10 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     let (now, _) = crate::now_playing::now_playing(state, &snap);
     let now = serde_json::to_value(now).unwrap_or(Value::Null);
     publish_if_changed(hub, sent, Topic::NowPlaying, now.clone(), now);
+
+    // Updates: what the last check found.
+    let updates = serde_json::to_value(state.updates.view()).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::Updates, updates.clone(), updates);
 }
 
 // ===== WebSocket =====

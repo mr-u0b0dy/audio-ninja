@@ -1,6 +1,9 @@
 /** A daemon of its own for each test, and the page the app opens in. */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +32,7 @@ export class Daemon {
   private readonly log: string[] = [];
   private stopping = false;
   private process: ReturnType<typeof spawn> | undefined;
+  private github: Server | undefined;
 
   constructor(port: number) {
     this.port = port;
@@ -53,7 +57,7 @@ export class Daemon {
     return readFileSync(join(this.folder, 'api-token'), 'utf8').trim();
   }
 
-  async start({ remote }: { remote: boolean }): Promise<void> {
+  async start({ remote, newer }: Pick<Options, 'remote' | 'newer'>): Promise<void> {
     rmSync(this.folder, { recursive: true, force: true });
     mkdirSync(join(this.folder, 'music', 'Demo'), { recursive: true });
     const daemon = spawn(
@@ -64,6 +68,8 @@ export class Daemon {
         ['--config', join(this.folder, 'daemon.toml')],
         ['--output', 'null'],
         ['--simulated-mic', '--no-mdns', '--no-dlna-search', '--no-cast-search'],
+        // Tests leave GitHub alone.
+        newer === null ? ['--no-update-check'] : ['--updates-url', await this.release(newer)],
       ].flat(),
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
@@ -97,8 +103,19 @@ export class Daemon {
     });
   }
 
+  /** Something in GitHub's place, with one release. */
+  private async release(version: string): Promise<string> {
+    const github = createServer((_, answer) => {
+      answer.end(JSON.stringify([{ tag_name: `v${version}` }]));
+    });
+    this.github = github;
+    await new Promise<void>((ready) => github.listen(0, '127.0.0.1', ready));
+    return `http://127.0.0.1:${(github.address() as AddressInfo).port}/`;
+  }
+
   async stop(): Promise<string> {
     this.stopping = true;
+    this.github?.close();
     const daemon = this.process;
     if (daemon?.exitCode === null) {
       const gone = new Promise((done) => daemon.once('exit', done));
@@ -217,14 +234,17 @@ interface Options {
   remote: boolean;
   /** A set port, where it shows on the screen; else each worker has its own. */
   port: number | null;
+  /** The version of the one release that the daemon finds, if any. */
+  newer: string | null;
 }
 
 export const test = base.extend<Options & { daemon: Daemon; complaints: string[] }>({
   remote: [false, { option: true }],
   port: [null, { option: true }],
-  daemon: async ({ remote, port }, use, testInfo) => {
+  newer: [null, { option: true }],
+  daemon: async ({ remote, port, newer }, use, testInfo) => {
     const daemon = new Daemon(port ?? 18_100 + testInfo.parallelIndex);
-    await daemon.start({ remote });
+    await daemon.start({ remote, newer });
     await use(daemon);
     const log = await daemon.stop();
     if (testInfo.status !== testInfo.expectedStatus) {

@@ -373,6 +373,17 @@ Bass management: small speakers, crossovers and the LFE gain.
 - **`config`**: The stored setup and where the daemon keeps it
   - `--json`: Print JSON
 
+### updates
+
+Whether a newer version is out, and how to get it.
+
+- **`updates status`**: Show what the daemon knows, and how to update its computer
+  - `--json`: Print JSON
+- **`updates check`**: Ask GitHub now
+  - `--json`: Print JSON
+- **`updates on`**: Let the daemon ask GitHub once a day
+- **`updates off`**: Stop that. `updates check` still works
+
 ### token
 
 The API token other devices need to reach the daemon.

@@ -29,6 +29,7 @@ pub mod simulated_mic;
 pub mod speakers;
 pub mod streams;
 pub mod ui;
+pub mod updates;
 
 pub use audio_engine::OutputKind;
 pub use engine::EngineState;
@@ -60,6 +61,8 @@ pub struct AppState {
     pub library: Arc<library::Library>,
     /// Home Assistant through an MQTT broker (`/api/v1/mqtt`).
     pub mqtt: Arc<mqtt::MqttService>,
+    /// Whether a newer version is out (`/api/v1/updates`).
+    pub updates: Arc<updates::UpdateService>,
 }
 
 /// The setup as the user chose it, and the file it is kept in.
@@ -111,6 +114,7 @@ impl AppState {
             layouts: Arc::new(layouts::LayoutService::default()),
             library: Arc::new(library::Library::new(None)),
             mqtt: Arc::default(),
+            updates: Arc::default(),
         }
     }
 
@@ -179,6 +183,7 @@ impl AppState {
             Err(e) => handle.warn(format!("stored bass management ignored: {e}")),
         }
 
+        self.updates.restore(&cfg.updates);
         self.layouts.restore(&cfg);
         if let Some(layout) = cfg.layout.clone() {
             self.engine.write().await.set_layout(layout.clone());
