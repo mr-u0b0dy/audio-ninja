@@ -718,43 +718,39 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     let client = ApiClient::new(base_url.clone(), token.clone());
-    let base_url_for_events = base_url.clone();
-    let mut app = tui::App::new(base_url);
-
-    // Initial data load
-    if let Ok(status) = client.get("/status").await {
-        app.status = Some(status);
-    }
-    if let Ok(speakers) = client.get("/speakers").await {
-        app.speakers = Some(speakers);
-    }
-    if let Ok(layout) = client.get("/layout").await {
-        app.layout = Some(layout);
-    }
-    if let Ok(transport) = client.get("/transport/playback-status").await {
-        app.transport_status = Some(transport);
-    }
-    if let Ok(now) = client.get("/now-playing").await {
-        app.now_playing = Some(now);
-    }
-    if let Ok(calibration) = client.get("/calibration/status").await {
-        app.calibration_status = Some(calibration);
-    }
-    if let Ok(stats) = client.get("/stats").await {
-        app.stats = Some(stats);
-    }
+    let mut app = tui::App::new();
+    tui::load::all(&mut app, &client).await;
 
     // Live updates; poll only while the event stream is down.
-    let mut events = tui::events::spawn(&base_url_for_events, token);
+    let mut events = tui::events::spawn(&base_url, token);
     let mut last_poll = std::time::Instant::now();
+    let mut shown = app.current_screen;
 
     let result = loop {
         terminal.draw(|f| {
             tui::ui::draw(f, &app);
         })?;
 
-        if tui::handler::handle_input(&mut app).await {
-            break Ok::<(), anyhow::Error>(());
+        if app.current_screen != shown {
+            shown = app.current_screen;
+            tui::load::devices(&mut app, &client).await;
+            continue;
+        }
+
+        match tui::handler::handle_input(&mut app) {
+            tui::handler::Action::None => {}
+            tui::handler::Action::Refresh => {
+                tui::load::all(&mut app, &client).await;
+                tui::load::devices(&mut app, &client).await;
+            }
+            tui::handler::Action::Post { path, body, done } => {
+                match client.post(path, body).await {
+                    Ok(_) => app.notice = Some(done.into()),
+                    Err(e) => app.set_error(format!("{e:#}")),
+                }
+                tui::load::changing(&mut app, &client).await;
+                tui::load::devices(&mut app, &client).await;
+            }
         }
 
         if !app.running {
@@ -778,29 +774,14 @@ async fn run_tui(base_url: String, token: Option<String>) -> Result<()> {
             }
         }
         if refetch.speakers {
-            if let Ok(v) = client.get("/speakers").await {
-                app.speakers = Some(v);
-            }
-            if let Ok(v) = client.get("/layout").await {
-                app.layout = Some(v);
-            }
+            tui::load::speakers(&mut app, &client).await;
         }
         if refetch.outputs {
-            if let Ok(v) = client.get("/output/status").await {
-                app.output_status = Some(v);
-            }
+            tui::load::devices(&mut app, &client).await;
         }
         if !app.events_live && last_poll.elapsed() >= std::time::Duration::from_secs(2) {
             last_poll = std::time::Instant::now();
-            if let Ok(v) = client.get("/transport/playback-status").await {
-                app.transport_status = Some(v);
-            }
-            if let Ok(v) = client.get("/now-playing").await {
-                app.now_playing = Some(v);
-            }
-            if let Ok(v) = client.get("/calibration/status").await {
-                app.calibration_status = Some(v);
-            }
+            tui::load::changing(&mut app, &client).await;
         }
     };
 

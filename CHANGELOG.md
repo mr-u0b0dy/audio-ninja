@@ -430,6 +430,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs page "Codec Integration" (a guide to filling in the removed stubs)
 
 ### Fixed
+- **The keys of the terminal screens work** (`audio-ninja tui`): `p` plays and pauses, `s` stops, `r` asks the daemon
+  again, and on Calibration `c` measures or cancels and `a` uses the corrections. Before, none of them did anything.
+  `p` no longer goes to the previous screen: that is `←`. The bottom line says what a key did, or why it was refused.
+- **The terminal screens show your inputs and outputs**, not made-up names. `↑` and `↓` mark one, and Enter uses it.
 - **The command line no longer crashes when its output is cut short**, as in `audio-ninja layout presets | head`: it
   ends quietly, with the exit code 141 that other commands have then. A full disk gives an error in one line.
 - **A port in use is reported before the daemon says it is ready**: it said "Listening on" first and stopped after

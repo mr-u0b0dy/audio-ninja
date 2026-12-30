@@ -2,8 +2,9 @@
 title: Terminal screens
 ---
 
-`audio-ninja tui` shows what the daemon is doing in seven screens of a terminal, and follows it live. It only shows: to
-change something, use the [app](../get-started/the-app.md) or the [command line](command-line.md).
+`audio-ninja tui` shows what the daemon is doing in seven screens of a terminal, and follows it live. A few keys play,
+stop, calibrate and choose a device. For everything else, use the [app](../get-started/the-app.md) or the
+[command line](command-line.md).
 
 ```bash
 audio-ninja tui
@@ -20,13 +21,17 @@ audio-ninja --daemon http://192.168.1.20:8080 --token paste-the-token-here tui
 | Key | What it does |
 |---|---|
 | `→` or `n` | Next screen |
-| `←` or `p` | Previous screen |
-| `q` or `Esc` | Quit |
+| `←` | Previous screen |
+| `p` | Play, or pause what plays |
+| `s` | Stop |
+| `r` | Ask the daemon for everything again |
+| `↓` or `j`, `↑` or `k` | On Input and Output: mark the next or the previous device |
+| `Enter` | On Input and Output: use the marked device |
+| `c` | On Calibration: [measure the speakers](../room/calibration.md) with the system's default microphone, or cancel a measurement |
+| `a` | On Calibration: use the corrections that were measured |
+| `q`, `Esc` or `Ctrl`+`C` | Quit |
 
-:::caution[The other keys do nothing yet]
-The screens name keys to play, stop, resume, refresh, calibrate and apply, and arrows to select. None of them works, and
-`p` goes to the previous screen instead of playing.
-:::
+The bottom line says what a key did, or why the daemon refused it, until you press the next one.
 
 ## Screens
 
@@ -36,11 +41,11 @@ The screens name keys to play, stop, resume, refresh, calibrate and apply, and a
 | Speakers | Always empty. Network speakers are outputs: `audio-ninja sinks list` shows them |
 | Layout | The layout in use, with each speaker's position |
 | Transport | Title, artist and album, whether it plays, where it comes from, the position, and the last error |
-| Input | Two example names, not your devices: use `audio-ninja input list` |
-| Output | Three example names, not your devices: use `audio-ninja output list` or `audio-ninja sinks list` |
+| Input | The inputs of the daemon's computer, and the one that was chosen |
+| Output | The sound cards of the daemon's computer, the one that was chosen, and the outputs that play now. `audio-ninja sinks list` shows network speakers too |
 | Calibration | The state of a measurement and its results |
 
-Dashboard, Layout and Calibration show the daemon's answers as they are, in JSON. Transport is written out:
+Dashboard, Layout and Calibration show the daemon's answers as they are, in JSON. The others are written out:
 
 ```text
 ┌Transport─────────────────────────────────────────────┐
