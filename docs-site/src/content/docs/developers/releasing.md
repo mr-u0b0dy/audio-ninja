@@ -15,8 +15,8 @@ Windows are planned: tasks F1 to F4 on the [roadmap](../todo/index.md).
 
 - The right to push tags to the repository. Pushing one publishes: there is no draft and no question in between.
 - A green `main`.
-- A trial run: open **Release** under **Actions** and use **Run workflow** on `main`. It builds everything a release has and
-  stops before the release page. The files are in `release-files`, at the bottom of the run's page, for a week.
+- A trial run: open **Release** under **Actions** and use **Run workflow** on `main`. It builds everything a release has
+  and stops before the release page. The files are in `release-files`, at the bottom of the run's page, for a week.
 
 ## 1. Set the version
 
