@@ -29,20 +29,20 @@ name = "main_benchmarks"
 harness = false
 
 [dependencies]
-thiserror = "1.0"
+thiserror = "2.0"
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
-rand = "0.9"
+rand = "0.10"
 tokio = { version = "1.42", features = ["net", "sync", "time", "rt", "macros", "io-util"] }
-mdns-sd = "0.11"
+mdns-sd = "0.23"
 socket2 = "0.6"
 # D3: the interfaces to announce the DLNA renderer on (mdns-sd uses it too).
-if-addrs = "0.13"
-cpal = { version = "0.15", optional = true }
+if-addrs = "0.16"
+cpal = { version = "0.18", optional = true }
 audio-ninja-iamf = { path = "../iamf", optional = true }
 symphonia.workspace = true
 opus-pure = "0.2.7"
-rtrb = "0.3"
+rtrb = "0.4"
 serde_json.workspace = true
 toml = "0.8"
 tracing.workspace = true
@@ -64,7 +64,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3.2", optional = true }
 # Which channel is which speaker. The version cpal uses.
-alsa = { version = "0.9", optional = true }
+alsa = { version = "0.12", optional = true }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]
