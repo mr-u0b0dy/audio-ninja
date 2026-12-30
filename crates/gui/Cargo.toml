@@ -52,6 +52,7 @@ assets = [
 name = "audio-ninja-desktop"
 vendor = "Audio Ninja Contributors"
 url = "https://mr-u0b0dy.github.io/audio-ninja/"
+post_uninstall_script = "packaging/linux/desktop/rpm/postun"
 assets = [
     { source = "target/release/audio-ninja-gui", dest = "/usr/bin/", mode = "755" },
     { source = "packaging/linux/desktop/io.github.mr-u0b0dy.audioninja.desktop", dest = "/usr/share/applications/", mode = "644" },
