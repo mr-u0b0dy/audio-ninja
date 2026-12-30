@@ -130,6 +130,35 @@ async fn test_setup_survives_restart() {
     assert_eq!(config["path"], path.display().to_string());
 }
 
+/// The first title must not come out at full level, and a setup from before
+/// that must not change.
+#[tokio::test]
+async fn test_only_a_new_setup_starts_quietly() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("daemon.toml");
+    let volume = |app: Router| async move {
+        let (code, body) = send(&app, "GET", "/api/v1/processing", None).await;
+        assert_eq!(code, StatusCode::OK);
+        body["volume_db"].as_f64().unwrap()
+    };
+    let (state, app) = restored(&path).await;
+    assert_eq!(volume(app).await, -20.0);
+    // It is saved with whatever is changed first.
+    state.remember(|c| c.zones.clear()).await;
+    let (_, app) = restored(&path).await;
+    assert_eq!(volume(app).await, -20.0);
+
+    for (old, want) in [
+        ("version = 3\n", 0.0),
+        ("version = 1\n\n[processing]\nheadroom_db = 3.0\n", 0.0),
+        ("version = 3\n\n[processing]\nvolume_db = -6.0\n", -6.0),
+    ] {
+        std::fs::write(&path, old).unwrap();
+        let (_, app) = restored(&path).await;
+        assert_eq!(volume(app).await, want, "{old}");
+    }
+}
+
 #[tokio::test]
 async fn test_unavailable_routes_are_kept() {
     let dir = tempfile::tempdir().unwrap();

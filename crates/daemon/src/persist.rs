@@ -261,6 +261,16 @@ fn default_stream_buffer_ms() -> u32 {
     audio_ninja::sink::http_stream::DEFAULT_BUFFER_MS
 }
 
+impl DaemonConfig {
+    /// Where no setup is saved, or none that can be read.
+    pub fn for_new_setup() -> Self {
+        Self {
+            processing: ProcessingConfig::for_new_setup(),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for DaemonConfig {
     fn default() -> Self {
         Self {
