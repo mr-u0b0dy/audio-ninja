@@ -442,6 +442,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in Room, or go back to the automatic wiring with `audio-ninja routing auto`. `GET /sinks` has `speaker_channels` and
   `channel_order` for each output of the computer. Tested with virtual PulseAudio outputs only.
 - **Exporting a calibration before applying it** works for every automatic wiring; the button was off for 7.1.
+- **The first play on a newly opened output could be a second or two off** until it was stopped and started again, when
+  the output needed that long to wake up. The music now waits for the output, for 3 seconds at most, so the first play can
+  start that much later. Tested with virtual PulseAudio outputs only.
 - **Calibrating a 7.1 room could swap the side and rear speakers**: with automatic wiring,
   `audio-ninja calibration apply` and `export` (and `POST /calibration/apply`,
   `GET /calibration/export`) put the speakers on the output's channels in the order of the layout,

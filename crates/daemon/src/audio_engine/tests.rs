@@ -451,6 +451,7 @@ fn test_outputs_follow_a_drifting_device() {
         slipped: Vec::new(),
         next_drift_ns: 0,
         start: StartPlan::default(),
+        awaited: false,
         emptied_ns: None,
     };
     o.begin_run();
@@ -1148,6 +1149,29 @@ fn test_wiring_by_hand_keeps_its_channels_on_linux() {
     let lfe = 0.04 * 10f32.powf(0.5);
     let want = [0.01, 0.02, 0.05, 0.06, 0.03, lfe];
     assert_levels(&first_samples(&h, 2048), &want);
+}
+
+/// A sound server or a sleeping card can take a second or two before it asks
+/// for the first audio. The music waits for it, or it would be late for good.
+#[test]
+fn test_an_output_that_wakes_up_late_plays_on_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tone.wav");
+    write_levels(&path, 2, |_| 0.1);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.set_default_sink("null:2:late".into()).unwrap();
+    h.load(path).unwrap();
+    h.play().unwrap();
+    assert!(wait_for(Duration::from_secs(3), || h
+        .snapshot()
+        .timeline_error_ms
+        .is_some()));
+    std::thread::sleep(Duration::from_millis(100));
+    let snap = h.snapshot();
+    let error = snap.timeline_error_ms.unwrap();
+    assert!(error.abs() < 50.0, "{error} ms off");
+    assert_eq!(snap.underruns, 0);
 }
 
 /// The sink plays only two of the layout's six speakers: they get the rest.

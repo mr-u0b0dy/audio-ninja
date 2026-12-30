@@ -102,6 +102,6 @@ row under **Room**. `audio-ninja routing show` lists what each speaker is wired 
 - **A speaker shows "No channel left" in Room** → the output opened with fewer channels than the layout has speakers →
   wire the speakers yourself as above, choose a smaller layout, or add another output.
 - **"pause or stop playback before playing the test tone"** → music is playing → pause it.
-- **Speakers on two outputs are apart right after you wired them** → an output that was just opened can start late,
-  which happened with virtual ones → stop the music and play again. **Health** in the app shows how far each is off.
+- **The first play after a change starts a second or two late** → the output has to wake up, and the music waits for it,
+  so that all speakers start together. **Health** in the app shows how far each is off.
 - **The tone comes from the wrong speaker** → two are swapped → change their channels in **Room**.

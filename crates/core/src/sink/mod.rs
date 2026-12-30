@@ -13,6 +13,7 @@
 //! | `null` | discards 2 channels at real-time pace |
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
 //! | `null:<n>:alsa` | like a surround output on Linux, for tests: `n` channels in ALSA's order ([`ChannelOrder`]), stereo until more are needed |
+//! | `null:<n>:late` | like an output that has to wake up first, for tests: `n` channels, and a second after it was opened before it plays |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature); a Bluetooth one is a stereo zone ([`OutputUse`]) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
 //! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
@@ -180,6 +181,8 @@ pub struct SinkShared {
     pub align_frames: AtomicI64,
     /// Set by the consumer while a long hold continues into the next buffer.
     pub hold_continues: AtomicBool,
+    /// Times the consumer has asked for audio, if only for silence.
+    pub asked: AtomicU64,
     /// Consume audio only while set.
     pub running: AtomicBool,
     /// When `running` was last set, in ns since [`time_origin`] (0 if
@@ -321,6 +324,7 @@ pub(crate) fn consume_into_counting(
     heard_at: Option<Instant>,
     count_underrun: bool,
 ) {
+    shared.asked.fetch_add(1, Ordering::Release);
     if shared.flush.load(Ordering::Acquire) {
         let n = consumer.slots();
         if let Ok(chunk) = consumer.read_chunk(n) {
@@ -413,18 +417,20 @@ pub(crate) fn consume_into_counting(
 /// inserting silence.
 const SLIP_REPEAT_MAX: usize = 4;
 
-/// Parse `null` / `null:<n>` / `null:<n>:alsa`.
+/// Parse `null` / `null:<n>` / `null:<n>:alsa` / `null:<n>:late`.
 fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
     if id == "null" {
-        return Some(Ok(null::Output::wave(2)));
+        return Some(Ok(null::Output::plain(2)));
     }
     let n = id.strip_prefix("null:")?;
-    let (n, order) = match n.strip_suffix(":alsa") {
-        Some(n) => (n, ChannelOrder::Alsa),
-        None => (n, ChannelOrder::Wave),
+    let (n, like) = match n.split_once(':') {
+        None => (n, null::Like::Plain),
+        Some((n, "alsa")) => (n, null::Like::Alsa),
+        Some((n, "late")) => (n, null::Like::Late),
+        Some(_) => (id, null::Like::Plain), // no number
     };
     Some(match n.parse::<usize>() {
-        Ok(n) if (1..=MAX_NULL_CHANNELS).contains(&n) => Ok(null::Output { channels: n, order }),
+        Ok(n) if (1..=MAX_NULL_CHANNELS).contains(&n) => Ok(null::Output { channels: n, like }),
         _ => Err(SinkError::NotFound(format!(
             "{id} (null sinks take 1-{MAX_NULL_CHANNELS} channels)"
         ))),
@@ -483,8 +489,8 @@ fn local_device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
 pub fn list_sinks() -> Vec<SinkInfo> {
     #[allow(unused_mut)] // extended only with `audio-backends`
     let mut sinks = vec![
-        null::info(null::Output::wave(2)),
-        null::info(null::Output::wave(8)),
+        null::info(null::Output::plain(2)),
+        null::info(null::Output::plain(8)),
     ];
     #[cfg(feature = "audio-backends")]
     sinks.extend(cpal_sink::list());
