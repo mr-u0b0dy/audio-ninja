@@ -16,7 +16,7 @@ Everything Audio Ninja can play. Whatever you choose, it goes to all your speake
 | A turntable, a TV or a microphone | [Live input](live-input.md) | Virtual inputs, no real device |
 | What the computer itself plays | [The computer's sound](computer-sound.md) | Linux with virtual outputs. Never run on Windows or macOS |
 | Surround and 3D music in IAMF | [IAMF](../processing/iamf.md) | The format's official test files |
-| Spotify | [Spotify Connect](spotify-connect.md) | Planned |
+| Spotify | [Play Spotify](spotify-connect.md), with Spotify's own player | Linux with virtual outputs and another program. Never tried with Spotify |
 
 All of it was tested without real speakers.
 
