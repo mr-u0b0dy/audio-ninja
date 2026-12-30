@@ -19,7 +19,7 @@ case "$image" in
   fedora:*)
     setup='dnf install -yq systemd procps-ng util-linux curl python3 file desktop-file-utils
       pipewire pipewire-alsa pipewire-pulseaudio wireplumber pulseaudio-utils
-      xorg-x11-server-Xvfb xdotool xprop dbus-daemon'
+      xorg-x11-server-Xvfb xorg-x11-xauth xdotool xprop dbus-daemon'
     ;;
   *)
     # Without what sets the Docker images apart from a real system: they leave out
@@ -28,7 +28,7 @@ case "$image" in
       DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends
       systemd systemd-sysv dbus dbus-user-session libpam-systemd procps curl python3 file
       desktop-file-utils pipewire pipewire-alsa pipewire-pulse wireplumber pulseaudio-utils
-      xvfb xdotool x11-utils'
+      xvfb xauth xdotool x11-utils'
     ;;
 esac
 

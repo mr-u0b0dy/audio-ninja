@@ -89,8 +89,9 @@ assets = [
     { source = "target/release/audio-ninja", dest = "/usr/bin/", mode = "755" },
     { source = "packaging/linux/daemon/audio-ninja-daemon.service", dest = "/usr/lib/systemd/user/", mode = "644" },
     { source = "packaging/linux/daemon/user-service", dest = "/usr/lib/audio-ninja/", mode = "755" },
-    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja/", mode = "644", doc = true },
-    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja/", mode = "644", doc = true },
+    # Not in /usr/share/doc, which some systems leave out.
+    { source = "NOTICE", dest = "/usr/share/licenses/audio-ninja/", mode = "644" },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/licenses/audio-ninja/", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja/LICENSE", mode = "644" },
 ]
 

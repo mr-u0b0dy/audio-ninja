@@ -53,7 +53,7 @@ assets = [
     { source = "target/release/audio-ninja-speaker", dest = "/usr/bin/", mode = "755" },
     { source = "packaging/linux/speaker/audio-ninja-speaker.service", dest = "/usr/lib/systemd/system/", mode = "644" },
     { source = "packaging/linux/speaker/audio-ninja-speaker.default", dest = "/etc/default/audio-ninja-speaker", mode = "644", config = "noreplace" },
-    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja-speaker/", mode = "644", doc = true },
-    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja-speaker/", mode = "644", doc = true },
+    { source = "NOTICE", dest = "/usr/share/licenses/audio-ninja-speaker/", mode = "644" },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/licenses/audio-ninja-speaker/", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja-speaker/LICENSE", mode = "644" },
 ]

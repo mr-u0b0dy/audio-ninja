@@ -59,8 +59,8 @@ assets = [
     { source = "crates/gui/icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
     { source = "crates/gui/icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
     { source = "crates/gui/icons/icon.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.mr-u0b0dy.audioninja.png", mode = "644" },
-    { source = "NOTICE", dest = "/usr/share/doc/audio-ninja-desktop/", mode = "644", doc = true },
-    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/audio-ninja-desktop/", mode = "644", doc = true },
+    { source = "NOTICE", dest = "/usr/share/licenses/audio-ninja-desktop/", mode = "644" },
+    { source = "target/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/licenses/audio-ninja-desktop/", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/licenses/audio-ninja-desktop/LICENSE", mode = "644" },
 ]
 

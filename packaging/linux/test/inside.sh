@@ -30,12 +30,14 @@ daemon_pid() { as_listener systemctl --user show -P MainPID audio-ninja-daemon; 
 speaker_pid() { systemctl show -P MainPID audio-ninja-speaker; }
 
 if command -v dnf > /dev/null; then
+  licences=/usr/share/licenses
   install() { dnf install -yq "$@"; }
   remove() { dnf remove -yq "$@"; }
   purge() { remove "$@"; }
   packages() { ls /packages/"$1"/"$2"-[0-9]*.rpm; }
   version() { rpm -q --qf '%{VERSION}' "$1"; }
 else
+  licences=/usr/share/doc
   install() { DEBIAN_FRONTEND=noninteractive apt-get install -yq --allow-downgrades "$@"; }
   remove() { DEBIAN_FRONTEND=noninteractive apt-get remove -yq "$@"; }
   purge() { DEBIAN_FRONTEND=noninteractive apt-get purge -yq "$@"; }
@@ -63,7 +65,7 @@ pulse.cmd = [
 CONF
 as_listener systemctl --user restart pipewire pipewire-pulse wireplumber
 wait_for "the virtual sound card" sh -c "$(declare -f as_listener); as_listener pactl list short sinks | grep -q virtual"
-as_listener pactl set-default-sink virtual
+wait_for "the virtual sound card as the default" as_listener pactl set-default-sink virtual
 
 step "Install the old version"
 install_all old
@@ -74,7 +76,7 @@ api / | grep -q '<title>Audio Ninja' || fail "the service has no app in it"
 [ "$(ps -o user= -p "$(daemon_pid)")" = listener ] || fail "the service isn't the person's own"
 wait_for "the speaker service didn't start after installing" systemctl is-active audio-ninja-speaker
 for p in "${all[@]}"; do
-  [ -s "/usr/share/doc/$p/THIRD-PARTY-LICENSES.txt" ] || fail "$p comes without the licences"
+  [ -s "$licences/$p/THIRD-PARTY-LICENSES.txt" ] || fail "$p comes without the licences"
 done
 
 step "Change the setup and play through the virtual sound card"
@@ -142,7 +144,7 @@ sleep 1
 systemctl start user@1234
 wait_for "the service didn't start at login" api /api/v1/status
 wait_for "the sound" as_listener pactl info
-as_listener pactl set-default-sink virtual
+wait_for "the virtual sound card as the default" as_listener pactl set-default-sink virtual
 hear
 
 step "Who turned it off keeps it off"
@@ -191,7 +193,7 @@ grep -q 'stays in their home folders' /tmp/removed || fail "removing doesn't say
 sleep 1
 if pgrep -f /usr/bin/audio-ninja; then fail "something still runs"; fi
 for left in /usr/bin/audio-ninja* /usr/lib/systemd/*/audio-ninja* /usr/lib/audio-ninja \
-  /usr/share/doc/audio-ninja* /usr/share/applications/*audioninja*; do
+  "$licences"/audio-ninja* /usr/share/applications/*audioninja*; do
   [ ! -e "$left" ] || fail "$left is still there"
 done
 cmp /tmp/before.toml /home/listener/.config/audio-ninja/daemon.toml || fail "removing touched the setup"
