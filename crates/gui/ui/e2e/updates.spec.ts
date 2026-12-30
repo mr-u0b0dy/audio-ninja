@@ -28,6 +28,8 @@ test('says that a newer version is out, and how to get it', async ({ page, daemo
 
   const daily = page.getByRole('switch', { name: 'Look for a newer version once a day' });
   await page.goto('/#/settings/updates');
-  await daily.uncheck();
+  // It moves once the daemon has done it.
+  await daily.click();
+  await expect(daily).not.toBeChecked();
   await expect.poll(() => daemon.get('/updates')).toMatchObject({ automatic: false });
 });
