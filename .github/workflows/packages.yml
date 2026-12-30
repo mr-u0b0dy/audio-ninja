@@ -1,6 +1,6 @@
 name: Linux packages
 
-# Builds the .deb and .rpm packages, then installs, uses, updates and removes them on
+# Builds the .deb, .rpm and Arch packages, then installs, uses, updates and removes them on
 # fresh systems (packaging/linux/test/). Release and CI both call this. Nothing here
 # publishes: the packages can be downloaded from the run for a week.
 
@@ -101,6 +101,40 @@ jobs:
           path: target/old-packages/*
           if-no-files-found: error
           retention-days: 1
+
+  # Arch has its own way to make packages, and only one version: today's.
+  arch:
+    name: Arch Linux (x86_64)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-x86_64
+          path: debs/new
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: old-packages-x86_64
+          path: debs/old
+
+      - name: Make the packages
+        run: |
+          scripts/build-arch-packages.sh debs/old old
+          scripts/build-arch-packages.sh debs/new new
+
+      - name: Install, use, update and remove
+        run: packaging/linux/test/run.sh archlinux:latest old new
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-arch
+          path: new/*
+          if-no-files-found: error
+          retention-days: 7
 
   test:
     name: Install on ${{ matrix.image }} (${{ matrix.arch }})

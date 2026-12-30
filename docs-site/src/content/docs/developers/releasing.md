@@ -80,7 +80,8 @@ The page should then have:
 - **The programs** are the daemon with the app inside, the command line and the network speaker. `LICENSE`, `NOTICE` and
   `THIRD-PARTY-LICENSES.txt` are with them.
 - **The Linux packages** are there as `.deb` and `.rpm` for both processors: `audio-ninja`, `audio-ninja-desktop` and
-  `audio-ninja-speaker`. They name "Audio Ninja Contributors" as the maintainer, without an address.
+  `audio-ninja-speaker`. For Arch Linux the same three are there as `.pkg.tar.zst`, for Intel and AMD only. They name
+  "Audio Ninja Contributors" as the maintainer, without an address.
 - **Once for all systems**: the three licence files, and `checksums.txt`, which covers every other file.
 
 Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. The desktop window is built for Linux only,
@@ -99,8 +100,8 @@ What goes into a package is in the `Cargo.toml` of its crate, under `package.met
 `package.metadata.generate-rpm`. The services and the scripts that run at installing and removing are in
 `packaging/linux/`. `scripts/build-packages.sh` [makes them](../get-started/install.md#make-packages-for-linux).
 
-A pull request that changes any of this runs **Linux packages**, which tests them on six systems. With Docker you can do
-the same for one:
+A pull request that changes any of this runs **Linux packages**, which tests them on seven systems. With Docker you
+can do the same for one:
 
 ```bash
 scripts/build-packages.sh
