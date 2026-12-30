@@ -18,6 +18,7 @@ export interface TopicData {
   queue: Schemas['QueueView'];
   receivers: Schemas['ReceiversView'];
   now_playing: Schemas['NowPlaying'];
+  updates: Schemas['Updates'];
 }
 export type Topic = keyof TopicData;
 export type TopicEvent = { [T in Topic]: { type: T; seq: number; data: TopicData[T] } }[Topic];
@@ -33,6 +34,7 @@ export const STATE_TOPICS = [
   'queue',
   'receivers',
   'now_playing',
+  'updates',
 ] as const satisfies readonly Exclude<Topic, 'meters'>[];
 
 const TOPICS: ReadonlySet<string> = new Set<Topic>([...STATE_TOPICS, 'meters']);

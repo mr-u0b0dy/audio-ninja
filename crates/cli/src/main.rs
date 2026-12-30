@@ -20,6 +20,7 @@ mod sendspin;
 mod setup;
 mod token;
 mod tui;
+mod updates;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -172,6 +173,10 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Whether a newer version is out, and how to get it
+    #[command(subcommand)]
+    Updates(updates::UpdateCommands),
 
     /// The API token other devices need to reach the daemon
     #[command(subcommand)]
@@ -485,6 +490,7 @@ async fn main() -> Result<()> {
         Commands::Status => {
             let status = client.get("/status").await?;
             println!("{}", serde_json::to_string_pretty(&status)?);
+            updates::mention(&client).await;
         }
 
         Commands::Info => {
@@ -674,6 +680,8 @@ async fn main() -> Result<()> {
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
         Commands::Sendspin(cmd) => sendspin::sendspin(&client, cmd).await?,
         Commands::Mqtt(cmd) => mqtt::run(&client, cmd).await?,
+
+        Commands::Updates(cmd) => updates::run(&client, cmd).await?,
         Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,

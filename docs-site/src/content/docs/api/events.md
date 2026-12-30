@@ -52,6 +52,7 @@ Without choosing, you get every topic except `meters`.
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
 | `receivers` | A receiver is turned on or off or fails, a sender starts or stops, or the policy changes | Same as [`GET /receivers`](reference.md#receivers) |
 | `now_playing` | The title, artist, album or cover of what is loaded changes | Same as [`GET /now-playing`](reference.md#now-playing) |
+| `updates` | A check for a newer version ends, or the daily check is turned on or off | Same as [`GET /updates`](reference.md#updates) |
 
 `sinks` says which sinks are open, without their counters. For those, ask
 [`GET /sinks/active`](reference.md#get-sinksactive).

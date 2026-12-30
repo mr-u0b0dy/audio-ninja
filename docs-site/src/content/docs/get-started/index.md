@@ -18,6 +18,7 @@ Then, as you need them:
 - [The app](the-app.md): what is on each screen
 - [Control it from your phone or another computer](phone-and-other-computers.md)
 - [Run it in the background](background-service.md), on Linux
+- [Update it](update.md): it tells you when a newer version is out
 - [Set it up from the command line](from-the-command-line.md), for a computer without a screen
 - [Your room](../room/index.md), to match it to your speakers, and [Listen](../listen/index.md), for everything it can
   play

@@ -2878,6 +2878,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /updates:
+    get:
+      summary: Whether a newer version is out, and how to update the daemon's computer
+      description: >
+        What the last check found; this asks nobody. The daemon asks GitHub a
+        minute after it starts and then once a day, unless that is off.
+      tags: [Updates]
+      responses:
+        '200':
+          description: What is known
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Updates' }
+    post:
+      summary: Turn the daily check on or off (saved)
+      tags: [Updates]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [automatic]
+              properties:
+                automatic: { type: boolean, description: Ask GitHub once a day }
+      responses:
+        '200':
+          description: What is known
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Updates' }
+        '409':
+          description: The daemon was started with `--no-update-check`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /updates/check:
+    post:
+      summary: Ask GitHub now whether a newer version is out
+      description: >
+        An answer from the last minute is used again. If GitHub can't be
+        asked, `error` says why, and what was known stays.
+      tags: [Updates]
+      responses:
+        '200':
+          description: What is known now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Updates' }
+
   /events:
     get:
       summary: Live events over a WebSocket
@@ -2888,8 +2939,9 @@ paths:
         `transport` (same data as `/transport/playback-status`), `position`
         (at most 4 Hz while playing), `meters` (same data as
         `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
-        `calibration` (same data as `/calibration/status`), `config` and
-        `now_playing` (same data as `/now-playing`).
+        `calibration` (same data as `/calibration/status`), `config`,
+        `now_playing` (same data as `/now-playing`) and `updates` (same data
+        as `/updates`).
         Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
         `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
 
@@ -3208,7 +3260,7 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue, receivers, now_playing]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, calibration, config, queue, receivers, now_playing, updates]
         seq:
           type: integer
           format: int64
@@ -3224,7 +3276,7 @@ components:
             Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
             `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
             `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
-            `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
+            `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
             `error` `ErrorEvent`. `heartbeat` is empty.
     HelloEvent:
       type: object
@@ -4015,6 +4067,11 @@ components:
             receivers:
               type: object
               description: The takeover policy and each receiver's settings; absent until one is set up
+            updates:
+              type: object
+              description: Looking for a newer version; absent while it has the default, which is on
+              properties:
+                automatic: { type: boolean }
             mqtt:
               type: object
               description: The MQTT broker for Home Assistant, without its password; absent until one is set
@@ -4626,6 +4683,31 @@ components:
         last_wins: a new sender takes over whatever plays. keep_playing: it is
         refused until that is paused, stopped or over.
 
+    Updates:
+      type: object
+      required: [current, available, latest, guidance, command, automatic, automatic_allowed, checked_at_ms, error]
+      properties:
+        current: { type: string, description: The version of this daemon, example: 0.2.0 }
+        available: { type: boolean, description: Whether `latest` is newer than `current` }
+        latest:
+          type: object
+          nullable: true
+          description: >
+            The newest release, or `null` until GitHub has answered and while
+            there is none. A daemon that is a test version is told of test
+            versions too.
+          required: [version, page, published_at, test_version]
+          properties:
+            version: { type: string, example: 0.3.0 }
+            page: { type: string, description: Its page on GitHub, example: https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.3.0 }
+            published_at: { type: string, nullable: true, example: '2027-01-05T10:00:00Z' }
+            test_version: { type: boolean }
+        guidance: { type: string, nullable: true, description: How to update the daemon's computer when something newer is out }
+        command: { type: string, nullable: true, description: A command that installs the downloaded file, example: sudo apt install ./audio-ninja_0.3.0-1_amd64.deb }
+        automatic: { type: boolean, description: Whether the daemon asks once a day }
+        automatic_allowed: { type: boolean, description: '`false` if the daemon was started with `--no-update-check`' }
+        checked_at_ms: { type: integer, format: int64, nullable: true, description: 'When GitHub last answered, in milliseconds since 1970 (UTC)' }
+        error: { type: string, nullable: true, description: Why the last check didn't work }
     Mqtt:
       type: object
       required: [state, broker, username, password_set, base_topic, discovery_prefix, last_error]
@@ -5287,6 +5369,8 @@ tags:
     description: Music folders of the daemon's computer, and files sent to it
   - name: Receivers
     description: What phones and apps can play to (DLNA/UPnP, AirPlay 1)
+  - name: Updates
+    description: Whether a newer version is out
   - name: Home Assistant
     description: The MQTT broker through which Home Assistant shows and controls the daemon
   - name: Calibration

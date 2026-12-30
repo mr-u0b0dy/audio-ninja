@@ -8,6 +8,7 @@ import { Tabs } from './Tabs';
 import { ENTRIES } from './navigation';
 import type { ShellViewId } from './navigation';
 import type { Route } from './router';
+import { UpdateNotice } from '../updates/UpdateNotice';
 import { useLayout } from './useLayout';
 import { VIEWS } from './views';
 import './shell.css';
@@ -45,6 +46,8 @@ export function Shell({ route }: { route: Route & { view: ShellViewId } }) {
       {layout === 'phone' ? null : <Rail view={view} collapsed={layout === 'tablet'} />}
       <div className="shell__column">
         <ConnectionBanner />
+        {/* Settings says it in full. */}
+        {view === 'settings' ? null : <UpdateNotice />}
         {/* The key starts each view scrolled to its top. */}
         <main key={view} ref={content} className="shell__content" tabIndex={-1}>
           <Component />

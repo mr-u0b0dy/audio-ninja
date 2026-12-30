@@ -89,6 +89,7 @@ export default defineConfig({
             { label: 'The app', slug: 'get-started/the-app' },
             { label: 'Phones and other computers', slug: 'get-started/phone-and-other-computers' },
             { label: 'In the background', slug: 'get-started/background-service' },
+            { label: 'Update', slug: 'get-started/update' },
             { label: 'Command line setup', slug: 'get-started/from-the-command-line' },
           ],
         },

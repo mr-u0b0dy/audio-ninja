@@ -397,7 +397,7 @@ describe('Saved setup and About', () => {
   it('show nothing for what the daemon cannot do yet', async () => {
     open();
     await section('About');
-    for (const name of [/Home Assistant/, /update/i, /Export/, /Import/]) {
+    for (const name of [/Home Assistant/, /Export/, /Import/]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
     }
   });

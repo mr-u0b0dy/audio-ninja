@@ -1,11 +1,14 @@
-/** What only the desktop app can do: the system's file dialog, and files dropped on its window. */
+/**
+ * What only the desktop app can do: the system's file dialog, files dropped on its window, and
+ * opening the system's browser.
+ */
 interface DropPayload {
   type: 'enter' | 'over' | 'drop' | 'leave';
   paths?: string[];
 }
 
 interface Tauri {
-  core: { invoke: (command: string) => Promise<unknown> };
+  core: { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> };
   webview: {
     getCurrentWebview: () => {
       onDragDropEvent: (handler: (event: { payload: DropPayload }) => void) => Promise<() => void>;
@@ -21,6 +24,11 @@ export const isDesktopApp = (): boolean => tauri() !== undefined;
 export async function pickFile(): Promise<string | null> {
   const path = await tauri()?.core.invoke('select_file');
   return typeof path === 'string' ? path : null;
+}
+
+/** A release's page in the system's browser. The window opens no other addresses. */
+export async function openReleasePage(url: string): Promise<void> {
+  await tauri()?.core.invoke('open_release_page', { url });
 }
 
 /**

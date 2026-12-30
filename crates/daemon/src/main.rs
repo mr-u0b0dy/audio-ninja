@@ -31,7 +31,8 @@ use audio_ninja_daemon::{
     outputs,
     persist::ConfigStore,
     processing::ProcessingConfig,
-    queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, AppState, OutputKind,
+    queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, updates, AppState,
+    OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -173,6 +174,15 @@ struct Args {
     /// Devices saved in the setup are still known
     #[arg(long)]
     no_cast_search: bool,
+
+    /// Don't ask GitHub once a day whether a newer version is out. Asking on
+    /// demand still works
+    #[arg(long)]
+    no_update_check: bool,
+
+    /// Where to ask for releases in place of GitHub, for tests
+    #[arg(long, hide = true, default_value = updates::GITHUB)]
+    updates_url: String,
 
     /// Calibrate with a simulated microphone that hears the outputs, for the
     /// app's end-to-end tests
@@ -404,6 +414,11 @@ async fn main() -> Result<()> {
         app_state.receivers = Arc::new(receivers::ReceiverHub::announced(false));
     }
 
+    app_state.updates = Arc::new(updates::UpdateService::new(
+        &args.updates_url,
+        !args.no_update_check,
+    ));
+
     // How the API is reached: flags, then `[api]` in the setup file, then
     // this computer only.
     let api_config = app_state
@@ -483,6 +498,7 @@ async fn main() -> Result<()> {
     if saved {
         app_state.restore().await;
     }
+    updates::start(&app_state);
 
     if let Some(port) = args.timesync_port {
         // Speakers on other machines must reach time sync.
@@ -721,6 +737,12 @@ async fn main() -> Result<()> {
         )
         // Home Assistant through an MQTT broker (mqtt/)
         .route("/api/v1/mqtt", get(mqtt::get_mqtt).post(mqtt::set_mqtt))
+        // Whether a newer version is out (updates.rs)
+        .route(
+            "/api/v1/updates",
+            get(updates::get_updates).post(updates::set_updates),
+        )
+        .route("/api/v1/updates/check", post(updates::check_updates))
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
         // API token

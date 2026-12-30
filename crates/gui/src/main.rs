@@ -8,6 +8,8 @@
     windows_subsystem = "windows"
 )]
 
+mod website;
+
 use std::path::Path;
 
 use tauri_plugin_dialog::DialogExt;
@@ -62,7 +64,10 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![select_file])
+        .invoke_handler(tauri::generate_handler![
+            select_file,
+            website::open_release_page
+        ])
         .run(context)
         .expect("error while running tauri application");
 }

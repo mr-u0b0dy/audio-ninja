@@ -25,6 +25,7 @@ pub use crate::outputs::LocalOutputConfig;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
+pub use crate::updates::UpdatesConfig;
 
 /// Version of the file format. History:
 /// - 1: layout, default sink, routes, processing.
@@ -124,6 +125,9 @@ pub struct DaemonConfig {
     /// which is off. The password is not here but in a file of its own.
     #[serde(skip_serializing_if = "MqttConfig::is_default")]
     pub mqtt: MqttConfig,
+    /// Looking for a newer version; files without it load with that on.
+    #[serde(skip_serializing_if = "UpdatesConfig::is_default")]
+    pub updates: UpdatesConfig,
 }
 
 impl DaemonConfig {
@@ -293,6 +297,7 @@ impl Default for DaemonConfig {
             saved_layouts: Vec::new(),
             library: LibraryConfig::default(),
             mqtt: MqttConfig::default(),
+            updates: UpdatesConfig::default(),
         }
     }
 }
@@ -546,6 +551,30 @@ mod tests {
         store.save(&cfg).unwrap();
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("[mqtt]"), "{text}");
+        assert_eq!(store.load().unwrap().unwrap(), cfg);
+    }
+
+    #[test]
+    fn test_older_files_look_for_updates_and_turning_it_off_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("daemon.toml"));
+        // Written by the daemon with MQTT, before it looked for updates.
+        std::fs::write(
+            store.path(),
+            "version = 3\n\n[processing]\nvolume_db = -6.0\n\n[mqtt]\nbroker = \"ha.local\"\n",
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap().unwrap();
+        assert!(cfg.updates.automatic);
+        assert_eq!(cfg.mqtt.broker.as_deref(), Some("ha.local"));
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!text.contains("updates"), "{text}");
+
+        cfg.updates.automatic = false;
+        store.save(&cfg).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("[updates]\nautomatic = false"), "{text}");
         assert_eq!(store.load().unwrap().unwrap(), cfg);
     }
 
