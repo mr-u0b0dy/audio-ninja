@@ -737,12 +737,17 @@ async fn main() -> Result<()> {
 
     // Start server
     let addr = SocketAddr::new(bind_ip, port);
+    let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+        anyhow::anyhow!(
+            "can't listen on http://{addr}: {e}. If another program or another daemon \
+             has this port, stop it, or choose a port with --port"
+        )
+    })?;
     info!("Listening on http://{addr}");
     if ui::is_built() {
         info!("Open the app in a browser: {}", ui::address(addr));
     }
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
     // The peer address tells the token check who is on this computer,
     // and binds stream tokens to the renderer they were issued for.
     let server = axum::serve(
