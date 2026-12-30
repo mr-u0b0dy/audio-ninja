@@ -583,6 +583,31 @@ async fn test_recorder_failure_is_reported() {
     );
 }
 
+/// A new layout would silence the speaker that plays, and the run would
+/// blame the room's noise.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_the_layout_stays_while_measuring() {
+    let app = app(state_with(Room::new()).await);
+    set_layout(&app, "5.1").await;
+    let (_, before) = send(&app, "GET", "/api/v1/layout", None).await;
+    let (code, _) = send(&app, "POST", "/api/v1/calibration/start", None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+    let stereo = json!({ "preset": "stereo" });
+    let (code, body) = send(&app, "POST", "/api/v1/layout", Some(stereo)).await;
+    assert_eq!(code, StatusCode::CONFLICT, "{body}");
+    let error = body["error"].as_str().unwrap();
+    assert!(error.contains("a calibration is running"), "{error}");
+    let (_, after) = send(&app, "GET", "/api/v1/layout", None).await;
+    assert_eq!(after, before);
+    let (_, status) = send(&app, "GET", "/api/v1/calibration/status", None).await;
+    assert_eq!(status["state"], "measuring", "{status}");
+
+    let (code, _) = send(&app, "POST", "/api/v1/calibration/cancel", None).await;
+    assert_eq!(code, StatusCode::OK);
+    wait_done(&app).await;
+    set_layout(&app, "stereo").await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_cancel_stops_the_sweeps() {
     let app = app(state_with(Room::new()).await);
