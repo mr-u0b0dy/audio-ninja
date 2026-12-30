@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use audio_ninja::decode::FileDecoder;
+use audio_ninja::spatial::labels_for_count;
 use std::path::{Path, PathBuf};
 
 fn sine(i: usize, ch: usize, sr: u32, amp: f32) -> f32 {
@@ -175,4 +176,54 @@ fn test_decode_six_channels() {
     assert_eq!(dec.info().channels, 6);
     let block = dec.read_block(512).unwrap().unwrap();
     assert_eq!(block.channels.len(), 6);
+}
+
+/// Music that has ended can be played again, from any place.
+#[test]
+fn test_decode_seek_back_after_the_end() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    for name in [
+        "tone.m4a",
+        "tone-alac.m4a",
+        "tone.mp3",
+        "tone.ogg",
+        "tone.opus",
+    ] {
+        let mut dec = FileDecoder::open(&fixtures.join(name)).unwrap();
+        while dec.read_block(4096).unwrap().is_some() {}
+
+        for frame in [0, 2000] {
+            assert_eq!(dec.seek(frame).unwrap(), frame, "{name}");
+            let block = dec.read_block(1024).unwrap().unwrap();
+            assert_eq!(block.frame_len(), 1024, "{name} from {frame}");
+        }
+    }
+}
+
+/// 22.2: more channels than the header's mask of speakers has names for.
+#[test]
+fn test_decode_24_channels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = temp_path(&dir, "22.2.wav");
+    for float in [false, true] {
+        if float {
+            write_f32_wav(&path, 48000, 24, 3000, 0.5);
+        } else {
+            write_i16_wav(&path, 48000, 24, 3000, 0.5);
+        }
+
+        let mut dec = FileDecoder::open(&path).unwrap();
+        assert_eq!(dec.info().channels, 24);
+        assert_eq!(dec.info().total_frames, Some(3000));
+        assert_eq!(dec.info().channel_labels, labels_for_count(24).unwrap());
+
+        assert_eq!(dec.seek(1000).unwrap(), 1000);
+        let block = dec.read_block(500).unwrap().unwrap();
+        for (ch, samples) in block.channels.iter().enumerate() {
+            for (i, &x) in samples.iter().enumerate() {
+                let want = sine(1000 + i, ch, 48000, 0.5);
+                assert!((x - want).abs() < 1e-3, "channel {ch}, frame {i}");
+            }
+        }
+    }
 }

@@ -17,7 +17,6 @@ serde_json.workspace = true
 anyhow.workspace = true
 clap = { workspace = true, features = ["env"] }
 dirs = "7"
-uuid.workspace = true
 hound.workspace = true
 ratatui.workspace = true
 crossterm.workspace = true

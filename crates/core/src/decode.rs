@@ -546,6 +546,7 @@ impl SymphoniaSource {
             }
             Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                 self.eof = true;
+                self.read_out = true;
                 return Ok(());
             }
             Err(SymError::ResetRequired) => {

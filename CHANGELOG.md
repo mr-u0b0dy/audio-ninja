@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- MP3, Ogg Vorbis and Opus files play without the short silence that encoders add at the start and the end
+- Secure connections, to internet radio for example, no longer use the system's OpenSSL, but still trust the certificates
+  that your system trusts
+- Building from source needs Rust 1.97 or newer
+
 ## [0.2.0-rc.1] - 2026-12-30
 
 Open-source software that plays music on the speakers you have as one surround system. This is its first release, and a
