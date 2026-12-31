@@ -132,12 +132,15 @@ class Bridge(private val activity: MainActivity) {
             activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** A cable counts too: some tablets and television boxes have one. */
+    /** A cable counts too, which some tablets and television boxes have, and so does a VPN to the home. */
     private fun isOnWifi(): Boolean {
         val networks = activity.getSystemService(ConnectivityManager::class.java)
         val now = networks.getNetworkCapabilities(networks.activeNetwork) ?: return false
-        return now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            now.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_VPN,
+        ).any(now::hasTransport)
     }
 
     private fun write(place: Uri, text: String) {

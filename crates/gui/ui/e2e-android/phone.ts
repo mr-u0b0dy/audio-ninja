@@ -81,16 +81,19 @@ export class Phone {
   /** Presses a button of the system, such as one that allows something. */
   async press(label: RegExp): Promise<void> {
     await expect(async () => {
-      const button = (await this.screenText())
-        .split('<node ')
-        .find((node) => label.test(/ text="([^"]*)"/.exec(node)?.[1] ?? ''));
+      const nodes = (await this.screenText()).split('<node ').map((node) => ({
+        node,
+        text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
+      }));
+      const button = nodes.find(({ text }) => label.test(text))?.node;
       const [left, top, right, bottom] = (
         /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button ?? '') ?? []
       )
         .slice(1)
         .map(Number);
       if (left === undefined || top === undefined || !right || !bottom) {
-        throw new Error(`no ${label} on the screen`);
+        const texts = nodes.map(({ text }) => text).filter(Boolean);
+        throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
       }
       await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
     }).toPass({ timeout: 30_000 });

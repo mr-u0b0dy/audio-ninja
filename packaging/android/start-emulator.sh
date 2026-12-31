@@ -12,9 +12,6 @@ tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 
-# TEMPORARY
-"$tools/sdkmanager" --list 2>/dev/null | grep -E 'system-images;android-3[78]' || true
-
 # The runner's user may use the CPU's virtualisation; without it an emulator takes forever.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
   sudo tee /etc/udev/rules.d/99-kvm.rules

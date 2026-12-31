@@ -150,12 +150,21 @@ test('finds a daemon, scans its code, and keeps it to itself', async ({ phone, d
     await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue(new URL(address).host);
   });
 
+  await test.step("Android's back button closes the camera", async () => {
+    await page.getByRole('button', { name: 'Scan the code' }).click();
+    await phone.press(/^While using the app$/i);
+    await expect
+      .poll(() => page.getByLabel('Camera').evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0);
+    await phone.back();
+    await expect(page.getByRole('textbox', { name: 'Address' })).toBeVisible();
+  });
+
   await test.step('scans the code', async () => {
+    await page.getByRole('button', { name: 'Scan the code' }).click();
     // As Settings makes it.
     const answer = await fetch(`${daemon.address}/api/v1/auth/pairing`);
     phone.showToCamera(writePairingCode(await answer.json()));
-    await page.getByRole('button', { name: 'Scan the code' }).click();
-    await phone.press(/^(While using the app|Only this time)$/i);
     await phone.picture('scan');
     await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
   });

@@ -75,7 +75,7 @@ every item.
 | [Live events](../api/events.md) for apps and scripts | Done | A4 |
 | [Home Assistant](../home-assistant.md) | Done | E1 |
 | [An Android app](../android/index.md) with the same screens | Done | K1 |
-| The Android app [finds the daemon and scans its code](../android/index.md#connect-it) | Planned | K2 |
+| The Android app [finds the daemon and scans its code](../android/index.md#connect-it) | Done | K2 |
 | Media controls for the Android app: notification, lock screen and volume keys | Planned | K3 |
 | [An Android phone or tablet as a speaker](../speakers/phone-as-speaker.md) or personal headphones | Planned | K4, K5 |
 | The Android app on Google Play and F-Droid | Planned | K6 |

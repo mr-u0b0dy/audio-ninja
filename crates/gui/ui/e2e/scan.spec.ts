@@ -45,7 +45,14 @@ test('the code in Settings connects a phone that scans it', async ({
     ],
   });
   try {
-    const app = await phone.newPage({ viewport: { width: 390, height: 844 } });
+    const app = await phone.newPage({
+      viewport: { width: 390, height: 844 },
+      // Chromium asks before a page may reach the home network. The WebView leaves that to Android.
+      permissions: ['camera', 'local-network-access'],
+    });
+    app.on('console', (message) => {
+      console.log('phone:', message.text(), message.location().url);
+    });
     await app.route(`${APP}/**`, async (route) => {
       const { pathname } = new URL(route.request().url());
       await route.fulfill({ response: await route.fetch({ url: daemon.address + pathname }) });
@@ -64,7 +71,19 @@ test('the code in Settings connects a phone that scans it', async ({
     });
     await app.goto(APP);
     await app.getByRole('button', { name: 'Scan the code' }).click();
-    await expect(app.getByRole('navigation', { name: 'Views' })).toBeVisible();
+    try {
+      await expect(app.getByRole('navigation', { name: 'Views' })).toBeVisible();
+    } catch (error) {
+      console.log(
+        'TEMPORARY',
+        await app.locator('body').innerText(),
+        await app.evaluate(() => {
+          const v = document.querySelector('video');
+          return [isSecureContext, v?.videoWidth, v?.videoHeight, v?.readyState];
+        }),
+      );
+      throw error;
+    }
     await expect(app.getByRole('link', { name: /, connected ?\. Choose a daemon/ })).toBeVisible();
     expect(await app.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain(
       daemon.code,

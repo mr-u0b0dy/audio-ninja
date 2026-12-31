@@ -86,7 +86,10 @@ jobs:
 
   test:
     name: Test (Android ${{ matrix.name }})
-    needs: build
+    # TEMPORARY: not `needs: build`, and the app of an earlier run
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -132,25 +135,17 @@ jobs:
         with:
           name: audio-ninja-android-test.apk
           path: target/android
+          run-id: 52901345413 # TEMPORARY
+          github-token: ${{ github.token }} # TEMPORARY
 
       - name: Start an emulated phone
         run: |
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           packaging/android/start-emulator.sh ${{ matrix.api }}
 
-      # TEMPORARY: does it install over the test build of K1, and keep the daemon?
-      - name: Update
-        if: matrix.name == 16
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p old && gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18300708099/zip > old/a.bin
-          file old/a.bin; cd old; (unzip -o a.bin || true) > /dev/null 2>&1; ls -l
-          old=$(ls ./*.apk 2>/dev/null | head -1); [ -n "$old" ] || { mv a.bin a.apk; old=a.apk; }
-          adb install "$old" && adb shell dumpsys package io.github.mr_u0b0dy.audioninja | grep -E 'versionCode|targetSdk'
-          adb install -r ../target/android/audio-ninja-android-test.apk
-          adb shell dumpsys package io.github.mr_u0b0dy.audioninja | grep -E 'versionCode|targetSdk'
+      - name: Debug # TEMPORARY
+        if: matrix.name != 10
+        run: packaging/android/debug.sh || true
 
       - name: Test
         working-directory: crates/gui/ui
