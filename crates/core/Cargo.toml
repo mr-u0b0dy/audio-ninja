@@ -64,7 +64,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3.2", optional = true }
 # Which channel is which speaker. The version cpal uses.
-alsa = { version = "0.11", optional = true }
+alsa = { version = "0.12", optional = true }
 
 # C3: which outputs are Bluetooth. The version cpal uses.
 [target.'cfg(target_os = "windows")'.dependencies]
