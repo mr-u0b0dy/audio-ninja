@@ -82,7 +82,7 @@ static int iamf_pcm_init(iamf_codec_context_t *ths) {
   iamf_pcm_context_t *ctx = (iamf_pcm_context_t *)ths->priv;
   uint8_t *config = ths->cspec;
 
-  if (!ths->cspec || ths->clen <= 0) {
+  if (!ths->cspec || ths->clen < 6) {
     return IAMF_ERR_BAD_ARG;
   }
 
@@ -92,6 +92,12 @@ static int iamf_pcm_init(iamf_codec_context_t *ths) {
 
   debug("sample format flags 0x%x, size %u, rate %u", ths->flags,
         ths->sample_size, ths->sample_rate);
+
+  if (ths->sample_size != 16 && ths->sample_size != 24 &&
+      ths->sample_size != 32) {
+    error("invalid sample size %u", ths->sample_size);
+    return IAMF_ERR_BAD_ARG;
+  }
 
   ctx->func = reads16le;
   ctx->scale_i2f = 1 << 15;
@@ -150,6 +156,12 @@ static int iamf_pcm_decode(iamf_codec_context_t *ths, uint8_t *buf[],
   }
 
   if (samples < 0) return IAMF_ERR_INTERNAL;
+
+  // There is room for frame_size.
+  if ((uint32_t)samples > frame_size) {
+    error("%d samples in a frame of %u", samples, frame_size);
+    return IAMF_ERR_INVALID_PACKET;
+  }
 
   debug("cs %d, s %d, frame size %d, samples %d", ths->coupled_streams,
         ths->streams, frame_size, samples);

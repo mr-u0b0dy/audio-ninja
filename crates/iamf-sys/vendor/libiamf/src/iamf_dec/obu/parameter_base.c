@@ -172,7 +172,7 @@ int _obu_pb_init(parameter_base_t *param_base, iamf_parameter_type_t type,
       val = ior_leb128_u32(r);  // num_subblocks
       info("Number of subblocks(%u):", val);
       if (val > 0) {
-        param_base->subblock_durations = array_new(val);
+        param_base->subblock_durations = def_array_new_for(r, val);
         if (!param_base->subblock_durations) {
           def_err_msg_enomem("subblock durations", def_pb_str);
           return IAMF_ERR_ALLOC_FAIL;

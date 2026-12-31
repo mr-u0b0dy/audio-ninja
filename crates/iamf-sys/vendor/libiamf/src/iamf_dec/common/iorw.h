@@ -55,4 +55,10 @@ uint32_t ior_string(io_context_t* ctx, char* str, uint32_t n);
 void bits_ioc_init(bits_io_context_t* bits_ctx, io_context_t* ctx);
 uint32_t bits_ior_le32(bits_io_context_t* ctx, uint32_t n);
 
+/**
+ * @brief     An array for n items that follow in the data. Each takes a byte or
+ * more, so there can't be more items than bytes.
+ */
+#define def_array_new_for(r, n) ((n) <= ioc_remain(r) ? array_new(n) : 0)
+
 #endif  // __IO_RW_H__

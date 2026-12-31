@@ -46,6 +46,7 @@ typedef struct FlacDecoderHandle {
   } stream_info;
   uint8_t *packet;
   uint32_t packet_size;
+  uint32_t channels;  // what the stream has to have: 2 if coupled, or 1
   uint32_t fs;
   int buffer[def_max_flac_frame_size * 2];
 } flac_decoder_handle_t;
@@ -62,14 +63,18 @@ static FLAC__StreamDecoderReadStatus flac_stream_read(
     const FLAC__StreamDecoder *decoder, FLAC__byte buffer[], size_t *bytes,
     void *client_data) {
   flac_decoder_handle_t *handle = (flac_decoder_handle_t *)client_data;
-  if (handle->packet) {
+  if (handle->packet && handle->packet_size) {
+    // *bytes is the room in the buffer. libFLAC asks again for the rest.
+    size_t size = handle->packet_size < *bytes ? handle->packet_size : *bytes;
     trace("read stream %d data", handle->packet_size);
-    memcpy(buffer, handle->packet, handle->packet_size);
-    *bytes = handle->packet_size;
-    handle->packet = 0;
+    memcpy(buffer, handle->packet, size);
+    *bytes = size;
+    handle->packet += size;
+    handle->packet_size -= size;
     return FLAC__STREAM_DECODER_READ_STATUS_CONTINUE;
   } else {
     error("The data is incomplete.");
+    *bytes = 0;
   }
 
   return FLAC__STREAM_DECODER_READ_STATUS_ABORT;
@@ -82,10 +87,17 @@ static FLAC__StreamDecoderWriteStatus flac_stream_write(
   char *out = (char *)handle->buffer;
   int fss = 0;
 
+  if (frame->header.channels != handle->channels ||
+      frame->header.blocksize > def_max_flac_frame_size) {
+    error("invalid frame: %u channels, %u samples", frame->header.channels,
+          frame->header.blocksize);
+    return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
+  }
+
   handle->fs = frame->header.blocksize;
   fss = handle->fs * sizeof(FLAC__int32);
 
-  for (int i = 0; i < handle->stream_info.channels; ++i) {
+  for (int i = 0; i < handle->channels; ++i) {
     memcpy(out, (void *)buffer[i], fss);
     out += fss;
   }
@@ -174,7 +186,13 @@ static int flac_multistream_decode_native(flac_ms_decoder_t *st,
     if (handle->fs != frame_size)
       warn("Different frame size %d vs %d", frame_size, handle->fs);
 
-    ss = handle->fs * handle->stream_info.channels * 4;
+    // There is room for frame_size, and the streams have to be equally long.
+    if (handle->fs > frame_size || handle->fs != st->handles[0].fs) {
+      error("invalid frame size %u at stream %d", handle->fs, i);
+      return IAMF_ERR_INVALID_PACKET;
+    }
+
+    ss = handle->fs * handle->channels * 4;
     memcpy(out, handle->buffer, ss);
     out += ss;
   }
@@ -234,6 +252,7 @@ flac_ms_decoder_t *flac_multistream_decoder_open(uint8_t *config, uint32_t size,
     else
       handle->packet = header[1];
     handle->packet_size = size + 4;
+    handle->channels = i < coupled_streams ? 2 : 1;
 
     handle->dec = FLAC__stream_decoder_new();
     if (!handle->dec) {

@@ -18,6 +18,7 @@ https://github.com/AOMediaCodec/libiamf
 Copyright (c) 2022-2025, Alliance for Open Media
 BSD 3-Clause Clear License: crates/iamf-sys/vendor/libiamf/LICENSE
 Alliance for Open Media Patent License 1.0: crates/iamf-sys/vendor/libiamf/PATENTS
+Modified: crates/iamf-sys/patches/libiamf-check-sizes.patch
   Includes the Speex resampler (Copyright (C) 2007-2008 Jean-Marc Valin,
   Copyright (C) 2008 Thorvald Natvig), BSD 3-Clause:
   crates/iamf-sys/vendor/libiamf/src/iamf_dec/resample.license
