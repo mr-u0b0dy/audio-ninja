@@ -102,6 +102,8 @@ def read(text: str, variant: str, countries: set[str]) -> Settings | None:
         out.problems.append(f"{key}: {why}")
 
     for key, value in values.items():
+        if isinstance(value, str) and key != "wifi_password":
+            value = value.strip()
         if key not in KEYS[variant]:
             out.problems.append(f"{key}: there is no such setting here")
         elif key in SWITCHES:
@@ -116,9 +118,9 @@ def read(text: str, variant: str, countries: set[str]) -> Settings | None:
         elif any(ord(c) < 32 or ord(c) == 127 for c in value):
             wrong(key, "has a character in it that can't be used")
         elif key == "ssh_key":
-            out.ssh_key = [value.strip()] if value.strip() else []
+            out.ssh_key = [value] if value else []
         else:
-            setattr(out, key, value if key == "wifi_password" else value.strip())
+            setattr(out, key, value)
 
     if out.country:
         out.country = out.country.upper()

@@ -37,7 +37,7 @@ def until(what: str, test, seconds: int = 240):
     while True:
         try:
             if found := test():
-                print(f"-- {what}", flush=True)
+                print(f"-- {what}, {Path('/proc/uptime').read_text().split('.')[0]} s after the start", flush=True)
                 return found
         except (AssertionError, OSError, ValueError) as error:
             last = error
@@ -230,8 +230,10 @@ else:
             print("AUDIO-NINJA-TEST: passed", flush=True)
     except BaseException:
         traceback.print_exc()
+        print(sh("systemd-analyze", "blame", "--no-pager", check=False)[:1500], flush=True)
+        print(sh("systemctl", "list-jobs", "--no-pager", check=False), flush=True)
         for unit in ("audio-ninja-pi-apply", "audio-ninja-pi", "audio-ninja-speaker", "NetworkManager", "audio-ninja-test-air"):
-            print(sh("journalctl", "-b", "--no-pager", "-o", "cat", "-n", "40", "-u", unit, check=False), flush=True)
-        print(sh("journalctl", "-b", "--no-pager", "-n", "60", "_UID=1001", check=False), flush=True)
+            print(sh("journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-n", "40", "-u", unit, check=False), flush=True)
+        print(sh("journalctl", "-b", "--no-pager", "-n", "60", "_COMM=audio-ninja-dae", check=False), flush=True)
         print(sh("ip", "address", check=False), flush=True)
         print("AUDIO-NINJA-TEST: failed", flush=True)

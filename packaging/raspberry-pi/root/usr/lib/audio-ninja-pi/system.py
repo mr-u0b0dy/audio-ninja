@@ -167,7 +167,7 @@ class Pi:
         profile = run(
             "nmcli", "--offline", "connection", "add", "type", "wifi", "con-name", WIFI, "ssid", wanted.wifi_name,
             "connection.autoconnect-retries", "0", "802-11-wireless.powersave", "2",
-            "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", wanted.wifi_password,
+            "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.wps-method", "disabled", "wifi-sec.psk", wanted.wifi_password,
         )  # fmt: skip
         write(path, profile, 0o600)
         write(self.state / "wifi", wanted.wifi_name)
@@ -317,7 +317,7 @@ class Pi:
             "autoconnect", "no", "ssid", self.setup_name(), "802-11-wireless.mode", "ap",
             "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
             "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
-            "wifi-sec.psk", self.setup_password(),
+            "wifi-sec.wps-method", "disabled", "wifi-sec.psk", self.setup_password(),
             "ipv4.method", "shared", "ipv4.addresses", f"{SETUP_ADDRESS}/24", "ipv6.method", "disabled",
         )  # fmt: skip
         run("nmcli", "--wait", "30", "connection", "up", SETUP_WIFI)
