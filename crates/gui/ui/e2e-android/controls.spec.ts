@@ -9,6 +9,8 @@ const NOTIFICATION = new RegExp(`NotificationRecord\\(\\w+: pkg=${APP} `);
 const IN_FRONT = new RegExp(`ResumedActivity.*${APP}/`);
 const SECOND = { title: 'Low water', artist: 'The Lowlands', cover: '2f6f4f' };
 
+const moment = () => new Promise((done) => setTimeout(done, 5000));
+
 test('plays, pauses, skips and changes the volume from outside the app', async ({
   phone,
   daemon,
@@ -94,9 +96,10 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await daemon.post('/transport/pause');
     await expect.poll(state).toBe('paused');
     await phone.screenOff();
+    // Android tells apps of the dark screen when it finds the time.
+    await moment();
     await daemon.post('/transport/play');
-    // It would take a moment to hear of it.
-    await new Promise((done) => setTimeout(done, 3000));
+    await moment();
     expect(await state()).toBe('paused');
     await phone.key('WAKEUP');
     await expect.poll(state).toBe('playing');
