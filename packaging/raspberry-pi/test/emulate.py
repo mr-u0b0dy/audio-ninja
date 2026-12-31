@@ -82,14 +82,14 @@ def main() -> int:
             options = (boot / "cmdline.txt").read_text().strip()
         # Without Bluetooth, which sits on the only serial port that the emulator has.
         sh("fdtput", "-r", str(work / "bcm2710-rpi-3-b.dtb"), "/soc/serial@7e201000/bluetooth")
-        options = options.replace("console=serial0,115200", "console=ttyAMA1,115200").replace(" quiet", "")
+        options = options.replace("console=serial0,115200 ", "").replace(" quiet", "")
         print(f"\n===== Start {start}: {options}", flush=True)
         began = time.monotonic()
         qemu = subprocess.Popen(
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
+                "-append", options + " console=ttyAMA1,115200 loglevel=5 dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
