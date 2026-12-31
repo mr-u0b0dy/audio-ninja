@@ -369,6 +369,46 @@
   accent-color: var(--live);
 }
 
+/* The phone as a speaker, in the Android app. */
+
+.this-phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.this-phone p {
+  margin: 0;
+}
+
+.this-phone__role {
+  font-weight: var(--weight-semibold);
+}
+
+.this-phone__roles {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.this-phone__option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 52px;
+}
+
+.this-phone__option input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--live);
+}
+
 @media (max-width: 1023px) {
   .room-overview {
     grid-template-columns: minmax(0, 1fr);

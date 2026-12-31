@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { _android, expect } from '@playwright/test';
 import type { AndroidDevice, Page } from '@playwright/test';
 
+import type { PhoneSpeaker } from '../src/phone';
 import { announcement, qrPicture } from './pictures';
 
 export const APP = 'io.github.mr_u0b0dy.audioninja';
@@ -17,6 +18,8 @@ const APK =
     new URL('../../../../target/android/audio-ninja-android-test.apk', import.meta.url),
   );
 const PIN = '1357';
+/** One of those that are kept for films. */
+const NUMBER = '5550100';
 /** What `dumpsys window` says of the lock screen, from version to version. */
 const LOCKED = /(isKeyguardShowing|mKeyguardShowing|\bshowing|mShowingLockscreen)=true/;
 const PICTURES = fileURLToPath(new URL('../e2e-android-results/pictures', import.meta.url));
@@ -123,6 +126,40 @@ export class Phone {
     };
   }
 
+  /** What the app says of the phone as a speaker. */
+  async speaker(): Promise<PhoneSpeaker> {
+    return JSON.parse(await this.evaluate('AudioNinjaAndroid.speaker()')) as PhoneSpeaker;
+  }
+
+  /** The step of the phone's own volume for music, as it is on its loudspeaker. */
+  async ownVolume(): Promise<number> {
+    const music = (await this.shell('dumpsys audio')).split('- STREAM_MUSIC:')[1] ?? '';
+    return Number(/Current:.*?\(speaker\): (\d+)/.exec(music)?.[1]);
+  }
+
+  /** The titles of the app's notifications. */
+  async notices(): Promise<string[]> {
+    const all = await this.shell('dumpsys notification --noredact');
+    return all
+      .split('NotificationRecord(')
+      .filter((record) => record.includes(`pkg=${APP} `))
+      .flatMap((record) => /android\.title=\S+ \((.*)\)/.exec(record)?.[1] ?? []);
+  }
+
+  /** Someone calls, until `hangUp`. */
+  call(): void {
+    execFileSync('adb', ['emu', 'gsm', 'call', NUMBER]);
+  }
+
+  hangUp(): void {
+    execFileSync('adb', ['emu', 'gsm', 'cancel', NUMBER]);
+  }
+
+  /** What Android tells apps when headphones are unplugged. */
+  async unplug(): Promise<void> {
+    await this.shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
+  }
+
   async key(name: string): Promise<void> {
     await this.shell(`input keyevent KEYCODE_${name}`);
   }
@@ -195,11 +232,11 @@ export class Phone {
   }
 
   /** Presses a button of the system, such as one that allows something. */
-  async press(label: RegExp): Promise<void> {
+  async press(label: RegExp, timeout = 30_000): Promise<void> {
     await expect(async () => {
       await this.calm();
       await this.tap(label);
-    }).toPass({ timeout: 30_000 });
+    }).toPass({ timeout });
   }
 
   /** A slow emulator can think that Android itself hangs, and lay that over the app. */

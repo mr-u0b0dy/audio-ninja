@@ -39,6 +39,12 @@ pub const DEFAULT_PORT: u16 = 4850;
 /// Audio is sent this long before it is due: enough for Wi-Fi and the
 /// speaker's output buffer.
 pub const LEAD_NS: i64 = 150_000_000;
+/// The part of that for the network. A speaker whose output is slow, such as
+/// Bluetooth headphones, gets its audio this long before the output needs it.
+const NETWORK_NS: i64 = 100_000_000;
+/// Speakers slower than this play late: the room's outputs hold 500 ms, which
+/// has to cover the lead and the usual queue.
+pub const MAX_LATENCY_MS: u16 = super::MAX_LATENCY_MS as u16;
 /// A speaker that has not said hello for this long is gone.
 pub const EXPIRY: Duration = Duration::from_secs(5);
 /// The codecs this side can send.
@@ -63,6 +69,8 @@ struct Peer {
     takes_opus: Mutex<Option<bool>>,
     /// What its last hello asked to hear.
     request: Mutex<Option<ListenerRequest>>,
+    /// How slow its last hello said its output is.
+    latency_ms: AtomicU16,
     /// Open sinks for this speaker; it is remembered while any is open.
     opens: AtomicUsize,
 }
@@ -73,6 +81,7 @@ impl Peer {
             selected: Mutex::new(codec),
             takes_opus: Mutex::new(None),
             request: Mutex::new(None),
+            latency_ms: AtomicU16::new(0),
             id: id.to_string(),
             name: Mutex::new(String::new()),
             addr: Mutex::new(None),
@@ -93,6 +102,12 @@ impl Peer {
     fn request(&self) -> Option<ListenerRequest> {
         self.target()?;
         lock(&self.request).clone()
+    }
+
+    /// How long before it is due the speaker needs its audio.
+    fn lead_ns(&self) -> i64 {
+        let latency = self.latency_ms.load(Ordering::Relaxed).min(MAX_LATENCY_MS);
+        LEAD_NS.max(i64::from(latency) * 1_000_000 + NETWORK_NS)
     }
 
     /// The codec to send: PCM to a speaker that cannot decode the chosen one.
@@ -243,6 +258,7 @@ impl RtpServer {
                 codecs,
                 mode,
                 facing,
+                latency_ms,
                 ..
             } => {
                 let request = ListenerRequest::from_hello(mode.as_deref(), facing);
@@ -256,6 +272,9 @@ impl RtpServer {
                 let understood = request.as_ref().map(|r| r.mode.to_string());
                 let changed = std::mem::replace(&mut *lock(&peer.request), request.clone());
                 *lock(&peer.last_seen) = Instant::now();
+                if peer.latency_ms.swap(latency_ms, Ordering::Relaxed) != latency_ms {
+                    info!("network speaker {id}: its output needs {latency_ms} ms");
+                }
                 if changed != request {
                     match &understood {
                         Some(m) => info!("network speaker {id} asks for {m}"),
@@ -695,7 +714,7 @@ impl SpeakerSink for RtpSink {
     }
 
     fn write_interleaved(&mut self, samples: &[f32]) -> usize {
-        let pts = self.paced.next_pts(LEAD_NS);
+        let pts = self.paced.next_pts(self.peer.lead_ns());
         self.write_timed(pts, samples)
     }
 
@@ -733,7 +752,7 @@ impl SpeakerSink for RtpSink {
     }
 
     fn lead_ns(&self) -> i64 {
-        LEAD_NS
+        self.peer.lead_ns()
     }
 }
 

@@ -55,6 +55,9 @@ beforeEach(() => {
     allowNetwork: vi.fn(),
     openSettings: vi.fn(),
     found: vi.fn(() => '[]'),
+    playHere: vi.fn(),
+    stopHere: vi.fn(),
+    speaker: vi.fn(() => '{"state":"off"}'),
   };
   kept = {};
   camera.stop.mockClear();

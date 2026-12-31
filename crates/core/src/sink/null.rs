@@ -22,9 +22,12 @@ pub(super) enum Like {
     /// One that has to wake up: it fills its buffer, then takes nothing for
     /// [`WAKES_AFTER`].
     Late,
+    /// One that is unplugged [`LEAVES_AFTER`] it was opened.
+    Leaves,
 }
 
 const WAKES_AFTER: Duration = Duration::from_secs(1);
+const LEAVES_AFTER: Duration = Duration::from_millis(700);
 
 /// Which null sink it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,7 +48,7 @@ impl Output {
     fn usual(self) -> usize {
         match self.like {
             Like::Alsa => self.channels.min(2),
-            Like::Plain | Like::Late => self.channels,
+            Like::Plain | Like::Late | Like::Leaves => self.channels,
         }
     }
 }
@@ -61,6 +64,7 @@ pub(super) fn device(output: Output) -> SinkInfo {
         Like::Plain => ("", "", ChannelOrder::Wave),
         Like::Alsa => (":alsa", ", ALSA order", ChannelOrder::Alsa),
         Like::Late => (":late", ", wakes up late", ChannelOrder::Wave),
+        Like::Leaves => (":leaves", ", goes away", ChannelOrder::Wave),
     };
     let id = match (channels, output.like) {
         (2, Like::Plain) => "null".to_string(),
@@ -147,6 +151,10 @@ pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> Rin
                 while alive.load(Ordering::Acquire) {
                     std::thread::sleep(Duration::from_millis(5));
                     let now = Instant::now();
+                    if output.like == Like::Leaves && now - started > LEAVES_AFTER {
+                        shared.device_errors.fetch_add(1, Ordering::Relaxed);
+                        break;
+                    }
                     if now.duration_since(last_wake) >= STALL {
                         quiet_until = now + RECOVERY;
                     }

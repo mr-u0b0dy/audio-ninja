@@ -40,6 +40,13 @@ class Bridge(private val activity: MainActivity) {
     private val askForNetwork =
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    /** What to play here, until someone has said whether the notification may show. */
+    private var wish: String? = null
+
+    // Either way: without the notification, the app itself has a button to stop.
+    private val askForNotices =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { playHereNow() }
+
     // Android has no services for the activity before it is created.
     private val vault by lazy { Vault(activity) }
     private val finder by lazy { Finder(activity) }
@@ -130,6 +137,33 @@ class Bridge(private val activity: MainActivity) {
     /** The daemons on this network, as JSON: Finder.kt. */
     @JavascriptInterface
     fun found(): String = finder.found()
+
+    /**
+     * The phone becomes a speaker of the room: PhoneSpeaker.kt. `wish` is JSON from phone.ts. How it
+     * goes is in `speaker`.
+     */
+    @JavascriptInterface
+    fun playHere(wish: String) = activity.runOnUiThread {
+        this.wish = wish
+        if (mayNotify()) playHereNow() else askForNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    @JavascriptInterface
+    fun stopHere() = activity.runOnUiThread { PhoneSpeaker.stop() }
+
+    /** What the phone plays itself, as JSON. */
+    @JavascriptInterface
+    fun speaker(): String = PhoneSpeaker.status()
+
+    private fun playHereNow() {
+        wish?.let { PhoneSpeaker.start(activity, it) }
+        wish = null
+    }
+
+    private fun mayNotify() =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun mayUseNetwork() =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||

@@ -5976,6 +5976,11 @@ export interface components {
              *     ]
              */
             features: string[];
+            /**
+             * @description The UDP port that Audio Ninja speakers say hello to, on the daemon's computer; null while they are off (`--speaker-port`). Version 0.2.0-rc.1 doesn't have this field
+             * @example 4850
+             */
+            speaker_port?: number | null;
         };
         SpeakerInfo: {
             /**
