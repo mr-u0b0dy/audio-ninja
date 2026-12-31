@@ -200,6 +200,9 @@ class Pi:
             (folder / "authorized_keys").unlink(missing_ok=True)
         if self.root == Path("/"):
             enabled = run("systemctl", "is-enabled", "ssh.service", check=False).strip() == "enabled"
+            if keys:
+                # The Pi's own keys, which no two may share. Leaves alone what is there.
+                run("ssh-keygen", "-A")
             if bool(keys) != enabled:
                 run("systemctl", "enable" if keys else "disable", "--now", "--no-block", "ssh.service")
         return True

@@ -25,7 +25,8 @@ MINUTES = {"speaker": 15, "daemon": 10}
 
 # The emulator restarts the Pi as soon as anything touches its watchdog. Without that driver the
 # Pi can't restart itself either, so this program does it when the kernel says so.
-QUIRKS = "dwc_otg.fiq_fsm_enable=0 initcall_blacklist=bcm2835_wdt_driver_init"
+# Freeing space on its card holds up everything else for minutes.
+QUIRKS = "dwc_otg.fiq_fsm_enable=0 initcall_blacklist=bcm2835_wdt_driver_init systemd.mask=fstrim.timer"
 
 
 def sh(*command: str) -> str:
