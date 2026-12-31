@@ -108,15 +108,6 @@ test('plays the room itself, in time, for as long as it should', async ({
     expect(await roomVolume()).toBe(room);
   });
 
-  await test.step('it is silent while someone calls, and goes on afterwards', async () => {
-    await music();
-    phone.call();
-    await expect.poll(async () => (await phone.speaker()).muted).toBe(true);
-    phone.hangUp();
-    await expect.poll(async () => (await phone.speaker()).muted).toBe(false);
-    await expect.poll(transport).toBe('Playing');
-  });
-
   await test.step('it plays on in the dark', async () => {
     await music();
     await phone.screenOff();
@@ -153,12 +144,24 @@ test('plays the room itself, in time, for as long as it should', async ({
     expect(await phone.ownVolume()).toBe(own);
   });
 
-  await test.step('as one speaker, until its headphones are unplugged', async () => {
+  await test.step('as one speaker', async () => {
     await music();
     await playAs('One speaker of the room', 'channel:FL');
     await expect.poll(state).toBe('playing');
     await expect.poll(listeners).toEqual(['channel:FL']);
     await expect.poll(() => phone.notices()).toContain('Playing as Front left');
+  });
+
+  // Here, because Android then says for a long time that a call was missed.
+  await test.step('it is silent while someone calls, and goes on afterwards', async () => {
+    phone.call();
+    await expect.poll(async () => (await phone.speaker()).muted).toBe(true);
+    phone.hangUp();
+    await expect.poll(async () => (await phone.speaker()).muted).toBe(false);
+    expect(await transport()).toBe('Playing');
+  });
+
+  await test.step('it stops when headphones are unplugged', async () => {
     await phone.unplug();
     await expect.poll(async () => (await phone.speaker()).why).toBe('unplugged');
     await expect.poll(listeners).toEqual([]);
@@ -190,7 +193,11 @@ async function stopInNotification(phone: Phone): Promise<[number, number]> {
     try {
       stop = await phone.place(/^Stop$/);
     } catch (error) {
-      await phone.tapAt(await phone.place(/^Expand$/));
+      // Below what else is there, or not whole.
+      await phone.place(/^Expand$/).then(
+        (place) => phone.tapAt(place),
+        () => phone.scroll(),
+      );
       throw error;
     }
   }).toPass({ timeout: 60_000 });

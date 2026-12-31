@@ -145,7 +145,7 @@ export class Phone {
     const all = await this.shell('dumpsys notification --noredact');
     return all
       .split('NotificationRecord(')
-      .filter((record) => record.includes(`pkg=${APP} `))
+      .filter((record) => /^\w+: pkg=(\S+)/.exec(record)?.[1] === APP)
       .flatMap((record) => /android\.title=\S+ \((.*)\)/.exec(record)?.[1] ?? []);
   }
 
@@ -252,6 +252,11 @@ export class Phone {
 
   private async tap(label: RegExp): Promise<void> {
     await this.tapAt(await this.place(label));
+  }
+
+  /** Moves what is on the screen up. */
+  async scroll(): Promise<void> {
+    await this.shell('input swipe 540 1600 540 900 400');
   }
 
   /** Presses there, also while something moves: a progress bar does all the time. */
