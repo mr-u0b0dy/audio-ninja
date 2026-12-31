@@ -287,6 +287,8 @@
   padding: var(--space-3);
   overflow: auto;
   font-size: var(--text-13);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-row);
 }

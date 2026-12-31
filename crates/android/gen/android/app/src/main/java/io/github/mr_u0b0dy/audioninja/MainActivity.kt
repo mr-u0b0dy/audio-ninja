@@ -11,8 +11,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
-/** The first version of Chromium's WebView with everything the app's styles use (`dvh`). */
-private const val OLDEST_WEBVIEW = 108
+/** The first version of Chromium's WebView with everything the app's styles use (`color-mix`). */
+private const val OLDEST_WEBVIEW = 111
 
 /** The window: the app (crates/gui/ui) between the system's bars. */
 class MainActivity : TauriActivity() {

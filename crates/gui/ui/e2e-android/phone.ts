@@ -44,7 +44,10 @@ export class Phone {
   /** The page in the app. */
   async page(): Promise<Page> {
     const view = await this.device.webView({ pkg: APP });
-    return view.page();
+    const page = await view.page();
+    // Otherwise Playwright says "light", whatever Android has.
+    await page.emulateMedia({ colorScheme: null });
+    return page;
   }
 
   async stop(): Promise<void> {

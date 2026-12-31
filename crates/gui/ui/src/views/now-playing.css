@@ -70,6 +70,11 @@
     gap: 14px;
   }
 
+  /* Smaller where the screen is short, so that the volume needs no scrolling. */
+  .now-playing .room-plan__drawing {
+    height: clamp(160px, calc(100dvh - 556px), 250px);
+  }
+
   /* Which daemon this is, on top of all, as a button that opens the picker. */
   .now-playing__daemon {
     display: flex;
