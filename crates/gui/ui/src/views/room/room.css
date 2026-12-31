@@ -394,6 +394,16 @@
   border: 0;
 }
 
+.this-phone__roles legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+/* It has to be there before it says something, or a screen reader misses that. */
+.this-phone [role='status']:empty {
+  position: absolute;
+}
+
 .this-phone__option {
   display: flex;
   gap: var(--space-3);
