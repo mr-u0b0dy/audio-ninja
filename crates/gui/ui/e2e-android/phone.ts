@@ -74,6 +74,17 @@ export class Phone {
     );
   }
 
+  /** The colour of the bars: the pixels in the corners, `rrggbb` at the top and at the bottom. */
+  async barColours(): Promise<string[]> {
+    // A header (width, height, format, colour space: 4 bytes each), then 4 bytes for each pixel.
+    const screen = await this.device.shell('screencap');
+    const width = screen.readUInt32LE(0);
+    const height = screen.readUInt32LE(4);
+    const at = (x: number, y: number) =>
+      screen.subarray(16 + 4 * (y * width + x), 16 + 4 * (y * width + x) + 3).toString('hex');
+    return [at(5, 5), at(5, height - 5)];
+  }
+
   /** The whole screen with the system's bars, into the results. */
   async picture(name: string): Promise<void> {
     mkdirSync(PICTURES, { recursive: true });

@@ -1,4 +1,5 @@
 import { TRACK, test as withDaemon, expect } from '../e2e/daemon';
+import { readThemes } from '../src/test/tokens';
 import { Phone } from './phone';
 
 const test = withDaemon.extend<{ phone: Phone }>({
@@ -34,6 +35,8 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await expect(page.getByText('This computer')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Skip setup' })).toHaveCount(0);
     await phone.picture('connect');
+    const { ground } = readThemes().light;
+    await expect.poll(() => phone.barColours()).toEqual([ground, ground].map((c) => c.slice(1)));
   });
 
   await test.step('the keyboard covers nothing', async () => {
@@ -117,6 +120,8 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await expect
       .poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
       .toBe(true);
+    const { ground } = readThemes().dark;
+    await expect.poll(() => phone.barColours()).toEqual([ground, ground].map((c) => c.slice(1)));
     await phone.picture('now-playing-dark');
   });
 });

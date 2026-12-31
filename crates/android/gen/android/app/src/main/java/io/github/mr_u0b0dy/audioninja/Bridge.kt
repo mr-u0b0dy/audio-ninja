@@ -5,6 +5,7 @@ package io.github.mr_u0b0dy.audioninja
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.widget.Toast
@@ -34,7 +35,7 @@ class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun paint(ground: String, dark: Boolean) = activity.runOnUiThread {
         val window = activity.window
-        window.decorView.setBackgroundColor(Color.parseColor(ground))
+        window.setBackgroundDrawable(ColorDrawable(Color.parseColor(ground)))
         WindowCompat.getInsetsController(window, window.decorView).run {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
