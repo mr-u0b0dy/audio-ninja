@@ -145,11 +145,11 @@ Compared with the app's code on December 29, 2026.
 | View or part | Missing |
 |---|---|
 | Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
-| Room | Auto-place (L8). Phones as headphone listeners (K4) |
+| Room | Auto-place (L8) |
 | Sound | Measured head shapes for headphones (I1), noise compensation (N1), anti-noise (N4) |
 | Calibrate | A phone as the microphone (L7) |
 | Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |
-| Android | The phone as a speaker (K4, K5) |
+| Android | A phone that stays a speaker (K5) |

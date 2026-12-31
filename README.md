@@ -61,6 +61,7 @@ your own computer, without an account.
 | --- | --- | --- |
 | [Outputs of the computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/wired/): analogue, USB, HDMI | One speaker of your layout per channel | Simulated and virtual outputs |
 | [Another computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
+| [An Android phone](https://mr-u0b0dy.github.io/audio-ninja/speakers/phone-as-speaker/) with the app | One speaker, a stereo mix, or a mix for headphones | Emulated phones |
 | [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
 | [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
 | [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
@@ -166,7 +167,7 @@ flowchart LR
 
 ## What comes next
 
-More ways to install, your phone as a speaker or as the measuring microphone, and tests on real speakers. The
+More ways to install, your phone as the measuring microphone, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 
