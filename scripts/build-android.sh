@@ -20,6 +20,16 @@ scripts/third-party-licenses.sh "$project/app/src/main/assets/THIRD-PARTY-LICENS
 # Test builds can be looked into over USB; the tests on an emulator do that.
 (cd crates/android && cargo tauri android build --ci --apk --aab --features devtools --target "$@")
 
+echo "Java libraries in the app:"
+libraries=$(cd "$project" && ./gradlew --quiet :app:dependencies --configuration universalReleaseRuntimeClasspath |
+  grep -oE '[a-z][A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9]' | sed 's/.$//' | sort -u)
+echo "$libraries"
+[ -n "$libraries" ]
+if grep -vFf <(grep -v '^#' crates/android/java-libraries.txt) <<< "$libraries"; then
+  echo "The libraries above aren't in crates/android/java-libraries.txt" >&2
+  exit 1
+fi
+
 outputs="$project/app/build/outputs"
 mkdir -p target/android
 cp "$outputs/apk/universal/release/app-universal-release.apk" target/android/audio-ninja-android-test.apk

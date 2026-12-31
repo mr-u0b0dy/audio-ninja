@@ -60,6 +60,13 @@ fonts=crates/gui/ui/src/assets/fonts
   heading "The app: Schibsted Grotesk font"
   cat "$fonts/OFL.txt"
 
+  heading "The Android app: libraries of the Android Open Source Project, Google, JetBrains and FasterXML"
+  echo "Everything from these, in the Android app only, under the Apache License 2.0:"
+  echo
+  grep -v '^#' crates/android/java-libraries.txt
+  echo
+  cat LICENSE
+
   heading "Rust crates"
   cat "$part"
 } > "$out"
