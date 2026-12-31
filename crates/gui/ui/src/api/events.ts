@@ -14,6 +14,7 @@ export interface TopicData {
   sinks: Schemas['SinksEvent'];
   speakers: Schemas['SpeakersEvent'];
   calibration: Schemas['CalibrationStatus'];
+  placement: Schemas['Placement'];
   config: Schemas['ConfigEvent'];
   queue: Schemas['QueueView'];
   receivers: Schemas['ReceiversView'];
@@ -30,6 +31,7 @@ export const STATE_TOPICS = [
   'sinks',
   'speakers',
   'calibration',
+  'placement',
   'config',
   'queue',
   'receivers',

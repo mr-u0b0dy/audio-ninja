@@ -118,7 +118,7 @@ impl Recorder for Loopback {
 
 fn loopback(audio: AudioEngineHandle, room: Room, rumble: f32) -> RecorderFactory {
     let room = Arc::new(room);
-    Arc::new(move |_device, _rate| {
+    Arc::new(move |_device, _rate, _at| {
         let tap: OutputTap = Arc::new(Mutex::new(Default::default()));
         audio.set_tap(Some(tap.clone()));
         Ok(Box::new(Loopback {
@@ -570,7 +570,7 @@ async fn test_calibration_refusals() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_recorder_failure_is_reported() {
     let state = AppState::new(OutputKind::Null)
-        .with_recorder(Arc::new(|_, _| Err("no microphone found".to_string())));
+        .with_recorder(Arc::new(|_, _, _| Err("no microphone found".to_string())));
     let app = app(state);
     set_layout(&app, "stereo").await;
     let (code, _) = send(&app, "POST", "/api/v1/calibration/start", None).await;

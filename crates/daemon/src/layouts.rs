@@ -323,6 +323,24 @@ async fn put_in_use(
     })
 }
 
+/// Change where the speakers of the layout in use stand, and nothing else.
+/// If it is a saved one, that changes with it. The caller holds the gate.
+pub(crate) async fn move_speakers(state: &AppState, layout: SpeakerLayout) -> Result<(), ApiError> {
+    layout
+        .validate()
+        .map_err(|e| error_response(StatusCode::CONFLICT, e.to_string()))?;
+    let mut library = state.layouts.library();
+    if let Some(id) = library.active.clone() {
+        if let Some(saved) = library.get_mut(&id) {
+            saved.layout = layout.clone();
+        }
+    }
+    let now = chosen_routes(state).await;
+    put_in_use(state, layout, now, &[], library)
+        .await
+        .map(|_| ())
+}
+
 /// Remember `library` without touching what plays.
 async fn keep(state: &AppState, library: LayoutLibrary) {
     state.layouts.set(library.clone());

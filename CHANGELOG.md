@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Calibration finds where your speakers stand.** Type the distance of one speaker, measure again with the microphone
+  50 cm to the right of your seat and 50 cm in front of it, and the app shows how far away and in which direction each
+  one is. Your layout changes only when you press **Move the speakers**, and **Put them back** undoes it. It works for
+  speakers on one wired output; heights come from your layout. Also `audio-ninja positions` and `/api/v1/placement`.
+  Tested in calculated rooms only.
 - Images for the memory card of a Raspberry Pi (3B, 3B+, 4, 5, Zero 2 W): one makes it a speaker of the room, the other
   runs the daemon with the app. A file on the card or a page on your phone sets up the Wi-Fi, the name and the sound board.
   Without a password for anybody, with SSH off until you add a key, and with a read-only card if you like. Tested on an

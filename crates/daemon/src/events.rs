@@ -70,6 +70,8 @@ pub enum Topic {
     Speakers,
     /// Calibration progress and results.
     Calibration,
+    /// Where the speakers stand: progress and suggestions.
+    Placement,
     /// Processing settings and the stored setup.
     Config,
     /// The play queue.
@@ -83,13 +85,14 @@ pub enum Topic {
 }
 
 impl Topic {
-    pub const ALL: [Topic; 11] = [
+    pub const ALL: [Topic; 12] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
         Topic::Sinks,
         Topic::Speakers,
         Topic::Calibration,
+        Topic::Placement,
         Topic::Config,
         Topic::Queue,
         Topic::Receivers,
@@ -105,6 +108,7 @@ impl Topic {
             Topic::Sinks => "sinks",
             Topic::Speakers => "speakers",
             Topic::Calibration => "calibration",
+            Topic::Placement => "placement",
             Topic::Config => "config",
             Topic::Queue => "queue",
             Topic::Receivers => "receivers",
@@ -411,18 +415,27 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     });
     publish_if_changed(hub, sent, Topic::Speakers, speakers.clone(), speakers);
 
-    // Calibration: progress in 1 % steps, the microphone in 1 dB steps.
+    // Calibration and placement: progress in 1 % steps, the microphone in
+    // 1 dB steps.
+    let coarse = |run: &mut Value| {
+        if let Some(p) = run.get_mut("progress") {
+            *p = json!((p.as_f64().unwrap_or(0.0) * 100.0).round());
+        }
+        for level in ["/mic/level_db", "/mic/noise_db"] {
+            if let Some(v) = run.pointer_mut(level).filter(|v| v.is_number()) {
+                *v = json!(v.as_f64().unwrap_or(0.0).round());
+            }
+        }
+    };
     let cal = serde_json::to_value(state.calibration.status()).unwrap_or(Value::Null);
     let mut key = cal.clone();
-    if let Some(p) = key.get_mut("progress") {
-        *p = json!((p.as_f64().unwrap_or(0.0) * 100.0).round());
-    }
-    for level in ["/mic/level_db", "/mic/noise_db"] {
-        if let Some(v) = key.pointer_mut(level).filter(|v| v.is_number()) {
-            *v = json!(v.as_f64().unwrap_or(0.0).round());
-        }
-    }
+    coarse(&mut key);
     publish_if_changed(hub, sent, Topic::Calibration, key, cal);
+    let placement = crate::placement::current(state).await;
+    let placement = serde_json::to_value(placement).unwrap_or(Value::Null);
+    let mut key = placement.clone();
+    coarse(&mut key["run"]);
+    publish_if_changed(hub, sent, Topic::Placement, key, placement);
 
     // Config: processing (live) and the stored setup, if any.
     let stored = state

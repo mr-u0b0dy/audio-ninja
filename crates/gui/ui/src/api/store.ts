@@ -42,6 +42,7 @@ const EMPTY: DaemonState = {
   sinks: undefined,
   speakers: undefined,
   calibration: undefined,
+  placement: undefined,
   config: undefined,
   queue: undefined,
   receivers: undefined,

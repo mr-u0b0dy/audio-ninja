@@ -147,6 +147,24 @@ Calibration: measure the speakers with a microphone and correct them.
   - `--sink <SINK>`: Sink whose channels the configuration covers (default: the one with the most measured speakers)
   - `-o, --output <OUTPUT>`: File to write (default: standard output)
 
+### positions
+
+Find out where the speakers stand, after a calibration.
+
+- **`positions show`**: Show what is known about where each speaker stands
+  - `--json`: Print the daemon's JSON instead of a table
+- **`positions distance <SPEAKER> <METRES>`**: Give the distance of one speaker, measured with a tape from the microphone at your seat; the others follow from it
+  - `<SPEAKER>`: Speaker id
+  - `<METRES>`: Metres to its front
+- **`positions measure <PLACE>`**: Measure with the microphone at another place. Directions need two: right and front
+  - `<PLACE>`: Where the microphone is, for somebody at the seat who looks to the front. One of `seat`, `right`, `front`, `left`, `back`
+  - `--step <STEP>`: How far from the seat it is, in metres, 0.3–1 (default 0.5)
+  - `--level-db <LEVEL_DB>`: Sweep level in dBFS (default: as in the calibration)
+- **`positions apply`**: Move the speakers in the layout to where they were found
+  - `--speakers <SPEAKERS>`: Only these speakers, comma separated (default: all that were found)
+  - `--distances-only`: Keep the directions of the layout, and use only the distances
+- **`positions undo`**: Move them back to where they were before `apply`
+
 ### stats
 
 - **`stats`**: Show statistics

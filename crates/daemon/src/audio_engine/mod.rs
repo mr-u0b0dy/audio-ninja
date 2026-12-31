@@ -258,6 +258,8 @@ struct Program {
     pos: u64,
     /// Master `frames_played` when the plan started.
     played_base: u64,
+    /// The one output it plays on.
+    output: Option<String>,
 }
 
 /// Where a layout switch is in its short mute; frames done so far.
@@ -658,6 +660,7 @@ impl EngineThread {
             aligned: Vec::new(),
             drift_ms: Vec::new(),
             slipped: Vec::new(),
+            steady: false,
             next_drift_ns: 0,
             start: StartPlan::default(),
             started_lead_ns: 0,
@@ -1657,6 +1660,7 @@ impl EngineThread {
         for (index, (speaker, start)) in indices.into_iter().zip(&plan.steps) {
             steps.push((self.tone_channel(index, speaker)?, *start));
         }
+        let output = self.one_output(plan.steps.iter().map(|(speaker, _)| speaker.as_str()));
         self.begin_tone(Tone {
             speaker: first,
             channel: steps[0].0,
@@ -1669,14 +1673,32 @@ impl EngineThread {
                 total: plan.total_frames,
                 pos: 0,
                 played_base: 0,
+                output: output.clone(),
             }),
         });
         self.snap.test_tone = None;
         self.snap.measurement = Some(MeasurementProgress {
             played_frames: 0,
             total_frames: plan.total_frames,
+            output,
         });
         Ok(())
+    }
+
+    /// The output that all of `speakers` play on, if it is one.
+    fn one_output<'a>(&self, speakers: impl Iterator<Item = &'a str>) -> Option<String> {
+        let o = self.outputs.as_ref()?;
+        if o.router.is_none() {
+            return Some(o.master().id().to_string());
+        }
+        let mut outputs = speakers.map(|speaker| {
+            let route = self.snap.routes.iter().find(|r| r.speaker_id == speaker)?;
+            Some(route.sink_id.as_str())
+        });
+        let first = outputs.next()??;
+        outputs
+            .all(|id| id == Some(first))
+            .then(|| first.to_string())
     }
 
     fn layout_index(&self, speaker: &str) -> Result<usize, ControlError> {
@@ -1730,8 +1752,10 @@ impl EngineThread {
         o.set_running(false);
         o.flush();
         o.set_draining(false);
+        o.steady = false;
         if let Some(p) = &mut tone.program {
             p.played_base = o.frames_played();
+            o.steady = p.output.is_some();
         }
         self.tone = Some(tone);
         self.reset_levels();
@@ -1745,6 +1769,7 @@ impl EngineThread {
         self.snap.test_tone = None;
         self.snap.measurement = None;
         if let Some(o) = &mut self.outputs {
+            o.steady = false;
             o.set_running(false);
             o.flush();
         }
@@ -2150,6 +2175,7 @@ impl EngineThread {
             self.snap.measurement = Some(MeasurementProgress {
                 played_frames: o.frames_played().saturating_sub(p.played_base).min(p.total),
                 total_frames: p.total,
+                output: p.output.clone(),
             });
         }
         if let Some(s) = &self.session {

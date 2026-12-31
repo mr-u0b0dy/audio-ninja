@@ -1235,6 +1235,131 @@ Stop a running calibration.
 
 <!-- By hand from here -->
 
+## Placement
+
+Where the speakers stand, worked out from a finished calibration. How to use it is in
+[Measure where speakers stand](../room/measured-positions.md).
+
+### `GET /placement`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Where the speakers stand, as far as it is measured. Continues the last finished calibration, which has heard every
+speaker from the seat. One distance measured by tape (/placement/known) gives the distances of the other speakers.
+Listening from beside the seat and from in front of it (/placement/measure) gives their directions, which are
+estimates. Only speakers on one wired output can be compared; the others have a `problem` that says why. Nothing here
+changes the layout but /placement/apply.
+
+<!-- By hand from here -->
+
+```json
+{
+  "run": { "state": "done", "running": false, … },
+  "place": "front",
+  "output": "cpal:HDMI",
+  "compared": ["FL", "FR"],
+  "places": ["seat", "right", "front"],
+  "known": { "speaker_id": "FL", "distance_m": 1.72 },
+  "speakers": [
+    { "speaker_id": "FL", "distance_m": 1.72, "azimuth": -37.0, "azimuth_within": 4.0, "problem": null },
+    { "speaker_id": "FR", "distance_m": 2.41, "azimuth": 26.0, "azimuth_within": 4.0, "problem": null },
+    { "speaker_id": "LFE", "distance_m": null, "azimuth": null, "azimuth_within": null,
+      "problem": "a subwoofer's sound is too low to time" }
+  ],
+  "problem": null,
+  "notes": ["speakers in front and behind sound alike here, so your layout decided which it is"],
+  "can_undo": false
+}
+```
+
+### `POST /placement/measure`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Listen from another place. Plays the calibration's sweeps again, on the speakers that can be compared, with the
+microphone where `place` says. Runs in the background: follow `run` in /placement.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `place` (required) | `seat`, `right`, `front`, `left` or `back` | Where the microphone is, for somebody at the seat who looks to the front |
+| `step_m` | number, 0.3 to 1 | How far from the seat the microphone is, in metres; 0.5 if left out |
+| `level_db` | number | Sweep level in dBFS; by default the calibration's |
+
+| Answer | Meaning |
+| --- | --- |
+| `202` | Listening |
+| `400` | A value out of range |
+| `409` | No finished calibration, fewer than two speakers to compare, playback running, or the microphone already listening |
+
+<!-- By hand from here -->
+
+### `POST /placement/cancel`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Stop listening.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Stopping; what was measured before stays |
+| `409` | Nothing is being measured |
+
+<!-- By hand from here -->
+
+### `POST /placement/known`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Give one distance, measured by tape.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `speaker_id` (required) | text |  |
+| `distance_m` (required) | number, 0.2 to 30 | From the microphone at the seat to the front of the speaker, in metres |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | With the distances of the other speakers |
+| `400` | Out of range, or not one of the speakers that can be compared |
+| `409` | No finished calibration |
+
+<!-- By hand from here -->
+
+### `POST /placement/apply`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Move speakers to where they were found. Changes the distance and the azimuth of these speakers in the layout in use,
+and in the saved layout if it is one. Speakers that nothing was found for stay. The wiring and the corrections stay
+too.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `speakers` (required) | list of text | The speakers to move |
+| `distances` | `true` or `false` | Use their distances; yes if left out |
+| `directions` | `true` or `false` | Use their directions, which are estimates; yes if left out |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The new layout |
+| `400` | A speaker is not in the layout |
+| `409` | Nothing was found for these speakers, or a measurement is running |
+
+<!-- By hand from here -->
+
+### `POST /placement/undo`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Take the last /placement/apply back.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The layout as it was before |
+| `409` | Nothing to undo, or the layout has changed since |
+
+<!-- By hand from here -->
+
 ## Statistics
 
 ### `GET /stats`
@@ -1730,9 +1855,9 @@ Live events over a WebSocket. Upgrades to a WebSocket (send the usual `Upgrade: 
 JSON events (see `Event`): first `hello`, then the current state of each subscribed topic, then changes. Topics:
 `transport` (same data as `/transport/playback-status`), `position` (at most 4 Hz while playing), `meters` (same data
 as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `calibration` (same data as
-`/calibration/status`), `config`, `now_playing` (same data as `/now-playing`) and `updates` (same data as `/updates`).
-Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s), `lagged`, `error`. At most 64 clients; client
-messages up to 4 KB.
+`/calibration/status`), `placement` (same data as `/placement`), `config`, `now_playing` (same data as `/now-playing`)
+and `updates` (same data as `/updates`). Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s), `lagged`,
+`error`. At most 64 clients; client messages up to 4 KB.
 
 Change topics by sending `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`. OpenAPI 3.0 cannot describe
 WebSocket messages; see the Live Events page in the docs for every event.

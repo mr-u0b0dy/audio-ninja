@@ -440,7 +440,7 @@ fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
 }
 
 /// An output of this computer, whether or not it is there.
-fn is_local(id: &str) -> bool {
+pub fn is_local(id: &str) -> bool {
     id.starts_with("cpal:") || matches!(null_output(id), Some(Ok(_)))
 }
 

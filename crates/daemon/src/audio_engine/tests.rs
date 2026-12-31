@@ -486,6 +486,7 @@ fn test_outputs_follow_a_drifting_device() {
         aligned: Vec::new(),
         drift_ms: Vec::new(),
         slipped: Vec::new(),
+        steady: false,
         next_drift_ns: 0,
         start: StartPlan::default(),
         started_lead_ns: 0,
@@ -522,6 +523,18 @@ fn test_outputs_follow_a_drifting_device() {
     assert!((270..=300).contains(&slipped), "slipped {slipped}");
     assert!(worst_late < 0.5, "worst {worst_late} ms");
     assert_eq!(o.status(&clock)[0].slipped_frames, slipped);
+
+    // While speakers are measured against each other, nothing slips.
+    o.steady = true;
+    for step in 601..=700 {
+        let t = step as i64 * 100_000_000;
+        let frame = (t as f64 * 1e-9 * RATE * (1.0 - 100e-6)) as i64 + offset;
+        shared.heard_frame.store(frame as u64, Ordering::Relaxed);
+        shared.heard_at_ns.store(t - origin, Ordering::Release);
+        o.next_drift_ns = 0;
+        o.align(&clock);
+    }
+    assert_eq!(o.slipped[0], slipped);
 }
 
 #[test]

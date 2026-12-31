@@ -16,7 +16,8 @@ Switching while music plays was tested with outputs that make no sound. Nobody h
 
 ## Move the speakers
 
-In the app, open **Room → Edit layout**.
+[The calibration microphone can measure](measured-positions.md) where wired speakers stand. To do
+it by hand, open **Room → Edit layout** in the app.
 
 1. Under **Start from a preset**, choose the [one closest to your room](preset-layouts.mdx).
 2. Drag each speaker to where it stands. Or select it and type its **Angle**, **Height** and **Distance**: straight ahead

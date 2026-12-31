@@ -96,6 +96,11 @@ If you can't switch it off, the app may offer **Measure … dB louder**. On the 
 try, such as `--level-db -6`. It never gets louder by itself. Mind your ears and your speakers: 6 dB is four times the
 power.
 
+## Find out where your speakers stand
+
+Leave the microphone where it is, take a tape measure, and go on with
+[Measure where speakers stand](measured-positions.md).
+
 ## Export to CamillaDSP
 
 If [CamillaDSP](https://github.com/HEnquist/camilladsp) plays your speakers, it can do the correction instead. Press

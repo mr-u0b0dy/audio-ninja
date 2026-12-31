@@ -141,27 +141,7 @@ async fn start(client: &ApiClient, args: StartArgs) -> Result<()> {
         return Ok(());
     }
 
-    let mut last = String::new();
-    let status = loop {
-        let status = tokio::select! {
-            s = client.get("/calibration/status") => s?,
-            _ = tokio::signal::ctrl_c() => {
-                let _ = client.post("/calibration/cancel", None).await;
-                eprintln!();
-                bail!("cancelled");
-            }
-        };
-        if !status["running"].as_bool().unwrap_or(false) {
-            break status;
-        }
-        let line = progress_line(&status);
-        if line != last {
-            eprint!("\r{line:<56}");
-            last = line;
-        }
-        tokio::time::sleep(POLL).await;
-    };
-    eprintln!();
+    let status = follow(client, "/calibration/status", "", "/calibration/cancel").await?;
     match status["state"].as_str() {
         Some("done") => {
             print!("{}", describe(&status));
@@ -173,8 +153,40 @@ async fn start(client: &ApiClient, args: StartArgs) -> Result<()> {
     }
 }
 
+/// Show how a run goes until it ends, and return what `path` says then.
+/// Ctrl+C stops it. `run` is where in that answer the run is.
+pub(crate) async fn follow(
+    client: &ApiClient,
+    path: &str,
+    run: &str,
+    cancel: &str,
+) -> Result<Value> {
+    let mut last = String::new();
+    loop {
+        let answer = tokio::select! {
+            a = client.get(path) => a?,
+            _ = tokio::signal::ctrl_c() => {
+                let _ = client.post(cancel, None).await;
+                eprintln!();
+                bail!("cancelled");
+            }
+        };
+        let status = answer.pointer(run).unwrap_or(&Value::Null);
+        if !status["running"].as_bool().unwrap_or(false) {
+            eprintln!();
+            return Ok(answer);
+        }
+        let line = progress_line(status);
+        if line != last {
+            eprint!("\r{line:<56}");
+            last = line;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
 /// Why it failed, and what to try.
-fn failure(status: &Value) -> String {
+pub(crate) fn failure(status: &Value) -> String {
     let error = status["error"].as_str().unwrap_or("unknown error");
     match status["louder_db"].as_f64() {
         Some(db) => format!("{error}\nTo measure louder, add --level-db {db:.0}"),

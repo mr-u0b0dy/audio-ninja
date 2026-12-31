@@ -104,10 +104,13 @@ pub struct SignalPlan {
 }
 
 /// How far a [`SignalPlan`] has been played.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MeasurementProgress {
     pub played_frames: u64,
     pub total_frames: u64,
+    /// The output that all its speakers play on, if it is one. Its frames
+    /// don't slip meanwhile, so its speakers can be timed exactly.
+    pub output: Option<String>,
 }
 
 /// What the engine wrote to its sinks while the tap was installed: per
@@ -273,6 +276,19 @@ impl EngineSnapshot {
         } else {
             "manual"
         }
+    }
+
+    /// The output and the channel a layout speaker plays on, while that is
+    /// open.
+    pub fn wire_of(&self, speaker: &str) -> Option<(String, usize)> {
+        if !self.routes.is_empty() {
+            let route = self.routes.iter().find(|r| r.speaker_id == speaker)?;
+            return Some((route.sink_id.clone(), route.channel));
+        }
+        let index = self.layout_speakers.iter().position(|s| s == speaker)?;
+        let channel = self.auto_channels.get(index).copied().flatten()?;
+        let master = self.sinks.iter().find(|s| s.master)?;
+        Some((master.id.clone(), channel))
     }
 }
 
