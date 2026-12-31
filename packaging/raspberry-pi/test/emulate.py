@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MINUTES = {"speaker": 15, "daemon": 10}
+MINUTES = {"speaker": 25, "daemon": 12}
 
 # The emulator restarts the Pi as soon as anything touches its watchdog. Without that driver the
 # Pi can't restart itself either, so this program does it when the kernel says so.

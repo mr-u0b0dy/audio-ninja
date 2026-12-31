@@ -165,7 +165,8 @@ def test_speaker() -> None:
         be_a_phone(name, password)
         found = air("busybox", "nslookup", "connectivitycheck.gstatic.com", "10.42.0.1", check=False)
         assert "10.42.0.1" in found.split("Name:")[-1], found
-        page = curl("-L", "-H", "Host: connectivitycheck.gstatic.com", "http://10.42.0.1/generate_204")
+        known = "connectivitycheck.gstatic.com"
+        page = curl("-L", "--resolve", f"{known}:80:10.42.0.1", f"http://{known}/generate_204")
         assert "Set up this speaker" in page and 'value="hifiberry-dac-plus" selected' in page, page
         nonce = re.search(r'name="nonce" value="([^"]+)"', page)[1]
         given = {"nonce": nonce, "wifi_name": HOME, "country": "IN", "name": NAME, "dac": "hifiberry-dac-plus"}
