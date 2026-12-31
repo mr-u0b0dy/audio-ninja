@@ -6,7 +6,8 @@ import { readPairingCode, writePairingCode } from './pairingCode';
 
 const PAIRING = {
   addresses: ['http://192.168.100.200:8080', 'http://10.10.10.10:8080', 'http://172.16.200.1:8080'],
-  token: '3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c',
+  // As long as a real one.
+  token: '0123456789abcdef'.repeat(4),
 };
 
 it('comes out of the QR code as it went in', () => {
