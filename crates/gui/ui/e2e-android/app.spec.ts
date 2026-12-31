@@ -87,14 +87,6 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
   });
 
-  await test.step("follows Android's dark theme", async () => {
-    await phone.dark(true);
-    await expect
-      .poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
-      .toBe(true);
-    await phone.picture('now-playing-dark');
-  });
-
   await test.step('has the licences', async () => {
     await tab('More');
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -118,6 +110,14 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     page = await phone.page();
     await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
+  });
+
+  await test.step("follows Android's dark theme", async () => {
+    await phone.dark(true);
+    await expect
+      .poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+      .toBe(true);
+    await phone.picture('now-playing-dark');
   });
 });
 
