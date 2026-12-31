@@ -155,6 +155,12 @@ header a[rel='me'] {
   }
 }
 
+/* The API reference has some 160 tables: those that can't be seen yet are laid out later. */
+.sl-markdown-content table {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 15rem;
+}
+
 /* Screenshots of the app have the page's own background, so they need an edge. */
 .sl-markdown-content img {
   border: var(--border-width) solid var(--line);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Schemas } from '../../api';
-import { boostOf, microphones, noiseOf } from './roomNoise';
+import { boostOf, microphones, noiseOf } from './noiseWords';
 
 const status = (part: Partial<Schemas['RoomNoise']['status']>) => ({
   state: 'listening' as const,

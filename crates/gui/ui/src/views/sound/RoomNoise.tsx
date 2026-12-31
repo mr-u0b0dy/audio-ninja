@@ -7,7 +7,7 @@ import { usePolled } from '../health/usePolled';
 import { useRead } from '../room/useRead';
 import { formatNumber } from '../room/words';
 import type { SoundControls } from './controls';
-import { boostOf, microphones, noiseOf } from './roomNoise';
+import { boostOf, microphones, noiseOf } from './noiseWords';
 
 const readRoomNoise = (api: ApiClient) => api.get('/room-noise');
 const readInputs = (api: ApiClient) => api.get('/input/devices');

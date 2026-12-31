@@ -4,10 +4,10 @@
 //! music has to be to stay easy to hear.
 //!
 //! **Telling the noise from the music.** A microphone hears both. What the
-//! speakers were given is known, so [`EchoModel`], an adaptive filter, learns
+//! speakers were given is known, so `EchoModel`, an adaptive filter, learns
 //! how the room turns that into what arrives at the microphone, and takes it
 //! away. What is left is noise, and a little of the music that the model
-//! misses. How little is watched too ([`BandNoise::leak`]), so that the music
+//! misses. How little is watched too (`BandNoise::leak`), so that the music
 //! never counts as noise.
 //!
 //! **Only noise that lasts.** The level that counts is the lowest of the last
