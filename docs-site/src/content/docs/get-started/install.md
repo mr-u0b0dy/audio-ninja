@@ -2,16 +2,42 @@
 title: Install
 ---
 
-You build Audio Ninja from its source code. That takes one command once a few tools are there. There is nothing to
-download yet. On Linux you can [make packages](#make-packages-for-linux), which also set up a service. More ways to
-install are planned: [roadmap](../todo/index.md) tasks F2 to F4.
+Download Audio Ninja, or build it from its source code. More ways to install are planned: [roadmap](../todo/index.md)
+tasks F2 to F4.
 
-:::caution[Status: tried by hand on Linux only]
-These steps were followed on a fresh Ubuntu 24.04. Every change to the code is also built and tested on macOS and
-Windows, but nobody has followed the steps there by hand yet.
+:::caution[Status: a test version, tried by hand on Linux only]
+The Linux packages were installed on fresh Debian, Ubuntu, Fedora and Arch systems. The installers for Windows and macOS
+were only tested automatically: nobody has opened them by hand yet.
 :::
 
-## What you need
+## Download it
+
+Each version is on the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases), with a table that says which
+file is for your system.
+
+- **Windows 10 or 11**: get the `-setup.exe` file and open it. Nobody has signed it, so Windows may say that it protected
+  your PC: choose **More info**, then **Run anyway**. A PC with Smart App Control on refuses it.
+- **macOS 13.3 or newer**: get the `.pkg` file and open it. Nobody has signed it, so macOS stops it the first time: choose
+  **Open Anyway** in **System Settings**, under **Privacy & Security**.
+- **Debian 12, Ubuntu 24.04, Fedora 44, or newer, and Arch**: get the `audio-ninja` package. In the folder with the file,
+  install it:
+
+  ```bash
+  sudo apt install ./audio-ninja_*.deb                    # Debian and Ubuntu
+  sudo dnf install ./audio-ninja-[0-9]*.rpm               # Fedora
+  sudo pacman -U ./audio-ninja-[0-9]*.pkg.tar.zst         # Arch
+  ```
+
+- **Other Linux systems**: get the file with the three programs, unpack it, and start `./audio-ninja-daemon` in a
+  terminal.
+
+The installers and the packages set up the daemon to [run in the background](background-service.md) from each login on.
+On Arch you [turn that on](background-service.md#start-it) yourself.
+
+Go on with the [quick start](quick-start.md). Audio Ninja [tells you](update.md) when a newer version is
+out.
+
+## What you need to build it
 
 - 2 GB of free disk space, or 3 GB with the [desktop window](#add-the-desktop-window). On a computer with four processor
   cores, building took 3 minutes, and the window 2 more
@@ -76,7 +102,7 @@ This builds the app first, then two programs with it, and puts them where Rust k
 audio-ninja --version
 ```
 
-It prints the version, such as `audio-ninja 0.1.0`. Go on with the [quick start](quick-start.md).
+It prints the version, such as `audio-ninja 0.2.0-rc.1`. Go on with the [quick start](quick-start.md).
 
 ## If something is wrong
 
@@ -135,7 +161,7 @@ cargo install --path crates/speaker
 
 ## Make packages for Linux
 
-This makes the packages that a release will have: `.deb` for Debian and Ubuntu, `.rpm` for Fedora. It was tried on Ubuntu
+This makes the same packages as on the releases page: `.deb` for Debian and Ubuntu, `.rpm` for Fedora. It was tried on Ubuntu
 24.04 and Debian 12. A package works on the system you made it on and on newer ones.
 
 You need everything above, the desktop window's two packages included, and a few tools more:
@@ -181,6 +207,6 @@ To update, get the newest code, make the packages again and install them the sam
 
 ## Start it with the computer
 
-On Linux, make and install [the packages](#make-packages-for-linux): they come with
-[a service](background-service.md) for the daemon and one for a network speaker. The installers for
-Windows and macOS [do the same](background-service.md#on-windows). If you built it yourself there, start it yourself too.
+The [Linux packages](#download-it) come with [a service](background-service.md) for the daemon and one for a network
+speaker, and the installers for Windows and macOS [do the same](background-service.md#on-windows). On Windows and macOS,
+a daemon that you built yourself is yours to start too.

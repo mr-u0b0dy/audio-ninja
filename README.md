@@ -13,8 +13,8 @@ to the computer or be other devices on your network, and it keeps them in time w
 > [!IMPORTANT]
 > **Almost everything here has been tested only with simulated or virtual sound.** Nobody has recorded a
 > test yet with real speakers, a phone, a Google Cast, DLNA, Sonos, Bluetooth or AirPlay device, AES67
-> equipment, or the Music Assistant app. There are no packages to install yet either: you build it from
-> source. If you try it on real equipment, please
+> equipment, or the Music Assistant app. The first version to
+> [download](https://github.com/mr-u0b0dy/audio-ninja/releases) is a test version. If you try it on real equipment, please
 > [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 
 ![The app's Now playing view: a stereo file, the volume, and a plan of a 5.1 room with its six speakers](crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
@@ -78,6 +78,11 @@ through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
 
 ## Try it
 
+[Download it](https://github.com/mr-u0b0dy/audio-ninja/releases) for Linux, macOS or Windows: the page says which file is
+for your system. The [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
+
+### Build it yourself
+
 Audio Ninja is made for Linux, macOS and Windows. Its tests pass on all three, but outside the tests it has only
 run on Linux.
 
@@ -138,7 +143,7 @@ flowchart LR
 
 ## What comes next
 
-Packages to install, an Android app, and tests on real speakers. The
+More ways to install, an Android app, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 

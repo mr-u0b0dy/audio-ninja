@@ -6,11 +6,10 @@ Audio Ninja is a program that runs on one computer in your home and plays to you
 app, in a browser or in a window of its own.
 
 :::caution[Status: tested in simulation only]
-Nobody has reported trying Audio Ninja on real speakers yet. There is nothing to download either: you build it yourself,
-with a few commands in a terminal.
+Nobody has reported trying Audio Ninja on real speakers yet. The version to download is a test version.
 :::
 
-1. **[Install](install.md)**: get the source code and build it.
+1. **[Install](install.md)**: download it, or build it from its source code.
 2. **[Quick start](quick-start.md)**: start it, choose your speakers and play a file.
 
 Then, as you need them:
