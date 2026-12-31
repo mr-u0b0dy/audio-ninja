@@ -7,6 +7,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-rc.2] - 2026-12-31
+
+Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
+and the first with an app for Android.
+
+**New since 0.2.0-rc.1:**
+
+- **An Android app** with the same screens as on the computer, for Android 10 and newer
+- **Connect it by QR code**, or pick your computer from the list of those it finds on your Wi-Fi
+- **Control the music from the phone's lock screen**, and with its volume keys
+
+**Before you start:**
+
+- **It has only played through simulated and virtual sound.** Nobody has reported trying it on real speakers yet. Turn
+  your amplifier down before the first sound.
+- **The Android app has only run on emulated phones.** Nobody has reported trying a real one yet.
+- **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
+  without sound.
+- **Only the Android app is signed.** Windows and macOS warn you when you open the installer, and "Start it" says what
+  to do.
+
+**What it does:**
+
+- Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
+- Uses wired outputs, other computers, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth speakers together
+- Measures your room with a microphone and corrects each speaker
+- You control it in a browser, from an Android phone, from the command line, or from Home Assistant
+
+**Get it for your system:**
+
+| System | File |
+|---|---|
+| Windows 10 or 11, Intel and AMD | `audio-ninja-windows-x86_64-setup.exe` |
+| macOS 13.3 or newer, Apple silicon and Intel | `audio-ninja-macos.pkg` |
+| Debian 12, Ubuntu 24.04, or newer | `audio-ninja_0.2.0-rc.2-1_amd64.deb`, or `_arm64.deb` for ARM |
+| Fedora 44 or newer | `audio-ninja-0.2.0-rc.2-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
+| Arch Linux | `audio-ninja-0.2.0rc.2-1-x86_64.pkg.tar.zst` |
+| Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
+| Android 10 or newer, to control one of these | `audio-ninja-android.apk` |
+
+**Start it:**
+
+- **Windows:** open the file. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+- **macOS:** open the file and close the warning. Then choose **Open Anyway** in **System Settings**, under **Privacy &
+  Security**.
+- **Debian and Ubuntu:** `sudo apt install ./audio-ninja_0.2.0-rc.2-1_amd64.deb`
+- **Fedora:** `sudo dnf install ./audio-ninja-0.2.0-rc.2-1.x86_64.rpm`
+- **Arch:** `sudo pacman -U ./audio-ninja-0.2.0rc.2-1-x86_64.pkg.tar.zst`, then
+  `systemctl --user enable --now audio-ninja-daemon`
+- **Other Linux:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
+
+Then open **Audio Ninja** on Windows or macOS, or `http://localhost:8080` in a browser on the same computer. It runs in
+the background and starts at each login, except from an unpacked file. The
+[quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
+
+**If you have 0.2.0-rc.1:** install the new file over it in the same way. Your setup stays.
+[Update](https://mr-u0b0dy.github.io/audio-ninja/get-started/update/) has the steps for each system.
+
+**On an Android phone or tablet:**
+
+1. Install this version on the computer first. The QR code and finding the computer don't work with 0.2.0-rc.1.
+2. [Let other devices in](https://mr-u0b0dy.github.io/audio-ninja/get-started/phone-and-other-computers/#let-other-devices-in)
+   on the computer. The phone has to be in the same Wi-Fi.
+3. If you have a test build of the app, remove it: Android doesn't install this one over it.
+4. Open `audio-ninja-android.apk` on the phone and allow your browser to install apps. It isn't on Google Play, so Play
+   Protect may say that it doesn't know the app.
+5. Press **Scan the code** in the app.
+
+[Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) has the rest. The phone is a remote control: the music
+plays on the computer's speakers.
+
+For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
+`audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
+files for these two have only the programs for a terminal.
+
+Audio Ninja asks GitHub once a day whether a newer version is out, and tells you. It doesn't install it by itself. You can
+turn this off in **Settings**.
+
+`checksums.txt` has the SHA-256 of every file. Please
+[say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
+[privately](https://github.com/mr-u0b0dy/audio-ninja/security/advisories/new).
+
+Everything that changed is in the
+[changelog](https://github.com/mr-u0b0dy/audio-ninja/blob/v0.2.0-rc.2/CHANGELOG.md).
+
 ### Added
 
 - **An Android app**, for Android 10 and newer: the same screens as on the desktop, to install by hand.
@@ -763,5 +848,6 @@ This version was never published.
 - No Windows or macOS support yet
 - Some unused variables and dead code warnings in core library
 
-[Unreleased]: https://github.com/mr-u0b0dy/audio-ninja/compare/v0.2.0-rc.1...HEAD
+[Unreleased]: https://github.com/mr-u0b0dy/audio-ninja/compare/v0.2.0-rc.2...HEAD
+[0.2.0-rc.2]: https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.2.0-rc.2
 [0.2.0-rc.1]: https://github.com/mr-u0b0dy/audio-ninja/releases/tag/v0.2.0-rc.1

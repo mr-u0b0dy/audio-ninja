@@ -14,7 +14,7 @@ real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
 
 - Android 10 or newer
 - The daemon, [open to other devices](../get-started/phone-and-other-computers.md#let-other-devices-in). Version
-  0.2.0-rc.1 has no QR code: type its code instead
+  0.2.0-rc.1 has no QR code and isn't found on the Wi-Fi: type its address and code instead
 - The phone in the same Wi-Fi as that computer. Use a network you trust: the code and everything else travel
   unencrypted
 
@@ -23,8 +23,8 @@ real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
 On the phone, in its browser:
 
 1. Open the [release page](https://github.com/mr-u0b0dy/audio-ninja/releases) and press `audio-ninja-android.apk` under
-   **Assets** of the newest version. Version 0.2.0-rc.1 has no such file: until the next one is out, take
-   [a test build](#test-builds).
+   **Assets** of the newest version. If that is still 0.2.0-rc.1, it has no such file: take
+   [a test build](#test-builds) instead.
 2. Open the downloaded file. Android asks once whether this browser may install apps: allow it, go back and press
    **Install**.
 

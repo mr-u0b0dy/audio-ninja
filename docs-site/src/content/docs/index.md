@@ -16,7 +16,7 @@ hero:
 ---
 
 :::caution[Early version, tested with simulated sound]
-The first version to [download](https://github.com/mr-u0b0dy/audio-ninja/releases) is a test version. Nearly
+Every version to [download](https://github.com/mr-u0b0dy/audio-ninja/releases) so far is a test version. Nearly
 everything on this page was tested with simulated or virtual sound only, not with real speakers, microphones, phones, or
 Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/audio-ninja/issues).
 :::
