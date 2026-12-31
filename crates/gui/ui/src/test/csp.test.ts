@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
-const config = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, '../../../tauri.conf.json'), 'utf8'),
-) as { app: { security: Record<'csp' | 'devCsp', string> } };
+const read = (app: string) =>
+  JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../../../..', app, 'tauri.conf.json'), 'utf8'),
+  ) as { app: { security: Record<'csp' | 'devCsp', string> } };
+const config = read('gui');
 
 /**
  * The daemon picker takes any address on the network, so requests may go to any host. Nothing else
@@ -26,4 +28,8 @@ it('the desktop app may talk to any daemon, and load code only from itself', () 
   expect(connect.exec(config.app.security.devCsp)?.[0]).toBe(
     connect.exec(config.app.security.csp)?.[0],
   );
+});
+
+it('the Android app may do the same', () => {
+  expect(read('android').app.security.csp).toBe(config.app.security.csp);
 });

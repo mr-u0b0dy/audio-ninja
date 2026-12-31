@@ -70,6 +70,17 @@
     gap: 14px;
   }
 
+  /* Which daemon this is, on top of all, as a button that opens the picker. */
+  .now-playing__daemon {
+    display: flex;
+    margin-bottom: var(--space-3);
+  }
+
+  .now-playing__daemon .daemon-link {
+    color: var(--ink);
+    border: var(--border-width) solid var(--line);
+  }
+
   /* The cover goes beside the title: the room is already on top. */
   .now-playing__track {
     flex-direction: row;

@@ -14,9 +14,11 @@ import { browserStorage } from './storage';
  */
 export function App() {
   const locked = useDaemonState((s) => s.connection.phase === 'unauthorized');
+  // Only on a phone, which has no daemon of its own.
+  const { chosen } = useDaemonStore();
   const { view, rest } = useRoute();
   useFirstRun(view === 'now-playing');
-  if (view === 'first-run') return <FirstRun />;
+  if (view === 'first-run' || !chosen) return <FirstRun />;
   if (locked || view === 'connect') return <Connect />;
   return <Shell route={{ view, rest }} />;
 }

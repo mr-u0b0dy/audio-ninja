@@ -1,0 +1,153 @@
+name: Android
+
+# Builds the Android app and uses it on an emulated phone, against a daemon that plays to
+# nowhere (crates/gui/ui/e2e-android/). CI calls this. Nothing here publishes: the test build
+# can be downloaded from the run for two weeks.
+
+on:
+  workflow_call:
+    inputs:
+      quick:
+        description: Build faster, for an app that is larger and slower
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.quick && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.quick && 16 || 1 }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ inputs.quick && 'quick' || 'full' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about,tauri-cli@2.13.1
+
+      # The runner comes with the Android SDK, its licences accepted by GitHub.
+      - name: Build the app
+        run: |
+          npm ci --prefix crates/gui/ui --no-audit --no-fund
+          export NDK_HOME=$ANDROID_NDK_LATEST_HOME
+          scripts/build-android.sh
+
+      # Not zipped, so that a phone's browser can open it as it is.
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/android/audio-ninja-android-test.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the app bundle
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/android/audio-ninja-android-test.aab
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  test:
+    name: Test (Android ${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 16
+            api: 36
+          # The oldest one. Its emulator has the WebView of 2019, which real phones have long
+          # updated, so the test there is that the app says so.
+          - name: 10
+            api: 29
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install ALSA headers (cpal backend)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The same programs as App End to End builds.
+          shared-key: e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the daemon
+        run: cargo build -p audio-ninja-daemon
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: audio-ninja-android-test.apk
+          path: target/android
+
+      - name: Start an emulated phone
+        run: packaging/android/start-emulator.sh ${{ matrix.api }}
+
+      - name: Test
+        working-directory: crates/gui/ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run e2e:android
+
+      - name: The phone's log
+        if: failure()
+        run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
+
+      - name: Upload pictures and traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ matrix.api }}
+          path: crates/gui/ui/e2e-android-results
+          if-no-files-found: ignore
+          retention-days: 7

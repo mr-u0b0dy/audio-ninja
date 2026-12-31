@@ -1,0 +1,20 @@
+[package]
+name = "audio-ninja-android"
+description = "The Audio Ninja app for Android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "audio_ninja_android"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[features]
+# Let a computer look into the app over USB (chrome://inspect). The tests need it.
+devtools = ["tauri/devtools"]

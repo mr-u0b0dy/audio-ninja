@@ -5,7 +5,16 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'e2e-results', 'node_modules', 'src/api/schema.d.ts'] },
+  {
+    ignores: [
+      'dist',
+      'coverage',
+      'e2e-results',
+      'e2e-android-results',
+      'node_modules',
+      'src/api/schema.d.ts',
+    ],
+  },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.strict],
@@ -24,9 +33,13 @@ export default tseslint.config(
   },
   {
     // Playwright's fixtures hand over their value with a function called `use`.
-    files: ['e2e/**/*.ts'],
+    files: ['e2e/**/*.ts', 'e2e-android/**/*.ts'],
     languageOptions: { globals: globals.node },
-    rules: { 'react-hooks/rules-of-hooks': 'off' },
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+      // A fixture without others takes `{}`: Playwright insists on it.
+      'no-empty-pattern': 'off',
+    },
   },
   {
     files: ['scripts/**/*.mjs', 'eslint.config.js'],

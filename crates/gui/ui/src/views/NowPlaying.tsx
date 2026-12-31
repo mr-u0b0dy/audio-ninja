@@ -1,6 +1,7 @@
 import { useDaemonState } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { DaemonLink } from '../daemons/DaemonLink';
 import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Seek } from '../player/Seek';
@@ -31,7 +32,14 @@ export function NowPlaying() {
       <div className="view now-playing">
         <div className="now-playing__main">
           {/* The phone has the room on top; the keyboard follows what the eye sees. */}
-          {phone ? room : null}
+          {phone ? (
+            <div key="room">
+              <div className="now-playing__daemon">
+                <DaemonLink />
+              </div>
+              <LiveRoomPlan />
+            </div>
+          ) : null}
           <div key="player" className="now-playing__player">
             {now ? (
               <>

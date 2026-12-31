@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Audio Ninja",
+  "version": "0.2.0-rc.1",
+  "identifier": "io.github.mr_u0b0dy.audioninja",
+  "build": {
+    "frontendDist": "../gui/ui/dist",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "../gui/ui"
+    }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Audio Ninja"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost http: https: ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "android": {
+      "minSdkVersion": 29
+    }
+  }
+}

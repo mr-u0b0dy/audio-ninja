@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/daemon", "crates/gui", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf"]
+members = ["crates/core", "crates/daemon", "crates/gui", "crates/android", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf"]
 
 [workspace.package]
 version = "0.2.0-rc.1"

@@ -91,6 +91,7 @@ export function FirstRun() {
 }
 
 function FirstRunHeader({ step, onSkip }: { step: StepId; onSkip: () => void }) {
+  const { chosen } = useDaemonStore();
   const at = STEPS.findIndex((s) => s.id === step);
   return (
     <header className="first-run__header">
@@ -103,7 +104,8 @@ function FirstRunHeader({ step, onSkip }: { step: StepId; onSkip: () => void }) 
           </li>
         ))}
       </ol>
-      {step === 'play' ? null : (
+      {/* Without a daemon there is no app to go on to. */}
+      {step === 'play' || !chosen ? null : (
         <a className="button" href={href('now-playing')} onClick={onSkip}>
           Skip setup
         </a>

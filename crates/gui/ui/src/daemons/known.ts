@@ -4,10 +4,13 @@ import type { DaemonConnection } from '../api';
 
 export const KNOWN_STORAGE_KEY = 'audio-ninja.daemons';
 
-/** This computer first (in a browser, the daemon that served the page), then the others in the order they were added. */
+/**
+ * This computer first (in a browser, the daemon that served the page; on a phone nothing), then
+ * the others in the order they were added.
+ */
 export function loadKnown(
   storage: Pick<Storage, 'getItem'> | undefined,
-  current: DaemonConnection,
+  current: DaemonConnection | null,
   home = homeDaemon(),
 ): DaemonConnection[] {
   let stored: unknown;
@@ -16,13 +19,13 @@ export function loadKnown(
   } catch {
     // Blocked storage or a damaged entry: the current daemon is still known.
   }
-  const known = [home];
+  const known = home ? [home] : [];
   for (const entry of Array.isArray(stored) ? stored : []) {
     const daemon = readEntry(entry);
     if (daemon) put(known, daemon);
   }
   // Its code is the one in use, whatever the list says.
-  put(known, current);
+  if (current) put(known, current);
   return known;
 }
 

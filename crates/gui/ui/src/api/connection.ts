@@ -1,4 +1,5 @@
 /** Which daemon this client uses and the token for it, kept on this device. */
+import { phoneApp } from '../phone';
 
 export interface DaemonConnection {
   /** The daemon's origin, such as `http://192.168.1.20:8080`. */
@@ -14,11 +15,19 @@ export const LOCAL_DAEMON: DaemonConnection = {
   token: null,
 };
 
-/** Whether a daemon serves this page to a browser: not the desktop app or the development server. */
-export const inBrowser = (): boolean => !import.meta.env.DEV && !('__TAURI__' in window);
+/** Whether a daemon serves this page to a browser: not an app or the development server. */
+export const inBrowser = (): boolean =>
+  !import.meta.env.DEV && !('__TAURI__' in window) && !phoneApp();
 
-/** The daemon the app starts with: in a browser the one that serves it, else this computer's. */
-export function homeDaemon(served = inBrowser(), origin = location.origin): DaemonConnection {
+/**
+ * The daemon the app starts with: in a browser the one that serves it, on a computer its own. A
+ * phone has none until someone chooses one.
+ */
+export function homeDaemon(
+  served = inBrowser(),
+  origin = location.origin,
+): DaemonConnection | null {
+  if (phoneApp()) return null;
   return served ? { address: origin, token: null } : LOCAL_DAEMON;
 }
 
@@ -52,7 +61,7 @@ export function parseAddress(typed: string): string | null {
 export function loadConnection(
   storage: Pick<Storage, 'getItem'> | undefined,
   home = homeDaemon(),
-): DaemonConnection {
+): DaemonConnection | null {
   try {
     const stored: unknown = JSON.parse(storage?.getItem(CONNECTION_STORAGE_KEY) ?? 'null');
     if (stored && typeof stored === 'object' && 'address' in stored) {

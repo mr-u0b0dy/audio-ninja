@@ -1,5 +1,6 @@
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { Schemas } from '../../api';
+import { phoneApp } from '../../phone';
 import { useAction } from '../room/useAction';
 import { isDesktopApp, openReleasePage } from '../sources/desktop';
 import { CopyCode, Section, Switch } from './parts';
@@ -36,12 +37,15 @@ export function UpdatesSection() {
             target="_blank"
             rel="noreferrer"
             onClick={(event) => {
-              // The desktop window has no tabs.
-              if (!isDesktopApp()) return;
+              // The apps have no tabs.
+              const phone = phoneApp();
+              if (!phone && !isDesktopApp()) return;
               event.preventDefault();
-              void openReleasePage(latest.page).catch(() => {
+              const failed = () => {
                 action.fail(`Couldn’t open a browser. The release page is ${latest.page}`);
-              });
+              };
+              if (!phone) void openReleasePage(latest.page).catch(failed);
+              else if (!phone.openReleasePage(latest.page)) failed();
             }}
           >
             Open the release page

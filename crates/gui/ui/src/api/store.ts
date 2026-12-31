@@ -86,6 +86,9 @@ const SETTLE_MS = 30;
 /** A daemon on the same network answers at once; a wrong address may never. */
 const CHECK_LIMIT_MS = 8_000;
 
+/** Stands for no daemon, before the first one is chosen. Nothing is ever sent there. */
+const NOWHERE: DaemonConnection = { address: 'http://nowhere.invalid', token: null };
+
 /** Meter updates per second while something shows them. */
 const METER_HZ = 10;
 
@@ -112,10 +115,11 @@ export class DaemonStore {
   private meterUsers = 0;
   private settle: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(connection: DaemonConnection, options: StoreOptions = {}) {
+  /** With `null` it follows no daemon, and its connection is `stopped`, until `connect`. */
+  constructor(connection: DaemonConnection | null, options: StoreOptions = {}) {
     this.options = options;
-    this.current = connection;
-    this.session = this.newSession(connection);
+    this.current = connection ?? NOWHERE;
+    this.session = this.newSession(this.current);
   }
 
   /** Calls to the daemon this store follows. Its answers show up here through events. */
@@ -125,6 +129,11 @@ export class DaemonStore {
 
   get daemon(): DaemonConnection {
     return this.current;
+  }
+
+  /** Whether there is a daemon to follow: always, but for a phone that hasn't connected yet. */
+  get chosen(): boolean {
+    return this.current !== NOWHERE;
   }
 
   readonly getState = (): DaemonState => this.state;
@@ -139,7 +148,7 @@ export class DaemonStore {
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.session.stream.start();
+    if (this.chosen) this.session.stream.start();
   }
 
   stop(): void {

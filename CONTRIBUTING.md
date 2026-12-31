@@ -160,7 +160,7 @@ To check Windows-specific code from Linux before pushing, cross-run clippy:
 
 ```bash
 rustup target add x86_64-pc-windows-msvc
-cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features \
+cargo clippy --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-targets --all-features \
   --target x86_64-pc-windows-msvc -- -D warnings
 ```
 

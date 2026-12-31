@@ -1,0 +1,108 @@
+import { TRACK, test as withDaemon, expect } from '../e2e/daemon';
+import { Phone } from './phone';
+
+const test = withDaemon.extend<{ phone: Phone }>({
+  // There is no browser on the computer in these tests, and so nothing it could complain about.
+  complaints: async ({}, use) => {
+    await use([]);
+  },
+  phone: async ({}, use, testInfo) => {
+    const phone = await Phone.find();
+    await use(phone);
+    if (testInfo.status !== testInfo.expectedStatus) await phone.picture('failed');
+    await phone.close();
+  },
+});
+test.use({ remote: true });
+
+test('connects to a daemon on the network, plays and pauses', async ({ phone, daemon }) => {
+  test.skip((await phone.api()) < 30, "this emulator's WebView is too old");
+  const address = daemon.networkAddress;
+  if (!address) throw new Error('this computer has no network');
+  await daemon.setUp();
+  await daemon.addMusic();
+  await phone.dark(false);
+  await phone.launch();
+  let page = await phone.page();
+
+  await test.step('the first start asks for a daemon', async () => {
+    await expect(page.getByRole('heading', { name: 'Connect to your speakers' })).toBeVisible();
+    await expect(page.getByText('on the same Wi-Fi')).toBeVisible();
+    await expect(page.getByText('This computer')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Skip setup' })).toHaveCount(0);
+    await phone.picture('connect');
+  });
+
+  await test.step('the code lets it in', async () => {
+    await page.getByRole('textbox', { name: 'Address' }).fill(address);
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect(page.getByRole('alert')).toContainText('needs its code.');
+    await page.getByRole('textbox', { name: 'Code' }).fill(daemon.code);
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /, connected\. Choose a daemon/ })).toBeVisible();
+  });
+
+  const transport = async () => (await daemon.get('/transport/playback-status')).transport_state;
+  await test.step('plays and pauses', async () => {
+    await page.getByRole('link', { name: 'Sources' }).click();
+    await page.getByRole('button', { name: /^Open Music,/ }).click();
+    await page.getByRole('button', { name: /^Open Demo,/ }).click();
+    await page.getByRole('button', { name: new RegExp(`^Play ${TRACK},`) }).click();
+    await expect.poll(transport).toBe('Playing');
+    await page.getByRole('link', { name: 'Now playing', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
+    await phone.picture('now-playing');
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect.poll(transport).toBe('Paused');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect.poll(transport).toBe('Playing');
+  });
+
+  await test.step("Android's back button goes back one view", async () => {
+    await page.getByRole('link', { name: 'Room', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Room' })).toBeVisible();
+    await phone.back();
+    await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
+  });
+
+  await test.step("follows Android's dark theme", async () => {
+    await phone.dark(true);
+    await expect
+      .poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+      .toBe(true);
+    await phone.picture('now-playing-dark');
+  });
+
+  await test.step('has the licences', async () => {
+    await page.getByRole('link', { name: 'More' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Licences of other software in this app' }).click();
+    await expect(page.getByLabel('Licences')).toContainText('Rust crates');
+    await phone.picture('licences');
+  });
+
+  await test.step('saves a file where Android asks', async () => {
+    await page.getByRole('link', { name: 'More' }).click();
+    await page.getByRole('link', { name: 'Health' }).click();
+    await page.getByRole('button', { name: 'Save a diagnostics report' }).click();
+    await expect.poll(() => phone.screenText()).toContain('audio-ninja-diagnostics.json');
+    await phone.picture('save');
+    await phone.back();
+  });
+
+  await test.step('remembers the daemon', async () => {
+    await phone.stop();
+    await phone.launch();
+    page = await phone.page();
+    await expect(page.getByRole('link', { name: /, connected\. Choose a daemon/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
+  });
+});
+
+test('says so when the WebView is too old', async ({ phone }) => {
+  test.skip((await phone.api()) >= 30, 'only the emulator of an old Android has one');
+  await phone.launch();
+  await expect.poll(() => phone.screenText()).toContain('needs a newer Android System WebView');
+  await phone.picture('old-webview');
+});

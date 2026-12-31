@@ -19,5 +19,14 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "e2e", "playwright.config.ts", "vite.config.ts", "eslint.config.js", "scripts"]
+  "include": [
+    "src",
+    "e2e",
+    "e2e-android",
+    "playwright.config.ts",
+    "playwright.android.config.ts",
+    "vite.config.ts",
+    "eslint.config.js",
+    "scripts"
+  ]
 }

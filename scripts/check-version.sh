@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Fails unless every file that has the version of Audio Ninja has the same one. The crates
-# take theirs from the root Cargo.toml; the other two files can't.
+# take theirs from the root Cargo.toml; the other files can't.
 #
 # Usage: scripts/check-version.sh [TAG]   (TAG, such as v0.2.0, has to match too)
 
@@ -32,6 +32,7 @@ for crate in crates/*/Cargo.toml; do
   grep -qx 'version.workspace = true' "$crate" || compare "$crate" "$(version_in "$crate" 'version = ')"
 done
 compare crates/gui/tauri.conf.json "$(version_in crates/gui/tauri.conf.json '  "version": ')"
+compare crates/android/tauri.conf.json "$(version_in crates/android/tauri.conf.json '  "version": ')"
 compare crates/daemon/openapi.yaml "$(version_in crates/daemon/openapi.yaml '  version: ')"
 if [ $# -gt 0 ]; then
   compare "The tag $1" "${1#v}"
