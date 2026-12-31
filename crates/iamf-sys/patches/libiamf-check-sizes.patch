@@ -1,0 +1,546 @@
+diff --git a/libiamf/src/iamf_dec/codec/flac/flac_multistream_decoder.c b/libiamf/src/iamf_dec/codec/flac/flac_multistream_decoder.c
+index 4bb87d2..fcaa5c1 100755
+--- a/libiamf/src/iamf_dec/codec/flac/flac_multistream_decoder.c
++++ b/libiamf/src/iamf_dec/codec/flac/flac_multistream_decoder.c
+@@ -46,6 +46,7 @@ typedef struct FlacDecoderHandle {
+   } stream_info;
+   uint8_t *packet;
+   uint32_t packet_size;
++  uint32_t channels;  // what the stream has to have: 2 if coupled, or 1
+   uint32_t fs;
+   int buffer[def_max_flac_frame_size * 2];
+ } flac_decoder_handle_t;
+@@ -62,14 +63,18 @@ static FLAC__StreamDecoderReadStatus flac_stream_read(
+     const FLAC__StreamDecoder *decoder, FLAC__byte buffer[], size_t *bytes,
+     void *client_data) {
+   flac_decoder_handle_t *handle = (flac_decoder_handle_t *)client_data;
+-  if (handle->packet) {
++  if (handle->packet && handle->packet_size) {
++    // *bytes is the room in the buffer. libFLAC asks again for the rest.
++    size_t size = handle->packet_size < *bytes ? handle->packet_size : *bytes;
+     trace("read stream %d data", handle->packet_size);
+-    memcpy(buffer, handle->packet, handle->packet_size);
+-    *bytes = handle->packet_size;
+-    handle->packet = 0;
++    memcpy(buffer, handle->packet, size);
++    *bytes = size;
++    handle->packet += size;
++    handle->packet_size -= size;
+     return FLAC__STREAM_DECODER_READ_STATUS_CONTINUE;
+   } else {
+     error("The data is incomplete.");
++    *bytes = 0;
+   }
+ 
+   return FLAC__STREAM_DECODER_READ_STATUS_ABORT;
+@@ -82,10 +87,17 @@ static FLAC__StreamDecoderWriteStatus flac_stream_write(
+   char *out = (char *)handle->buffer;
+   int fss = 0;
+ 
++  if (frame->header.channels != handle->channels ||
++      frame->header.blocksize > def_max_flac_frame_size) {
++    error("invalid frame: %u channels, %u samples", frame->header.channels,
++          frame->header.blocksize);
++    return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
++  }
++
+   handle->fs = frame->header.blocksize;
+   fss = handle->fs * sizeof(FLAC__int32);
+ 
+-  for (int i = 0; i < handle->stream_info.channels; ++i) {
++  for (int i = 0; i < handle->channels; ++i) {
+     memcpy(out, (void *)buffer[i], fss);
+     out += fss;
+   }
+@@ -174,7 +186,13 @@ static int flac_multistream_decode_native(flac_ms_decoder_t *st,
+     if (handle->fs != frame_size)
+       warn("Different frame size %d vs %d", frame_size, handle->fs);
+ 
+-    ss = handle->fs * handle->stream_info.channels * 4;
++    // There is room for frame_size, and the streams have to be equally long.
++    if (handle->fs > frame_size || handle->fs != st->handles[0].fs) {
++      error("invalid frame size %u at stream %d", handle->fs, i);
++      return IAMF_ERR_INVALID_PACKET;
++    }
++
++    ss = handle->fs * handle->channels * 4;
+     memcpy(out, handle->buffer, ss);
+     out += ss;
+   }
+@@ -234,6 +252,7 @@ flac_ms_decoder_t *flac_multistream_decoder_open(uint8_t *config, uint32_t size,
+     else
+       handle->packet = header[1];
+     handle->packet_size = size + 4;
++    handle->channels = i < coupled_streams ? 2 : 1;
+ 
+     handle->dec = FLAC__stream_decoder_new();
+     if (!handle->dec) {
+diff --git a/libiamf/src/iamf_dec/codec/pcm/iamf_pcm_decoder.c b/libiamf/src/iamf_dec/codec/pcm/iamf_pcm_decoder.c
+index 321b4a9..cf7461e 100755
+--- a/libiamf/src/iamf_dec/codec/pcm/iamf_pcm_decoder.c
++++ b/libiamf/src/iamf_dec/codec/pcm/iamf_pcm_decoder.c
+@@ -82,7 +82,7 @@ static int iamf_pcm_init(iamf_codec_context_t *ths) {
+   iamf_pcm_context_t *ctx = (iamf_pcm_context_t *)ths->priv;
+   uint8_t *config = ths->cspec;
+ 
+-  if (!ths->cspec || ths->clen <= 0) {
++  if (!ths->cspec || ths->clen < 6) {
+     return IAMF_ERR_BAD_ARG;
+   }
+ 
+@@ -93,6 +93,12 @@ static int iamf_pcm_init(iamf_codec_context_t *ths) {
+   debug("sample format flags 0x%x, size %u, rate %u", ths->flags,
+         ths->sample_size, ths->sample_rate);
+ 
++  if (ths->sample_size != 16 && ths->sample_size != 24 &&
++      ths->sample_size != 32) {
++    error("invalid sample size %u", ths->sample_size);
++    return IAMF_ERR_BAD_ARG;
++  }
++
+   ctx->func = reads16le;
+   ctx->scale_i2f = 1 << 15;
+   if (ths->sample_size == 16) {
+@@ -151,6 +157,12 @@ static int iamf_pcm_decode(iamf_codec_context_t *ths, uint8_t *buf[],
+ 
+   if (samples < 0) return IAMF_ERR_INTERNAL;
+ 
++  // There is room for frame_size.
++  if ((uint32_t)samples > frame_size) {
++    error("%d samples in a frame of %u", samples, frame_size);
++    return IAMF_ERR_INVALID_PACKET;
++  }
++
+   debug("cs %d, s %d, frame size %d, samples %d", ths->coupled_streams,
+         ths->streams, frame_size, samples);
+ 
+diff --git a/libiamf/src/iamf_dec/common/iorw.c b/libiamf/src/iamf_dec/common/iorw.c
+index 6a5a2dd..cb6d7cf 100755
+--- a/libiamf/src/iamf_dec/common/iorw.c
++++ b/libiamf/src/iamf_dec/common/iorw.c
+@@ -34,7 +34,7 @@ uint32_t ioc_tell(io_context_t* ctx) { return ctx->idx; }
+ uint32_t ioc_remain(io_context_t* ctx) { return ctx->size - ctx->idx; }
+ 
+ static inline int ioc_precheck(io_context_t* ctx, uint32_t n) {
+-  return ctx->idx + n <= ctx->size;
++  return n <= ctx->size - ctx->idx;
+ }
+ 
+ uint32_t iow_8(io_context_t* ctx, uint32_t value) {
+@@ -108,11 +108,11 @@ uint32_t ior_skip(io_context_t* ctx, uint32_t n) {
+ }
+ 
+ uint32_t ior_string(io_context_t* ctx, char* str, uint32_t n) {
+-  size_t slen = strlen((char*)&ctx->buffer[ctx->idx]);
+-  uint32_t len = n;
+-  if (!ioc_precheck(ctx, len)) len = ctx->size - ctx->idx - 1;
+-  if (slen < len) len = slen;
+-  if (len == n) --len;
++  // The string may be cut short, and longer than there is room for in str.
++  uint32_t slen = 0;
++  uint32_t len;
++  while (slen < ioc_remain(ctx) && ctx->buffer[ctx->idx + slen]) ++slen;
++  len = slen < n ? slen : n - 1;
+   memcpy(str, &ctx->buffer[ctx->idx], len);
+   str[len] = '\0';
+   if (!ioc_precheck(ctx, slen + 1))
+diff --git a/libiamf/src/iamf_dec/common/iorw.h b/libiamf/src/iamf_dec/common/iorw.h
+index 33eb109..f341a0e 100755
+--- a/libiamf/src/iamf_dec/common/iorw.h
++++ b/libiamf/src/iamf_dec/common/iorw.h
+@@ -55,4 +55,10 @@ uint32_t ior_string(io_context_t* ctx, char* str, uint32_t n);
+ void bits_ioc_init(bits_io_context_t* bits_ctx, io_context_t* ctx);
+ uint32_t bits_ior_le32(bits_io_context_t* ctx, uint32_t n);
+ 
++/**
++ * @brief     An array for n items that follow in the data. Each takes a byte or
++ * more, so there can't be more items than bytes.
++ */
++#define def_array_new_for(r, n) ((n) <= ioc_remain(r) ? array_new(n) : 0)
++
+ #endif  // __IO_RW_H__
+\ No newline at end of file
+diff --git a/libiamf/src/iamf_dec/iamf_core_decoder.c b/libiamf/src/iamf_dec/iamf_core_decoder.c
+index 9f3b5c7..6b10a9a 100755
+--- a/libiamf/src/iamf_dec/iamf_core_decoder.c
++++ b/libiamf/src/iamf_dec/iamf_core_decoder.c
+@@ -210,6 +210,15 @@ int iamf_core_decoder_set_streams_info(iamf_core_decoder_t *ths, uint32_t mode,
+                                        uint8_t mapping[],
+                                        uint32_t mapping_size) {
+   iamf_codec_context_t *ctx = ths->ctx;
++  if (!streams || coupled_streams > streams) {
++    error("Invalid streams %u, coupled %u.", streams, coupled_streams);
++    return IAMF_ERR_BAD_ARG;
++  }
++  // The conversions below need their table.
++  if (mode != ck_stream_mode_ambisonics_none && (!mapping || !mapping_size)) {
++    error("Invalid ambisonics info.");
++    return IAMF_ERR_BAD_ARG;
++  }
+   ths->ambisonics = mode;
+   ctx->channels = channels;
+   ctx->streams = streams;
+@@ -250,6 +259,13 @@ int iamf_core_decoder_set_streams_info(iamf_core_decoder_t *ths, uint32_t mode,
+         error("Invalid ambisonics mono info.");
+         return IAMF_ERR_BAD_ARG;
+       }
++      for (uint32_t i = 0; i < mapping_size; ++i) {
++        if (mapping[i] != 255 && mapping[i] >= streams + coupled_streams) {
++          def_free(matrix);
++          error("Invalid ambisonics mono channel %u.", mapping[i]);
++          return IAMF_ERR_BAD_ARG;
++        }
++      }
+       memcpy(matrix, mapping, mapping_size);
+       ths->matrix = matrix;
+     }
+@@ -269,7 +285,9 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffer[],
+   if (!ths->buffer) {
+     float *block = 0;
+ 
+-    block = def_mallocz(float, (ctx->channels * frame_size));
++    // What the codec writes: a channel of each stream, or two.
++    block = def_mallocz(
++        float, ((ctx->streams + ctx->coupled_streams) * frame_size));
+     if (!block) return IAMF_ERR_ALLOC_FAIL;
+     ths->buffer = block;
+   }
+@@ -283,6 +301,12 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffer[],
+   return ret;
+ }
+ 
++uint32_t iamf_core_decoder_get_channels(iamf_core_decoder_t *ths) {
++  if (ths->ambisonics == ck_stream_mode_ambisonics_none)
++    return ths->ctx->streams + ths->ctx->coupled_streams;
++  return ths->ctx->channels;
++}
++
+ uint32_t iamf_core_decoder_get_delay(iamf_core_decoder_t *ths) {
+   if (ths) {
+     if (ths->cdec && ths->cdec->info) (ths->cdec->info)(ths->ctx);
+diff --git a/libiamf/src/iamf_dec/iamf_core_decoder.h b/libiamf/src/iamf_dec/iamf_core_decoder.h
+index bbc0124..716df6b 100755
+--- a/libiamf/src/iamf_dec/iamf_core_decoder.h
++++ b/libiamf/src/iamf_dec/iamf_core_decoder.h
+@@ -89,6 +89,12 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffers[],
+                              uint32_t *sizes, uint32_t count, float *out,
+                              uint32_t frame_size);
+ 
++/**
++ * @brief     Get the number of channels that decoding writes.
++ * @return    return the number of channels.
++ */
++uint32_t iamf_core_decoder_get_channels(iamf_core_decoder_t *ths);
++
+ /**
+  * @brief     Get the delay of iamf decoding.
+  * @return    return the decoder delay.
+diff --git a/libiamf/src/iamf_dec/iamf_element_reconstructor.c b/libiamf/src/iamf_dec/iamf_element_reconstructor.c
+index c801569..cd7d98c 100755
+--- a/libiamf/src/iamf_dec/iamf_element_reconstructor.c
++++ b/libiamf/src/iamf_dec/iamf_element_reconstructor.c
+@@ -126,10 +126,10 @@ static iamf_core_decoder_t* _core_decoder_open(
+         "mapping size  %d",
+         iamf_codec_type_string(iamf_codec_type_get(conf->codec_id)), mode,
+         channels, nb_streams, nb_coupled_streams, mapping_size);
+-    iamf_core_decoder_set_streams_info(dec, mode, channels, nb_streams,
+-                                       nb_coupled_streams, mapping,
+-                                       mapping_size);
+-    ret = iamf_core_decoder_init(dec);
++    ret = iamf_core_decoder_set_streams_info(dec, mode, channels, nb_streams,
++                                             nb_coupled_streams, mapping,
++                                             mapping_size);
++    if (ret == IAMF_OK) ret = iamf_core_decoder_init(dec);
+     if (ret != IAMF_OK) {
+       error("Fail to initalize core decoder.");
+       iamf_core_decoder_close(dec);
+@@ -150,8 +150,17 @@ static int _core_decoder_decode(iamf_core_decoder_t* dec,
+ 
+   if (!dec || !ablock) return IAMF_ERR_BAD_ARG;
+ 
++  if (num_obus > def_max_audio_streams ||
++      iamf_core_decoder_get_channels(dec) > ablock->num_channels) {
++    error("%u channels don't fit into %u", iamf_core_decoder_get_channels(dec),
++          ablock->num_channels);
++    return IAMF_ERR_BUFFER_TOO_SMALL;
++  }
++
+   if (!flush) {
+     for (int i = 0; i < num_obus; ++i) {
++      if (!audio_frame_obus[i] || !audio_frame_obus[i]->audio_frame)
++        return IAMF_ERR_INVALID_PACKET;
+       buffers[i] = audio_frame_obus[i]->audio_frame->data;
+       sizes[i] = audio_frame_obus[i]->audio_frame->size;
+     }
+@@ -182,6 +191,11 @@ static int _reconstructor_init(base_reconstructor_t* self,
+   self->num_samples_per_frame = cco->num_samples_per_frame;
+   self->num_audio_frames = 0;
+   self->num_audio_streams = array_size(aeo->audio_substream_ids);
++  if (self->num_audio_streams > def_max_audio_streams) {
++    error("Too many streams (%d) in element %u.", self->num_audio_streams,
++          aeo->audio_element_id);
++    return IAMF_ERR_BAD_ARG;
++  }
+   self->audio_frames_map = hash_map_new(def_hash_map_capacity_audio_frames);
+   if (!self->audio_frames_map) return IAMF_ERR_ALLOC_FAIL;
+   for (int i = 0; i < self->num_audio_streams; ++i) {
+diff --git a/libiamf/src/iamf_dec/obu/audio_element_obu.c b/libiamf/src/iamf_dec/obu/audio_element_obu.c
+index 2e9512d..af48b6a 100755
+--- a/libiamf/src/iamf_dec/obu/audio_element_obu.c
++++ b/libiamf/src/iamf_dec/obu/audio_element_obu.c
+@@ -155,7 +155,7 @@ int _obu_ae_common_init(iamf_audio_element_obu_t *obu, uint32_t id,
+       iamf_audio_element_type_string(obu->audio_element_type),
+       obu->audio_element_type, obu->codec_config_id, val);
+ 
+-  obu->audio_substream_ids = array_new(val);
++  obu->audio_substream_ids = def_array_new_for(r, val);
+   if (!obu->audio_substream_ids) {
+     def_err_msg_enomem("substream ids", def_cco_str);
+     return IAMF_ERR_ALLOC_FAIL;
+@@ -171,7 +171,7 @@ int _obu_ae_common_init(iamf_audio_element_obu_t *obu, uint32_t id,
+   val = ior_leb128_u32(r);  // num_parameters
+   info("Element parameters count %u", val);
+   if (val) {
+-    obu->parameters = array_new(val);
++    obu->parameters = def_array_new_for(r, val);
+     if (!obu->parameters) {
+       def_err_msg_enomem("parameters", def_cco_str);
+       return IAMF_ERR_ALLOC_FAIL;
+@@ -272,7 +272,7 @@ static int _obu_ae_channel_based_init(channel_based_audio_element_obu_t *cae,
+   val = ior_8(r) >> 5 & 0x07;  // num_layers
+   if (!val) return IAMF_ERR_BAD_ARG;
+ 
+-  cae->channel_audio_layer_configs = array_new(val);
++  cae->channel_audio_layer_configs = def_array_new_for(r, val);
+   if (!cae->channel_audio_layer_configs) {
+     def_err_msg_enomem("channel layer configs", def_cco_str);
+     return IAMF_ERR_ALLOC_FAIL;
+@@ -446,6 +446,7 @@ static int _obu_ae_channel_based_check(channel_based_audio_element_obu_t *cae) {
+   cae->max_valid_layers = 0;
+   if (cae->channel_audio_layer_configs) {
+     uint32_t channels = 0;
++    uint32_t streams = 0;
+     int n = array_size(cae->channel_audio_layer_configs);
+     if (!n) {
+       warn("Element (%u) doesn't have valid layer.",
+@@ -463,6 +464,14 @@ static int _obu_ae_channel_based_check(channel_based_audio_element_obu_t *cae) {
+         continue;
+       }
+ 
++      // The layers share the element's streams.
++      streams += layer_config->substream_count;
++      if (streams > array_size(cae->base.audio_substream_ids)) {
++        warn("Element (%u) Layer %d: more streams than the element has",
++             cae->base.audio_element_id, i);
++        return def_error;
++      }
++
+       if (cae->max_valid_layers == i) {
+         channels += (layer_config->substream_count +
+                      layer_config->coupled_substream_count);
+diff --git a/libiamf/src/iamf_dec/obu/audio_frame_obu.c b/libiamf/src/iamf_dec/obu/audio_frame_obu.c
+index 341ff0a..a82738a 100755
+--- a/libiamf/src/iamf_dec/obu/audio_frame_obu.c
++++ b/libiamf/src/iamf_dec/obu/audio_frame_obu.c
+@@ -30,6 +30,8 @@
+ #undef def_log_tag
+ #define def_log_tag "OBU_AF"
+ 
++#define def_max_samples_to_trim (1u << 20)
++
+ iamf_audio_frame_obu_t *iamf_audio_frame_obu_new(io_context_t *ior,
+                                                  iamf_obu_header_t *header) {
+   iamf_audio_frame_obu_t *obu = 0;
+@@ -49,8 +51,15 @@ iamf_audio_frame_obu_t *iamf_audio_frame_obu_new(io_context_t *ior,
+   } else {
+     obu->audio_substream_id = obu->obu.obu_type - ck_iamf_obu_audio_frame_id0;
+   }
+-  obu->num_samples_to_trim_at_end = header->num_samples_to_trim_at_end;
+-  obu->num_samples_to_trim_at_start = header->num_samples_to_trim_at_start;
++  // These get added up. No frame is that long.
++  obu->num_samples_to_trim_at_end =
++      header->num_samples_to_trim_at_end < def_max_samples_to_trim
++          ? header->num_samples_to_trim_at_end
++          : def_max_samples_to_trim;
++  obu->num_samples_to_trim_at_start =
++      header->num_samples_to_trim_at_start < def_max_samples_to_trim
++          ? header->num_samples_to_trim_at_start
++          : def_max_samples_to_trim;
+   size = ioc_remain(r);
+ 
+   obu->audio_frame = buffer_wrap_new(size);
+diff --git a/libiamf/src/iamf_dec/obu/codec_config_obu.c b/libiamf/src/iamf_dec/obu/codec_config_obu.c
+index 344addb..61e38d1 100755
+--- a/libiamf/src/iamf_dec/obu/codec_config_obu.c
++++ b/libiamf/src/iamf_dec/obu/codec_config_obu.c
+@@ -111,6 +111,10 @@ static int _obu_cc_codec_id_check(uint32_t codec_id) {
+ }
+ 
+ #define def_opus_version_max 15
++// More than five seconds at 48 kHz. FLAC has at most 65535, Opus 5760.
++#define def_max_samples_per_frame (1u << 18)
++#define def_min_sample_rate 8000
++#define def_max_sample_rate 384000
+ static int _obu_cc_decoder_config_check(uint32_t codec, buffer_wrap_t *buffer) {
+   if (iamf_codec_type_get(codec) == ck_iamf_codec_type_opus) {
+     if (buffer && buffer->data && buffer->data[0] > def_opus_version_max) {
+@@ -124,6 +128,8 @@ static int _obu_cc_decoder_config_check(uint32_t codec, buffer_wrap_t *buffer) {
+ }
+ 
+ int _obu_cc_check(iamf_codec_config_obu_t *obu) {
++  audio_codec_parameter_t param = {0};
++
+   if (_obu_cc_codec_id_check(obu->codec_id) != def_pass) {
+     warn("Codec config id(%u), invalid codec(%.4s)", obu->codec_config_id,
+          (char *)&obu->codec_id);
+@@ -137,6 +143,13 @@ int _obu_cc_check(iamf_codec_config_obu_t *obu) {
+     return def_error;
+   }
+ 
++  // Buffers are sized with it, times channels, in 32 bits.
++  if (obu->num_samples_per_frame > def_max_samples_per_frame) {
++    error("Codec config id(%u), too many samples per frame (%u).",
++          obu->codec_config_id, obu->num_samples_per_frame);
++    return def_error;
++  }
++
+   if (_obu_cc_decoder_config_check(obu->codec_id, obu->decoder_config) !=
+       def_pass) {
+     warn("Codec config id(%u), codec(%.4s),  decoder config is invalid, ",
+@@ -144,6 +157,15 @@ int _obu_cc_check(iamf_codec_config_obu_t *obu) {
+     return def_error;
+   }
+ 
++  // Resampling takes the longer the further the rates are apart.
++  if (iamf_codec_config_obu_get_parameter(obu, &param) != IAMF_OK ||
++      param.sample_rate < def_min_sample_rate ||
++      param.sample_rate > def_max_sample_rate) {
++    warn("Codec config id(%u), sample rate %u is invalid", obu->codec_config_id,
++         param.sample_rate);
++    return def_error;
++  }
++
+   return def_pass;
+ }
+ 
+diff --git a/libiamf/src/iamf_dec/obu/metadata_obu.c b/libiamf/src/iamf_dec/obu/metadata_obu.c
+index 88c5ba2..ff93fef 100755
+--- a/libiamf/src/iamf_dec/obu/metadata_obu.c
++++ b/libiamf/src/iamf_dec/obu/metadata_obu.c
+@@ -110,7 +110,7 @@ static metadata_iamf_tags *_metadata_iamf_tags_new(io_context_t *ior) {
+   n = ior_8(r);
+   info("IAMF Tags count: %d", n);
+   if (n > 0) {
+-    metadata->tags = array_new(n);
++    metadata->tags = def_array_new_for(r, n);
+     if (!metadata->tags) {
+       def_err_msg_enomem("IAMF Tags array", def_metadata_str);
+       _metadata_iamf_tags_delete(metadata);
+diff --git a/libiamf/src/iamf_dec/obu/mix_presentation_obu.c b/libiamf/src/iamf_dec/obu/mix_presentation_obu.c
+index 4a2c741..a955701 100755
+--- a/libiamf/src/iamf_dec/obu/mix_presentation_obu.c
++++ b/libiamf/src/iamf_dec/obu/mix_presentation_obu.c
+@@ -64,8 +64,8 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
+   count_label = ior_leb128_u32(r);  // count_label
+ 
+   if (count_label > 0) {
+-    obu->annotations_languages = array_new(count_label);
+-    obu->localized_presentation_annotations = array_new(count_label);
++    obu->annotations_languages = def_array_new_for(r, count_label);
++    obu->localized_presentation_annotations = def_array_new_for(r, count_label);
+ 
+     if (!obu->annotations_languages ||
+         !obu->localized_presentation_annotations) {
+@@ -95,7 +95,7 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
+   }
+ 
+   val = ior_leb128_u32(r);  // num_sub_mixes
+-  obu->sub_mixes = array_new(val);
++  obu->sub_mixes = def_array_new_for(r, val);
+ 
+   if (!obu->sub_mixes) {
+     def_err_msg_enomem("sub-mixes", def_mp_str);
+@@ -121,7 +121,7 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
+     val = ior_8(r);
+     info("Number of mix presentation tags(%u):", val);
+     if (val) {
+-      obu->mix_presentation_tags = array_new(val);
++      obu->mix_presentation_tags = def_array_new_for(r, val);
+       if (!obu->mix_presentation_tags) {
+         def_err_msg_enomem("tags", def_mp_str);
+         iamf_mix_presentation_obu_free(obu);
+@@ -316,7 +316,7 @@ static int _obu_mp_rendering_config_init(obu_rendering_config_t *config,
+     uint32_t pos = ioc_tell(ior);
+     uint32_t num_parameters = ior_leb128_u32(r);
+     if (num_parameters > 0) {
+-      config->parameters = array_new(num_parameters);
++      config->parameters = def_array_new_for(r, num_parameters);
+       info("Rendering config parameters(%u)", num_parameters);
+       if (!config->parameters) {
+         def_err_msg_enomem("parameters", def_mp_str);
+@@ -435,7 +435,7 @@ static obu_audio_element_config_t *_obu_mp_audio_element_config_new(
+   config->element_id = ior_leb128_u32(r);
+   info("Element id(%u)", config->element_id);
+   if (count_label) {
+-    config->localized_element_annotations = array_new(count_label);
++    config->localized_element_annotations = def_array_new_for(r, count_label);
+     if (!config->localized_element_annotations) {
+       def_err_msg_enomem("localized element annotations", def_mp_str);
+       _obu_mp_audio_element_config_free(config);
+@@ -546,7 +546,7 @@ static obu_loudness_info_t *_obu_mp_loudness_info_new(io_context_t *ior) {
+     info("%s: loudness > number of anchor loudness(%u)", def_mp_str, val);
+ 
+     if (val) {
+-      loudness->anchored_loudnesses = array_new(val);
++      loudness->anchored_loudnesses = def_array_new_for(r, val);
+       if (!loudness->anchored_loudnesses) {
+         def_err_msg_enomem("anchor loudnesses", def_mp_str);
+         _obu_mp_loudness_info_free(loudness);
+@@ -628,7 +628,7 @@ obu_sub_mix_t *_obu_mp_sub_mix_new(io_context_t *ior, uint32_t count_label) {
+   val = ior_leb128_u32(r);  // num_audio_elements
+   info("Number of audio elements(%u): ", val);
+   if (val) {
+-    sub->audio_element_configs = array_new(val);
++    sub->audio_element_configs = def_array_new_for(r, val);
+     if (!sub->audio_element_configs) {
+       def_err_msg_enomem("audio element configs", def_mp_str);
+       _obu_mp_sub_mix_free(sub);
+@@ -654,8 +654,8 @@ obu_sub_mix_t *_obu_mp_sub_mix_new(io_context_t *ior, uint32_t count_label) {
+   val = ior_leb128_u32(r);  // num_layouts
+   info("Number of layouts(%u)", val);
+   if (val) {
+-    sub->loudness_layouts = array_new(val);
+-    sub->loudness = array_new(val);
++    sub->loudness_layouts = def_array_new_for(r, val);
++    sub->loudness = def_array_new_for(r, val);
+ 
+     if (!sub->loudness_layouts || !sub->loudness) {
+       if (!sub->loudness_layouts)
+diff --git a/libiamf/src/iamf_dec/obu/parameter_base.c b/libiamf/src/iamf_dec/obu/parameter_base.c
+index 90ca305..bfe3466 100755
+--- a/libiamf/src/iamf_dec/obu/parameter_base.c
++++ b/libiamf/src/iamf_dec/obu/parameter_base.c
+@@ -172,7 +172,7 @@ int _obu_pb_init(parameter_base_t *param_base, iamf_parameter_type_t type,
+       val = ior_leb128_u32(r);  // num_subblocks
+       info("Number of subblocks(%u):", val);
+       if (val > 0) {
+-        param_base->subblock_durations = array_new(val);
++        param_base->subblock_durations = def_array_new_for(r, val);
+         if (!param_base->subblock_durations) {
+           def_err_msg_enomem("subblock durations", def_pb_str);
+           return IAMF_ERR_ALLOC_FAIL;
+diff --git a/libiamf/src/iamf_dec/obu/parameter_block_obu.c b/libiamf/src/iamf_dec/obu/parameter_block_obu.c
+index c6dca30..3a1ee4d 100755
+--- a/libiamf/src/iamf_dec/obu/parameter_block_obu.c
++++ b/libiamf/src/iamf_dec/obu/parameter_block_obu.c
+@@ -99,7 +99,9 @@ iamf_parameter_block_obu_t *iamf_parameter_block_obu_new(
+       base->parameter_id, base->parameter_rate, base->param_definition_mode,
+       obu->duration, obu->constant_subblock_duration, num_subblocks);
+ 
+-  obu->subblocks = array_new(num_subblocks);
++  // An empty one can be there, for a recon gain without layers.
++  obu->subblocks = num_subblocks > 1 ? def_array_new_for(r, num_subblocks)
++                                     : array_new(num_subblocks);
+   if (!obu->subblocks) {
+     def_err_msg_enomem("subblocks", def_pbo_str);
+     iamf_parameter_block_obu_free(obu);

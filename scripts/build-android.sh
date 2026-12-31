@@ -46,7 +46,11 @@ fi
 
 echo "Java libraries in the app:"
 libraries=$(cd "$project" && ./gradlew --quiet :app:dependencies --configuration universalReleaseRuntimeClasspath |
-  grep -oE '[a-z][A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9]' | sed 's/.$//' | sort -u)
+  awk '/--- [a-z][^ ]*:/ { # group:name:asked for -> what it got (*)
+    sub(/.*--- /, ""); sub(/ \([*cn]\)$/, "")
+    n = split($0, versions, " -> "); split(versions[1], id, ":")
+    print id[1] ":" id[2] ":" (n > 1 ? versions[2] : id[3])
+  }' | sort -u)
 echo "$libraries"
 [ -n "$libraries" ]
 if grep -vFf <(grep -v '^#' crates/android/java-libraries.txt) <<< "$libraries"; then

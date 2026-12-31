@@ -155,7 +155,7 @@ int _obu_ae_common_init(iamf_audio_element_obu_t *obu, uint32_t id,
       iamf_audio_element_type_string(obu->audio_element_type),
       obu->audio_element_type, obu->codec_config_id, val);
 
-  obu->audio_substream_ids = array_new(val);
+  obu->audio_substream_ids = def_array_new_for(r, val);
   if (!obu->audio_substream_ids) {
     def_err_msg_enomem("substream ids", def_cco_str);
     return IAMF_ERR_ALLOC_FAIL;
@@ -171,7 +171,7 @@ int _obu_ae_common_init(iamf_audio_element_obu_t *obu, uint32_t id,
   val = ior_leb128_u32(r);  // num_parameters
   info("Element parameters count %u", val);
   if (val) {
-    obu->parameters = array_new(val);
+    obu->parameters = def_array_new_for(r, val);
     if (!obu->parameters) {
       def_err_msg_enomem("parameters", def_cco_str);
       return IAMF_ERR_ALLOC_FAIL;
@@ -272,7 +272,7 @@ static int _obu_ae_channel_based_init(channel_based_audio_element_obu_t *cae,
   val = ior_8(r) >> 5 & 0x07;  // num_layers
   if (!val) return IAMF_ERR_BAD_ARG;
 
-  cae->channel_audio_layer_configs = array_new(val);
+  cae->channel_audio_layer_configs = def_array_new_for(r, val);
   if (!cae->channel_audio_layer_configs) {
     def_err_msg_enomem("channel layer configs", def_cco_str);
     return IAMF_ERR_ALLOC_FAIL;
@@ -446,6 +446,7 @@ static int _obu_ae_channel_based_check(channel_based_audio_element_obu_t *cae) {
   cae->max_valid_layers = 0;
   if (cae->channel_audio_layer_configs) {
     uint32_t channels = 0;
+    uint32_t streams = 0;
     int n = array_size(cae->channel_audio_layer_configs);
     if (!n) {
       warn("Element (%u) doesn't have valid layer.",
@@ -461,6 +462,14 @@ static int _obu_ae_channel_based_check(channel_based_audio_element_obu_t *cae) {
         warn("Element (%u) Layer %d: layer config is NULL, skip.",
              cae->base.audio_element_id, i);
         continue;
+      }
+
+      // The layers share the element's streams.
+      streams += layer_config->substream_count;
+      if (streams > array_size(cae->base.audio_substream_ids)) {
+        warn("Element (%u) Layer %d: more streams than the element has",
+             cae->base.audio_element_id, i);
+        return def_error;
       }
 
       if (cae->max_valid_layers == i) {

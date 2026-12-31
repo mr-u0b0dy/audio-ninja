@@ -36,6 +36,8 @@ and the first with an app for Android.
 - **An Android app** with the same screens as on the computer, for Android 10 and newer
 - **Connect it by QR code**, or pick your computer from the list of those it finds on your Wi-Fi
 - **Control the music from the phone's lock screen**, and with its volume keys
+- **A security fix for IAMF files**: a damaged or malicious one could make 0.2.0-rc.1 write past the end of its memory.
+  Please update, above all if you play files from people you don't know
 
 **Before you start:**
 
@@ -110,6 +112,18 @@ turn this off in **Settings**.
 
 Everything that changed is in the
 [changelog](https://github.com/mr-u0b0dy/audio-ninja/blob/v0.2.0-rc.2/CHANGELOG.md).
+
+### Security
+
+- **IAMF files can't write past the end of a buffer any more.** libiamf, the decoder inside Audio Ninja, believed the
+  sizes and counts in a file. Now it refuses a file in which they don't fit. 0.2.0-rc.1 has this problem. Checked with
+  tens of thousands of damaged files.
+- The Android app has a version of Jackson, which reads the messages between its parts, without known security problems.
+  Its build tools are up to date too, and the Gradle that builds it is checked by its SHA-256.
+
+### Fixed
+
+- IAMF files with FLAC frames of more than 8 KB play. They could crash the daemon before.
 
 ### Added
 

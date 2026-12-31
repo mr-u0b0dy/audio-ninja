@@ -90,6 +90,12 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffers[],
                              uint32_t frame_size);
 
 /**
+ * @brief     Get the number of channels that decoding writes.
+ * @return    return the number of channels.
+ */
+uint32_t iamf_core_decoder_get_channels(iamf_core_decoder_t *ths);
+
+/**
  * @brief     Get the delay of iamf decoding.
  * @return    return the decoder delay.
  */

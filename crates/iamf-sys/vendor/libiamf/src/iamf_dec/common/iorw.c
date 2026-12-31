@@ -34,7 +34,7 @@ uint32_t ioc_tell(io_context_t* ctx) { return ctx->idx; }
 uint32_t ioc_remain(io_context_t* ctx) { return ctx->size - ctx->idx; }
 
 static inline int ioc_precheck(io_context_t* ctx, uint32_t n) {
-  return ctx->idx + n <= ctx->size;
+  return n <= ctx->size - ctx->idx;
 }
 
 uint32_t iow_8(io_context_t* ctx, uint32_t value) {
@@ -108,11 +108,11 @@ uint32_t ior_skip(io_context_t* ctx, uint32_t n) {
 }
 
 uint32_t ior_string(io_context_t* ctx, char* str, uint32_t n) {
-  size_t slen = strlen((char*)&ctx->buffer[ctx->idx]);
-  uint32_t len = n;
-  if (!ioc_precheck(ctx, len)) len = ctx->size - ctx->idx - 1;
-  if (slen < len) len = slen;
-  if (len == n) --len;
+  // The string may be cut short, and longer than there is room for in str.
+  uint32_t slen = 0;
+  uint32_t len;
+  while (slen < ioc_remain(ctx) && ctx->buffer[ctx->idx + slen]) ++slen;
+  len = slen < n ? slen : n - 1;
   memcpy(str, &ctx->buffer[ctx->idx], len);
   str[len] = '\0';
   if (!ioc_precheck(ctx, slen + 1))

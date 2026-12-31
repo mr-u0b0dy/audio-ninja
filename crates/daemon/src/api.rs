@@ -384,7 +384,7 @@ pub async fn calibration_start(
         .speakers
         .clone()
         .unwrap_or_else(|| snap.layout_speakers.clone());
-    let mut speakers: Vec<(String, bool)> = Vec::with_capacity(ids.len());
+    let mut speakers: Vec<(String, bool)> = Vec::with_capacity(snap.layout_speakers.len());
     for id in ids {
         if !snap.layout_speakers.contains(&id) {
             return Err(error_response(

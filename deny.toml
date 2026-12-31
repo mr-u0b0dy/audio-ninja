@@ -22,6 +22,11 @@ targets = [
     "x86_64-linux-android",
 ]
 
+[advisories]
+# Every known security problem stops the check. That a crate has no maintainer any more only
+# counts for the ones we chose ourselves.
+unmaintained = "workspace"
+
 [licenses]
 version = 2
 confidence-threshold = 0.9

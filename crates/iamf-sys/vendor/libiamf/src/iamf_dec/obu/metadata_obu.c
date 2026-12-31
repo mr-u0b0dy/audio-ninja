@@ -110,7 +110,7 @@ static metadata_iamf_tags *_metadata_iamf_tags_new(io_context_t *ior) {
   n = ior_8(r);
   info("IAMF Tags count: %d", n);
   if (n > 0) {
-    metadata->tags = array_new(n);
+    metadata->tags = def_array_new_for(r, n);
     if (!metadata->tags) {
       def_err_msg_enomem("IAMF Tags array", def_metadata_str);
       _metadata_iamf_tags_delete(metadata);

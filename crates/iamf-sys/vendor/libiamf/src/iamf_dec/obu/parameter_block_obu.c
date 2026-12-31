@@ -99,7 +99,9 @@ iamf_parameter_block_obu_t *iamf_parameter_block_obu_new(
       base->parameter_id, base->parameter_rate, base->param_definition_mode,
       obu->duration, obu->constant_subblock_duration, num_subblocks);
 
-  obu->subblocks = array_new(num_subblocks);
+  // An empty one can be there, for a recon gain without layers.
+  obu->subblocks = num_subblocks > 1 ? def_array_new_for(r, num_subblocks)
+                                     : array_new(num_subblocks);
   if (!obu->subblocks) {
     def_err_msg_enomem("subblocks", def_pbo_str);
     iamf_parameter_block_obu_free(obu);
