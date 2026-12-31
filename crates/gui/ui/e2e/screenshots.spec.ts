@@ -2,6 +2,7 @@
  * Every screen as CI's Linux draws it, against the pictures in `screenshots/`. After a change that
  * is meant to show, take new ones as CONTRIBUTING.md says ("Screenshots of the app").
  */
+import { seriousProblems } from './axe';
 import { expect, plugInMicrophone, test } from './daemon';
 import { WIDTHS, screensAt } from './views';
 
@@ -42,5 +43,41 @@ test.describe('with a newer version out', () => {
       await expect(page.getByText('Audio Ninja 99.0.0 is out.')).toBeVisible();
       await expect.soft(page).toHaveScreenshot(`update-notice-${width}.png`);
     }
+  });
+});
+
+test.describe('in the Android app', () => {
+  test.use({ speakers: true });
+
+  test('the phone as a speaker looks as before', async ({ page, daemon }) => {
+    await daemon.setUp();
+    await page.addInitScript((address) => {
+      let now: object = { state: 'off' };
+      Object.assign(window, {
+        AudioNinjaAndroid: {
+          paint: () => undefined,
+          keep: () => true,
+          recall: (name: string) =>
+            name === 'audio-ninja.daemon' ? JSON.stringify({ address, token: null }) : '',
+          network: () => 'ok',
+          found: () => '[]',
+          playHere: (wish: string) => {
+            now = { ...JSON.parse(wish), state: 'playing', output: 'bluetooth', latency_ms: 200 };
+          },
+          stopHere: () => undefined,
+          speaker: () => JSON.stringify(now),
+        },
+      });
+    }, daemon.address);
+    await page.setViewportSize(WIDTHS.phone);
+    await page.goto('/#/room');
+    const here = page.getByRole('region', { name: 'This phone' });
+    await here.getByRole('radio', { name: 'One speaker of the room' }).check();
+    await expect.soft(here).toHaveScreenshot('this-phone.png');
+    expect(await seriousProblems(page)).toEqual([]);
+    await here.getByRole('button', { name: 'Play on this phone' }).click();
+    await expect(here.getByRole('status')).toHaveText('In time with the room.');
+    await expect.soft(here).toHaveScreenshot('this-phone-playing.png');
+    expect(await seriousProblems(page)).toEqual([]);
   });
 });
