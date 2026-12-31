@@ -1,0 +1,43 @@
+# Audio Ninja speaker: settings
+#
+# Change what is between the quotes, save this file, and put the card into the Raspberry Pi.
+# It reads the file each time it starts, so you can change it again later.
+# audio-ninja-status.txt says how the last start went.
+# Guide: https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/
+
+# Your Wi-Fi. Without it, use a network cable, or the setup Wi-Fi that opens after a minute.
+# The password is taken out of this file when it is saved. To change it, write the new one.
+wifi_name = ""
+wifi_password = ""
+
+# Where you are, in two letters, such as IN, DE or US. Wi-Fi needs it.
+country = ""
+
+# What the app calls this speaker.
+name = ""
+
+# The sound board on top of the Pi, if it has one. A USB sound card needs no setting.
+#   allo-boss, allo-boss2, allo-digione, allo-katana, allo-piano, allo-piano-plus, hifiberry-amp,
+#   hifiberry-amp2, hifiberry-amp3, hifiberry-amp4, hifiberry-amp4-pro, hifiberry-amp100,
+#   hifiberry-dac, hifiberry-dac-plus, hifiberry-dac-plus-pro, hifiberry-dac-plus-adc,
+#   hifiberry-dac-plus-adc-pro, hifiberry-dac2-hd, hifiberry-dac2-pro, hifiberry-dac8x,
+#   hifiberry-digi, hifiberry-digi-pro, iqaudio-codec-zero, iqaudio-dac-plus, iqaudio-dac-pro,
+#   iqaudio-digiamp-plus, justboom-dac, justboom-digi, raspberry-pi-codec-zero,
+#   raspberry-pi-dac-plus, raspberry-pi-dac-pro, raspberry-pi-digiamp-plus, i2s, max98357a
+dac = ""
+
+# A short name with letters, digits and -, also its name on your network. Without one, it makes
+# up its own, such as speaker-3f9a. Your wiring uses it, so keep it.
+id = ""
+
+# The address of the computer with the daemon, such as "192.168.1.20". Only if the speaker
+# doesn't find it by itself.
+daemon = ""
+
+# To log in with SSH as "pi", your public key, such as "ssh-ed25519 AAAA... me@laptop". Without
+# one, SSH is off. There is no password.
+ssh_key = ""
+
+# true: the card is only read, so that pulling the plug can't damage it. It starts once the
+# speaker has been on your network. Updates don't install themselves then.
+read_only = false
