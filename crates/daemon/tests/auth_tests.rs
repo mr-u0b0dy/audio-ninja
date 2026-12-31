@@ -20,13 +20,17 @@ use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TOKEN_FILE_NAME},
     origin_guard::{AllowedOrigins, GUI_ORIGINS},
-    ui, AppState, OutputKind,
+    pairing, ui, AppState, OutputKind,
 };
 
 const LAN_PEER: &str = "192.168.1.20:51000";
 const LOCAL_PEER: &str = "127.0.0.1:51000";
 
 fn app(auth: Arc<ApiAuth>) -> Router {
+    app_on("192.168.1.10:8080", auth)
+}
+
+fn app_on(listens_on: &str, auth: Arc<ApiAuth>) -> Router {
     let routes = Router::new()
         .route("/api/v1/status", get(api::status))
         .route("/api/v1/transport/play", post(api::transport_play))
@@ -34,7 +38,8 @@ fn app(auth: Arc<ApiAuth>) -> Router {
         .route(auth::EVENTS_PATH, get(|| async { "events" }))
         // Stand-in for A5's audio stream, which checks its own stream token.
         .route("/stream/{file}", get(|| async { "audio" }))
-        .merge(auth::routes(auth.clone()));
+        .merge(auth::routes(auth.clone()))
+        .merge(pairing::routes(auth.clone(), listens_on.parse().unwrap()));
     let origins = AllowedOrigins::new(Vec::<String>::new()).unwrap();
     ui::serve(auth::secure(routes, auth, &origins)).with_state(AppState::new(OutputKind::Null))
 }
@@ -363,5 +368,43 @@ async fn audio_streams_are_left_to_their_own_stream_token() {
     assert_eq!(
         status_of(app, "/api/v1/stream/x", None).await,
         StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn pairing_tells_only_who_may_know() {
+    const PAIRING: &str = "/api/v1/auth/pairing";
+    let app = app(remote_access("s3cret"));
+    let response = Call::get(PAIRING).send(app.clone()).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(!json(response).await.to_string().contains("s3cret"));
+
+    let here = Call::get(PAIRING).from(Some(LOCAL_PEER));
+    for call in [Call::get(PAIRING).token("s3cret"), here] {
+        let response = call.send(app.clone()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            json(response).await,
+            serde_json::json!({
+                "open": true,
+                "addresses": ["http://192.168.1.10:8080"],
+                "token": "s3cret",
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn there_is_nothing_to_pair_with_on_a_daemon_that_keeps_to_itself() {
+    // It may have a token from an earlier start.
+    let app = app_on("127.0.0.1:8080", remote_access("s3cret"));
+    let response = Call::get("/api/v1/auth/pairing")
+        .from(Some(LOCAL_PEER))
+        .send(app)
+        .await;
+    assert_eq!(
+        json(response).await,
+        serde_json::json!({ "open": false, "addresses": [], "token": null })
     );
 }

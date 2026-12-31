@@ -38,6 +38,9 @@ futures-util = "0.3"
 # D2: HTTP(S) and Icecast streams (load-url, URLs in the play queue).
 reqwest = { workspace = true, features = ["stream"] }
 bytes = "1"
+# K2: the announcement and the addresses for the Android app. The core library has both too.
+mdns-sd.workspace = true
+if-addrs = "0.16"
 # The daemon's own processor time and memory, on every system; MIT.
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # E1: the MQTT client for Home Assistant. Without TLS, which it leaves out.

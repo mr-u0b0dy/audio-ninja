@@ -20,6 +20,7 @@ pub mod netstream;
 pub mod now_playing;
 pub mod origin_guard;
 pub mod outputs;
+pub mod pairing;
 pub mod persist;
 pub mod processing;
 pub mod queue;

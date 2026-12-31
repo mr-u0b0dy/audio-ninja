@@ -2847,6 +2847,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlaybackStatus'
 
+  /auth/pairing:
+    get:
+      summary: What another device needs to connect, for the QR code
+      description: |
+        Needs the token like everything else, and so tells a device on the
+        network only what it knows already. `open` is false while the daemon
+        listens only to its own computer: start it with `--bind 0.0.0.0` to
+        let other devices in.
+      tags: [Auth]
+      responses:
+        '200':
+          description: The addresses and the token; never cached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [open, addresses, token]
+                properties:
+                  open:
+                    type: boolean
+                    description: Whether other devices can reach the API
+                  addresses:
+                    type: array
+                    description: >
+                      Where they reach it, at most three, the likeliest first.
+                      Leaves out containers, virtual machines and VPNs.
+                    items: { type: string, example: 'http://192.168.1.20:8080' }
+                  token:
+                    type: string
+                    nullable: true
+                    description: The API token
+                    example: 3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /auth/token/rotate:
     post:
       summary: Make a new API token; the old one stops working at once

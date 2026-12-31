@@ -39,7 +39,7 @@ audio-ninja-daemon --bind 0.0.0.0 --verbose
 | `--aes67-ptp-domain <N>` | PTP domain. Default: `0` |
 | `--aes67-ttl <N>` | Multicast TTL of the AES67 stream. Default: `32` |
 | `--no-sap` | Don't announce the AES67 stream with SAP |
-| `--no-mdns` | Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers) and no search for Sendspin players or a Snapcast server to play from |
+| `--no-mdns` | Don't use mDNS: no announcements (this daemon for the Android app, Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers) and no search for Sendspin players or a Snapcast server to play from |
 | `--config <FILE>` | File the setup (layout, routing, default sink, processing) is kept in [default: \<config dir>/audio-ninja/daemon.toml] |
 | `--no-config` | Neither read nor save the setup |
 | `--http-stream <NAME>` | Serve an HTTP audio stream named NAME (the stereo-zone sink `http:NAME`, at /stream/http:NAME.wav\|.l16\|.flac). Repeatable; streams made through the API are saved in the setup instead |
