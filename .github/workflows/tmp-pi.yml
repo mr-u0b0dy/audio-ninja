@@ -10,26 +10,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - run: |
-          set -x
+          set -x +e
           curl -fsSLo i.img.xz https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2026-12-24/2026-12-24-raspios-trixie-arm64-lite.img.xz
-          sha256sum i.img.xz; xz -d i.img.xz; ls -l; sudo fdisk -l i.img; df -h .
+          xz -d i.img.xz
           L=$(sudo losetup -fP --show i.img); mkdir r; sudo mount ${L}p2 r; sudo mount ${L}p1 r/boot/firmware
-          df -h r r/boot/firmware
-          ls -la r/boot/firmware; cat r/boot/firmware/{config.txt,cmdline.txt,user-data,network-config,meta-data,issue.txt}
-          cat r/etc/os-release r/etc/fstab r/etc/passwd r/etc/rpi-issue; sudo cat r/etc/shadow | cut -c1-30
-          sudo ls -R r/etc/systemd/system r/etc/sudoers.d r/etc/NetworkManager r/etc/apt; cat r/etc/apt/sources.list.d/*
-          sudo chroot r dpkg-query -W -f '${Package} ${Version} ${Installed-Size}\n'
-          for p in firmware-brcm80211 raspi-firmware firmware-atheros firmware-realtek firmware-mediatek; do echo "=== $p"; cat r/usr/share/doc/$p/copyright | head -150; done
-          ls r/lib/modules; find r/lib/modules -name 'mac80211_hwsim*' -o -name 'snd-dummy*' -o -name 'snd-aloop*' -o -name 'overlay.ko*'
-          cat r/usr/lib/udev/rules.d/*rfkill* r/usr/share/initramfs-tools/hooks/overlayroot
-          sudo cp /etc/resolv.conf r/etc/resolv.conf.x; ls -la r/etc/resolv.conf; for d in dev proc sys; do sudo mount --bind /$d r/$d; done
+          for d in dev proc sys; do sudo mount --bind /$d r/$d; done
           sudo rm -f r/etc/resolv.conf; sudo cp /etc/resolv.conf r/etc/resolv.conf
-          sudo chroot r apt-get update
+          for u in rpi-resize sshswitch userconfig regenerate_ssh_host_keys sshd-keygen; do echo "=== $u"; sudo chroot r systemctl cat $u.service; done
+          sudo chroot r dpkg-query -W -f '${Package} ${Installed-Size}\n' | tail -330 | tr '\n' ';'
+          cat r/usr/lib/raspberrypi-sys-mods/firstboot r/usr/lib/raspberrypi-sys-mods/* | head -150
+          sudo grep -rl rfkill r/usr/lib r/etc 2>/dev/null | head; cat r/etc/NetworkManager/NetworkManager.conf; sudo ls -la r/var/lib/NetworkManager r/var/lib/systemd/rfkill; sudo cat r/var/lib/NetworkManager/NetworkManager.state
+          cat r/etc/modprobe.d/* r/etc/default/keyboard; ls r/etc/xdg r/etc/skel -la; sudo chroot r id pi
+          for p in raspi-firmware firmware-brcm80211 linux-image-6.18.65+rpt-rpi-v8; do echo "=== $p"; ls r/usr/share/doc/$p; done
+          grep -n -i -A28 "^License: .*\(cypress\|broadcom\|synaptics\|infineon\)" r/usr/share/doc/firmware-brcm80211/copyright | head -150
+          sudo chroot r apt-get update -q
           sudo chroot r apt-get -s full-upgrade | tail -5
-          sudo chroot r apt-cache policy overlayroot qrencode python3-qrcode unattended-upgrades pipewire wireplumber
-          sudo chroot r apt-get -s install --no-install-recommends pipewire pipewire-alsa wireplumber overlayroot unattended-upgrades | grep ^Inst
+          sudo chroot r apt-get -s purge cloud-init cloud-guest-utils userconf-pi rpi-connect-lite build-essential gcc g++ gdb dpkg-dev firmware-atheros firmware-libertas firmware-mediatek --auto-remove | grep '^Purg' | cut -d' ' -f2 | tr '\n' ' '
+          sudo chroot r apt-get -s install --no-install-recommends pipewire pipewire-alsa wireplumber rtkit overlayroot unattended-upgrades qrencode libspa-0.2-bluetooth | grep ^Inst
           sudo sed -i 's/^Types: deb$/Types: deb deb-src/' r/etc/apt/sources.list.d/*.sources
-          sudo chroot r apt-get update
-          sudo chroot r sh -c 'dpkg-query -W -f "\${source:Package}=\${source:Version}\n" | sort -u > /srcs; wc -l /srcs; mkdir -p /s; cd /s; xargs -a /srcs apt-get --print-uris --download-only source 2>&1' > uris.txt
-          awk '/^.http/{n++; s+=$3} END{print n, s/1e6 " MB"}' uris.txt; grep -v "^'http" uris.txt | tail -20; sort -k3 -n -r uris.txt | head -20 | cut -c1-200
+          sudo chroot r apt-get update -q
+          sudo chroot r dpkg-query -W -f '${source:Package}=${source:Version}\n' | sort -u > srcs; wc -l srcs; sudo cp srcs r/srcs
+          sudo chroot r sh -c 'cd /tmp; for s in $(cat /srcs); do apt-get --print-uris --download-only -qq source $s 2>&1 || echo "FAIL $s"; done' > uris.txt
+          awk '/^.http/{n++; s+=$3} END{print n, s/1e6 " MB"}' uris.txt; grep FAIL uris.txt | head -30; sort -k3 -n -r uris.txt | head -20 | cut -c1-200
+          df -h r
       - run: apt-cache policy qemu-system-arm
