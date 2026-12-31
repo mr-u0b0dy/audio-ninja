@@ -5,3 +5,4 @@ node_modules
 package-lock.json
 src/assets/fonts/OFL.txt
 src/api/schema.d.ts
+e2e-android-results

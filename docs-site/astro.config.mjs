@@ -173,7 +173,7 @@ export default defineConfig({
             { label: 'Cancel hum', slug: 'sound/anti-noise', badge: planned },
           ],
         },
-        { label: 'Android app', slug: 'android', badge: planned },
+        { label: 'Android app', slug: 'android' },
         {
           label: 'Home Assistant',
           collapsed: true,

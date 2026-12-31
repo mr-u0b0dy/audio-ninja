@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "ground" in crates/gui/ui/src/styles/tokens.css, for the moment before the app shows. -->
+    <color name="ground">#edf0ea</color>
+    <color name="ic_launcher_background">#101418</color>
+</resources>

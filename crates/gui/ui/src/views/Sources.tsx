@@ -3,6 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useDaemonState, useDaemonStore } from '../api';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { View } from '../components/View';
+import { phoneApp } from '../phone';
 import { useRoute } from '../shell/router';
 import { useLayout } from '../shell/useLayout';
 import { Capture } from './sources/Capture';
@@ -57,7 +58,12 @@ export function Sources() {
         multiple
         hidden
         aria-label="Files to send"
-        accept={['audio/*', ...(files.extensions ?? []).map((e) => `.${e}`)].join(',')}
+        // Android's file picker would hide what it has no type for, .iamf among it.
+        accept={
+          phoneApp()
+            ? undefined
+            : ['audio/*', ...(files.extensions ?? []).map((e) => `.${e}`)].join(',')
+        }
         onChange={(event) => {
           uploader.add(event.target.files ?? [], { play: true });
           // So that picking the same file again counts as a change.

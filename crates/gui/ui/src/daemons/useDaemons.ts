@@ -18,7 +18,9 @@ export function useDaemons(): Daemons {
   const store = useDaemonStore();
   // `store.daemon` isn't state: this renders again whenever the connection moves on.
   useDaemonState((s) => s.connection);
-  const [known, setKnown] = useState(() => loadKnown(browserStorage(), store.daemon));
+  const [known, setKnown] = useState(() =>
+    loadKnown(browserStorage(), store.chosen ? store.daemon : null),
+  );
 
   const keep = useCallback((next: DaemonConnection[]) => {
     saveKnown(browserStorage(), next);

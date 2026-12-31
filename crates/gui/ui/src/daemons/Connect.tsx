@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 
 import { inBrowser, parseAddress, useDaemonState, useDaemonStore } from '../api';
+import { phoneApp } from '../phone';
 import { href, navigate } from '../shell/router';
 import { DaemonList } from './DaemonList';
 import { hostOf, isThisComputer } from './known';
@@ -80,7 +81,9 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
       {firstRun ? null : <p className="app-name">Audio Ninja</p>}
       <h1>Connect to your speakers</h1>
       <p className="connect__intro">
-        This device and the computer running Audio Ninja need to be on the same network.
+        {phoneApp()
+          ? 'Your phone and the computer running Audio Ninja need to be on the same Wi-Fi.'
+          : 'This device and the computer running Audio Ninja need to be on the same network.'}
       </p>
       {firstRun && !refused && !inBrowser() && isThisComputer(store.daemon.address) ? (
         <p>
@@ -130,8 +133,8 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
             }}
           />
           <p id={`${id}-code-hint`} className="field__hint">
-            To see it, run <code>audio-ninja token show</code> on that computer. For a daemon on
-            this computer, leave it empty.
+            To see it, run <code>audio-ninja token show</code> on that computer.
+            {phoneApp() ? null : ' For a daemon on this computer, leave it empty.'}
           </p>
         </div>
         <div className="connect__buttons">

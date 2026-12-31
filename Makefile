@@ -209,6 +209,10 @@ icons:
 		npx -y @tauri-apps/cli@2 icon "$(SOURCE)" -o "$$tmp" && \
 		cp "$$tmp"/32x32.png "$$tmp"/128x128.png "$$tmp"/128x128@2x.png \
 		   "$$tmp"/icon.png "$$tmp"/icon.icns "$$tmp"/icon.ico crates/gui/icons/ && \
+		for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do \
+			cp "$$tmp"/android/mipmap-$$d/ic_launcher_foreground.png \
+			   crates/android/gen/android/app/src/main/res/mipmap-$$d/ || exit 1; \
+		done && \
 		rm -rf "$$tmp"
 
 # Quick commands

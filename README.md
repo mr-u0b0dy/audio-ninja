@@ -136,6 +136,7 @@ flowchart LR
 | [`crates/core`](crates/core) | The audio library: decoding, placing, processing, outputs and clocks |
 | [`crates/daemon`](crates/daemon) | The daemon and its HTTP API |
 | [`crates/gui`](crates/gui) | The app |
+| [`crates/android`](crates/android) | The app for Android |
 | [`crates/cli`](crates/cli) | `audio-ninja`, the command line |
 | [`crates/speaker`](crates/speaker) | `audio-ninja-speaker`, which makes another computer a speaker |
 | [`crates/iamf`](crates/iamf), [`crates/iamf-sys`](crates/iamf-sys) | IAMF decoding |
@@ -143,7 +144,7 @@ flowchart LR
 
 ## What comes next
 
-More ways to install, an Android app, and tests on real speakers. The
+More ways to install, more in the Android app, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 

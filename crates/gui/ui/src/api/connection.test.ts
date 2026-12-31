@@ -39,10 +39,10 @@ describe('parseAddress', () => {
 });
 
 describe('the daemon to start with', () => {
-  const served = homeDaemon(true, 'http://192.168.1.20:8080');
+  const served = { address: 'http://192.168.1.20:8080', token: null };
 
   it('is the one that served the page, and else the one on this computer', () => {
-    expect(served).toEqual({ address: 'http://192.168.1.20:8080', token: null });
+    expect(homeDaemon(true, 'http://192.168.1.20:8080')).toEqual(served);
     expect(homeDaemon(false, 'tauri://localhost')).toEqual(LOCAL_DAEMON);
     expect(homeDaemon()).toEqual(LOCAL_DAEMON);
   });
@@ -55,8 +55,8 @@ describe('the daemon to start with', () => {
   });
 
   it('keeps port 80', () => {
-    saveConnection(localStorage, homeDaemon(true, 'http://studio'));
-    expect(loadConnection(localStorage).address).toBe('http://studio');
+    saveConnection(localStorage, { address: 'http://studio', token: null });
+    expect(loadConnection(localStorage)?.address).toBe('http://studio');
     localStorage.removeItem(CONNECTION_STORAGE_KEY);
   });
 });

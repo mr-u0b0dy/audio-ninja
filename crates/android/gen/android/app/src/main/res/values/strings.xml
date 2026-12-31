@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Audio Ninja</string>
+    <string name="old_webview">Audio Ninja needs a newer Android System WebView. Update it in your app store, then open Audio Ninja again.</string>
+    <string name="not_saved">The file couldn’t be saved.</string>
+</resources>

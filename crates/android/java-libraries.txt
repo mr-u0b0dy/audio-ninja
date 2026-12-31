@@ -1,0 +1,13 @@
+# Whose Java and Kotlin libraries are in the app: AndroidX, Material, Kotlin, Jackson and what
+# they need. All are under the Apache License 2.0. scripts/build-android.sh stops when one from
+# somebody else gets in: check its licence, then add it here. If it has another one, its text has
+# to go into scripts/third-party-licenses.sh too.
+androidx.
+com.fasterxml.jackson
+com.google.android.material:
+com.google.errorprone:
+com.google.guava:listenablefuture:
+org.jetbrains.kotlin:
+org.jetbrains.kotlinx:
+org.jetbrains:annotations:
+org.jspecify:

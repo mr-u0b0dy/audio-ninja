@@ -194,11 +194,12 @@ export class MockDaemon {
   }
 
   /** A store that uses this daemon. Not started: `DaemonProvider` or `start()` does that. */
-  store(connection: Partial<DaemonConnection> = {}): DaemonStore {
-    return new DaemonStore(
-      { address: ADDRESS, token: null, ...connection },
-      { fetch: this.fetch, webSocket: this.webSocket, random: () => 1 },
-    );
+  store(connection: Partial<DaemonConnection> | null = {}): DaemonStore {
+    return new DaemonStore(connection && { address: ADDRESS, token: null, ...connection }, {
+      fetch: this.fetch,
+      webSocket: this.webSocket,
+      random: () => 1,
+    });
   }
 
   /** Change part of a topic's state and tell every client that takes it. */

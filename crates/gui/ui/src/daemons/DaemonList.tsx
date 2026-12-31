@@ -16,7 +16,7 @@ export function DaemonList({ daemons, onUse }: { daemons: Daemons; onUse?: () =>
         const name = daemonName(address);
         const inUse = address === current.address;
         // Always in the list, so there is nothing to forget.
-        const stays = isThisComputer(address) || address === homeDaemon().address;
+        const stays = isThisComputer(address) || address === homeDaemon()?.address;
         return (
           <li key={address} className="daemon-list__row">
             {inUse ? <StatusDot tone={status.tone} /> : null}

@@ -55,7 +55,7 @@ export function AccessSection({ daemons }: { daemons: Daemons }) {
           ) : (
             <span className="settings__path">{address}</span>
           )}{' '}
-          in a browser. In the desktop app, open Settings, then Add a daemon.
+          in a browser. In the desktop or Android app, open Settings, then Add a daemon.
         </p>
       ) : (
         <>
