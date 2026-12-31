@@ -155,8 +155,10 @@ header a[rel='me'] {
   }
 }
 
-/* The API reference has some 160 tables: those that can't be seen yet are laid out later. */
+/* The API reference has some 160 tables: those that can't be seen yet are laid out later. Until
+   then their rows don't fit the height below, and nobody should take them for something to scroll. */
 .sl-markdown-content table {
+  overflow-y: hidden;
   content-visibility: auto;
   contain-intrinsic-height: auto 15rem;
 }
