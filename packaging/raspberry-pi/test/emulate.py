@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -92,18 +93,15 @@ def main() -> int:
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
         )  # fmt: skip
         verdict = None
-        os.set_blocking(qemu.stdout.fileno(), False)
-        rest = ""
-        while qemu.poll() is None and time.monotonic() < end:
-            time.sleep(0.2)
-            rest += qemu.stdout.read() or ""
-            *lines, rest = rest.split("\n")
-            for line in lines:
-                print(f"{time.monotonic() - began:6.0f}s {line.rstrip()}", flush=True)
-                if "AUDIO-NINJA-TEST:" in line:
-                    verdict = line.split("AUDIO-NINJA-TEST:")[1].strip()
-            if verdict:
+        # Stops it if it hangs without a word.
+        alarm = threading.Timer(max(end - began, 1), qemu.kill)
+        alarm.start()
+        for line in qemu.stdout:
+            print(f"{time.monotonic() - began:6.0f}s {line.rstrip()}", flush=True)
+            if "AUDIO-NINJA-TEST:" in line:
+                verdict = line.split("AUDIO-NINJA-TEST:")[1].strip()
                 break
+        alarm.cancel()
         qemu.kill()
         qemu.wait()
         print(f"===== {time.monotonic() - began:.0f} s", flush=True)
