@@ -36,5 +36,7 @@ fi
 "$adb" shell settings put global window_animation_scale 0
 "$adb" shell settings put global transition_animation_scale 0
 "$adb" shell settings put global animator_duration_scale 0
+# A slow start makes parts of Android "not respond", which has nothing to do with the app.
+"$adb" shell settings put global hide_error_dialogs 1
 "$adb" shell input keyevent 82
 "$adb" shell dumpsys webviewupdate | grep -i 'current webview' || true

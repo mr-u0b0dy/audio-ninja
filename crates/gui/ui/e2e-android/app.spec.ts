@@ -15,6 +15,9 @@ const test = withDaemon.extend<{ phone: Phone }>({
 });
 test.use({ remote: true });
 
+/** The button on top of Now playing. */
+const CONNECTED = /, connected ?\. Choose a daemon/;
+
 test('connects to a daemon on the network, plays and pauses', async ({ phone, daemon }) => {
   test.skip((await phone.api()) < 30, "this emulator's WebView is too old");
   const address = daemon.networkAddress;
@@ -33,6 +36,19 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await phone.picture('connect');
   });
 
+  await test.step('the keyboard covers nothing', async () => {
+    const height = () => page.evaluate(() => window.innerHeight);
+    const before = await height();
+    await phone.showKeyboard(true);
+    await page.getByRole('textbox', { name: 'Code' }).click();
+    await expect.poll(height).toBeLessThan(before - 150);
+    await expect(page.getByRole('textbox', { name: 'Code' })).toBeInViewport();
+    await phone.picture('keyboard');
+    await phone.showKeyboard(false);
+    await phone.back();
+    await expect.poll(height).toBe(before);
+  });
+
   await test.step('the code lets it in', async () => {
     await page.getByRole('textbox', { name: 'Address' }).fill(address);
     await page.getByRole('button', { name: 'Connect' }).click();
@@ -40,7 +56,7 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await page.getByRole('textbox', { name: 'Code' }).fill(daemon.code);
     await page.getByRole('button', { name: 'Connect' }).click();
     await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /, connected\. Choose a daemon/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
   });
 
   const transport = async () => (await daemon.get('/transport/playback-status')).transport_state;
@@ -95,7 +111,7 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await phone.stop();
     await phone.launch();
     page = await phone.page();
-    await expect(page.getByRole('link', { name: /, connected\. Choose a daemon/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
   });
 });

@@ -59,6 +59,11 @@ export class Phone {
     await this.shell(`cmd uimode night ${on ? 'yes' : 'no'}`);
   }
 
+  /** Whether typing brings up the keyboard on the screen, as on a phone without another one. */
+  async showKeyboard(on: boolean): Promise<void> {
+    await this.shell(`settings put secure show_ime_with_hard_keyboard ${on ? 1 : 0}`);
+  }
+
   /** The texts of the system on the screen, such as a dialog's. */
   async screenText(): Promise<string> {
     return this.shell(
