@@ -17,13 +17,30 @@ jobs:
       - run: |
           gh release download v0.2.0-rc.1 -p '*_arm64.deb' -D debs; ls debs
           dpkg-deb -x debs/audio-ninja_*_arm64.deb x
-          time sudo packaging/raspberry-pi/build.sh ${{ matrix.variant }} debs out 2>&1 | grep -v "^\(Get\|Selecting\|Preparing\|Unpacking\|Removing\|Purging\|Setting up\|Processing\)"
+          sudo packaging/raspberry-pi/build.sh ${{ matrix.variant }} debs out > build.log 2>&1 || { tail -50 build.log; exit 1; }
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: list-${{ matrix.variant }}
+          path: |
+            out/*.txt
+            out/*.pgp
+          retention-days: 1
       - run: |
           sudo apt-get install -yq --no-install-recommends qemu-system-arm device-tree-compiler > /dev/null
-          qemu-system-aarch64 --version
-          sudo python3 -u packaging/raspberry-pi/test/emulate.py ${{ matrix.variant }} out/audio-ninja*.img x/usr/bin/audio-ninja-daemon
-      - if: always()
-        run: grep -c . out/*-packages.txt
+          sudo python3 packaging/raspberry-pi/test/emulate.py ${{ matrix.variant }} out/audio-ninja*.img x/usr/bin/audio-ninja-daemon
+  sources:
+    needs: image
+    if: always()
+    runs-on: ubuntu-latest
+    container: debian:13
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: list-*
+          path: images
+          merge-multiple: true
+      - run: packaging/raspberry-pi/sources.sh images out
