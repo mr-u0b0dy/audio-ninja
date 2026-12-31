@@ -6,7 +6,7 @@ Audio Ninja tells you when a newer version is out, and how to get it on your sys
 itself, because its packages aren't signed yet.
 
 :::caution[Status: tested with made-up releases only]
-There is only one real release so far, so there was no newer one to find.
+Nobody has reported updating from one real release to the next yet.
 :::
 
 ## Where you see it

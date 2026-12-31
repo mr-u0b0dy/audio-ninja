@@ -13,8 +13,8 @@ to the computer or be other devices on your network, and it keeps them in time w
 > [!IMPORTANT]
 > **Almost everything here has been tested only with simulated or virtual sound.** Nobody has recorded a
 > test yet with real speakers, a phone, a Google Cast, DLNA, Sonos, Bluetooth or AirPlay device, AES67
-> equipment, or the Music Assistant app. The first version to
-> [download](https://github.com/mr-u0b0dy/audio-ninja/releases) is a test version. If you try it on real equipment, please
+> equipment, or the Music Assistant app. Every version to
+> [download](https://github.com/mr-u0b0dy/audio-ninja/releases) so far is a test version. If you try it on real equipment, please
 > [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 
 ![The app's Now playing view: a stereo file, the volume, and a plan of a 5.1 room with its six speakers](crates/gui/ui/e2e/screenshots/now-playing-desktop.png)

@@ -5,8 +5,8 @@ title: Release process
 How a version of Audio Ninja is published: a tag starts a workflow that builds the programs and puts them on a
 GitHub release page.
 
-:::caution[Status: run once]
-It made the test version 0.2.0-rc.1. Homebrew and winget are planned: tasks F3 and F4 on the
+:::caution[Status: used for test versions only]
+The first was 0.2.0-rc.1, on 31 December 2026. Homebrew and winget are planned: tasks F3 and F4 on the
 [roadmap](../todo/index.md).
 :::
 
