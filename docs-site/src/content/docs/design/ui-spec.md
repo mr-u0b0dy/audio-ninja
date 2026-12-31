@@ -107,7 +107,8 @@ Each view lists what it must contain and the states it must handle, with its moc
   (L4); the Bluetooth-as-one-speaker warning (C3); headphone listeners listed separately from
   room speakers (C11, K4).
 - **Sound** (`sound.html`): loudness, dynamic range and Night mode, dialogue lift, headphones
-  (binaural, HRTF choice I1), noise compensation with a live room-noise readout (N1),
+  (binaural, HRTF choice I1), room noise: a switch, the microphone, what gets louder and by how much at most, with a live
+  readout of the noise and the boost (N1),
   experimental anti-noise behind its switch with its limits shown (N4).
 - **Calibrate** (`calibrate.html`): mic choice (USB mic, phone L7), step by step per speaker,
   live mic meter with noise floor (N3), results with distance, level and delay and a
@@ -148,7 +149,7 @@ Compared with the app's code on December 29, 2026.
 |---|---|
 | Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
 | Room | Auto-place (L8) |
-| Sound | Measured head shapes for headphones (I1), noise compensation (N1), anti-noise (N4) |
+| Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
 | Calibrate | A phone as the microphone (L7) |
 | Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |
 | Settings | Home Assistant, and the list of licences |

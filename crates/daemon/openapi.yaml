@@ -3042,6 +3042,59 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /room-noise:
+    get:
+      summary: Playing louder while the room is noisy
+      description: >-
+        The settings, and what a microphone in the room hears now. What is
+        played is taken out of that first. Only levels are worked out; no sound
+        is kept. The microphone is open only while it is on and something plays.
+      tags: [Processing]
+      responses:
+        '200':
+          description: The settings and how it is
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomNoise' }
+    post:
+      summary: Change playing louder while the room is noisy (saved)
+      description: >-
+        What is left out stays as it is. How quiet the room can be is learnt
+        from when it was turned on, so turn it on in a quiet moment.
+      tags: [Processing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                input_device:
+                  type: string
+                  description: >-
+                    A microphone's id or name from `GET /input/devices`; an empty
+                    one is the system's default
+                lift: { $ref: '#/components/schemas/RoomNoiseLift' }
+                most_db: { type: number, minimum: 3, maximum: 12 }
+      responses:
+        '200':
+          description: The settings now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomNoise' }
+        '400':
+          description: A value out of range, or an input that carries what the computer plays
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /transport/playback-status:
     get:
       summary: Get playback status
@@ -3436,6 +3489,54 @@ components:
                 type: string
         index:
           $ref: '#/components/schemas/LibraryIndex'
+    RoomNoiseLift:
+      type: string
+      enum: [everything, voices]
+      description: What gets louder; `voices` is the band around 2 kHz that makes speech clear
+    RoomNoise:
+      type: object
+      required: [enabled, lift, most_db, status]
+      properties:
+        enabled: { type: boolean }
+        input_device:
+          type: string
+          description: The microphone's name; absent for the system's default
+        lift: { $ref: '#/components/schemas/RoomNoiseLift' }
+        most_db:
+          type: number
+          description: How much louder it may get; in Night mode never more than 3
+          default: 6
+        status:
+          type: object
+          required:
+            - state
+            - problem
+            - listening_to
+            - noise_risen_db
+            - music_above_noise_db
+            - boost_db
+            - at_full_volume
+          properties:
+            state:
+              type: string
+              enum: ['off', waiting, learning, listening, unavailable]
+              description: >-
+                `waiting`: nothing plays. `learning`: finding out how the room
+                carries the music to the microphone. `unavailable`: see `problem`
+            problem: { type: string, nullable: true }
+            listening_to: { type: string, nullable: true, description: The open microphone }
+            noise_risen_db:
+              type: number
+              nullable: true
+              description: How much louder the noise is than the quietest since it was turned on
+            music_above_noise_db:
+              type: number
+              nullable: true
+              description: How far what plays is above the noise, without the boost
+            boost_db: { type: number, description: How much louder it plays now }
+            at_full_volume:
+              type: boolean
+              description: It would play louder, but the volume is all the way up
     NoiseReduction:
       type: string
       enum: ['off', light, strong]

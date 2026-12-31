@@ -59,12 +59,15 @@ codegen-units = 1
 opt-level = 3
 strip = true
 
-# The networks of the noise reduction can't keep up without this.
+# The networks of the noise reduction can't keep up without this, nor are tests
+# that calculate rooms quick.
 [profile.dev.package]
 nnnoiseless = { opt-level = 3 }
 tract-core = { opt-level = 3 }
 tract-data = { opt-level = 3 }
 tract-linalg = { opt-level = 3 }
 ndarray = { opt-level = 3 }
+num-complex = { opt-level = 3 }
+rustfft = { opt-level = 3 }
 
 # Per-crate size-focused overrides

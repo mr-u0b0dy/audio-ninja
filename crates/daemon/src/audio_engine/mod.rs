@@ -33,7 +33,7 @@ mod outputs;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,7 @@ use audio_ninja::meter::measure_into;
 use audio_ninja::netstream::{NetRead, NetStream};
 use audio_ninja::render::{Content, ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
+use audio_ninja::room_noise::{Lifter, Played};
 use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
 };
@@ -62,8 +63,8 @@ use tracing::{info, warn};
 
 pub use handle::{
     AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, LatencyStageMs,
-    ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, SignalPlan,
-    SinkStatus, SpeakerLevel, TapData,
+    ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, Playing,
+    SignalPlan, SinkStatus, SpeakerLevel, TapData,
 };
 use handle::{Command, Reply};
 use listeners::{Bed, Listeners};
@@ -315,6 +316,11 @@ struct EngineThread {
     /// The volume gain applied to the last block (ramped toward the
     /// setting).
     volume: f32,
+    /// Makes the music louder in a noisy room, and by how much it did, dB.
+    lifter: Lifter,
+    lifted_db: f32,
+    /// Who wants to know what the room plays.
+    followers: Vec<SyncSender<Arc<Playing>>>,
     fade: Fade,
     /// Network speakers that asked for something when last looked at.
     asking: Vec<rtp::Listener>,
@@ -372,6 +378,9 @@ impl EngineThread {
             interleaved: Vec::with_capacity(BLOCK_FRAMES * 8),
             last_publish: Instant::now(),
             volume: 1.0,
+            lifter: Lifter::default(),
+            lifted_db: 0.0,
+            followers: Vec::new(),
             fade: Fade::None,
             asking: Vec::new(),
             asked_at: Instant::now(),
@@ -530,6 +539,8 @@ impl EngineThread {
                 self.answer(reply, r);
             }
             Command::SetTap(tap) => self.tap = tap,
+            Command::SetLift(lift, db) => self.lifter.set(lift, db),
+            Command::Follow(follower) => self.followers.push(follower),
             Command::Shutdown => return false,
         }
         self.publish(true);
@@ -1855,8 +1866,10 @@ impl EngineThread {
                 let frames = block.channels.first().map_or(0, Vec::len);
                 let mut rendered = (frames > 0).then(|| s.renderer.render(block, &self.opts));
                 if let Some(r) = &mut rendered {
-                    let to = self.snap.processing.volume_gain();
-                    apply_volume(r, &mut self.volume, to);
+                    let volume = self.snap.processing.volume_gain();
+                    let (gain, lifted_db) = self.lifter.process(r, volume);
+                    self.lifted_db = lifted_db;
+                    apply_volume(r, &mut self.volume, volume * gain);
                     if let Fade::In(done) = self.fade {
                         let total = switch_fade_frames(r.sample_rate);
                         fade_block(r, done, total, true);
@@ -2040,6 +2053,24 @@ impl EngineThread {
                     fade_block(block, done, fade_total, false);
                 }
             });
+        if self.tone.is_none() && !self.followers.is_empty() {
+            let playing = Arc::new(Playing {
+                block: Played {
+                    pts_ns: pts,
+                    rate: o.rate,
+                    volume: self.snap.processing.volume_gain(),
+                    boost_db: self.lifted_db,
+                    outputs: o.played(),
+                },
+                untimed: o.untimed(),
+            });
+            self.followers.retain(|f| {
+                !matches!(
+                    f.try_send(playing.clone()),
+                    Err(TrySendError::Disconnected(_))
+                )
+            });
+        }
         o.emitted += frames as u64;
         if let Some(done) = fading {
             self.fade = if done + frames < fade_total {

@@ -4,7 +4,7 @@
 //! handle the REST API uses to drive the engine thread.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Sender, SyncSender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -17,6 +17,7 @@ use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveStats};
 use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
+use audio_ninja::room_noise::{Lift, Played};
 use audio_ninja::router::Route;
 use audio_ninja::sink::SinkError;
 use audio_ninja::tags::Tags;
@@ -93,6 +94,9 @@ pub enum Command {
     OutputRate(Reply<u32>),
     PlaySignal(SignalPlan, Reply<()>),
     SetTap(Option<OutputTap>),
+    /// Make the music, or the voices in it, this much louder, dB.
+    SetLift(Lift, f32),
+    Follow(SyncSender<Arc<Playing>>),
     Shutdown,
 }
 
@@ -122,6 +126,17 @@ pub struct MeasurementProgress {
 pub struct TapData {
     pub sinks: Vec<(String, Vec<Vec<f32>>)>,
 }
+
+/// What the room's outputs play, block by block.
+#[derive(Debug)]
+pub struct Playing {
+    pub block: Played,
+    /// An output that plays nobody knows how much later. It isn't in `block`.
+    pub untimed: Option<String>,
+}
+
+/// Blocks that wait for a follower: a good second.
+const FOLLOWED_BLOCKS: usize = 64;
 
 /// Shared with the engine thread by [`AudioEngineHandle::set_tap`].
 pub type OutputTap = Arc<Mutex<TapData>>;
@@ -462,6 +477,21 @@ impl AudioEngineHandle {
     /// replaced or removed with `None`.
     pub fn set_tap(&self, tap: Option<OutputTap>) {
         let _ = self.tx.send(Command::SetTap(tap));
+    }
+
+    /// Make everything, or the voices in it, `db` louder on top of the volume,
+    /// but never above full volume.
+    pub fn set_lift(&self, lift: Lift, db: f32) {
+        let _ = self.tx.send(Command::SetLift(lift, db));
+    }
+
+    /// Get every block that is played from now on, a little before it is due.
+    /// Test tones and measuring signals are left out. Whoever falls a second
+    /// behind misses some.
+    pub fn follow(&self) -> Receiver<Arc<Playing>> {
+        let (tx, rx) = mpsc::sync_channel(FOLLOWED_BLOCKS);
+        let _ = self.tx.send(Command::Follow(tx));
+        rx
     }
 
     /// The engine clock that presentation timestamps are measured on.

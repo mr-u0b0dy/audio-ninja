@@ -159,6 +159,20 @@ export class MockDaemon {
     speakers: [speaker('FL', 'Front left', -30), speaker('FR', 'Front right', 30)],
   };
   zones: string[] = [];
+  readonly roomNoise: Schemas['RoomNoise'] = {
+    enabled: false,
+    lift: 'everything',
+    most_db: 6,
+    status: {
+      state: 'off',
+      problem: null,
+      listening_to: null,
+      noise_risen_db: null,
+      music_above_noise_db: null,
+      boost_db: 0,
+      at_full_volume: false,
+    },
+  };
   /** Every request, such as `POST /transport/play`, in order. */
   readonly requests: string[] = [];
   readonly sockets: MockSocket[] = [];
@@ -176,6 +190,11 @@ export class MockDaemon {
     this.on('GET /sinks', () => ({ body: { sinks: [], ...this.topics.sinks, active: [] } }));
     this.on('GET /transport/playback-status', () => ({ body: this.topics.transport }));
     this.on('GET /queue', () => ({ body: this.topics.queue }));
+    this.on('GET /room-noise', () => ({ body: this.roomNoise }));
+    this.on('POST /room-noise', (body) => {
+      Object.assign(this.roomNoise, body);
+      return { body: this.roomNoise };
+    });
     this.on('GET /processing', () => ({ body: this.topics.config.processing }));
     this.on('POST /processing', (body) => {
       this.change('config', { processing: body as Schemas['ProcessingConfig'] });

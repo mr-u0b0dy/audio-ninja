@@ -33,8 +33,8 @@ use audio_ninja_daemon::{
     persist::ConfigStore,
     placement,
     processing::ProcessingConfig,
-    queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, updates, AppState,
-    OutputKind,
+    queue, receivers, room_noise, sendspin_players, simulated_mic, speakers, streams, ui, updates,
+    AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -399,7 +399,9 @@ async fn main() -> Result<()> {
     if args.simulated_mic {
         tracing::warn!("Calibration uses a simulated microphone: its corrections are made up");
         let audio = app_state.engine.read().await.audio();
-        app_state = app_state.with_recorder(simulated_mic::recorder(audio));
+        app_state = app_state
+            .with_recorder(simulated_mic::recorder(audio.clone()))
+            .with_microphones(simulated_mic::microphone(audio, Default::default()));
     }
     if args.no_mdns {
         app_state.receivers = Arc::new(receivers::ReceiverHub::announced(false));
@@ -576,6 +578,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/layouts/{id}/export", get(layouts::export))
         // Transport control
         .route("/api/v1/bass", get(bass::get_bass).post(bass::set_bass))
+        .route(
+            "/api/v1/room-noise",
+            get(room_noise::get_room_noise).post(room_noise::set_room_noise),
+        )
         .route("/api/v1/transport/play", post(api::transport_play))
         .route("/api/v1/transport/pause", post(api::transport_pause))
         .route("/api/v1/transport/stop", post(api::transport_stop))

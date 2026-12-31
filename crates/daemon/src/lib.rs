@@ -27,6 +27,7 @@ pub mod placement;
 pub mod processing;
 pub mod queue;
 pub mod receivers;
+pub mod room_noise;
 pub mod sendspin_players;
 pub mod simulated_mic;
 pub mod speakers;
@@ -60,6 +61,8 @@ pub struct AppState {
     pub queue: Arc<queue::PlayQueue>,
     /// What phones and apps send audio to (`/api/v1/receivers`).
     pub receivers: Arc<receivers::ReceiverHub>,
+    /// Playing louder while the room is noisy (`/api/v1/room-noise`).
+    pub room_noise: Arc<room_noise::RoomNoiseService>,
     /// The saved layouts (`/api/v1/layouts`).
     pub layouts: Arc<layouts::LayoutService>,
     /// Music folders and uploads (`/api/v1/library`).
@@ -119,6 +122,9 @@ impl AppState {
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
             receivers: Arc::new(receivers::ReceiverHub::new()),
+            room_noise: Arc::new(room_noise::RoomNoiseService::new(
+                room_noise::system_microphone(),
+            )),
             layouts: Arc::new(layouts::LayoutService::default()),
             library: Arc::new(library::Library::new(None)),
             mqtt: Arc::default(),
@@ -131,6 +137,13 @@ impl AppState {
     pub fn with_recorder(mut self, recorder: calibrate::RecorderFactory) -> Self {
         self.calibration = Arc::new(calibrate::CalibrationService::new(recorder.clone()));
         self.placement = Arc::new(placement::PlacementService::new(recorder));
+        self
+    }
+
+    /// Hear how noisy the room is with `microphones` instead of the system's
+    /// input devices.
+    pub fn with_microphones(mut self, microphones: room_noise::MicrophoneFactory) -> Self {
+        self.room_noise = Arc::new(room_noise::RoomNoiseService::new(microphones));
         self
     }
 
@@ -273,6 +286,9 @@ impl AppState {
                     "stored stereo zones not applied ({e}); kept for next time"
                 ));
             }
+        }
+        if let Err(e) = room_noise::restore(self, audio, &cfg.room_noise) {
+            handle.warn(format!("stored room noise settings ignored: {e}"));
         }
         // After the queue, whose uploads must stay.
         library::start_clean_up(self);

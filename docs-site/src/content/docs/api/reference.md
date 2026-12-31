@@ -1056,6 +1056,72 @@ hold for that speaker in every layout. A change while audio plays does not click
 
 The answer is that of `GET /bass`.
 
+### `GET /room-noise`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Playing louder while the room is noisy. The settings, and what a microphone in the room hears now. What is played is
+taken out of that first. Only levels are worked out; no sound is kept. The microphone is open only while it is on and
+something plays.
+
+<!-- By hand from here -->
+
+```json
+{
+  "enabled": true,
+  "input_device": "USB Mic",
+  "lift": "everything",
+  "most_db": 6.0,
+  "status": {
+    "state": "listening",
+    "problem": null,
+    "listening_to": "USB Mic",
+    "noise_risen_db": 18.4,
+    "music_above_noise_db": 4.1,
+    "boost_db": 5.2,
+    "at_full_volume": false
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `input_device` | The microphone that was chosen. Without it, the system's default is used |
+| `status.state` | `off`; `waiting` while nothing plays; `learning` how the room sounds; `listening`; `unavailable`, and `problem` says why |
+| `status.noise_risen_db` | How much louder the noise is than the quietest since it was turned on |
+| `status.music_above_noise_db` | How far what plays is above the noise, without the boost. From 12 on nothing is added, and `noise_risen_db` can be partly music |
+| `status.boost_db` | How much louder it plays now |
+
+See [Stay audible over room noise](../sound/room-noise.md).
+
+### `POST /room-noise`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Change playing louder while the room is noisy (saved). What is left out stays as it is. How quiet the room can be is
+learnt from when it was turned on, so turn it on in a quiet moment.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` or `false` |  |
+| `input_device` | text | A microphone's id or name from `GET /input/devices`; an empty one is the system's default |
+| `lift` | `everything` or `voices` | What gets louder; `voices` is the band around 2 kHz that makes speech clear |
+| `most_db` | number, 3 to 12 |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The settings now |
+| `400` | A value out of range, or an input that carries what the computer plays |
+| `404` | No such input |
+
+<!-- By hand from here -->
+
+```json
+{ "enabled": true, "lift": "voices", "most_db": 4 }
+```
+
+The answer is that of `GET /room-noise`.
+
 ## Now playing
 
 ### `GET /now-playing`

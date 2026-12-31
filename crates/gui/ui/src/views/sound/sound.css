@@ -134,6 +134,22 @@
   accent-color: var(--live);
 }
 
+.sound-noise {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  max-width: 860px;
+  margin: 0;
+}
+
+.sound-noise dd {
+  margin: 0;
+}
+
+.sound-noise__problem {
+  color: var(--error);
+}
+
 .sound-link {
   align-self: flex-start;
   font-weight: var(--weight-semibold);

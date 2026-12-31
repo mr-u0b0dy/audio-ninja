@@ -362,6 +362,18 @@ Bass management: small speakers, crossovers and the LFE gain.
   - `--crossover <CROSSOVER>`: Crossover in Hz, 40 to 250, for the speakers in --small, or without it for every small speaker
   - `--lfe-gain <LFE_GAIN>`: Gain of the LFE channel in dB, -20 to 15 (10 is standard; 0 when an AV receiver adds it)
 
+### room-noise
+
+Play louder while the room is noisy, by a microphone in it.
+
+- **`room-noise show`**: Show the settings, how noisy the room is, and how much louder it plays
+  - `--json`: Print JSON
+- **`room-noise on`**: Listen to the room with a microphone, and play louder while it is noisy. Turn it on while the room is as quiet as it usually gets: louder noise than that is what counts. What isn't given stays as it is.
+  - `--device <DEVICE>`: The microphone, by an id or name from `input devices`; `default` for the system's
+  - `--lift <LIFT>`: What gets louder: everything, or only the voices in it. One of `everything`, `voices`
+  - `--most-db <MOST_DB>`: How much louder it may get, 3 to 12 dB
+- **`room-noise off`**: Stop listening
+
 ### levels
 
 - **`levels`**: Live levels per speaker (or per output channel)

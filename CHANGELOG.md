@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stays audible over room noise.** With a microphone in the room, everything plays a little louder while a fan or a
+  dishwasher runs, by at most 6 dB unless you change it, and goes back slowly after. Or only voices do. What the speakers
+  play is taken out of what the microphone hears, so the music doesn't raise itself, and talking or a knock doesn't count.
+  Off until you turn it on under **Sound → Room noise**; the microphone is open only while something plays, and no sound is
+  kept. Not with Google Cast, DLNA or HTTP streams. Also `audio-ninja room-noise` and `/api/v1/room-noise`. Tested in
+  calculated rooms only.
 - **Takes background noise out of a microphone or line input.** Under the input, choose Light for steady noise such as a
   fan, or Strong to leave only voices; off until you choose it, and kept for each input. Light adds 20 ms of delay, Strong
   40 ms and about 8 MB to the daemon. Strong takes music out as well. Also `audio-ninja input noise` and

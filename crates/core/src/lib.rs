@@ -34,6 +34,7 @@ pub mod ptp;
 pub mod receiver;
 pub mod render;
 pub mod resample;
+pub mod room_noise;
 pub mod router;
 pub mod sink;
 pub mod spatial;
