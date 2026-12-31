@@ -9,6 +9,8 @@ set -euo pipefail
 api=$1
 image="system-images;android-$api;default;x86_64"
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 
 # The runner's user may use the CPU's virtualisation; without it an emulator takes forever.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
@@ -17,11 +19,11 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger --name-match=kvm
 
 # No answer to any question: a licence that GitHub hasn't accepted for its runners ends this.
-"$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null | grep -v '^\[' || true
+"$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null | tr '\r' '\n' | grep -v '^\[' || true
 [ -d "$ANDROID_HOME/${image//;//}" ] || { echo "No $image" >&2; exit 1; }
 echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_5
 # Typing doesn't bring up the keyboard on the screen.
-echo 'hw.keyboard=yes' >> ~/.android/avd/phone.avd/config.ini
+echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 
 nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &

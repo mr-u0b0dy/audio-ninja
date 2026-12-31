@@ -131,7 +131,9 @@ jobs:
           path: target/android
 
       - name: Start an emulated phone
-        run: packaging/android/start-emulator.sh ${{ matrix.api }}
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          packaging/android/start-emulator.sh ${{ matrix.api }}
 
       - name: Test
         working-directory: crates/gui/ui

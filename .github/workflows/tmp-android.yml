@@ -1,0 +1,90 @@
+name: TEMPORARY Android tests
+on:
+  push:
+    branches: [ feat/K1-android-app ]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tmp-android
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Test (Android ${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 16
+            api: 36
+          # The oldest one. Its emulator has the WebView of 2019, which real phones have long
+          # updated, so the test there is that the app says so.
+          - name: 10
+            api: 29
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install ALSA headers (cpal backend)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+
+      - name: Resolve dependencies
+        run: cargo generate-lockfile
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The same programs as App End to End builds.
+          shared-key: e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the daemon
+        run: cargo build -p audio-ninja-daemon
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: audio-ninja-android-test.apk
+          path: target/android
+          run-id: 52884965300
+          github-token: ${{ github.token }}
+
+      - name: Start an emulated phone
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          packaging/android/start-emulator.sh ${{ matrix.api }}
+
+      - name: Test
+        working-directory: crates/gui/ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run e2e:android
+
+      - name: The phone's log
+        if: failure()
+        run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
+
+      - name: TEMPORARY pictures in the log
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y imagemagick > /dev/null
+          for f in crates/gui/ui/e2e-android-results/pictures/*.png; do
+            convert "$f" -resize 480x -quality 70 /tmp/p.jpg
+            base64 -w 4000 /tmp/p.jpg | sed "s|^|PIC $(basename "$f" .png) |"
+          done
+
+      - name: Upload pictures and traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ matrix.api }}
+          path: crates/gui/ui/e2e-android-results
+          if-no-files-found: ignore
+          retention-days: 7
