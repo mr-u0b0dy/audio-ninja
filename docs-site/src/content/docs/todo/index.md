@@ -57,7 +57,8 @@ every item.
 | [Any recording on any layout](../room/any-mix.md) | Done | L3 |
 | [Bass management](../room/bass-management.md) for up to four subwoofers | Done | L4 |
 | [Calibration that copes with noisy rooms](../room/calibration.md#noisy-rooms) | Done | N3 |
-| Calibration that also finds [where the speakers stand](../room/measured-positions.md) and [places them](../room/auto-place.md) | Planned | L6, L8 |
+| [Calibration that also finds where the speakers stand](../room/measured-positions.md) | Done | L6 |
+| [Finds their heights too, and needs no tape measure](../room/auto-place.md) | Planned | L8 |
 | [Your phone as the calibration microphone](../room/phone-microphone.md) | Planned | L7 |
 | [Sound that follows where you sit](../room/follow-the-listener.md) | Planned | L9 |
 | [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Planned | N1 |

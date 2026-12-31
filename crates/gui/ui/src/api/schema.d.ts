@@ -1400,6 +1400,315 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the speakers stand, as far as it is measured
+         * @description Continues the last finished calibration, which has heard every speaker from the seat. One distance measured by tape (/placement/known) gives the distances of the other speakers. Listening from beside the seat and from in front of it (/placement/measure) gives their directions, which are estimates. Only speakers on one wired output can be compared; the others have a `problem` that says why. Nothing here changes the layout but /placement/apply.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is measured, and what it suggests */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Placement"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Listen from another place
+         * @description Plays the calibration's sweeps again, on the speakers that can be compared, with the microphone where `place` says. Runs in the background: follow `run` in /placement.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlacementMeasure"];
+                };
+            };
+            responses: {
+                /** @description Listening */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Placement"];
+                    };
+                };
+                /** @description A value out of range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No finished calibration, fewer than two speakers to compare, playback running, or the microphone already listening */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop listening */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stopping; what was measured before stays */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Placement"];
+                    };
+                };
+                /** @description Nothing is being measured */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/known": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give one distance, measured by tape */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["KnownDistance"];
+                };
+            };
+            responses: {
+                /** @description With the distances of the other speakers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Placement"];
+                    };
+                };
+                /** @description Out of range, or not one of the speakers that can be compared */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No finished calibration */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move speakers to where they were found
+         * @description Changes the distance and the azimuth of these speakers in the layout in use, and in the saved layout if it is one. Speakers that nothing was found for stay. The wiring and the corrections stay too.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlacementApply"];
+                };
+            };
+            responses: {
+                /** @description The new layout */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SpeakerLayout"];
+                    };
+                };
+                /** @description A speaker is not in the layout */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nothing was found for these speakers, or a measurement is running */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the last /placement/apply back */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The layout as it was before */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SpeakerLayout"];
+                    };
+                };
+                /** @description Nothing to undo, or the layout has changed since */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats": {
         parameters: {
             query?: never;
@@ -5600,7 +5909,8 @@ export interface paths {
          *     `transport` (same data as `/transport/playback-status`), `position`
          *     (at most 4 Hz while playing), `meters` (same data as
          *     `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
-         *     `calibration` (same data as `/calibration/status`), `config`,
+         *     `calibration` (same data as `/calibration/status`), `placement` (same
+         *     data as `/placement`), `config`,
          *     `now_playing` (same data as `/now-playing`) and `updates` (same data
          *     as `/updates`).
          *     Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
@@ -5808,7 +6118,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "config" | "queue" | "receivers" | "now_playing" | "updates";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "placement" | "config" | "queue" | "receivers" | "now_playing" | "updates";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -5823,7 +6133,7 @@ export interface components {
             /**
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
-             *     `calibration` `CalibrationStatus`, `config` `ConfigEvent`, `queue` `QueueView`,
+             *     `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`,
              *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
@@ -6305,6 +6615,68 @@ export interface components {
                 freqs?: number[];
                 db?: number[];
             };
+        };
+        /**
+         * @description Where the microphone is, for somebody at the seat who looks to the front
+         * @enum {string}
+         */
+        MicPlace: "seat" | "right" | "front" | "left" | "back";
+        PlacementMeasure: {
+            place: components["schemas"]["MicPlace"];
+            /** @description How far from the seat the microphone is, in metres; 0.5 if left out */
+            step_m?: number;
+            /** @description Sweep level in dBFS; by default the calibration's */
+            level_db?: number;
+        };
+        KnownDistance: {
+            /** @example FL */
+            speaker_id: string;
+            /**
+             * @description From the microphone at the seat to the front of the speaker, in metres
+             * @example 2.4
+             */
+            distance_m: number;
+        };
+        PlacementApply: {
+            /** @description The speakers to move */
+            speakers: string[];
+            /** @description Use their distances; yes if left out */
+            distances?: boolean;
+            /** @description Use their directions, which are estimates; yes if left out */
+            directions?: boolean;
+        };
+        SpeakerPlace: {
+            speaker_id: string;
+            /** @description From the seat, in metres; `null` until one distance is known */
+            distance_m: number | null;
+            /** @description Estimated, in degrees to the right of the front; `null` until measured from beside the seat and from in front of it */
+            azimuth: number | null;
+            /** @description The estimate is this many degrees off, give or take */
+            azimuth_within: number | null;
+            /** @description Why it can't be found, or not all of it */
+            problem: string | null;
+        };
+        Placement: {
+            /** @description The latest run from another place, without `results` */
+            run: components["schemas"]["CalibrationStatus"];
+            /** @description Where the microphone is, or was, in that run */
+            place: components["schemas"]["MicPlace"] | null;
+            /** @description The output whose speakers can be compared; `null` before a calibration */
+            output: string | null;
+            /** @description Those speakers */
+            compared: string[];
+            /** @description Where the microphone has listened from. The calibration counts as `seat`, unless its speakers were on several outputs */
+            places: components["schemas"]["MicPlace"][];
+            /** @description The distance measured by tape */
+            known: components["schemas"]["KnownDistance"] | null;
+            /** @description All speakers of the layout, in its order */
+            speakers: components["schemas"]["SpeakerPlace"][];
+            /** @description Why there are no directions, though enough was measured */
+            problem: string | null;
+            /** @description What to know before using the directions */
+            notes: string[];
+            /** @description The layout is as the last /placement/apply left it */
+            can_undo: boolean;
         };
         SystemStats: {
             /** @example 6 */

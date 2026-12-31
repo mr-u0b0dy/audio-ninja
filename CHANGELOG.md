@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, or in stereo for another room. Choose under **Room → This phone** in the Android app. It plays on with the screen
   off, and its notification has a button to stop. The daemon needs `--speaker-port` and `--timesync-port` for it. Tested
   on emulated phones only.
+- **Calibration finds where your speakers stand.** Type the distance of one speaker, measure again with the microphone
+  50 cm to the right of your seat and 50 cm in front of it, and the app shows how far away and in which direction each
+  one is. Your layout changes only when you press **Move the speakers**, and **Put them back** undoes it. It works for
+  speakers on one wired output; heights come from your layout. Also `audio-ninja positions` and `/api/v1/placement`.
+  Tested in calculated rooms only.
 - `GET /api/v1/info` has `speaker_port`, the port for network speakers.
 
 ### Changed

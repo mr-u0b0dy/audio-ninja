@@ -1,4 +1,6 @@
 import type { Schemas } from '../../api';
+import { PLACES } from '../../calibration/placement';
+import type { MicPlace } from '../../calibration/placement';
 import { allPlayed, meterShare, turnOf } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 import { formatNumber } from '../room/words';
@@ -7,10 +9,14 @@ import { formatNumber } from '../room/words';
 export function Measuring({
   status,
   speakers,
+  place = 'seat',
 }: {
   status: RunStatus;
+  /** Where the microphone is. */
+  place?: MicPlace;
   speakers: readonly Schemas['LayoutSpeaker'][];
 }) {
+  const where = PLACES[place];
   const turn = turnOf(status);
   const working = allPlayed(status);
   const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
@@ -38,7 +44,13 @@ export function Measuring({
                   : 'Getting ready'}
           </p>
           <p className="calibrate-now">
-            {working ? 'Working out the corrections' : turn ? nameOf(turn.id) : 'Quiet, please'}
+            {working
+              ? place === 'seat'
+                ? 'Working out the corrections'
+                : 'Working out the directions'
+              : turn
+                ? nameOf(turn.id)
+                : 'Quiet, please'}
           </p>
         </div>
         <p>
@@ -47,8 +59,8 @@ export function Measuring({
             : turn?.again
               ? 'The first speaker plays again, to check that nothing moved. Keep the room quiet a little longer.'
               : listening
-                ? 'Listening to the room first, to know its noise. Keep it quiet, and the microphone at your listening seat, pointing up.'
-                : 'A rising tone plays from this speaker. Keep the room quiet and the microphone at your listening seat, pointing up.'}
+                ? `Listening to the room first, to know its noise. Keep it quiet, and the microphone ${where}, pointing up.`
+                : `A rising tone plays from this speaker. Keep the room quiet and the microphone ${where}, pointing up.`}
         </p>
         {status.mic ? <Microphone {...status.mic} /> : null}
         <div className="calibrate-progress">

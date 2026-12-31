@@ -491,8 +491,8 @@ impl<'a> Room<'a> {
                 &[(heights + k, 1.0 / HEIGHT_RAD)],
             );
         }
-        for i in moved..farther {
-            add(x[i] / PUT_M, &[(i, 1.0 / PUT_M)]);
+        for (i, off) in x.iter().enumerate().take(farther).skip(moved) {
+            add(off / PUT_M, &[(i, 1.0 / PUT_M)]);
         }
         let e = self.distance_error;
         add(x[farther] / e, &[(farther, 1.0 / e)]);

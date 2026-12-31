@@ -15,6 +15,7 @@ mod docs;
 mod layouts;
 mod library;
 mod mqtt;
+mod positions;
 mod receivers;
 mod sendspin;
 mod setup;
@@ -78,6 +79,10 @@ enum Commands {
     /// Calibration: measure the speakers with a microphone and correct them
     #[command(subcommand)]
     Calibration(calibrate::CalibrationCommands),
+
+    /// Find out where the speakers stand, after a calibration
+    #[command(subcommand)]
+    Positions(positions::PositionCommands),
 
     /// Show statistics
     Stats,
@@ -673,6 +678,8 @@ async fn main() -> Result<()> {
         },
 
         Commands::Calibration(cmd) => calibrate::run(&client, cmd).await?,
+
+        Commands::Positions(cmd) => positions::run(&client, cmd).await?,
 
         Commands::Stats => {
             let stats = client.get("/stats").await?;

@@ -32,6 +32,26 @@ const speaker = (id: string, name: string, azimuth: number): Schemas['LayoutSpea
   },
 });
 
+export const idleRun = (): Schemas['CalibrationStatus'] => ({
+  state: 'idle',
+  running: false,
+  progress: 0,
+  current_speaker: null,
+  step: null,
+  sweep: null,
+  mic: null,
+  request: null,
+  speakers: [],
+  sample_rate: null,
+  error: null,
+  louder_db: null,
+  warnings: [],
+  drift_ppm: null,
+  measurements: 0,
+  applied: false,
+  results: [],
+});
+
 function initialTopics(): TopicData {
   return {
     transport: {
@@ -81,24 +101,18 @@ function initialTopics(): TopicData {
       test_tone: null,
       discovered: [],
     },
-    calibration: {
-      state: 'idle',
-      running: false,
-      progress: 0,
-      current_speaker: null,
-      step: null,
-      sweep: null,
-      mic: null,
-      request: null,
+    calibration: idleRun(),
+    placement: {
+      run: idleRun(),
+      place: null,
+      output: null,
+      compared: [],
+      places: [],
+      known: null,
       speakers: [],
-      sample_rate: null,
-      error: null,
-      louder_db: null,
-      warnings: [],
-      drift_ppm: null,
-      measurements: 0,
-      applied: false,
-      results: [],
+      problem: null,
+      notes: [],
+      can_undo: false,
     },
     config: {
       processing: {

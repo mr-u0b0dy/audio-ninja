@@ -142,6 +142,8 @@ pub struct PlacementView {
     pub place: Option<MicPlace>,
     /// The output whose speakers can be found; `null` before a calibration.
     pub output: Option<String>,
+    /// Those speakers.
+    pub compared: Vec<String>,
     /// Where the microphone has listened from.
     pub places: Vec<MicPlace>,
     pub known: Option<Known>,
@@ -433,6 +435,7 @@ pub(crate) async fn current(state: &AppState) -> PlacementView {
         place: inner.place,
         run,
         output: None,
+        compared: Vec::new(),
         places: Vec::new(),
         known: inner.known.clone(),
         speakers: Vec::new(),
@@ -442,7 +445,10 @@ pub(crate) async fn current(state: &AppState) -> PlacementView {
     };
     if let (Some(timing), Some(layout)) = (&calibration.timing, &layout) {
         let found = inner.find(timing, layout);
-        view.output = Group::of(timing, layout).map(|g| g.output);
+        if let Some(group) = Group::of(timing, layout) {
+            view.output = Some(group.output);
+            view.compared = group.ids;
+        }
         view.places = inner.places(timing);
         view.speakers = found.speakers;
         view.problem = found.problem;

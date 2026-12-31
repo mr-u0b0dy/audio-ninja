@@ -10,6 +10,7 @@ import { href } from '../shell/router';
 import { Measuring } from './calibrate/Measuring';
 import { Review } from './calibrate/Review';
 import { Setup } from './calibrate/Setup';
+import { Stand } from './calibrate/Stand';
 import { Steps } from './calibrate/Steps';
 import { useAction } from './room/useAction';
 import './calibrate/calibrate.css';
@@ -20,6 +21,8 @@ export function Calibrate() {
   const layout = useDaemonState((s) => s.layout);
   const problem = useDaemonState((s) => s.problems.layout);
   const status = useDaemonState((s) => s.calibration);
+  // An older daemon has none.
+  const placement = useDaemonState((s) => s.placement);
   const live = useDaemonState((s) => s.connection.phase === 'live');
   const action = useAction();
   /** The finished run that "Measure again" put aside. */
@@ -27,13 +30,17 @@ export function Calibrate() {
   const content = useRef<HTMLDivElement>(null);
 
   const speakers = layout?.speakers ?? [];
+  /** The run from another place than the seat. */
+  const elsewhere = placement?.run.running ? placement.run : null;
   const screen = !status
     ? null
     : status.running
       ? 'measuring'
-      : status.state === 'done' && aside !== status
-        ? 'review'
-        : 'setup';
+      : elsewhere
+        ? 'elsewhere'
+        : status.state === 'done' && aside !== status
+          ? 'review'
+          : 'setup';
 
   // The button that was pressed goes away with its screen; the keyboard goes on from the new one.
   const shown = useRef(screen);
@@ -87,13 +94,15 @@ export function Calibrate() {
       <View
         title="Calibrate"
         actions={
-          status.running ? (
+          status.running || elsewhere ? (
             <button
               type="button"
               className="button"
-              disabled={!live || action.busy || allPlayed(status)}
+              disabled={!live || action.busy || allPlayed(elsewhere ?? status)}
               onClick={() =>
-                void action.run('stop the measurement', () => store.api.post('/calibration/cancel'))
+                void action.run('stop the measurement', () =>
+                  store.api.post(elsewhere ? '/placement/cancel' : '/calibration/cancel'),
+                )
               }
             >
               Cancel
@@ -101,24 +110,29 @@ export function Calibrate() {
           ) : null
         }
       >
-        <Steps
-          now={screen === 'measuring' ? 1 : screen === 'review' ? (status.applied ? 4 : 2) : 0}
-        />
+        <Steps now={screen === 'measuring' ? 1 : screen === 'setup' ? 0 : status.applied ? 4 : 2} />
         <div ref={content} className="calibrate" tabIndex={-1}>
           {screen === 'measuring' ? (
             <Measuring status={status} speakers={speakers} />
+          ) : elsewhere ? (
+            <Measuring status={elsewhere} speakers={speakers} place={placement?.place ?? 'seat'} />
           ) : screen === 'review' ? (
-            <Review
-              key={status.results.map((r) => r.speaker_id).join()}
-              status={status}
-              speakers={speakers}
-              stale={stale}
-              disabled={!live}
-              action={action}
-              onAgain={() => {
-                setAside(status);
-              }}
-            />
+            <>
+              <Review
+                key={status.results.map((r) => r.speaker_id).join()}
+                status={status}
+                speakers={speakers}
+                stale={stale}
+                disabled={!live}
+                action={action}
+                onAgain={() => {
+                  setAside(status);
+                }}
+              />
+              {placement && layout && !stale ? (
+                <Stand placement={placement} layout={layout} disabled={!live} action={action} />
+              ) : null}
+            </>
           ) : (
             <Setup status={status} layout={{ speakers }} disabled={!live} action={action} />
           )}

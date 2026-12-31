@@ -111,7 +111,9 @@ Each view lists what it must contain and the states it must handle, with its moc
   experimental anti-noise behind its switch with its limits shown (N4).
 - **Calibrate** (`calibrate.html`): mic choice (USB mic, phone L7), step by step per speaker,
   live mic meter with noise floor (N3), results with distance, level and delay and a
-  before/after response; the "Too noisy" stop message.
+  before/after response; the "Too noisy" stop message; where the speakers stand (L6): one distance
+  from a tape, two more places for the microphone, and what was found beside the layout, with the
+  room plan. Nothing moves before "Move the speakers", and "Put them back" undoes it.
 - **Health** (`health.html`): one summary line ("Two speakers need attention…"), then a row per
   output: speakers, latency, drift, dropouts, status, battery; CPU per feature (N2); rows that
   need attention use `--warn-bg`.

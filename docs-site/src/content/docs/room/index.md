@@ -17,6 +17,8 @@ Do these in order. The first one is enough to start.
 3. **[Set up the bass](bass-management.md)**: say which speakers are small, and their bass goes to the subwoofers.
 4. **[Calibrate](calibration.md)**: a microphone at your seat measures when each speaker is heard, how loud it is, and
    the peaks that the room adds.
+5. **[Measure where the speakers stand](measured-positions.md)**: the same microphone, at two more places, finds their
+   distances and directions.
 
 ## How it works
 
@@ -29,7 +31,6 @@ Do these in order. The first one is enough to start.
 
 | What | Roadmap task |
 |---|---|
-| [Measure where speakers stand](measured-positions.md) | L6 |
 | [Calibrate with your phone](phone-microphone.md) | L7 |
 | [Place speakers automatically](auto-place.md) | L8 |
 | [Follow where you sit](follow-the-listener.md) | L9 |

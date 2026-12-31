@@ -156,6 +156,7 @@ async fn test_finds_speakers_and_moves_them_only_when_told() {
     let seat = daemon.get("/placement").await;
     assert_eq!(seat["places"], json!(["seat"]), "the calibration did that");
     assert_eq!(seat["output"], sink);
+    assert_eq!(seat["compared"], json!(["FL", "FR", "C"]));
     assert_eq!(speaker(&seat, "FL")["distance_m"], Value::Null, "{seat}");
     for (id, why) in [("LFE", "too low"), ("SL", "left it out")] {
         let problem = speaker(&seat, id)["problem"].as_str().unwrap();

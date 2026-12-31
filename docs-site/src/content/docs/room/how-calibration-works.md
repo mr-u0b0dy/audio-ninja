@@ -59,9 +59,32 @@ much, and it is taken out. The first speaker plays again at the end to show whet
 
 A louder try goes up by at most 6 dB, never above −3 dBFS, and never so far that the microphone would overload.
 
+## Where speakers stand
+
+[Measuring positions](measured-positions.md) uses the same recording for something else. For that, the first sound
+counts and not the loudest: an echo can be louder than the speaker itself.
+
+- **Distance.** The recording says that one speaker's sound came 2 ms after another's, so it stands 69 cm farther
+  away. It doesn't say how far away either of them is, because nobody knows how long the output and the microphone
+  take. One distance from a tape settles that for all.
+- **Direction.** With the microphone 50 cm to the right, a speaker on the right is heard up to 1.5 ms earlier, and one
+  on the left as much later. A second place in front of the seat does the same for front and back. Each recording has
+  an unknown delay of its own, so the speakers are compared with each other, and the directions are the ones that fit
+  both recordings best. The microphone may stand a few centimetres off: that is part of the sum.
+- **How sure it is.** The "±" beside a direction is what these errors can add up to. A direction that is less sure
+  than 12° isn't shown. From three speakers on there is more to go by than it takes, so a mistake shows: then there
+  are no directions, but a reason.
+- **In front or behind.** Two speakers sound the same at all three places whether they stand in front of you or
+  behind. Your layout decides then, and the app says so.
+
+This only works for speakers whose delays differ by nothing but distance: those of one output of this computer. A
+network speaker keeps time to a fraction of a millisecond, which is plenty for listening, but 0.3 ms is already 10 cm.
+While the speakers of one output are measured, the daemon also stops correcting that output against the computer's
+clock, which moves the sound by such amounts.
+
 ## What it can't do
 
 - **One seat only.** It can't average several places, so another seat can sound worse than before.
 - **No curve to aim for.** It cuts peaks down to the speaker's own level and doesn't shape the sound any further.
 - **No crossovers.** You choose which speakers are small, and [the crossover](bass-management.md).
-- **No positions.** It doesn't tell where a speaker stands: that is [planned](measured-positions.md).
+- **No heights.** [Where speakers stand](#where-speakers-stand) has the rest.

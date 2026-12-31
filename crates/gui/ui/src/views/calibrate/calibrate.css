@@ -134,6 +134,7 @@
   color: var(--muted);
 }
 
+.calibrate-field input,
 .calibrate-field select {
   min-width: 0;
   min-height: var(--touch-target);
@@ -431,4 +432,100 @@
   .calibrate-end .button {
     flex: 1 1 auto;
   }
+}
+
+/* Where the speakers stand */
+
+.calibrate h3 {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: var(--weight-heavy);
+}
+
+.stand {
+  gap: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.stand > * {
+  width: 100%;
+}
+
+.stand-tape {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 420px;
+}
+
+.calibrate-field input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.stand-problem {
+  font-size: var(--text-13);
+  color: var(--error);
+}
+
+.stand-places {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.stand-places li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.stand-found {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stand-found li {
+  align-items: flex-start;
+}
+
+.stand-found label {
+  flex: 0 1 45%;
+}
+
+.stand-values {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--touch-target);
+  padding: var(--space-1) 0;
+  text-align: right;
+}
+
+.stand-use {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.stand-use label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+.stand-use input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--live);
 }

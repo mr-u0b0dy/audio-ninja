@@ -6,8 +6,9 @@ title: Place speakers automatically
 This isn't built yet. It is task L8 on the [roadmap](../todo/index.md).
 :::
 
-The plan is to find the angle and height of every speaker by itself: you hold a microphone or a phone at three or
-more places, and each speaker plays a sweep. You would only check the result. It builds on
-[measured positions](measured-positions.md) and on [the phone as a microphone](phone-microphone.md).
+[Measuring where speakers stand](measured-positions.md) already finds distances and directions, with a microphone on a
+cable, a tape measure, and heights from your layout. The plan is to find the heights too and to do without the tape,
+while you hold a phone at three or more places. It builds on [the phone as a microphone](phone-microphone.md).
 
-**Until then**: start from a [preset layout](preset-layouts.mdx) and drag the speakers to where they stand.
+**Until then**: start from a [preset layout](preset-layouts.mdx), set the heights by hand, and
+[measure the rest](measured-positions.md).
