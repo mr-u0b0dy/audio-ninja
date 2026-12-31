@@ -54,7 +54,7 @@ private const val COVER_PIXELS = 640
 
 /**
  * What the daemon plays, as Android's media session: the lock screen, the notification
- * (Controls.kt), a headset's buttons and the volume keys use it. The sound is the daemon's, so
+ * (Controls.kt) and the volume keys use it. The sound is the daemon's, so
  * the session has "remote" volume, and this never touches the phone's own audio.
  *
  * There is one for the app, which the window and the notification's service share. It is

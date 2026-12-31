@@ -13,9 +13,9 @@
    plays, and ends ten minutes after the sound has.
 4. Nothing runs for nobody: no position with the screen off, no connection when nothing plays either, and none for a page
    that isn't in front.
-5. Tests on an emulator, from outside the app: the lock screen, a headset's buttons, the volume keys, a daemon that goes
+5. Tests on an emulator, from outside the app: the lock screen, the volume keys, a daemon that goes
    and comes back, and what Android says of the session.
 
 ## Not in K3
 
-A widget, controls that come without the app having been open, casting, the phone as a speaker (K4).
+A widget, controls that come without the app having been open, casting, the buttons of headphones, the phone as a speaker (K4).

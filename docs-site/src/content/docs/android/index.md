@@ -57,8 +57,9 @@ Change the volume on the phone. The slider in the app on the computer follows.
 ## Control it from the lock screen
 
 Open the app while music plays, or start some in it. From then on the notifications and the lock screen show what
-plays, with buttons for pause, next and previous. You don't have to unlock the phone or open the app. The buttons of
-headphones work too.
+plays, with buttons for pause, next and previous. You don't have to unlock the phone or open the app.
+
+The buttons of Bluetooth headphones don't control it: Android gives them to the app that plays sound on the phone.
 
 **The volume keys** change the volume of Audio Ninja, not the phone's:
 

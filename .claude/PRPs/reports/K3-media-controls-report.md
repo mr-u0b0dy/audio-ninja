@@ -7,7 +7,7 @@
 ## What was built
 
 - **A media session** (`Remote.kt`) with title, artist or source, cover, progress, play, pause, next, previous and
-  seeking. The lock screen, the notifications, the quick settings and a headset's buttons use it.
+  seeking. The lock screen, the notifications and the quick settings use it.
 - **The volume keys** change the daemon's volume in steps of 2 dB from silent to 0 dB: while the app is in front, and
   anywhere while something plays.
 - **A foreground service** (`Controls.kt`) that holds the notification. It begins while the app is in front and something
@@ -28,6 +28,8 @@
   be old.
 - **Battery**: the position isn't followed with the screen off, and with nothing playing there is no connection then.
   While something plays, the daemon's sign of life comes every 15 seconds. How much that costs wasn't measured.
+- **The buttons of Bluetooth headphones aren't ours.** Android gives them to the app that last played sound on the phone.
+  Apps get around that by playing silence, which costs battery and takes the headphones from other apps.
 - **Swiping the app away ends the controls**, because Tauri ends the app with its window.
 - **On Android 10 and 11 the back button leaves the app open behind the home screen**, as newer versions do by
   themselves. It would end the controls otherwise.

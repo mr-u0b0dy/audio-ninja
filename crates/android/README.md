@@ -11,7 +11,7 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
     `ui/src/phone.ts` has its other side. On a phone, `phoneApp()` is there; in a phone's browser it isn't.
   - `Finder.kt` looks for daemons that announce themselves (`_audio-ninja._tcp`).
   - `Vault.kt` keeps the daemons and their codes, encrypted with a key in Android's Keystore.
-  - `Remote.kt` is Android's media session for what the daemon plays: the lock screen, a headset and the volume keys use
+  - `Remote.kt` is Android's media session for what the daemon plays: the lock screen and the volume keys use
     it. `Controls.kt` is its notification and the foreground service that keeps it alive, and `Daemon.kt` its own
     connection to the daemon.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
@@ -61,6 +61,8 @@ isn't in the repository (roadmap K6).
   to something that does. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked for.
 - **Android starts no foreground service from the background.** So the controls begin only while the app is in front and
   something plays, and stay for ten minutes after the sound has stopped.
+- **The buttons of Bluetooth headphones never get here.** Android gives them to the app that last played sound on the
+  phone, and this one doesn't. Playing silence would change that, but costs battery and takes the headphones.
 - **The page lets go of the daemon while it isn't in front** (`DaemonProvider.tsx`): the service keeps the app running,
   and the page's connection would run on for nobody.
 - **When Android ends the window, Tauri ends the app**, and the controls with it.

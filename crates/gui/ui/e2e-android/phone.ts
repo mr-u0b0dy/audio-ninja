@@ -121,13 +121,18 @@ export class Phone {
     await this.shell(`input keyevent KEYCODE_${name}`);
   }
 
-  /** With a PIN, as most phones have: the power button twice, off and on at the lock screen. */
+  /** With a PIN, as most phones have: the screen off, and on again at the lock screen. */
   async lock(): Promise<void> {
     await this.shell(`locksettings set-pin ${PIN}`);
-    await this.key('POWER');
-    await expect.poll(() => this.shell('dumpsys power')).toContain('mWakefulness=Asleep');
+    await this.screenOff();
     await this.key('WAKEUP');
     await expect.poll(() => this.isLocked()).toBe(true);
+  }
+
+  /** With the power button, which locks at once. */
+  async screenOff(): Promise<void> {
+    await this.key('POWER');
+    await expect.poll(() => this.shell('dumpsys power')).toMatch(/mWakefulness=(Asleep|Dozing)/);
   }
 
   async unlock(): Promise<void> {

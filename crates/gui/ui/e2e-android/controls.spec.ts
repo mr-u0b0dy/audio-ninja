@@ -50,8 +50,8 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await phone.picture('volume');
   });
 
-  await test.step('so are the media keys, whatever has the focus', async () => {
-    await phone.shell('input tap 700 1440');
+  await test.step("so are a keyboard's media keys, whatever has the focus", async () => {
+    await phone.shell('input tap 300 1100');
     await phone.key('MEDIA_PAUSE');
     await expect.poll(state).toBe('paused');
     // Also while nothing plays.
@@ -61,28 +61,28 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await expect.poll(state).toBe('playing');
   });
 
-  await test.step("the lock screen has them, and a headset's buttons work", async () => {
+  await test.step('the lock screen has them, and the volume keys work there', async () => {
     await phone.lock();
-    await phone.key('MEDIA_NEXT');
+    await phone.press(/^Next/);
     await expect.poll(title).toMatch(`${SECOND.title}, ${SECOND.artist}`);
-    await phone.key('MEDIA_PAUSE');
+    await phone.press(/^Pause$/);
     await expect.poll(transport).toBe('Paused');
     await expect.poll(state).toBe('paused');
     await phone.picture('lock-screen');
-    await phone.press(/^Play$/i);
+    await phone.press(/^Play$/);
     await expect.poll(transport).toBe('Playing');
     await phone.key('VOLUME_DOWN');
     await expect.poll(volume).toBe(-24);
-    await phone.picture('lock-screen-playing');
   });
 
-  await test.step('they work after the screen was off', async () => {
-    await phone.key('MEDIA_PAUSE');
+  await test.step('paused and dark, they let go of the daemon until the screen is on', async () => {
+    await phone.press(/^Pause$/);
     await expect.poll(state).toBe('paused');
-    await phone.key('SLEEP');
-    // Paused and dark, the app has let go of the daemon.
-    await phone.key('MEDIA_PLAY');
-    await expect.poll(transport).toBe('Playing');
+    await phone.screenOff();
+    await daemon.post('/transport/play');
+    // It would take a moment to hear of it.
+    await new Promise((done) => setTimeout(done, 3000));
+    expect(await state()).toBe('paused');
     await phone.key('WAKEUP');
     await expect.poll(state).toBe('playing');
   });
@@ -99,7 +99,7 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await phone.unlock();
     await phone.back();
     await phone.shell('cmd statusbar expand-notifications');
-    await phone.key('MEDIA_PAUSE');
+    await phone.press(/^Pause$/);
     await expect.poll(state).toBe('paused');
     await phone.picture('notification');
     await phone.shell('cmd statusbar collapse');
