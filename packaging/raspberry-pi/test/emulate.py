@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MINUTES = {"speaker": 25, "daemon": 12}
+MINUTES = {"speaker": 20, "daemon": 12}
 
 # The emulator restarts the Pi as soon as anything touches its watchdog. Without that driver the
 # Pi can't restart itself either, so this program does it when the kernel says so.
@@ -96,7 +96,7 @@ def main() -> int:
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " console=ttyAMA1,115200 loglevel=5 systemd.show_status=0 systemd.journald.forward_to_console=1 systemd.journald.max_level_console=info " + QUIRKS,
+                "-append", f"{options} console=ttyAMA1,115200 loglevel=4 systemd.show_status=0 {QUIRKS}",
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
