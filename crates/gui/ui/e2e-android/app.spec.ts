@@ -1,21 +1,8 @@
-import { TRACK, test as withDaemon, expect } from '../e2e/daemon';
+import { TRACK, expect } from '../e2e/daemon';
 import { writePairingCode } from '../src/daemons/pairingCode';
 import { readThemes } from '../src/test/tokens';
-import { APP, Phone } from './phone';
-
-const test = withDaemon.extend<{ phone: Phone }>({
-  // There is no browser on the computer in these tests, and so nothing it could complain about.
-  complaints: async ({}, use) => {
-    await use([]);
-  },
-  phone: async ({}, use, testInfo) => {
-    const phone = await Phone.find();
-    await use(phone);
-    if (testInfo.status !== testInfo.expectedStatus) await phone.picture('failed');
-    await phone.close();
-  },
-});
-test.use({ remote: true });
+import { APP } from './phone';
+import { test } from './test';
 
 /** The button on top of Now playing. */
 const CONNECTED = /, connected ?\. Choose a daemon/;

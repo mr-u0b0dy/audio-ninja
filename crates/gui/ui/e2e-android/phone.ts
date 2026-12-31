@@ -18,6 +18,17 @@ const APK =
   );
 const PICTURES = fileURLToPath(new URL('../e2e-android-results/pictures', import.meta.url));
 
+/** What Android has of the app's media session: `dumpsys media_session`. */
+export interface Session {
+  active: boolean;
+  /** Of Android's numbers. */
+  state: 'none' | 'paused' | 'playing' | 'connecting' | 'other';
+  /** Title, artist and album. */
+  title: string;
+  /** The step of the volume keys, of 30. */
+  volume: number;
+}
+
 export class Phone {
   private constructor(private readonly device: AndroidDevice) {}
 
@@ -53,6 +64,75 @@ export class Phone {
     // Otherwise Playwright says "light", whatever Android has.
     await page.emulateMedia({ colorScheme: null });
     return page;
+  }
+
+  /**
+   * Runs `script` in the page, whatever its WebView: Playwright knows no old ones. The answer has
+   * to be a text.
+   */
+  async evaluate(script: string): Promise<string> {
+    const pid = (await this.shell(`pidof ${APP}`)).trim();
+    const name = `localabstract:webview_devtools_remote_${pid}`;
+    const port = execFileSync('adb', ['forward', 'tcp:0', name]).toString().trim();
+    try {
+      const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
+        webSocketDebuggerUrl: string;
+      }[];
+      const socket = new WebSocket(pages[0]?.webSocketDebuggerUrl ?? '');
+      await new Promise((opened, failed) => {
+        socket.onopen = opened;
+        socket.onerror = failed;
+      });
+      const answer = new Promise<string>((done) => {
+        socket.onmessage = ({ data }) => {
+          done(String(data));
+        };
+      });
+      socket.send(
+        JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: script } }),
+      );
+      const { result } = JSON.parse(await answer) as { result: { result: { value?: unknown } } };
+      socket.close();
+      return String(result.result.value);
+    } finally {
+      execFileSync('adb', ['forward', '--remove', `tcp:${port}`]);
+    }
+  }
+
+  /** The app's media session, or null if there is none or nothing uses it. */
+  async session(): Promise<Session | null> {
+    const all = await this.shell('dumpsys media_session');
+    // Each session starts with its tag, its app and its user.
+    const ours = all.split(/\n(?=.*\(userId=\d+\))/).find((part) => part.includes(`${APP}/`));
+    const read = (what: RegExp) => what.exec(ours ?? '')?.[1] ?? '';
+    if (read(/\bactive=(\w+)/) !== 'true') return null;
+    const states = { 0: 'none', 2: 'paused', 3: 'playing', 8: 'connecting' } as const;
+    const state = Number(read(/\{state=(?:[A-Z_]+\()?(\d+)/));
+    return {
+      active: true,
+      state: states[state as keyof typeof states] ?? 'other',
+      title: read(/description=(.*)/).trim(),
+      volume: Number(read(/\bcurrent=(\d+)/)),
+    };
+  }
+
+  async key(name: string): Promise<void> {
+    await this.shell(`input keyevent KEYCODE_${name}`);
+  }
+
+  /** The power button twice: off, and on again at the lock screen. */
+  async lock(): Promise<void> {
+    await this.key('SLEEP');
+    await expect.poll(() => this.shell('dumpsys power')).toContain('mWakefulness=Asleep');
+    await this.key('WAKEUP');
+  }
+
+  /** What swiping the app away from the recent apps does. */
+  async swipeAway(): Promise<void> {
+    const list = await this.shell('am stack list');
+    const task = new RegExp(`taskId=(\\d+): ${APP}/`).exec(list)?.[1];
+    if (!task) throw new Error(`no task of the app in: ${list}`);
+    await this.shell(`am stack remove ${task}`);
   }
 
   async stop(): Promise<void> {
@@ -99,15 +179,17 @@ export class Phone {
     const nodes = (await this.screenText()).split('<node ').map((node) => ({
       node,
       text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
+      // What a picture says to a screen reader.
+      description: / content-desc="([^"]*)"/.exec(node)?.[1] ?? '',
     }));
-    const button = nodes.find(({ text }) => label.test(text))?.node ?? '';
+    const button = nodes.find((n) => label.test(n.text) || label.test(n.description))?.node ?? '';
     const [left, top, right, bottom] = (
       /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button) ?? []
     )
       .slice(1)
       .map(Number);
     if (left === undefined || top === undefined || !right || !bottom) {
-      const texts = nodes.map(({ text }) => text).filter(Boolean);
+      const texts = nodes.map((n) => n.text || n.description).filter(Boolean);
       throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
     }
     await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);

@@ -148,6 +148,14 @@ jobs:
         if: failure()
         run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
 
+      - name: TEMPORARY pictures
+        if: ${{ !cancelled() }}
+        working-directory: crates/gui/ui/e2e-android-results/pictures
+        run: |
+          for f in volume lock-screen lock-screen-playing notification failed; do
+            [ -f $f.png ] && python3 -c "import sys" && (command -v convert || sudo apt-get install -y imagemagick) > /dev/null && echo "PICTURE $f $(convert $f.png -resize 400x -quality 60 jpg:- | base64 -w0)" || true
+          done
+
       - name: Upload pictures and traces
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

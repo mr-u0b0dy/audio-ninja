@@ -26,12 +26,12 @@ export function qrPicture(text: string): Buffer {
   ]);
 }
 
-function chunk(type: string, data: Buffer): Buffer {
+export function chunk(type: string, data: Buffer): Buffer {
   const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
   return Buffer.concat([uint(data.length, 4), body, uint(crc32(body), 4)]);
 }
 
-function uint(value: number, bytes: number): Buffer {
+export function uint(value: number, bytes: number): Buffer {
   const buffer = Buffer.alloc(bytes);
   buffer.writeUIntBE(value, 0, bytes);
   return buffer;
