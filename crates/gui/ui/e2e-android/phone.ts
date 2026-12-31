@@ -134,7 +134,10 @@ export class Phone {
   /** The step of the phone's own volume for music, as it is on its loudspeaker. */
   async ownVolume(): Promise<number> {
     const music = (await this.shell('dumpsys audio')).split('- STREAM_MUSIC:')[1] ?? '';
-    return Number(/Current:.*?\(speaker\): (\d+)/.exec(music)?.[1]);
+    const current = /Current:(.*)/.exec(music)?.[1] ?? '';
+    // Until someone changes it, Android 10 has it for every output only.
+    const own = /\(speaker\): (\d+)/.exec(current) ?? /\(default\): (\d+)/.exec(current);
+    return Number(own?.[1]);
   }
 
   /** The titles of the app's notifications. */
@@ -232,11 +235,11 @@ export class Phone {
   }
 
   /** Presses a button of the system, such as one that allows something. */
-  async press(label: RegExp, timeout = 30_000): Promise<void> {
+  async press(label: RegExp): Promise<void> {
     await expect(async () => {
       await this.calm();
       await this.tap(label);
-    }).toPass({ timeout });
+    }).toPass({ timeout: 30_000 });
   }
 
   /** A slow emulator can think that Android itself hangs, and lay that over the app. */

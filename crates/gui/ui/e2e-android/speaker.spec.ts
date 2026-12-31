@@ -134,7 +134,12 @@ test('plays the room itself, in time, for as long as it should', async ({
     await music();
     await phone.key('HOME');
     await expect.poll(() => phone.isInFront()).toBe(false);
-    await stopFromNotification(phone);
+    // The progress bar of the music hides from the test what else is there.
+    await daemon.post('/transport/pause');
+    const stop = await stopInNotification(phone);
+    await daemon.post('/transport/play');
+    await expect.poll(state).toBe('playing');
+    await phone.tapAt(stop);
     await expect.poll(state).toBe('off');
     await expect.poll(listeners).toEqual([]);
     expect(await phone.notices()).not.toContain('Playing as headphones');
@@ -175,17 +180,19 @@ test('plays the room itself, in time, for as long as it should', async ({
   });
 });
 
-/** Its button only shows on the whole notification. */
-async function stopFromNotification(phone: Phone): Promise<void> {
+/** Where its button is, which only shows on the whole notification. */
+async function stopInNotification(phone: Phone): Promise<[number, number]> {
   await phone.shell('cmd statusbar expand-notifications');
   await moment();
   await phone.picture('speaker-notification');
+  let stop: [number, number] = [0, 0];
   await expect(async () => {
     try {
-      await phone.press(/^Stop$/, 2000);
+      stop = await phone.place(/^Stop$/);
     } catch (error) {
-      await phone.press(/^Expand$/, 2000);
+      await phone.tapAt(await phone.place(/^Expand$/));
       throw error;
     }
   }).toPass({ timeout: 60_000 });
+  return stop;
 }
