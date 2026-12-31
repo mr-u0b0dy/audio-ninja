@@ -46,7 +46,16 @@ clock started before the input had anything. That was so before, and is fixed.
   goodbye. In the core, an output that is 260 ms slow plays in time, and one that goes away is opened again.
 - **On emulated phones** with Android 10, 16 and 17 (`e2e-android/speaker.spec.ts`), with the `.apk` that people get, against
   a real daemon at the computer's network address:
-RESULTS
+  - It asks for the notification, joins as headphones, and plays the daemon's music. Android's own clock for the output
+    says less than 0.3 ms from in time on all three. That says that the sums are right, and nothing about
+    ears: an emulator's sound goes nowhere.
+  - An emulated output needs 150 to 180 ms by its own account, so the daemon sent to it 250 to 280 ms ahead.
+  - The volume keys change the phone and not the daemon. A headset's pause and play keys pause and start the room.
+  - It plays on for 15 seconds with the screen off, and is silent while someone calls.
+  - Stop in the notification ends it, the room plays on, and the volume keys are the daemon's again.
+  - It plays as one speaker and in stereo. It ends when Android says that headphones were unplugged, and when the app is
+    swiped away. The code of the daemon is in no file.
+- **In Chromium**: pictures of the new section in Room, and axe finds nothing serious in it.
 
 Not tested: a real phone, headphones of any kind, Bluetooth, real Wi-Fi, how much battery it takes, the ten minutes, another
 app that starts to play, phones whose maker ends apps in the background.
