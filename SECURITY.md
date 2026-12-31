@@ -33,6 +33,12 @@ together with you, once a fix is out.
   gets `401`. The token is random (64 hex characters), made on first use and stored in
   `api-token` next to the setup file with owner-only permissions on Unix. Rotate it with
   `audio-ninja token rotate`.
+- `GET /api/v1/auth/pairing` answers with the token, for the QR code in the app's settings. Only
+  who may call the API gets it: other devices with the token, and programs on the daemon's
+  computer, which can make a new token anyway. The QR code is as secret as the token.
+- With remote access on, the daemon announces its computer's name, address and version on the
+  network (mDNS). The token isn't in it. `--no-mdns` turns that off.
+- The Android app keeps the tokens encrypted, with a key in Android's Keystore.
 - Requests from the daemon's own computer don't need the token unless the daemon runs
   with `--require-token-for-loopback`. Use that behind a reverse proxy on the same
   machine, which makes every request look local.

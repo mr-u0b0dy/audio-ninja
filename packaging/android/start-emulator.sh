@@ -12,6 +12,9 @@ tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 
+# TEMPORARY
+"$tools/sdkmanager" --list 2>/dev/null | grep -E 'system-images;android-3[78]' || true
+
 # The runner's user may use the CPU's virtualisation; without it an emulator takes forever.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
   sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -25,7 +28,12 @@ echo no | "$tools/avdmanager" create avd --force --name phone --package "$image"
 # Typing doesn't bring up the keyboard on the screen.
 echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 
-nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+# The camera on the back sees a room. Hang a picture right in front of it, for a code to scan.
+posters="$ANDROID_HOME/emulator/resources/Toren1BD.posters"
+cat "$posters"
+printf '\nposter code\nsize 1 1\nposition 0 0 -1.5\nrotation 0 0 0\ndefault poster.png\n' >> "$posters"
+
+nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene \
   -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
 adb="$ANDROID_HOME/platform-tools/adb"
 if ! timeout 300 "$adb" wait-for-device shell \
@@ -33,6 +41,9 @@ if ! timeout 300 "$adb" wait-for-device shell \
   cat emulator.log
   exit 1
 fi
+# The tests look into the app's files.
+"$adb" root
+"$adb" wait-for-device
 "$adb" shell settings put global window_animation_scale 0
 "$adb" shell settings put global transition_animation_scale 0
 "$adb" shell settings put global animator_duration_scale 0

@@ -1,10 +1,14 @@
 /** The phone that `adb` sees, and the app on it. */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { _android, expect } from '@playwright/test';
 import type { AndroidDevice, Page } from '@playwright/test';
+
+import { announcement, qrPicture } from './pictures';
 
 const APP = 'io.github.mr_u0b0dy.audioninja';
 const APK =
@@ -72,6 +76,45 @@ export class Phone {
     return this.shell(
       'uiautomator dump /data/local/tmp/ui.xml > /dev/null; cat /data/local/tmp/ui.xml',
     );
+  }
+
+  /** Presses a button of the system, such as one that allows something. */
+  async press(label: RegExp): Promise<void> {
+    await expect(async () => {
+      const button = (await this.screenText())
+        .split('<node ')
+        .find((node) => label.test(/ text="([^"]*)"/.exec(node)?.[1] ?? ''));
+      const [left, top, right, bottom] = (
+        /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button ?? '') ?? []
+      )
+        .slice(1)
+        .map(Number);
+      if (left === undefined || top === undefined || !right || !bottom) {
+        throw new Error(`no ${label} on the screen`);
+      }
+      await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+    }).toPass({ timeout: 30_000 });
+  }
+
+  /** Hangs a QR code in front of the emulator's camera: packaging/android/start-emulator.sh. */
+  showToCamera(text: string): void {
+    const picture = join(tmpdir(), 'audio-ninja-e2e-code.png');
+    writeFileSync(picture, qrPicture(text));
+    execFileSync('adb', ['emu', 'virtualscene-image', 'code', picture]);
+  }
+
+  /** What the phone hears when a daemon announces itself. An emulator's Wi-Fi has no mDNS. */
+  async announce(name: string, address: string): Promise<void> {
+    const packet = announcement(name, address).toString('hex');
+    await this.shell(`echo ${packet} | xxd -r -p | nc -u -w 1 224.0.0.251 5353`);
+  }
+
+  /** The app's files that have `text` in them. */
+  async filesWith(text: string): Promise<string> {
+    const files = `/data/data/${APP}`;
+    // Fails where nobody may look, instead of finding nothing.
+    expect(await this.shell(`ls ${files}`)).toContain('shared_prefs');
+    return (await this.shell(`grep -rlF '${text}' ${files} || true`)).trim();
   }
 
   /** The colour of the bars: the pixels in the corners, `rrggbb` at the top and at the bottom. */

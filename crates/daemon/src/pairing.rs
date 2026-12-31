@@ -134,7 +134,8 @@ fn way_out() -> Option<IpAddr> {
 /// The addresses among `interfaces` where a phone in the same home can be,
 /// `first` before the others.
 fn choose(interfaces: &[(String, IpAddr)], first: Option<IpAddr>) -> Vec<IpAddr> {
-    let usable = |ip: &IpAddr| matches!(ip, IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local());
+    let usable =
+        |ip: &IpAddr| matches!(ip, IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local());
     let home = |(name, ip): &&(String, IpAddr)| {
         let name = name.to_ascii_lowercase();
         matches!(ip, IpAddr::V4(v4) if v4.is_private())

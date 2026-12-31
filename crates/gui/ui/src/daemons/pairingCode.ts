@@ -2,7 +2,7 @@
  * What the QR code in Settings holds: `audio-ninja://pair?at=192.168.1.20:8080&code=…`, with an
  * `at` for each address the computer has. It is as secret as the code in it.
  */
-import { parseAddress } from '../api';
+import { parseAddress } from '../api/connection';
 
 export interface PairingCode {
   /** Where the daemon may be reached, the likeliest first. */

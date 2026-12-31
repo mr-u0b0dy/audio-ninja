@@ -159,7 +159,7 @@ gh api repos/mr-u0b0dy/audio-ninja/actions/jobs/JOB_ID/logs | node scripts/scree
 
 #### Tests of the Android app
 
-`crates/gui/ui/e2e-android/` installs the app on a phone or an emulator that `adb` sees and uses it through the WebView's remote debugging, against a daemon as in the tests above. It connects with the code, plays, pauses, goes back, saves a file and starts again. CI does this on Android 16, and on Android 10 checks that the app opens and says when the WebView is too old.
+`crates/gui/ui/e2e-android/` installs the app on a phone or an emulator that `adb` sees and uses it through the WebView's remote debugging, against a daemon as in the tests above. It connects with a typed code and with a QR code in front of the emulator's camera, finds a daemon that announces itself, plays, pauses, goes back, saves a file and starts again, and looks for the code in the app's files. CI does this on Android 16 and 17, and on Android 10 checks that the app opens and says when the WebView is too old.
 
 [`crates/android/README.md`](crates/android/README.md) says what building needs. Then `npm run e2e:android` in `crates/gui/ui/` runs the tests. They remove an installed Audio Ninja first, with its daemons.
 

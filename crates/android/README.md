@@ -6,8 +6,11 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
 - **`src/lib.rs`** opens the window. There is no other Rust in the app: the UI talks to the daemon by itself.
 - **`gen/android/`** is the Android project. `cargo tauri android init` made it once; since then it is ours, and
   committed.
-  - `Bridge.kt` is what the UI asks of Android: the bars' colours, saving a file, the browser, the licences.
+  - `Bridge.kt` is what the UI asks of Android: the bars' colours, saving a file, the browser, the licences, and with
+    the two below the network and the codes.
     `ui/src/phone.ts` has its other side. On a phone, `phoneApp()` is there; in a phone's browser it isn't.
+  - `Finder.kt` looks for daemons that announce themselves (`_audio-ninja._tcp`).
+  - `Vault.kt` keeps the daemons and their codes, encrypted with a key in Android's Keystore.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
 - **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
   desktop app, which a test compares. Its app ID is the desktop app's too: Android allows no hyphen, so there it is
@@ -43,10 +46,12 @@ isn't in the repository (roadmap K6).
 
 ## Things to know
 
-- **Plain HTTP is allowed** (`usesCleartextTraffic`), because a daemon in the home network has no certificate. Android can
+- **Plain HTTP is allowed** (`network_security.xml`), because a daemon in the home network has no certificate. Android can
   allow that for everything or for names, but not for "the home network".
-- **`targetSdk` is 36 on purpose.** From 37 on, Android 17 blocks the home network until someone allows it. The question
-  belongs to finding daemons (roadmap K2).
-- **The daemons' codes** are in the WebView's storage, which other apps can't read, and Android's backup leaves them out.
-  K2 moves them into the Keystore.
+- **Android 17 blocks the home network** for apps with `targetSdk` 37 until someone allows it (`ACCESS_LOCAL_NETWORK`).
+  The app asks when it starts. A daemon that can't be reached for this reason looks like one that is off, so the app asks
+  Android first (`network` in `Bridge.kt`).
+- **The camera is the page's**: `getUserMedia` in the WebView, for which the page needs a safe origin, and
+  `http://tauri.localhost` is one. The [qr](https://github.com/paulmillr/qr) package finds the code. Android's own
+  scanners need Google Play Services.
 - **Test builds can be looked into over USB**: `chrome://inspect` on a computer. The tests need that.

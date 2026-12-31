@@ -127,7 +127,7 @@ jobs:
           packages=$(any "$desktop|^packaging/linux/|^scripts/(build-packages|build-arch-packages)|^\.github/workflows/packages\.yml$")
           installers=$(any "$desktop|^packaging/(windows|macos)/|^scripts/build-(windows|macos)-installer|^\.github/workflows/installers\.yml$")
           # The app itself has its tests in UI and App End to End; this is what only Android has.
-          android=$(any "^crates/android/|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/phone\.ts$)|^\.github/workflows/(android|ci)\.yml$")
+          android=$(any "^crates/android/|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/daemons/)|^\.github/workflows/(android|ci)\.yml$")
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 

@@ -14,7 +14,8 @@ install by hand: it isn't on Google Play or F-Droid.
 
 - Android 10 or newer
 - A GitHub account, which GitHub asks for when you download a test build
-- The daemon, [open to other devices](../get-started/phone-and-other-computers.md#let-other-devices-in), and its code
+- The daemon, [open to other devices](../get-started/phone-and-other-computers.md#let-other-devices-in). Version
+  0.2.0-rc.1 has no QR code: type its code instead
 - The phone in the same Wi-Fi as that computer. Use a network you trust: the code and everything else travel
   unencrypted
 
@@ -38,11 +39,16 @@ A newer test build installs over the older one and keeps your daemons.
 
 ## Connect it
 
-1. Open **Audio Ninja** and type the computer's address, such as `192.168.1.20`.
-2. Type the code and press **Connect**.
+1. On the computer, open the app, go to **Settings → Phones and other computers** and press **Show the code**.
+2. On the phone, open **Audio Ninja**. Android 17 asks whether it may find and connect to devices nearby: allow it, or
+   the app can't reach the computer.
+3. Press **Scan the code**, allow the camera, and hold the phone in front of the QR code.
 
-The phone remembers both. The button on top of **Now playing** says which daemon this is. Press it to choose another one
-or to add one.
+Without a camera, type the address, such as `192.168.1.20`, and the code. Under **On this Wi-Fi** the app lists the
+computers it finds: **Connect** fills in the address.
+
+The phone remembers the computer. Android keeps the code encrypted, and leaves it out of backups. The button on top of
+**Now playing** says which daemon this is. Press it to choose another one or to add one.
 
 ## Check it worked
 
@@ -55,12 +61,23 @@ Change the volume on the phone. The slider in the app on the computer follows.
   can't play.
 - **The phone is only a remote control.** To play music from it, see [Play from your phone](../listen/receivers.md).
 
-Not there yet, and on the [roadmap](../todo/index.md): finding the daemon by itself, scanning its code, controls in the
-notifications and on the lock screen, and the phone as [a speaker](../speakers/phone-as-speaker.md) or
+Not there yet, and on the [roadmap](../todo/index.md): controls in the notifications and on the lock screen, and the
+phone as [a speaker](../speakers/phone-as-speaker.md) or
 [a measuring microphone](../room/phone-microphone.md).
+
+## What it asks for
+
+- **Camera:** only for the QR code. It is on while you scan, and no picture is kept or sent.
+- **Nearby devices** (Android 17 and newer): to find and reach the daemon in your home network.
 
 ## If something is wrong
 
+- **"The code of … has changed"** → someone made a new code on the computer → scan it again.
+- **"This phone isn't on Wi-Fi"** → it uses mobile data, which doesn't lead to your computer → turn Wi-Fi on.
+- **"Android keeps Audio Ninja off your home network"** → **Nearby devices** isn't allowed → press **Open Android's
+  settings**, then **Permissions**, and allow it.
+- **The computer isn't in the list** → some routers keep devices from seeing each other, and guest networks do it on
+  purpose → scan the code or type the address. If that fails too, use the main network.
 - **"Nothing answered at …"** → the phone isn't in the same Wi-Fi, or the daemon listens only to its own computer →
   open the address with `:8080` after it in the phone's browser. If that doesn't work either, start the daemon with
   `--bind 0.0.0.0` and allow TCP port 8080 in the firewall.
