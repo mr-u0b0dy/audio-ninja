@@ -376,9 +376,8 @@ impl Found {
                     p.azimuth_within = Some(d.within_deg.ceil());
                 }
                 None => {
-                    p.problem.get_or_insert_with(|| {
-                        "its direction can't be told well enough".into()
-                    });
+                    p.problem
+                        .get_or_insert_with(|| "its direction can't be told well enough".into());
                 }
             }
         }
