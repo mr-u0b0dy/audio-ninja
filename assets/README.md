@@ -21,7 +21,7 @@ This directory contains visual assets for the Audio Ninja project.
 
 ### `github/app-*.png` and `github/phone-*.png`
 - **Dimensions**: 2560 × 1520 px for the computer, 780 × 1688 px for the phone
-- **File Size**: SIZES
+- **File Size**: about 225 KB for the computer, 110 KB for the phone
 - **Purpose**: The app in README.md, light and dark, while it plays. The phone is the app in a browser window
   of a phone's size
 - **Take them again** when the app looks different. It needs `ffmpeg`, and what `make ui-e2e` builds:

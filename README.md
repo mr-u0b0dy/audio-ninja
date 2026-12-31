@@ -77,7 +77,7 @@ your own computer, without an account.
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/github/phone-room-dark.png">
-    <img src="assets/github/phone-room-light.png" alt="The layout editor on a phone: a speaker is picked on the plan of the room, with its angle and distance below" width="38%">
+    <img src="assets/github/phone-room-light.png" alt="The layout editor on a phone: a speaker is picked on the plan of the room, with its name and position below" width="38%">
   </picture>
 </p>
 
