@@ -43,6 +43,10 @@ To leave it on, put `bind = "0.0.0.0"` under `[api]` in
 
 The device remembers the code.
 
+## Connect the Android app
+
+[Install it](../android/index.md), then type the address and the code when it opens.
+
 ## Connect the desktop app
 
 1. Open **Settings** and press **Add a daemon**.

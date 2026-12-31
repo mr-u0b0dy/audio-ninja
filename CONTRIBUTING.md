@@ -107,13 +107,14 @@ Feature requests are welcome! Please:
 | Job | When | Runs on | What it checks |
 |-----|------|---------|----------------|
 | Lint | PRs that change code | Linux | `cargo fmt --all -- --check`, Clippy and rustdoc on the workspace, both with `-D warnings`, and that every file has the same version (`scripts/check-version.sh`) |
-| Test | PRs that change code outside `crates/gui` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
+| Test | PRs that change code outside `crates/gui` and `crates/android` | Linux, macOS, Windows | `cargo nextest run --profile ci` (unit, integration and binary tests, except `e2e_`), then doc tests. Compiler warnings fail it |
 | UI | PRs that change `crates/gui/ui/`, `crates/daemon/openapi.yaml` or the workflow | Linux, macOS, Windows | `npm test` and `npm run build` for the app's UI; on Linux also ESLint, Prettier, and that the UI's API types match `openapi.yaml` (run `make ui-types` after changing it) |
 | App End to End | PRs that change the app, the daemon or the core library | Linux | The built app in a browser, on a real daemon: see [End-to-end tests of the app](#end-to-end-tests-of-the-app) |
 | Licences | PRs that change a `Cargo.toml`, `package-lock.json`, vendored code or a licence rule; nightly | Linux | Every crate and npm package has a licence we can ship, and the list of them for packages can be made: see [Licences](#licences) |
 | Docs Site | PRs that change `docs-site/`, `crates/daemon/openapi.yaml`, the app's colours or font, or the workflow | Linux | The site builds without a broken link, markdownlint, the roadmap page has the statuses of the plan, the API reference has what `openapi.yaml` says, and the pages in a browser: accessibility in both themes, phone width, search, old addresses, Lighthouse. See [docs-site/README.md](docs-site/README.md) |
 | Linux packages | PRs that change `packaging/linux/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Debian, Ubuntu, Fedora, Arch | The `.deb`, `.rpm` and Arch packages build, and can be installed, used, updated and removed on fresh systems: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-linux-packages) |
 | Installers | PRs that change `packaging/windows/` or `packaging/macos/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Windows, macOS | The installers build, and can be installed, used, updated and removed: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-windows-and-macos-installers) |
+| Android | PRs that change `crates/android/`, `packaging/android/`, what only the Android app has in the UI, or the workflow; nightly | Linux | The Android app builds, and works on an emulated phone against a real daemon: see [Tests of the Android app](#tests-of-the-android-app) |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
@@ -126,7 +127,7 @@ Feature requests are welcome! Please:
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
 - The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
-- The desktop app's Rust code (`crates/gui`) is compiled only in Linux packages and Installers. Clippy and its tests don't run in CI. Its UI (`crates/gui/ui/`) has the UI job. The Test job compiles the daemon without the UI, so it checks how the daemon serves files but not the real ones; the nightly release build includes them. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
+- The desktop app's Rust code (`crates/gui`) is compiled only in Linux packages and Installers. Clippy and its tests don't run in CI. The same goes for the few lines of Rust in `crates/android`, which only the Android job compiles. The UI of both (`crates/gui/ui/`) has the UI job. The Test job compiles the daemon without the UI, so it checks how the daemon serves files but not the real ones; the nightly release build includes them. Run `make dev` for both: it builds the UI (Node.js 22.12 or newer), checks it, then runs the Rust checks.
 
 `main` is protected by the `protected` ruleset:
 
@@ -155,6 +156,12 @@ gh api repos/mr-u0b0dy/audio-ninja/actions/jobs/JOB_ID/logs | node scripts/scree
 ```
 
 `JOB_ID` is the number after `/job/` in the address of the failed job. On Linux, `npm run e2e -- screenshots --update-snapshots=changed` usually draws the same.
+
+#### Tests of the Android app
+
+`crates/gui/ui/e2e-android/` installs the app on a phone or an emulator that `adb` sees and uses it through the WebView's remote debugging, against a daemon as in the tests above. It connects with the code, plays, pauses, goes back, saves a file and starts again. CI does this on Android 16, and on Android 10 checks that the app opens and says when the WebView is too old.
+
+[`crates/android/README.md`](crates/android/README.md) says what building needs. Then `npm run e2e:android` in `crates/gui/ui/` runs the tests. They remove an installed Audio Ninja first, with its daemons.
 
 To check Windows-specific code from Linux before pushing, cross-run clippy:
 

@@ -22,6 +22,7 @@ Audio Ninja is a Rust workspace with one web app in it.
 | `crates/daemon` | The program that runs the engine. It has the HTTP API and serves the app |
 | `crates/gui/ui` | The app, in React and TypeScript. The daemon and the desktop window show the same one |
 | `crates/gui` | The desktop window (Tauri) |
+| `crates/android` | The Android app (Tauri) |
 | `crates/cli` | `audio-ninja`, the command line and its terminal screens |
 | `crates/speaker` | `audio-ninja-speaker`, the network speaker program |
 | `crates/iamf`, `crates/iamf-sys` | IAMF decoding, around AOM's libiamf |

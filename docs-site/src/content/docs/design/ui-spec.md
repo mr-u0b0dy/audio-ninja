@@ -77,7 +77,7 @@ zones use 1.5 px dashed `--zone`.
 |---|---|---|---|
 | Nav | Left rail, 216 px: Now playing, Sources, Room, Sound, Calibrate, Health; Settings at the bottom; daemon name with a status dot | Collapsed rail with icons, labels on hover and focus | Bottom tabs: Now playing, Sources, Room, More (More holds Sound, Calibrate, Health, Settings) |
 | Mini player | Bottom bar across the content when not on Now playing | Same | Above the tabs |
-| Daemon picker | Settings → Daemons; the status dot opens it | Same | Top of More and on the connect screen |
+| Daemon picker | Settings → Daemons; the status dot opens it | Same | A button on top of Now playing and More opens it; also on the connect screen |
 
 Every view works at every width: wide layouts become a single column, and tables become lists
 with the same information.
@@ -152,4 +152,4 @@ Compared with the app's code on December 29, 2026.
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |
-| Android | The whole Android app (K1 to K5). On a phone, the app runs in the browser |
+| Android | Finding daemons and scanning their code (K2), media controls (K3), the phone as a speaker (K4, K5) |

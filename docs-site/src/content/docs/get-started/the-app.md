@@ -6,7 +6,8 @@ What is on each screen of the app, and what every control does. To set it up for
 [quick start](quick-start.md).
 
 :::caution[Status: tested in simulation only]
-Every change is tested in a browser on Linux, with simulated sound. The desktop window has only been tried on Linux.
+Every change is tested in a browser on Linux, with simulated sound. The desktop window has only been tried on Linux,
+and the Android app only on an emulated phone.
 :::
 
 ## Open it
@@ -17,6 +18,7 @@ The daemon has to run first. The app is the same everywhere:
 |---|---|
 | A browser on the daemon's computer | `http://localhost:8080` |
 | A phone, a tablet or another computer | [Let other devices in](phone-and-other-computers.md) first, then the address of the daemon's computer, such as `http://192.168.1.20:8080` |
+| An Android phone or tablet, as an app | The [Android app](../android/index.md), a test build |
 | A window of its own | `audio-ninja-gui`, once you have [built it](install.md#add-the-desktop-window). The Windows and macOS installers have it, as **Audio Ninja** |
 
 The daemon saves what you change. Only the theme, the list of radio stations and the daemons you added stay on the device
@@ -39,8 +41,8 @@ phone, there are tabs at the bottom instead, with the last four views under **Mo
 
 - **The player** is at the bottom of every view but Now playing: play or pause, what plays, how far along it is, and the
   volume. On a phone it has only play and the title.
-- **The dot** at the bottom of the list, or at the top of **More**, says whether the app is connected. Press it to choose
-  another daemon.
+- **The dot** at the bottom of the list says whether the app is connected. Press it to choose another daemon. On a
+  phone it is on top of **Now playing** and **More**.
 - **Keyboard**: Space plays and pauses while nothing else is selected. Tab reaches everything.
 
 ## Now playing

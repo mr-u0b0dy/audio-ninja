@@ -25,6 +25,7 @@ Audio Ninja uses [semantic versioning](https://semver.org/). Write the new versi
 |---|---|
 | `Cargo.toml`, under `[workspace.package]` | The daemon, the API, the app, the command line, network speakers and DLNA |
 | `crates/gui/tauri.conf.json` | The installers of the desktop window |
+| `crates/android/tauri.conf.json` | The Android app |
 | `crates/daemon/openapi.yaml`, under `info` | The description of the API |
 
 Then run `scripts/check-version.sh`, which says if they differ. A pull request fails while they do, and a release stops

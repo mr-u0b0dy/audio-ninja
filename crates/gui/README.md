@@ -1,6 +1,6 @@
 # Audio Ninja app
 
-One app for the desktop and the browser. [The App](../../docs-site/src/content/docs/get-started/the-app.md) says
+One app for the desktop, the browser and Android ([`crates/android/`](../android/)). [The App](../../docs-site/src/content/docs/get-started/the-app.md) says
 how to open and use it; its design is in `docs-site/src/content/docs/design/ui-spec.md`.
 
 - **`ui/`**: the UI, a React + Vite + TypeScript project built into `ui/dist/`. All of the app is here.
@@ -86,7 +86,8 @@ pages it doesn't know, so for `npm run dev` and `make run-gui-dev` start it with
   layouts, wiring and zones; `mockHealth` (`ui/src/test/health.ts`) adds the counters.
 - **Tests at a width**: `setWidth(375)` from `ui/src/test/viewport.ts`.
 - **Where the UI runs**: `inBrowser()` (`ui/src/api/connection.ts`) says whether a daemon serves the page.
-  `homeDaemon()` is then that daemon, and this computer's in the desktop app.
+  `homeDaemon()` is then that daemon, this computer's in the desktop app, and `null` on Android, where someone has
+  to choose one first. `phoneApp()` (`ui/src/phone.ts`) is what only the Android app can do, such as saving a file.
 - **Plain `cargo build`** without the UI built gets a placeholder page, in the desktop app and in the
   daemon, so both still compile; their `build.rs` print a warning.
 
@@ -106,6 +107,8 @@ cargo tauri build
 `cargo tauri dev` there does the same as `make run-gui-dev`.
 
 ## Icons
+
+`make icons` writes the Android app's too, into `crates/android/gen/android/app/src/main/res/`.
 
 Tauri compiles the files listed under `bundle.icon` in `tauri.conf.json` into the
 app, so `crates/gui/icons/` has to be in the repository for the desktop app to build. The

@@ -1,0 +1,51 @@
+# Audio Ninja for Android
+
+The app from [`crates/gui/ui/`](../gui/ui/) in an Android app (Tauri 2), for Android 10 and newer. It needs no Google Play
+Services. [Android app](../../docs-site/src/content/docs/android/index.md) says how to install and use it.
+
+- **`src/lib.rs`** opens the window. There is no other Rust in the app: the UI talks to the daemon by itself.
+- **`gen/android/`** is the Android project. `cargo tauri android init` made it once; since then it is ours, and
+  committed.
+  - `Bridge.kt` is what the UI asks of Android: the bars' colours, saving a file, the browser, the licences.
+    `ui/src/phone.ts` has its other side. On a phone, `phoneApp()` is there; in a phone's browser it isn't.
+  - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
+- **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
+  desktop app, which a test compares.
+
+On other systems this crate is empty, so `cargo build --workspace` works without the Android SDK.
+
+## Build it
+
+You need the [Android SDK and NDK](https://developer.android.com/studio), a JDK (17 or newer), Node.js 22.12 or newer,
+and:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install --locked tauri-cli --version "^2"
+cargo install --locked --features cli cargo-about
+export ANDROID_HOME=~/Android/Sdk
+export NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/* | tail -n 1)"
+make ui-deps
+scripts/build-android.sh
+```
+
+It writes `audio-ninja-android-test.apk` and `.aab` to `target/android/`. For one kind of phone only, which is faster, add
+`aarch64`.
+
+CI does the same in the job **Android**, and keeps the `.apk` for two weeks.
+
+## The test key
+
+`gen/android/test.keystore` signs the test builds. It is public, password included (`android`), so that each test build
+installs over the one before. It says nothing about who made a file. The app in the stores will get a key of its own that
+isn't in the repository (roadmap K6).
+
+## Things to know
+
+- **Plain HTTP is allowed** (`usesCleartextTraffic`), because a daemon in the home network has no certificate. Android can
+  allow that for everything or for names, but not for "the home network".
+- **`targetSdk` is 36 on purpose.** From 37 on, Android 17 blocks the home network until someone allows it. The question
+  belongs to finding daemons (roadmap K2).
+- **The daemons' codes** are in the WebView's storage, which other apps can't read, and Android's backup leaves them out.
+  K2 moves them into the Keystore.
+- **Test builds can be looked into over USB**: `chrome://inspect` on a computer. The tests need that.

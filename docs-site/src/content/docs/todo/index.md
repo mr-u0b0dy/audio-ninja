@@ -74,7 +74,8 @@ every item.
 | [Protected access from other devices](../reference/configuration.md#remote-access-and-the-api-token) | Done | A3 |
 | [Live events](../api/events.md) for apps and scripts | Done | A4 |
 | [Home Assistant](../home-assistant.md) | Done | E1 |
-| [An Android app](../android/index.md) that finds the daemon and has media controls | Planned | K1, K2, K3 |
+| [An Android app](../android/index.md) with the same screens | In progress | K1 |
+| The Android app finds the daemon, scans its code, and has media controls | Planned | K2, K3 |
 | [An Android phone or tablet as a speaker](../speakers/phone-as-speaker.md) or personal headphones | Planned | K4, K5 |
 | The Android app on Google Play and F-Droid | Planned | K6 |
 
@@ -85,7 +86,7 @@ Until these are done, you [download packages or programs](../get-started/install
 | What | Status | Items |
 |---|---|---|
 | Linux: `.deb` and `.rpm`, the AUR and Flatpak | Partly done | F1, F2 |
-| macOS: Homebrew and a disk image | Planned | F3 |
+| macOS: Homebrew, beside the installer | Planned | F3 |
 | Windows: an installer and winget | Planned | F4 |
 
 ## Tests on real equipment

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An Android app**, for Android 10 and newer: the same screens as on the desktop, as a test build to install by hand.
+  It was tested on an emulated phone only. [Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) says how to
+  get it.
+- On a phone, Now playing has the daemon on top, as a button that opens the picker.
+
 ## [0.2.0-rc.1] - 2026-12-31
 
 Open-source software that plays music on the speakers you have as one surround system. This is its first release, and a
