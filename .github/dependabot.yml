@@ -36,6 +36,9 @@ updates:
         versions: [">=0.12"]
       - dependency-name: "windows"
         versions: [">=0.63"]
+      # The same with Tauri: the Android app hands it things of this crate.
+      - dependency-name: "jni"
+        versions: [">=0.22"]
 
   # The Android app: Gradle, its plugins and the libraries
   - package-ecosystem: "gradle"
