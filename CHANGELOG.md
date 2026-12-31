@@ -7,25 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **An Android phone as a speaker**, in time with the others: as headphones that hear the whole room, as one speaker of
-  it, or in stereo for another room. Choose under **Room → This phone** in the Android app. It plays on with the screen
-  off, and its notification has a button to stop. The daemon needs `--speaker-port` and `--timesync-port` for it. Tested
-  on emulated phones only.
-- `GET /api/v1/info` has `speaker_port`, the port for network speakers.
-
-### Changed
-
-- **Network speakers with a slow output get their sound earlier.** Each tells the daemon how much its output needs, up
-  to 350 ms. Bluetooth headphones on another computer were always late before.
-- A network speaker whose output goes away, such as headphones that are unplugged, opens it again when it is back.
-
-### Fixed
-
-- A live input that starts again for a network speaker is sent early enough. It was about 30 ms ahead before, which was
-  too late for most speakers.
-
 ## [0.2.0-rc.2] - 2026-12-31
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
@@ -36,6 +17,8 @@ and the first with an app for Android.
 - **An Android app** with the same screens as on the computer, for Android 10 and newer
 - **Connect it by QR code**, or pick your computer from the list of those it finds on your Wi-Fi
 - **Control the music from the phone's lock screen**, and with its volume keys
+- **Use the phone as a speaker**, in time with the others: as your own headphones, as one speaker of the room, or in
+  stereo for another room
 - **A security fix for IAMF files**: a damaged or malicious one could make 0.2.0-rc.1 write past the end of its memory.
   Please update, above all if you play files from people you don't know
 
@@ -43,7 +26,8 @@ and the first with an app for Android.
 
 - **It has only played through simulated and virtual sound.** Nobody has reported trying it on real speakers yet. Turn
   your amplifier down before the first sound.
-- **The Android app has only run on emulated phones.** Nobody has reported trying a real one yet.
+- **The Android app has only run on emulated phones**, whose sound goes nowhere. Nobody has reported trying a real one
+  yet, so how well a phone keeps in time as a speaker isn't known.
 - **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
   without sound.
 - **Only the Android app is signed.** Windows and macOS warn you when you open the installer, and "Start it" says what
@@ -52,7 +36,8 @@ and the first with an app for Android.
 **What it does:**
 
 - Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
-- Uses wired outputs, other computers, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth speakers together
+- Uses wired outputs, other computers, Android phones, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth
+  speakers together
 - Measures your room with a microphone and corrects each speaker
 - You control it in a browser, from an Android phone, from the command line, or from Home Assistant
 
@@ -66,7 +51,7 @@ and the first with an app for Android.
 | Fedora 44 or newer | `audio-ninja-0.2.0-rc.2-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
 | Arch Linux | `audio-ninja-0.2.0rc.2-1-x86_64.pkg.tar.zst` |
 | Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
-| Android 10 or newer, to control one of these | `audio-ninja-android.apk` |
+| Android 10 or newer, together with one of these | `audio-ninja-android.apk` |
 
 **Start it:**
 
@@ -96,8 +81,9 @@ the background and starts at each login, except from an unpacked file. The
    Protect may say that it doesn't know the app.
 5. Press **Scan the code** in the app.
 
-[Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) has the rest. The phone is a remote control: the music
-plays on the computer's speakers.
+[Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) has the rest. At first the phone is a remote control, and
+the music plays on the computer's speakers. To hear it on the phone too, turn that on once on the computer, as in
+[Your phone as a speaker](https://mr-u0b0dy.github.io/audio-ninja/speakers/phone-as-speaker/).
 
 For Linux there are two more packages: `audio-ninja-desktop` opens the app in a window of its own, and
 `audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
@@ -124,6 +110,8 @@ Everything that changed is in the
 ### Fixed
 
 - IAMF files with FLAC frames of more than 8 KB play. They could crash the daemon before.
+- A live input that starts again for a network speaker is sent early enough. It was about 30 ms ahead before, which was
+  too late for most speakers.
 
 ### Added
 
@@ -141,6 +129,17 @@ Everything that changed is in the
 - The daemon announces itself on the network (mDNS) once other devices may connect. `--no-mdns` turns it off.
 - `GET /api/v1/auth/pairing`: the addresses and the code that another device needs.
 - On a phone, Now playing has the daemon on top, as a button that opens the picker.
+- **An Android phone as a speaker**, in time with the others: as headphones that hear the whole room, as one speaker of
+  it, or in stereo for another room. Choose under **Room → This phone** in the Android app. It plays on with the screen
+  off, and its notification has a button to stop. The daemon needs `--speaker-port` and `--timesync-port` for it. Tested
+  on emulated phones only.
+- `GET /api/v1/info` has `speaker_port`, the port for network speakers.
+
+### Changed
+
+- **Network speakers with a slow output get their sound earlier.** Each tells the daemon how much its output needs, up
+  to 350 ms. Bluetooth headphones on another computer were always late before.
+- A network speaker whose output goes away, such as headphones that are unplugged, opens it again when it is back.
 
 ## [0.2.0-rc.1] - 2026-12-31
 
