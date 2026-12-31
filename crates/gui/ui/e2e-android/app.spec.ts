@@ -59,14 +59,19 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
     await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
   });
 
+  const tab = (name: string) =>
+    page
+      .getByRole('navigation', { name: 'Views' })
+      .getByRole('link', { name, exact: true })
+      .click();
   const transport = async () => (await daemon.get('/transport/playback-status')).transport_state;
   await test.step('plays and pauses', async () => {
-    await page.getByRole('link', { name: 'Sources' }).click();
+    await tab('Sources');
     await page.getByRole('button', { name: /^Open Music,/ }).click();
     await page.getByRole('button', { name: /^Open Demo,/ }).click();
     await page.getByRole('button', { name: new RegExp(`^Play ${TRACK},`) }).click();
     await expect.poll(transport).toBe('Playing');
-    await page.getByRole('link', { name: 'Now playing', exact: true }).click();
+    await tab('Now playing');
     await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
     await phone.picture('now-playing');
     await page.getByRole('button', { name: 'Pause' }).click();
@@ -76,7 +81,7 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
   });
 
   await test.step("Android's back button goes back one view", async () => {
-    await page.getByRole('link', { name: 'Room', exact: true }).click();
+    await tab('Room');
     await expect(page.getByRole('heading', { level: 1, name: 'Room' })).toBeVisible();
     await phone.back();
     await expect(page.getByRole('heading', { level: 1, name: TRACK })).toBeVisible();
@@ -91,16 +96,16 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
   });
 
   await test.step('has the licences', async () => {
-    await page.getByRole('link', { name: 'More' }).click();
-    await page.getByRole('link', { name: 'Settings' }).click();
+    await tab('More');
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Licences of other software in this app' }).click();
     await expect(page.getByLabel('Licences')).toContainText('Rust crates');
     await phone.picture('licences');
   });
 
   await test.step('saves a file where Android asks', async () => {
-    await page.getByRole('link', { name: 'More' }).click();
-    await page.getByRole('link', { name: 'Health' }).click();
+    await tab('More');
+    await page.getByRole('link', { name: 'Health', exact: true }).click();
     await page.getByRole('button', { name: 'Save a diagnostics report' }).click();
     await expect.poll(() => phone.screenText()).toContain('audio-ninja-diagnostics.json');
     await phone.picture('save');
