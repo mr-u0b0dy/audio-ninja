@@ -51,6 +51,8 @@ the computer's network address (`e2e-android/controls.spec.ts`):
 - **The code** is in no file of the app.
 - **Swiping the app away** ends the session and the notification.
 
+On the lock screen Android ignored one press in some runs, as it does with those of a pocket. The test presses again.
+
 Not tested: a real phone, real Wi-Fi, how much battery it costs, the ten minutes, previous and seeking from the lock
 screen, a phone that is off for hours, phones whose maker changed the lock screen.
 
