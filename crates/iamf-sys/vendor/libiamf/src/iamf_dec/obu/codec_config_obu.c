@@ -111,6 +111,10 @@ static int _obu_cc_codec_id_check(uint32_t codec_id) {
 }
 
 #define def_opus_version_max 15
+// More than five seconds at 48 kHz. FLAC has at most 65535, Opus 5760.
+#define def_max_samples_per_frame (1u << 18)
+#define def_min_sample_rate 8000
+#define def_max_sample_rate 384000
 static int _obu_cc_decoder_config_check(uint32_t codec, buffer_wrap_t *buffer) {
   if (iamf_codec_type_get(codec) == ck_iamf_codec_type_opus) {
     if (buffer && buffer->data && buffer->data[0] > def_opus_version_max) {
@@ -124,6 +128,8 @@ static int _obu_cc_decoder_config_check(uint32_t codec, buffer_wrap_t *buffer) {
 }
 
 int _obu_cc_check(iamf_codec_config_obu_t *obu) {
+  audio_codec_parameter_t param = {0};
+
   if (_obu_cc_codec_id_check(obu->codec_id) != def_pass) {
     warn("Codec config id(%u), invalid codec(%.4s)", obu->codec_config_id,
          (char *)&obu->codec_id);
@@ -137,10 +143,26 @@ int _obu_cc_check(iamf_codec_config_obu_t *obu) {
     return def_error;
   }
 
+  // Buffers are sized with it, times channels, in 32 bits.
+  if (obu->num_samples_per_frame > def_max_samples_per_frame) {
+    error("Codec config id(%u), too many samples per frame (%u).",
+          obu->codec_config_id, obu->num_samples_per_frame);
+    return def_error;
+  }
+
   if (_obu_cc_decoder_config_check(obu->codec_id, obu->decoder_config) !=
       def_pass) {
     warn("Codec config id(%u), codec(%.4s),  decoder config is invalid, ",
          obu->codec_config_id, (char *)&obu->codec_id);
+    return def_error;
+  }
+
+  // Resampling takes the longer the further the rates are apart.
+  if (iamf_codec_config_obu_get_parameter(obu, &param) != IAMF_OK ||
+      param.sample_rate < def_min_sample_rate ||
+      param.sample_rate > def_max_sample_rate) {
+    warn("Codec config id(%u), sample rate %u is invalid", obu->codec_config_id,
+         param.sample_rate);
     return def_error;
   }
 

@@ -2,14 +2,15 @@
 
 package io.github.mr_u0b0dy.audioninja
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 /** The first version of Chromium's WebView with everything the app's styles use (`color-mix`). */
@@ -29,9 +30,15 @@ class MainActivity : TauriActivity() {
     private val bridge = Bridge(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
-        // Android would put a white or black strip behind its buttons.
-        window.isNavigationBarContrastEnforced = false
+        // Up to the edges, and no strip behind Android's buttons. androidx.activity has the same,
+        // but does it again, with the strip, when Android's theme changes.
+        WindowCompat.enableEdgeToEdge(window)
+        // Until the page says which theme it has: `paint` in Bridge.kt.
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = night != Configuration.UI_MODE_NIGHT_YES
+            isAppearanceLightNavigationBars = night != Configuration.UI_MODE_NIGHT_YES
+        }
         // "Back" on the first view would end the app, and the controls with it. Tauri goes first,
         // with the page's own way back.
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }

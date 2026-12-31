@@ -30,6 +30,8 @@
 #undef def_log_tag
 #define def_log_tag "OBU_AF"
 
+#define def_max_samples_to_trim (1u << 20)
+
 iamf_audio_frame_obu_t *iamf_audio_frame_obu_new(io_context_t *ior,
                                                  iamf_obu_header_t *header) {
   iamf_audio_frame_obu_t *obu = 0;
@@ -49,8 +51,15 @@ iamf_audio_frame_obu_t *iamf_audio_frame_obu_new(io_context_t *ior,
   } else {
     obu->audio_substream_id = obu->obu.obu_type - ck_iamf_obu_audio_frame_id0;
   }
-  obu->num_samples_to_trim_at_end = header->num_samples_to_trim_at_end;
-  obu->num_samples_to_trim_at_start = header->num_samples_to_trim_at_start;
+  // These get added up. No frame is that long.
+  obu->num_samples_to_trim_at_end =
+      header->num_samples_to_trim_at_end < def_max_samples_to_trim
+          ? header->num_samples_to_trim_at_end
+          : def_max_samples_to_trim;
+  obu->num_samples_to_trim_at_start =
+      header->num_samples_to_trim_at_start < def_max_samples_to_trim
+          ? header->num_samples_to_trim_at_start
+          : def_max_samples_to_trim;
   size = ioc_remain(r);
 
   obu->audio_frame = buffer_wrap_new(size);

@@ -384,6 +384,12 @@ jobs:
       - name: Crates
         run: cargo deny check licenses bans sources
 
+      # Not for a pull request: a problem found today isn't its fault. Dependabot can't
+      # do this without a Cargo.lock.
+      - name: Known security problems in crates
+        if: ${{ !cancelled() && needs.changes.outputs.nightly == 'true' }}
+        run: cargo deny check advisories
+
       - name: npm packages
         if: ${{ !cancelled() }}
         run: node crates/gui/ui/scripts/check-licenses.mjs
