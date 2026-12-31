@@ -6,7 +6,15 @@
 
 ## What was built
 
-TODO
+- **`audio-ninja-speaker-for-raspberry-pi.img.xz`**: a Raspberry Pi that is one speaker of the room. It looks for the
+  daemon by itself, and can keep its card read-only.
+- **`audio-ninja-for-raspberry-pi.img.xz`**: a Raspberry Pi that runs the daemon, with the app for every device in the
+  network that has the code, and with the ports for network speakers open.
+- **`audio-ninja.toml` on the card** sets the Wi-Fi, the country, the name, the sound board (34 names), the address of the
+  daemon and an SSH key. `audio-ninja-status.txt` next to it says how the last start went, and what is wrong in the file.
+- **A setup Wi-Fi with one page** opens when there is no network and closes after setup or after 30 minutes.
+- **Two workflows**: `raspberry-pi.yml` builds and tests, and `raspberry-pi-release.yml` adds the images, the list of what
+  is in them, the source code and the checksums to a release that is already public.
 
 ## Decisions
 

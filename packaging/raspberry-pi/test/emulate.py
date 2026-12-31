@@ -93,7 +93,7 @@ def main() -> int:
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " console=ttyAMA1,115200 loglevel=5 systemd.show_status=0 " + QUIRKS,
+                "-append", options + " console=ttyAMA1,115200 loglevel=5 systemd.show_status=0 systemd.journald.forward_to_console=1 systemd.journald.max_level_console=info " + QUIRKS,
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
