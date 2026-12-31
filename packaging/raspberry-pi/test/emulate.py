@@ -66,7 +66,7 @@ def main() -> int:
         (tests / "audio-ninja-daemon").chmod(0o755)
         (mounted / "etc/modules-load.d/audio-ninja-test.conf").write_text("mac80211_hwsim\nsnd-dummy\n")
         (mounted / "etc/systemd/system/serial-getty@ttyAMA1.service").symlink_to("/dev/null")
-        for step, when in (("air", "Before=NetworkManager.service\nAfter=systemd-modules-load.service"), ("test", "")):
+        for step, when in (("air", "Before=NetworkManager.service\nAfter=systemd-modules-load.service"), ("test", "After=audio-ninja-pi-apply.service audio-ninja-pi.service")):
             unit = f"[Unit]\n{when}\n[Service]\nType={'oneshot' if step == 'air' else 'exec'}\nRemainAfterExit=yes\n"
             unit += f"ExecStart=/usr/bin/python3 -u /opt/audio-ninja-test/guest.py {variant} {step}\n"
             unit += "StandardOutput=tty\nStandardError=tty\nTTYPath=/dev/ttyAMA1\nTimeoutStartSec=infinity\nKillMode=none\n"

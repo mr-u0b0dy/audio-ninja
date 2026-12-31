@@ -4,9 +4,6 @@ on:
     branches: [feat/C9-raspberry-pi-images]
 permissions:
   contents: read
-concurrency:
-  group: tmp-pi
-  cancel-in-progress: true
 jobs:
   image:
     runs-on: ubuntu-24.04-arm
