@@ -417,7 +417,6 @@ jobs:
     name: Android
     needs: changes
     if: needs.changes.outputs.android == 'true'
-    permissions: { contents: read, actions: read } # TEMPORARY
     uses: ./.github/workflows/android.yml
     with:
       quick: ${{ github.event_name == 'pull_request' }}

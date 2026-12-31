@@ -86,10 +86,7 @@ jobs:
 
   test:
     name: Test (Android ${{ matrix.name }})
-    # TEMPORARY: not `needs: build`, and the app of an earlier run
-    permissions:
-      contents: read
-      actions: read
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -135,8 +132,6 @@ jobs:
         with:
           name: audio-ninja-android-test.apk
           path: target/android
-          run-id: 52901345413 # TEMPORARY
-          github-token: ${{ github.token }} # TEMPORARY
 
       - name: Start an emulated phone
         run: |
@@ -152,15 +147,6 @@ jobs:
       - name: The phone's log
         if: failure()
         run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
-
-      - name: Pictures # TEMPORARY
-        if: ${{ !cancelled() }}
-        working-directory: crates/gui/ui
-        run: |
-          for f in found scan failed; do
-            p=e2e-android-results/pictures/$f.png; [ -f $p ] || continue
-            echo "PICTURE $f"; (convert $p -resize 540x -quality 70 /tmp/$f.jpg && base64 -w 2000 /tmp/$f.jpg) || base64 -w 2000 $p; echo "END $f"
-          done
 
       - name: Upload pictures and traces
         if: ${{ !cancelled() }}

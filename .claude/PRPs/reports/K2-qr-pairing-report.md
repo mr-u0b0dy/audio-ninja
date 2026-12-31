@@ -34,7 +34,20 @@
 
 ## What was tested
 
-RESULTS
+On the `.apk` that people get, on emulated phones with Android 16 and 17, against a real daemon at the computer's network
+address:
+
+- **Android 17's question** about devices nearby: refused, with what the app says then, and allowed.
+- **Finding**: Android's own `NsdManager` hears an announcement on the phone's Wi-Fi, and the app lists the computer. The
+  packet is made by the test, because an emulator's Wi-Fi passes no mDNS on. What the daemon really sends was looked at
+  separately, its goodbye too.
+- **Scanning**: a QR code hangs in front of the emulator's camera, and the app connects with it. Android's back button
+  closes the camera.
+- **Keeping**: after connecting, and after a second start that remembers the daemon, no file of the app has the code in
+  it.
+- **Updating**: it installs over the test build of K1 (Android 16). That the daemons move along is tested in the UI only.
+
+In Chromium, a camera that films the QR code from Settings connects too (App End to End).
 
 Not tested: a real phone, a real camera, real Wi-Fi, a router that keeps devices apart, the Keystore of a real phone.
 

@@ -35,8 +35,8 @@ rotation 0 0 0
 default poster.png
 POSTERS
 
-nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene \
-  -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+  -camera-back virtualscene -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
 adb="$ANDROID_HOME/platform-tools/adb"
 if ! timeout 300 "$adb" wait-for-device shell \
   'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; while ! pm path android > /dev/null 2>&1; do sleep 1; done'; then
