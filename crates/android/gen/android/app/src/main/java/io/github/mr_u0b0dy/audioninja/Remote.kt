@@ -234,6 +234,8 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
             settings.put("volume_db", if (wanted == 0) SILENT_DB else (wanted - VOLUME_STEPS) * STEP_DB)
             daemon.post("/processing", settings) {
                 if (daemon !== this.daemon) return@post
+                // With the screen off there may be no event that says so.
+                if (it != null) topics["config"]?.put("processing", settings)
                 if (it != null && wanted != wantedVolume) sendVolume() else volumeSent()
             }
         }
@@ -287,7 +289,7 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
         val isOff = abs(next.now() - place.now()) > DRIFT_MS || next.length != place.length
         if (isOff || next.isPlaying != place.isPlaying) {
             place = next
-            showState()
+            update()
         }
     }
 
