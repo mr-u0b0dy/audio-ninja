@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [speaker, daemon]
+        variant: [daemon]
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -26,6 +26,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: |
           sudo apt-get install -yq --no-install-recommends qemu-system-arm qemu-efi-aarch64 > /dev/null
-          sudo python3 packaging/raspberry-pi/test/emulate.py ${{ matrix.variant }} out/audio-ninja*.img x/usr/bin/audio-ninja-daemon
+          qemu-system-aarch64 --version
+          sudo python3 -u packaging/raspberry-pi/test/emulate.py ${{ matrix.variant }} out/audio-ninja*.img x/usr/bin/audio-ninja-daemon
       - if: always()
         run: grep -c . out/*-packages.txt

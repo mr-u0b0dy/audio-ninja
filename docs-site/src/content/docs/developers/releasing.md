@@ -43,10 +43,10 @@ In `CHANGELOG.md`, give the entries under **Unreleased** a heading of their own 
 `## [0.2.0] - 2027-01-15`, and leave an empty **Unreleased** above it. Send both changes as a pull request like any
 other and merge it.
 
-Start the version's part with a text for people who want to use it: what it is, what was only tested in simulation, which
-file is for which system, and how to start it. This becomes the text of the release page. The lists under `### Added`
-and the other headings aren't on it, so link to them. `scripts/release-notes.sh 0.2.0` prints the text. A release stops
-before it builds anything if its version has none.
+Start the version's part with a text for people who want to use it: what it is, what was only tested in simulation,
+which file is for which system, and how to start it. This becomes the text of the release page. The lists under `###
+Added` and the other headings aren't on it, so link to them. `scripts/release-notes.sh 0.2.0` prints the text. A
+release stops before it builds anything if its version has none.
 
 ## 3. Push the tag
 
@@ -104,8 +104,8 @@ Download the file for your own system, unpack it, start the daemon and open the 
 
 ## 5. Read the notes
 
-Read the page as somebody who has never seen Audio Ninja: does every file it names exist, and does every command work? You
-can edit the text on GitHub.
+Read the page as somebody who has never seen Audio Ninja: does every file it names exist, and does every command work?
+You can edit the text on GitHub.
 
 ## The Linux packages
 
@@ -132,15 +132,54 @@ packaging/linux/test/run.sh ubuntu:24.04 target/old-packages target/packages
 | Programs go to | `%LOCALAPPDATA%\Programs\Audio Ninja` | `/Applications/Audio Ninja.app`, with links in `/usr/local/bin` |
 | Starts the daemon at login with | An entry under `Run` in the registry | `/Library/LaunchAgents` |
 
-Both start it as `audio-ninja-gui --start-daemon`, which reads `daemon.env`, writes `daemon.log` and shows no window. The
-Windows programs have Microsoft's C runtime built in, because not every Windows has it.
+Both start it as `audio-ninja-gui --start-daemon`, which reads `daemon.env`, writes `daemon.log` and shows no window.
+The Windows programs have Microsoft's C runtime built in, because not every Windows has it.
 
-A pull request that changes any of this runs **Installers**. It installs, uses, updates and removes both on test computers
-with `packaging/windows/test.ps1` and `packaging/macos/test.sh`. These delete the Audio Ninja setup of whoever runs them,
-so don't use them on your own computer.
+A pull request that changes any of this runs **Installers**. It installs, uses, updates and removes both on test
+computers with `packaging/windows/test.ps1` and `packaging/macos/test.sh`. These delete the Audio Ninja setup of
+whoever runs them, so don't use them on your own computer.
 
 Nobody has signed them, so Windows and macOS warn whoever opens them. Signing needs a paid certificate for Windows and a
 paid Apple developer account.
+
+## The Raspberry Pi images
+
+They come after the release, so they can't hold one up. When **Release** has passed for a tag,
+`.github/workflows/raspberry-pi-release.yml` looks at the text of the release page. If that names
+`audio-ninja-speaker-for-raspberry-pi.img.xz` or `audio-ninja-for-raspberry-pi.img.xz`, it takes the `.deb` files of
+that release, builds [the images](../speakers/raspberry-pi.md) with them, tests them, and adds these files, about an
+hour later:
+
+| File | What it is |
+|---|---|
+| `audio-ninja-speaker-for-raspberry-pi.img.xz` | The speaker |
+| `audio-ninja-for-raspberry-pi.img.xz` | The daemon with the app |
+| `…-packages.txt`, one for each | What is in it, with versions |
+| `audio-ninja-raspberry-pi-sources.tar` | The source code of all of that, which [the licences](../legal.md#the-images-for-raspberry-pi) ask for. Don't remove it while the images are there |
+| `checksums-raspberry-pi.txt` | The checksums of these files |
+
+So name the images in the text for the page, or leave them out. If the workflow fails, or for a release without them,
+run **Raspberry Pi images of a release** by hand under **Actions**, with the tag.
+
+**To try one before a release**, run **Raspberry Pi images** by hand. The images are at the bottom of the run's page
+for a week. A pull request that changes `packaging/raspberry-pi/` builds and tests them too, without keeping them.
+
+**How they are made**: `packaging/raspberry-pi/build.sh` takes Raspberry Pi OS Lite as Raspberry Pi publishes it,
+checks its checksum, installs our package in it, and adds the files in `packaging/raspberry-pi/`. It needs a 64-bit
+ARM computer with Debian or Ubuntu:
+
+```bash
+sudo packaging/raspberry-pi/build.sh speaker folder-with-the-debs folder-for-the-image
+```
+
+**How they are tested**: `packaging/raspberry-pi/test/test_setup.py` tests the setup program by itself.
+`packaging/raspberry-pi/test/emulate.py` starts the finished image on an emulated Raspberry Pi 3 with the image's own
+kernel, and does what a person would do: it joins the setup Wi-Fi as a phone, fills in the page, and waits for the
+speaker at a daemon behind the simulated Wi-Fi. The emulator has no sound boards and none of the Pi's firmware, so
+whether a board plays has to be tried on a real one.
+
+**For a newer Raspberry Pi OS**, change the name and the checksum at the top of `build.sh`. The images also take every
+update there is on the day they are built.
 
 ## The key of the Android app
 
@@ -179,10 +218,10 @@ To check it, make a trial run on `main`: `release-files` then has `audio-ninja-a
 
 ### Who can use it
 
-GitHub opens `android-signing` only for runs on `main` and on version tags. A pull request can't reach it, and neither can
-another branch. Whoever may merge into `main` or push a tag could, so look closely at a pull request that changes
-`.github/workflows/`, `scripts/sign-android.sh` or names `android-signing`. The job that signs runs no code of others: the
-app is built before, without a signature.
+GitHub opens `android-signing` only for runs on `main` and on version tags. A pull request can't reach it, and neither
+can another branch. Whoever may merge into `main` or push a tag could, so look closely at a pull request that changes
+`.github/workflows/`, `scripts/sign-android.sh` or names `android-signing`. The job that signs runs no code of others:
+the app is built before, without a signature.
 
 ### If the key is missing
 

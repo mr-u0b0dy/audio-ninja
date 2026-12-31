@@ -119,6 +119,8 @@ sys.exit(f'Raspberry Pi OS has no overlay for {missing}' if missing else 0)"
 
 echo "== What is in it"
 on_image dpkg-query -W -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\n' > "$out/$name-packages.txt"
+# For sources.sh.
+cp "$root/usr/share/keyrings/raspberrypi-archive-keyring.pgp" "$out/"
 cat > "$root/boot/firmware/audio-ninja-licences.txt" << TEXT
 Audio Ninja for Raspberry Pi
 https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/

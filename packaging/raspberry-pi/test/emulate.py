@@ -73,7 +73,7 @@ def main() -> int:
         sh(sys.executable, str(HERE / "guest.py"), variant, "prepare", str(mounted))
 
     end = time.monotonic() + MINUTES[variant] * 60
-    for start in range(1, 12):
+    for start in range(1, 9):
         # What the Pi's firmware does, which isn't emulated.
         with Card(card, folder) as mounted:
             boot = mounted / "boot/firmware"
@@ -87,7 +87,7 @@ def main() -> int:
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
+                "-append", options + " earlycon=pl011,mmio32,0x3f201000 dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
