@@ -152,4 +152,4 @@ Compared with the app's code on December 29, 2026.
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |
-| Android | Media controls (K3), the phone as a speaker (K4, K5) |
+| Android | The phone as a speaker (K4, K5) |

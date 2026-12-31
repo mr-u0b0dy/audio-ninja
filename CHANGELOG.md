@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Connect the Android app by QR code**: Settings, Phones and other computers, shows one with the computer's address and
   code, and the app scans it. It also lists the computers on the Wi-Fi that run Audio Ninja, and keeps their codes
   encrypted. Tested on an emulated phone only.
+- **Control the music from the phone's lock screen**: the Android app shows what plays, with its cover, there and in the
+  notifications, with pause, next and previous, and the phone's volume keys change the volume of Audio Ninja. Tested on
+  an emulated phone only.
 - The daemon announces itself on the network (mDNS) once other devices may connect. `--no-mdns` turns it off.
 - `GET /api/v1/auth/pairing`: the addresses and the code that another device needs.
 - On a phone, Now playing has the daemon on top, as a button that opens the picker.

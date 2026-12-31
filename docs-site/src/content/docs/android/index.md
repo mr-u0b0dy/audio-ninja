@@ -54,6 +54,26 @@ The phone remembers the computer. Android keeps the code encrypted, and leaves i
 
 Change the volume on the phone. The slider in the app on the computer follows.
 
+## Control it from the lock screen
+
+Open the app while music plays, or start some in it. From then on the notifications and the lock screen show what
+plays, with buttons for pause, next and previous. You don't have to unlock the phone or open the app. The buttons of
+headphones work too.
+
+**The volume keys** change the volume of Audio Ninja, not the phone's:
+
+- while the app is in front, also when nothing plays
+- anywhere else, the lock screen included, while something plays and the phone itself makes no sound
+
+One press is 2 dB, and the lowest step is silent: the same range as the slider in the app.
+
+**The controls go away** ten minutes after the music stops, or when you swipe the app away from the recent apps. Open
+the app to get them back: Android lets no app put them there from the background, so music that someone starts later
+doesn't bring them back by itself.
+
+**Battery:** while something plays, the app keeps a connection to your computer. While nothing plays and the screen is
+off, it has none.
+
 ## What is different from the computer
 
 - **Files you save**, such as a layout or a diagnostics report, go where you tell Android to put them.
@@ -61,14 +81,15 @@ Change the volume on the phone. The slider in the app on the computer follows.
   can't play.
 - **The phone is only a remote control.** To play music from it, see [Play from your phone](../listen/receivers.md).
 
-Not there yet, and on the [roadmap](../todo/index.md): controls in the notifications and on the lock screen, and the
-phone as [a speaker](../speakers/phone-as-speaker.md) or
+Not there yet, and on the [roadmap](../todo/index.md): the phone as [a speaker](../speakers/phone-as-speaker.md) or
 [a measuring microphone](../room/phone-microphone.md).
 
 ## What it asks for
 
 - **Camera:** only for the QR code. It is on while you scan, and no picture is kept or sent.
 - **Nearby devices** (Android 17 and newer): to find and reach the daemon in your home network.
+
+It doesn't ask whether it may show notifications: Android shows media controls without that.
 
 ## If something is wrong
 
@@ -81,6 +102,10 @@ phone as [a speaker](../speakers/phone-as-speaker.md) or
 - **"Nothing answered at …"** → the phone isn't in the same Wi-Fi, or the daemon listens only to its own computer →
   open the address with `:8080` after it in the phone's browser. If that doesn't work either, start the daemon with
   `--bind 0.0.0.0` and allow TCP port 8080 in the firewall.
+- **There are no controls on the lock screen** → they come only once the app has been open while something played → open
+  it. If they show in the notifications only, look in Android's settings for the lock screen or for sound, where some
+  phones can hide them.
+- **The volume keys change the phone's own volume** → nothing plays, or the phone itself makes a sound → open the app.
 - **"Audio Ninja needs a newer Android System WebView"** → Android draws the app with this part, and yours is too old →
   update **Android System WebView** in the Play Store.
 - **Android says "App not installed"** → an Audio Ninja with another key is there → remove it first.

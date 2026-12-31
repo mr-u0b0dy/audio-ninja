@@ -11,6 +11,9 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
     `ui/src/phone.ts` has its other side. On a phone, `phoneApp()` is there; in a phone's browser it isn't.
   - `Finder.kt` looks for daemons that announce themselves (`_audio-ninja._tcp`).
   - `Vault.kt` keeps the daemons and their codes, encrypted with a key in Android's Keystore.
+  - `Remote.kt` is Android's media session for what the daemon plays: the lock screen, a headset and the volume keys use
+    it. `Controls.kt` is its notification and the foreground service that keeps it alive, and `Daemon.kt` its own
+    connection to the daemon.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
 - **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
   desktop app, which a test compares. Its app ID is the desktop app's too: Android allows no hyphen, so there it is
@@ -54,4 +57,11 @@ isn't in the repository (roadmap K6).
 - **The camera is the page's**: `getUserMedia` in the WebView, for which the page needs a safe origin, and
   `http://tauri.localhost` is one. The [qr](https://github.com/paulmillr/qr) package finds the code. Android's own
   scanners need Google Play Services.
+- **The service is of the kind `connectedDevice`**, not `mediaPlayback`: the phone plays nothing itself, it is connected
+  to something that does. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked for.
+- **Android starts no foreground service from the background.** So the controls begin only while the app is in front and
+  something plays, and stay for ten minutes after the sound has stopped.
+- **The page lets go of the daemon while it isn't in front** (`DaemonProvider.tsx`): the service keeps the app running,
+  and the page's connection would run on for nobody.
+- **When Android ends the window, Tauri ends the app**, and the controls with it.
 - **Test builds can be looked into over USB**: `chrome://inspect` on a computer. The tests need that.
