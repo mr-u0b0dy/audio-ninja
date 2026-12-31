@@ -1,7 +1,7 @@
 # Vendored C sources
 
 `vendor/` holds third-party C code, copied from the upstream repositories below
-by `scripts/vendor.sh`, unmodified except for [our patch](#our-patch). Only the files the build uses are
+by `scripts/vendor.sh`, unmodified except for [our patches](#our-patches). Only the files the build uses are
 copied (no test data, programs or build files we don't use). Our own build file
 is `native/CMakeLists.txt`.
 
@@ -24,17 +24,30 @@ BSD-3-Clause-Clear, MIT, ISC, Zlib). Nothing GPL or LGPL is vendored: the FLAC
 command-line tools, `src/share/{getopt,grabbag,utf8,replaygain_*}` and their
 headers are not copied.
 
-## Our patch
+## Our patches
 
-`patches/oar-decoders-share-state.patch` (applied by `vendor.sh`) makes
+`scripts/vendor.sh` applies both. Neither is reported upstream yet.
+
+`patches/libiamf-check-sizes.patch` makes libiamf refuse a file whose sizes and
+counts don't fit what is in it. As published, it believes most of them, so a
+damaged or malicious file makes it write past the end of its buffers.
+`crates/iamf/tests/damaged.rs` has tests that fail without it. After a change
+here, run them with AddressSanitizer too, which sees every such write:
+
+```bash
+CFLAGS="-fsanitize=address -g" RUSTFLAGS="-Clink-arg=-Wl,--no-as-needed -Clink-arg=-lasan" \
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="env ASAN_OPTIONS=detect_leaks=0 LD_PRELOAD=$(gcc -print-file-name=libasan.so)" \
+  cargo test -p audio-ninja-iamf --target x86_64-unknown-linux-gnu --target-dir target/asan
+```
+
+`patches/oar-decoders-share-state.patch` makes
 decoders independent of each other. As published, oar keeps pointers into the
 newest downmixer in tables that all of them use. So with two decoders open, one
 mixes with the other's factors, and once that one is closed it reads freed
 memory. The app opens a second decoder whenever it reads an IAMF file's
 details during playback. The patch gives each downmixer its own tables, and each
 thread its own copy of a global that sorting uses when an object renderer is
-set up. `crates/iamf/tests/render.rs` has a test that fails without it. Not
-reported upstream yet.
+set up. `crates/iamf/tests/render.rs` has a test that fails without it.
 
 ## What is left out, and why
 
@@ -59,7 +72,7 @@ reported upstream yet.
 
 1. Change the tag and commit pairs at the top of `scripts/vendor.sh`.
 2. Run `crates/iamf-sys/scripts/vendor.sh` (needs `git` and network access to
-   GitHub). If the patch no longer applies, see whether upstream fixed it.
+   GitHub). If a patch no longer applies, see whether upstream fixed it.
 3. If the public header changed, run `crates/iamf-sys/scripts/regen-bindings.sh`
    (needs `bindgen-cli` 0.72 and libclang).
 4. If libiamf added or renamed source files, update `native/CMakeLists.txt`

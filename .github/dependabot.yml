@@ -28,6 +28,29 @@ updates:
           - "*"
         update-types:
           - "major"
+    ignore:
+      # cpal uses these two as well, and only one alsa can be linked. So they stay at cpal's
+      # versions: a newer one stops every Rust update here. Change them when cpal does.
+      - dependency-name: "alsa"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+  # The Android app: Gradle, its plugins and the libraries
+  - package-ecosystem: "gradle"
+    directory: "/crates/android/gen/android"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      android:
+        patterns:
+          - "*"
 
   # GitHub Actions dependencies
   - package-ecosystem: "github-actions"

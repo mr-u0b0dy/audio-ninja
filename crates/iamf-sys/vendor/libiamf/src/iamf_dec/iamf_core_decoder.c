@@ -210,6 +210,15 @@ int iamf_core_decoder_set_streams_info(iamf_core_decoder_t *ths, uint32_t mode,
                                        uint8_t mapping[],
                                        uint32_t mapping_size) {
   iamf_codec_context_t *ctx = ths->ctx;
+  if (!streams || coupled_streams > streams) {
+    error("Invalid streams %u, coupled %u.", streams, coupled_streams);
+    return IAMF_ERR_BAD_ARG;
+  }
+  // The conversions below need their table.
+  if (mode != ck_stream_mode_ambisonics_none && (!mapping || !mapping_size)) {
+    error("Invalid ambisonics info.");
+    return IAMF_ERR_BAD_ARG;
+  }
   ths->ambisonics = mode;
   ctx->channels = channels;
   ctx->streams = streams;
@@ -250,6 +259,13 @@ int iamf_core_decoder_set_streams_info(iamf_core_decoder_t *ths, uint32_t mode,
         error("Invalid ambisonics mono info.");
         return IAMF_ERR_BAD_ARG;
       }
+      for (uint32_t i = 0; i < mapping_size; ++i) {
+        if (mapping[i] != 255 && mapping[i] >= streams + coupled_streams) {
+          def_free(matrix);
+          error("Invalid ambisonics mono channel %u.", mapping[i]);
+          return IAMF_ERR_BAD_ARG;
+        }
+      }
       memcpy(matrix, mapping, mapping_size);
       ths->matrix = matrix;
     }
@@ -269,7 +285,9 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffer[],
   if (!ths->buffer) {
     float *block = 0;
 
-    block = def_mallocz(float, (ctx->channels * frame_size));
+    // What the codec writes: a channel of each stream, or two.
+    block = def_mallocz(
+        float, ((ctx->streams + ctx->coupled_streams) * frame_size));
     if (!block) return IAMF_ERR_ALLOC_FAIL;
     ths->buffer = block;
   }
@@ -281,6 +299,12 @@ int iamf_core_decoder_decode(iamf_core_decoder_t *ths, uint8_t *buffer[],
       iamf_core_decoder_convert_mono(ths, out, ths->buffer, ret);
   }
   return ret;
+}
+
+uint32_t iamf_core_decoder_get_channels(iamf_core_decoder_t *ths) {
+  if (ths->ambisonics == ck_stream_mode_ambisonics_none)
+    return ths->ctx->streams + ths->ctx->coupled_streams;
+  return ths->ctx->channels;
 }
 
 uint32_t iamf_core_decoder_get_delay(iamf_core_decoder_t *ths) {

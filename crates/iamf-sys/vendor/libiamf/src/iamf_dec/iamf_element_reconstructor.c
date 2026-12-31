@@ -126,10 +126,10 @@ static iamf_core_decoder_t* _core_decoder_open(
         "mapping size  %d",
         iamf_codec_type_string(iamf_codec_type_get(conf->codec_id)), mode,
         channels, nb_streams, nb_coupled_streams, mapping_size);
-    iamf_core_decoder_set_streams_info(dec, mode, channels, nb_streams,
-                                       nb_coupled_streams, mapping,
-                                       mapping_size);
-    ret = iamf_core_decoder_init(dec);
+    ret = iamf_core_decoder_set_streams_info(dec, mode, channels, nb_streams,
+                                             nb_coupled_streams, mapping,
+                                             mapping_size);
+    if (ret == IAMF_OK) ret = iamf_core_decoder_init(dec);
     if (ret != IAMF_OK) {
       error("Fail to initalize core decoder.");
       iamf_core_decoder_close(dec);
@@ -150,8 +150,17 @@ static int _core_decoder_decode(iamf_core_decoder_t* dec,
 
   if (!dec || !ablock) return IAMF_ERR_BAD_ARG;
 
+  if (num_obus > def_max_audio_streams ||
+      iamf_core_decoder_get_channels(dec) > ablock->num_channels) {
+    error("%u channels don't fit into %u", iamf_core_decoder_get_channels(dec),
+          ablock->num_channels);
+    return IAMF_ERR_BUFFER_TOO_SMALL;
+  }
+
   if (!flush) {
     for (int i = 0; i < num_obus; ++i) {
+      if (!audio_frame_obus[i] || !audio_frame_obus[i]->audio_frame)
+        return IAMF_ERR_INVALID_PACKET;
       buffers[i] = audio_frame_obus[i]->audio_frame->data;
       sizes[i] = audio_frame_obus[i]->audio_frame->size;
     }
@@ -182,6 +191,11 @@ static int _reconstructor_init(base_reconstructor_t* self,
   self->num_samples_per_frame = cco->num_samples_per_frame;
   self->num_audio_frames = 0;
   self->num_audio_streams = array_size(aeo->audio_substream_ids);
+  if (self->num_audio_streams > def_max_audio_streams) {
+    error("Too many streams (%d) in element %u.", self->num_audio_streams,
+          aeo->audio_element_id);
+    return IAMF_ERR_BAD_ARG;
+  }
   self->audio_frames_map = hash_map_new(def_hash_map_capacity_audio_frames);
   if (!self->audio_frames_map) return IAMF_ERR_ALLOC_FAIL;
   for (int i = 0; i < self->num_audio_streams; ++i) {

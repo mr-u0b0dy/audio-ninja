@@ -64,8 +64,8 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
   count_label = ior_leb128_u32(r);  // count_label
 
   if (count_label > 0) {
-    obu->annotations_languages = array_new(count_label);
-    obu->localized_presentation_annotations = array_new(count_label);
+    obu->annotations_languages = def_array_new_for(r, count_label);
+    obu->localized_presentation_annotations = def_array_new_for(r, count_label);
 
     if (!obu->annotations_languages ||
         !obu->localized_presentation_annotations) {
@@ -95,7 +95,7 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
   }
 
   val = ior_leb128_u32(r);  // num_sub_mixes
-  obu->sub_mixes = array_new(val);
+  obu->sub_mixes = def_array_new_for(r, val);
 
   if (!obu->sub_mixes) {
     def_err_msg_enomem("sub-mixes", def_mp_str);
@@ -121,7 +121,7 @@ iamf_mix_presentation_obu_t *iamf_mix_presentation_obu_new(
     val = ior_8(r);
     info("Number of mix presentation tags(%u):", val);
     if (val) {
-      obu->mix_presentation_tags = array_new(val);
+      obu->mix_presentation_tags = def_array_new_for(r, val);
       if (!obu->mix_presentation_tags) {
         def_err_msg_enomem("tags", def_mp_str);
         iamf_mix_presentation_obu_free(obu);
@@ -316,7 +316,7 @@ static int _obu_mp_rendering_config_init(obu_rendering_config_t *config,
     uint32_t pos = ioc_tell(ior);
     uint32_t num_parameters = ior_leb128_u32(r);
     if (num_parameters > 0) {
-      config->parameters = array_new(num_parameters);
+      config->parameters = def_array_new_for(r, num_parameters);
       info("Rendering config parameters(%u)", num_parameters);
       if (!config->parameters) {
         def_err_msg_enomem("parameters", def_mp_str);
@@ -435,7 +435,7 @@ static obu_audio_element_config_t *_obu_mp_audio_element_config_new(
   config->element_id = ior_leb128_u32(r);
   info("Element id(%u)", config->element_id);
   if (count_label) {
-    config->localized_element_annotations = array_new(count_label);
+    config->localized_element_annotations = def_array_new_for(r, count_label);
     if (!config->localized_element_annotations) {
       def_err_msg_enomem("localized element annotations", def_mp_str);
       _obu_mp_audio_element_config_free(config);
@@ -546,7 +546,7 @@ static obu_loudness_info_t *_obu_mp_loudness_info_new(io_context_t *ior) {
     info("%s: loudness > number of anchor loudness(%u)", def_mp_str, val);
 
     if (val) {
-      loudness->anchored_loudnesses = array_new(val);
+      loudness->anchored_loudnesses = def_array_new_for(r, val);
       if (!loudness->anchored_loudnesses) {
         def_err_msg_enomem("anchor loudnesses", def_mp_str);
         _obu_mp_loudness_info_free(loudness);
@@ -628,7 +628,7 @@ obu_sub_mix_t *_obu_mp_sub_mix_new(io_context_t *ior, uint32_t count_label) {
   val = ior_leb128_u32(r);  // num_audio_elements
   info("Number of audio elements(%u): ", val);
   if (val) {
-    sub->audio_element_configs = array_new(val);
+    sub->audio_element_configs = def_array_new_for(r, val);
     if (!sub->audio_element_configs) {
       def_err_msg_enomem("audio element configs", def_mp_str);
       _obu_mp_sub_mix_free(sub);
@@ -654,8 +654,8 @@ obu_sub_mix_t *_obu_mp_sub_mix_new(io_context_t *ior, uint32_t count_label) {
   val = ior_leb128_u32(r);  // num_layouts
   info("Number of layouts(%u)", val);
   if (val) {
-    sub->loudness_layouts = array_new(val);
-    sub->loudness = array_new(val);
+    sub->loudness_layouts = def_array_new_for(r, val);
+    sub->loudness = def_array_new_for(r, val);
 
     if (!sub->loudness_layouts || !sub->loudness) {
       if (!sub->loudness_layouts)
