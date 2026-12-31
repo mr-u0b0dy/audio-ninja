@@ -23,6 +23,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MINUTES = {"speaker": 15, "daemon": 10}
 
+# The emulator restarts the Pi as soon as anything touches its watchdog. Without that driver the
+# Pi can't restart itself either, so this program does it when the kernel says so.
+QUIRKS = "dwc_otg.fiq_fsm_enable=0 initcall_blacklist=bcm2835_wdt_driver_init"
+
 
 def sh(*command: str) -> str:
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
@@ -89,7 +93,7 @@ def main() -> int:
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " console=ttyAMA1,115200 loglevel=5 dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
+                "-append", options + " console=ttyAMA1,115200 loglevel=5 systemd.show_status=0 " + QUIRKS,
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
@@ -102,6 +106,8 @@ def main() -> int:
             print(f"{time.monotonic() - began:6.0f}s {line.rstrip()}", flush=True)
             if "AUDIO-NINJA-TEST:" in line:
                 verdict = line.split("AUDIO-NINJA-TEST:")[1].strip()
+                break
+            if "reboot: Restarting system" in line:
                 break
         alarm.cancel()
         qemu.kill()
