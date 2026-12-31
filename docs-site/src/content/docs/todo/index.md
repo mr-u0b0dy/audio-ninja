@@ -46,7 +46,7 @@ every item.
 | AES67 streams that show up in other makers' tools | Planned | C5 |
 | [Bluetooth LE Audio headphones and speakers](../speakers/le-audio.md) | Planned | C7 |
 | [Auracast](../speakers/auracast.md), to play to many earbuds and speakers at once (experimental) | Planned | C8 |
-| Ready-made [memory cards for a Raspberry Pi](../speakers/raspberry-pi.md), as a speaker or with the daemon | Planned | C9 |
+| Ready-made [memory cards for a Raspberry Pi](../speakers/raspberry-pi.md), as a speaker or with the daemon | Done | C9 |
 | Ready-made speaker software for [ESP32 boards](../speakers/esp32.md) | Planned | C10 |
 | [Battery levels](../speakers/battery.md) of wireless speakers | Planned | C12 |
 

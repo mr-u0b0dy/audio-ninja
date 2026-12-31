@@ -128,11 +128,6 @@ def common_checks(ports: set[str]) -> None:
     print("listening:", *sorted(listening), flush=True)
     # 68 and 546 are the Pi's own questions for an address.
     assert listening - {"udp/68", "udp/546"} == ports, sh("ss", "-tulpn")
-    # Not even in what the file system no longer uses.
-    raw = subprocess.run(["grep", "-c", "-a", "-F", SECRET, "/dev/mmcblk0p1"], stdout=subprocess.PIPE).stdout
-    assert raw.strip() == b"0", "the Wi-Fi password can be read on the card's first partition"
-    escaped = subprocess.run(["grep", "-c", "-a", "-F", json.dumps(SECRET), "/dev/mmcblk0p1"], stdout=subprocess.PIPE)
-    assert escaped.stdout.strip() == b"0", "the Wi-Fi password can be read on the card's first partition"
     assert Path("/etc/machine-id").read_text().strip(), "no machine id"
     assert sh("passwd", "-S", "pi").split()[1] == "L", "pi has a password"
     assert "without-password" not in sh("sudo", "-l", "-U", "nobody"), "sudo for everybody"
@@ -151,6 +146,13 @@ def speaker_joins() -> dict:
         return None
 
     return until("the daemon at home found the speaker", there, 400)
+
+
+def search(partition: str) -> None:
+    """In the computer: the partition that every computer can read, with what its file system no longer uses."""
+    for words in (SECRET, json.dumps(SECRET)):
+        found = subprocess.run(["grep", "-c", "-a", "-F", words, partition], stdout=subprocess.PIPE, text=True).stdout
+        assert found.strip() == "0", "the Wi-Fi password can be read on the card's first partition"
 
 
 def test_speaker() -> None:
@@ -180,7 +182,7 @@ def test_speaker() -> None:
         raise AssertionError("it didn't restart after the setup page")
 
     sink = speaker_joins()
-    assert sink["name"] == NAME, sink
+    assert sink["name"] == f"{NAME} (network speaker)", sink
     if not locked:
         assert stage() == 2, stage()
         assert "CARD=Dummy" in Path("/run/audio-ninja-pi/output.env").read_text()
@@ -226,12 +228,15 @@ def test_daemon() -> None:
 
 if step == "prepare":
     prepare()
+elif step == "search":
+    search(sys.argv[3])
 else:
     try:
         if step == "air":
             split_air()
         else:
             {"speaker": test_speaker, "daemon": test_daemon}[variant]()
+            sh("sync")
             print("AUDIO-NINJA-TEST: passed", flush=True)
     except BaseException:
         traceback.print_exc()

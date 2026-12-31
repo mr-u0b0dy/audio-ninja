@@ -116,6 +116,11 @@ def main() -> int:
         qemu.kill()
         qemu.wait()
         print(f"===== {time.monotonic() - began:.0f} s", flush=True)
+        if verdict == "passed":
+            loop = sh("losetup", "--find", "--show", "--partscan", "--read-only", str(card))
+            sh("udevadm", "settle")
+            sh(sys.executable, str(HERE / "guest.py"), variant, "search", loop + "p1")
+            sh("losetup", "--detach", loop)
         if verdict:
             shutil.rmtree(work)
             return verdict != "passed"
