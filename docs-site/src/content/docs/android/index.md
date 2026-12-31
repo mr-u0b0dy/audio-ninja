@@ -6,8 +6,8 @@ The same app as on the desktop, on your Android phone or tablet. It controls Aud
 the volume, the room and everything else.
 
 :::caution[Status: tested in simulation only]
-Tested on emulated phones with Android 10, 16 and 17. Nobody has reported trying a real phone yet. You install it by
-hand: it isn't on Google Play or F-Droid.
+Tested on emulated phones with Android 16 and 17, and on Android 10 the lock screen only. Nobody has reported trying a
+real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
 :::
 
 ## What you need
