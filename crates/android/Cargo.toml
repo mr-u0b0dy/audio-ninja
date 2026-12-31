@@ -19,7 +19,7 @@ tracing.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The version that Tauri uses.
-jni = "0.21"
+jni = "0.22"
 tauri.workspace = true
 tracing-subscriber.workspace = true
 
