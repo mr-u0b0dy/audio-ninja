@@ -31,8 +31,8 @@
 - **The buttons of Bluetooth headphones aren't ours.** Android gives them to the app that last played sound on the phone.
   Apps get around that by playing silence, which costs battery and takes the headphones from other apps.
 - **Swiping the app away ends the controls**, because Tauri ends the app with its window.
-- **On Android 10 and 11 the back button leaves the app open behind the home screen**, as newer versions do by
-  themselves. It would end the controls otherwise.
+- **The back button on the first view leaves the app open** behind the home screen, as the home button does. Tauri would
+  end the app, and the controls with it.
 
 ## What was tested
 

@@ -2,7 +2,6 @@
 
 package io.github.mr_u0b0dy.audioninja
 
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -33,11 +32,9 @@ class MainActivity : TauriActivity() {
         enableEdgeToEdge()
         // Android would put a white or black strip behind its buttons.
         window.isNavigationBarContrastEnforced = false
-        // Before Android 12, "back" on the first view would end the app, and the controls with it.
-        // Tauri goes first, with the page's own way back.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
-        }
+        // "Back" on the first view would end the app, and the controls with it. Tauri goes first,
+        // with the page's own way back.
+        onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
         super.onCreate(savedInstanceState)
 
         // The app ends where the bars, a camera hole or the keyboard begin.
