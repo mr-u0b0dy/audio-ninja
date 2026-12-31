@@ -3,4 +3,16 @@
     <string name="app_name">Audio Ninja</string>
     <string name="old_webview">Audio Ninja needs a newer Android System WebView. Update it in your app store, then open Audio Ninja again.</string>
     <string name="not_saved">The file couldn’t be saved.</string>
+    <!-- The controls in the notifications and on the lock screen. -->
+    <string name="controls">What’s playing</string>
+    <string name="nothing_playing">Nothing is playing</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <!-- Under a title that has no artist. -->
+    <string name="from_file">Music file</string>
+    <string name="from_stream">Internet radio</string>
+    <string name="from_input">Live input</string>
+    <string name="from_receiver">Sent by another device</string>
 </resources>

@@ -110,6 +110,38 @@ it('shows the daemon on top of Now playing, and no computer of its own in the pi
   expect(within(list).getAllByRole('listitem')).toHaveLength(1);
 });
 
+it('lets go of the daemon while another app is in front, unless it asks for the code', async () => {
+  const show = (visible: boolean) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visible ? 'visible' : 'hidden');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  kept[CONNECTION_STORAGE_KEY] = JSON.stringify(STUDIO);
+  const store = open();
+  const phase = () => store.getState().connection.phase;
+  await waitFor(() => {
+    expect(phase()).toBe('live');
+  });
+  show(false);
+  expect(phase()).toBe('stopped');
+  show(true);
+  await waitFor(() => {
+    expect(phase()).toBe('live');
+  });
+
+  daemon.token = 'another';
+  act(() => {
+    store.connect(STUDIO);
+  });
+  await waitFor(() => {
+    expect(phase()).toBe('unauthorized');
+  });
+  show(false);
+  expect(phase()).toBe('unauthorized');
+  vi.restoreAllMocks();
+});
+
 it('moves the codes of the first test builds into Android’s keeping', () => {
   window.localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify(STUDIO));
   expect(open().daemon).toEqual(STUDIO);

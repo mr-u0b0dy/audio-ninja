@@ -16,7 +16,23 @@ const APK =
   fileURLToPath(
     new URL('../../../../target/android/audio-ninja-android-test.apk', import.meta.url),
   );
+const PIN = '1357';
+/** What `dumpsys window` says of the lock screen, from version to version. */
+const LOCKED = /(isKeyguardShowing|mKeyguardShowing|\bshowing|mShowingLockscreen)=true/;
 const PICTURES = fileURLToPath(new URL('../e2e-android-results/pictures', import.meta.url));
+
+/** What Android has of the app's media session: `dumpsys media_session`. */
+export interface Session {
+  active: boolean;
+  /** Of Android's numbers. */
+  state: 'none' | 'paused' | 'playing' | 'connecting' | 'other';
+  /** Title, artist and album. */
+  title: string;
+  /** The step of the volume keys, of 30. */
+  volume: number;
+}
+
+type Place = [x: number, y: number];
 
 export class Phone {
   private constructor(private readonly device: AndroidDevice) {}
@@ -43,6 +59,8 @@ export class Phone {
   /** What the launcher does. */
   async launch(): Promise<void> {
     await this.calm();
+    // The screen goes dark only when a test says so.
+    await this.shell('svc power stayon true');
     await this.shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
   }
 
@@ -53,6 +71,104 @@ export class Phone {
     // Otherwise Playwright says "light", whatever Android has.
     await page.emulateMedia({ colorScheme: null });
     return page;
+  }
+
+  /**
+   * Runs `script` in the page, whatever its WebView: Playwright knows no old ones. The answer has
+   * to be a text.
+   */
+  async evaluate(script: string): Promise<string> {
+    const pid = (await this.shell(`pidof ${APP}`)).trim();
+    const name = `localabstract:webview_devtools_remote_${pid}`;
+    const port = execFileSync('adb', ['forward', 'tcp:0', name]).toString().trim();
+    try {
+      const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
+        webSocketDebuggerUrl: string;
+      }[];
+      const socket = new WebSocket(pages[0]?.webSocketDebuggerUrl ?? '');
+      await new Promise((opened, failed) => {
+        socket.onopen = opened;
+        socket.onerror = failed;
+      });
+      const answer = new Promise<string>((done) => {
+        socket.onmessage = ({ data }) => {
+          done(String(data));
+        };
+      });
+      socket.send(
+        JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: script } }),
+      );
+      const { result } = JSON.parse(await answer) as { result: { result: { value?: unknown } } };
+      socket.close();
+      return String(result.result.value);
+    } finally {
+      execFileSync('adb', ['forward', '--remove', `tcp:${port}`]);
+    }
+  }
+
+  /** The app's media session, or null if there is none or nothing uses it. */
+  async session(): Promise<Session | null> {
+    const all = await this.shell('dumpsys media_session');
+    // Each session starts with its tag, its app and its user.
+    const ours = all.split(/\n(?=.*\(userId=\d+\))/).find((part) => part.includes(`${APP}/`));
+    const read = (what: RegExp) => what.exec(ours ?? '')?.[1] ?? '';
+    if (read(/\bactive=(\w+)/) !== 'true') return null;
+    const states = { 0: 'none', 2: 'paused', 3: 'playing', 8: 'connecting' } as const;
+    const state = Number(read(/\{state=(?:[A-Z_]+\()?(\d+)/));
+    return {
+      active: true,
+      state: states[state as keyof typeof states] ?? 'other',
+      title: read(/description=(.*)/).trim(),
+      volume: Number(read(/\bcurrent=(\d+)/)),
+    };
+  }
+
+  async key(name: string): Promise<void> {
+    await this.shell(`input keyevent KEYCODE_${name}`);
+  }
+
+  /** With a PIN, as most phones have: the screen off, and on again at the lock screen. */
+  async lock(): Promise<void> {
+    await this.shell(`locksettings set-pin ${PIN}`);
+    await this.screenOff();
+    await this.key('WAKEUP');
+    await expect.poll(() => this.shell('dumpsys window')).toMatch(LOCKED);
+  }
+
+  /** With the power button, which locks at once. */
+  async screenOff(): Promise<void> {
+    await this.key('POWER');
+    await expect.poll(() => this.shell('dumpsys power')).toMatch(/mWakefulness=(Asleep|Dozing)/);
+  }
+
+  /** With the PIN, which is gone then. The app is in front again. */
+  async unlock(): Promise<void> {
+    await expect(async () => {
+      if (await this.isInFront()) return;
+      await this.key('WAKEUP');
+      await this.shell('wm dismiss-keyguard');
+      await this.shell(`sleep 2; input text ${PIN}; input keyevent KEYCODE_ENTER; sleep 2`);
+      expect(await this.isInFront()).toBe(true);
+    }).toPass({ timeout: 60_000 });
+    await this.shell(`locksettings clear --old ${PIN}`);
+  }
+
+  async isInFront(): Promise<boolean> {
+    const activities = await this.shell('dumpsys activity activities');
+    // A resumed app can still be under the lock screen.
+    return (
+      new RegExp(`(?<!Last)ResumedActivity.*${APP}/`).test(activities) &&
+      !/isSleeping=true/.test(activities)
+    );
+  }
+
+  /** What swiping the app away from the recent apps does. */
+  async swipeAway(): Promise<void> {
+    // Each part of the list is a stack, which newer versions call a root task, and what is in it.
+    const list = (await this.shell('am stack list')).split(/^(?=\S*(?:Stack|RootTask) id=)/m);
+    const id = / id=(\d+)/.exec(list.find((stack) => stack.includes(`: ${APP}/`)) ?? '')?.[1];
+    if (!id) throw new Error(`no task of the app in: ${list.join('')}`);
+    await this.shell(`am stack remove ${id}`);
   }
 
   async stop(): Promise<void> {
@@ -72,11 +188,10 @@ export class Phone {
     await this.shell(`settings put secure show_ime_with_hard_keyboard ${on ? 1 : 0}`);
   }
 
-  /** The texts of the system on the screen, such as a dialog's. */
+  /** The texts of the system on the screen, such as a dialog's. None while something moves. */
   async screenText(): Promise<string> {
-    return this.shell(
-      'uiautomator dump /data/local/tmp/ui.xml > /dev/null; cat /data/local/tmp/ui.xml',
-    );
+    const file = '/data/local/tmp/ui.xml';
+    return this.shell(`rm -f ${file}; uiautomator dump ${file} > /dev/null; cat ${file}`);
   }
 
   /** Presses a button of the system, such as one that allows something. */
@@ -96,21 +211,33 @@ export class Phone {
   }
 
   private async tap(label: RegExp): Promise<void> {
+    await this.tapAt(await this.place(label));
+  }
+
+  /** Presses there, also while something moves: a progress bar does all the time. */
+  async tapAt([x, y]: Place): Promise<void> {
+    // As long as a finger stays.
+    await this.shell(`input swipe ${x} ${y} ${x} ${y} 80`);
+  }
+
+  /** Where the button is, by its text or by what it says to a screen reader. */
+  async place(label: RegExp): Promise<Place> {
     const nodes = (await this.screenText()).split('<node ').map((node) => ({
       node,
       text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
+      description: / content-desc="([^"]*)"/.exec(node)?.[1] ?? '',
     }));
-    const button = nodes.find(({ text }) => label.test(text))?.node ?? '';
+    const button = nodes.find((n) => label.test(n.text) || label.test(n.description))?.node ?? '';
     const [left, top, right, bottom] = (
       /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button) ?? []
     )
       .slice(1)
       .map(Number);
     if (left === undefined || top === undefined || !right || !bottom) {
-      const texts = nodes.map(({ text }) => text).filter(Boolean);
+      const texts = nodes.map((n) => n.text || n.description).filter(Boolean);
       throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
     }
-    await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+    return [(left + right) / 2, (top + bottom) / 2];
   }
 
   /** Hangs a QR code in front of the emulator's camera: packaging/android/start-emulator.sh. */

@@ -33,6 +33,7 @@ export class Daemon {
   private stopping = false;
   private process: ReturnType<typeof spawn> | undefined;
   private github: Server | undefined;
+  private options: string[] = [];
 
   constructor(port: number) {
     this.port = port;
@@ -60,19 +61,22 @@ export class Daemon {
   async start({ remote, newer }: Pick<Options, 'remote' | 'newer'>): Promise<void> {
     rmSync(this.folder, { recursive: true, force: true });
     mkdirSync(join(this.folder, 'music', 'Demo'), { recursive: true });
-    const daemon = spawn(
-      BINARY,
-      [
-        ['--port', String(this.port)],
-        ['--bind', remote ? '0.0.0.0' : '127.0.0.1'],
-        ['--config', join(this.folder, 'daemon.toml')],
-        ['--output', 'null'],
-        ['--simulated-mic', '--no-mdns', '--no-dlna-search', '--no-cast-search'],
-        // Tests leave GitHub alone.
-        newer === null ? ['--no-update-check'] : ['--updates-url', await this.release(newer)],
-      ].flat(),
-      { stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    this.options = [
+      ['--port', String(this.port)],
+      ['--bind', remote ? '0.0.0.0' : '127.0.0.1'],
+      ['--config', join(this.folder, 'daemon.toml')],
+      ['--output', 'null'],
+      ['--simulated-mic', '--no-mdns', '--no-dlna-search', '--no-cast-search'],
+      // Tests leave GitHub alone.
+      newer === null ? ['--no-update-check'] : ['--updates-url', await this.release(newer)],
+    ].flat();
+    await this.run();
+  }
+
+  /** Start it, also again after `halt`, with the setup, the code and the music it had. */
+  async run(): Promise<void> {
+    this.stopping = false;
+    const daemon = spawn(BINARY, this.options, { stdio: ['ignore', 'pipe', 'pipe'] });
     this.process = daemon;
     for (const output of [daemon.stdout, daemon.stderr]) {
       output.on('data', (text: Buffer) => this.log.push(text.toString()));
@@ -113,15 +117,20 @@ export class Daemon {
     return `http://127.0.0.1:${(github.address() as AddressInfo).port}/`;
   }
 
-  async stop(): Promise<string> {
+  /** As when its computer goes to sleep. */
+  async halt(): Promise<void> {
     this.stopping = true;
-    this.github?.close();
     const daemon = this.process;
     if (daemon?.exitCode === null) {
       const gone = new Promise((done) => daemon.once('exit', done));
       daemon.kill();
       await gone;
     }
+  }
+
+  async stop(): Promise<string> {
+    await this.halt();
+    this.github?.close();
     rmSync(this.folder, { recursive: true, force: true });
     return this.log.join('');
   }
@@ -140,9 +149,12 @@ export class Daemon {
     await this.post('/layout', { preset });
   }
 
-  /** Two minutes of a quiet tone in the library. */
-  async addMusic(): Promise<void> {
-    writeFileSync(join(this.folder, 'music', 'Demo', `${TRACK}.wav`), tone(120));
+  /** Two minutes of a quiet tone in the library, and what else there should be beside it. */
+  async addMusic(more: Record<string, Buffer> = {}): Promise<void> {
+    const files = { [`${TRACK}.wav`]: tone(120), ...more };
+    for (const [name, file] of Object.entries(files)) {
+      writeFileSync(join(this.folder, 'music', 'Demo', name), file);
+    }
     await this.post('/library/folders', { path: join(this.folder, 'music'), name: 'Music' });
     // Read, tags and all: what isn't yet shows another line.
     await expect
@@ -151,7 +163,7 @@ export class Daemon {
         const { tracks = [] } = (await answer.json()) as Partial<Schemas['LibraryListing']>;
         return tracks.map((t) => t.status);
       })
-      .toEqual(['ready']);
+      .toEqual(Object.keys(files).map(() => 'ready'));
   }
 
   /** The track loaded, and paused at its start. */
