@@ -2,9 +2,11 @@
 
 package io.github.mr_u0b0dy.audioninja
 
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
+import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
@@ -21,6 +23,11 @@ class MainActivity : TauriActivity() {
         enableEdgeToEdge()
         // Android would put a white or black strip behind its buttons.
         window.isNavigationBarContrastEnforced = false
+        // Before Android 12, "back" on the first view would end the app, and the controls with it.
+        // Tauri goes first, with the page's own way back.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
+        }
         super.onCreate(savedInstanceState)
 
         // The app ends where the bars, a camera hole or the keyboard begin.
@@ -42,6 +49,16 @@ class MainActivity : TauriActivity() {
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Remote.of(this).inFront(this)
+    }
+
+    override fun onStop() {
+        Remote.of(this).left(this)
+        super.onStop()
     }
 
     /** Before the page loads, so that it finds the bridge from its first line on. */

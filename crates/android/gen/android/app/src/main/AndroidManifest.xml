@@ -11,6 +11,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <!-- The controls in the notifications and on the lock screen. The phone is a remote control for
+         a device on the network, which is what CHANGE_NETWORK_STATE is for here: Android wants one
+         such permission with this kind of service. The app changes nothing with it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
     <!-- No backup: the key for the daemons' codes stays in the phone, so a copy is no use. -->
     <application
         android:allowBackup="false"
@@ -28,5 +35,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".Controls"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

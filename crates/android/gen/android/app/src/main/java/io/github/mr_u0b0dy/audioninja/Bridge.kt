@@ -96,7 +96,11 @@ class Bridge(private val activity: MainActivity) {
 
     /** Keep a text for the next start, encrypted; false if that isn't possible. */
     @JavascriptInterface
-    fun keep(name: String, text: String): Boolean = vault.put(name, text)
+    fun keep(name: String, text: String): Boolean {
+        val isKept = vault.put(name, text)
+        if (name == DAEMON_IN_USE) activity.runOnUiThread { Remote.of(activity).daemonChanged() }
+        return isKept
+    }
 
     /** What `keep` got; empty if nothing. */
     @JavascriptInterface
