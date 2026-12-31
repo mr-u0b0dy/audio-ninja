@@ -1,0 +1,37 @@
+# Audio Ninja daemon: settings
+#
+# Change what is between the quotes, save this file, and put the card into the Raspberry Pi.
+# It reads the file each time it starts, so you can change it again later.
+# audio-ninja-status.txt says how the last start went.
+# Guide: https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/
+
+# Your Wi-Fi. Without it, use a network cable, or the setup Wi-Fi that opens after a minute.
+# The password is taken out of this file when it is saved. To change it, write the new one.
+wifi_name = ""
+wifi_password = ""
+
+# Where you are, in two letters, such as IN, DE or US. Wi-Fi needs it.
+country = ""
+
+# The sound board on top of the Pi, if it has one. A USB sound card needs no setting.
+#   allo-boss, allo-boss2, allo-digione, allo-katana, allo-piano, allo-piano-plus, hifiberry-amp,
+#   hifiberry-amp2, hifiberry-amp3, hifiberry-amp4, hifiberry-amp4-pro, hifiberry-amp100,
+#   hifiberry-dac, hifiberry-dac-plus, hifiberry-dac-plus-pro, hifiberry-dac-plus-adc,
+#   hifiberry-dac-plus-adc-pro, hifiberry-dac2-hd, hifiberry-dac2-pro, hifiberry-dac8x,
+#   hifiberry-digi, hifiberry-digi-pro, iqaudio-codec-zero, iqaudio-dac-plus, iqaudio-dac-pro,
+#   iqaudio-digiamp-plus, justboom-dac, justboom-digi, raspberry-pi-codec-zero,
+#   raspberry-pi-dac-plus, raspberry-pi-dac-pro, raspberry-pi-digiamp-plus, i2s, max98357a
+dac = ""
+
+# Its name on your network, with letters, digits and -. The app is at this name with
+# .local:8080 after it, such as http://audio-ninja.local:8080.
+id = "audio-ninja"
+
+# The app asks each phone and browser for a code. A screen on the Pi shows it, and so does the
+# setup page. true: it is also in audio-ninja-status.txt after the next start. Anybody with the
+# card can read it there, so change this back to false when you have it.
+show_code = false
+
+# To log in with SSH as "pi", your public key, such as "ssh-ed25519 AAAA... me@laptop". Without
+# one, SSH is off. There is no password.
+ssh_key = ""

@@ -150,7 +150,7 @@ export default defineConfig({
             { label: 'Network protocols', slug: 'speakers/protocols' },
             { label: 'LE Audio', slug: 'speakers/le-audio', badge: planned },
             { label: 'Auracast', slug: 'speakers/auracast', badge: planned },
-            { label: 'Raspberry Pi image', slug: 'speakers/raspberry-pi', badge: planned },
+            { label: 'Raspberry Pi image', slug: 'speakers/raspberry-pi' },
             { label: 'ESP32 firmware', slug: 'speakers/esp32', badge: planned },
             { label: 'Your phone', slug: 'speakers/phone-as-speaker', badge: planned },
             { label: 'Battery levels', slug: 'speakers/battery', badge: planned },

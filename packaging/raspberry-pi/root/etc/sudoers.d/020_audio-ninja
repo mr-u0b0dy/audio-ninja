@@ -1,0 +1,2 @@
+# Nobody has a password here: only the owner of the SSH key can log in as pi.
+pi ALL=(ALL) NOPASSWD: ALL

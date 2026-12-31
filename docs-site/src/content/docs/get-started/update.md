@@ -36,6 +36,7 @@ computer. **Updates** names the right one. Your setup stays.
   `audio-ninja-desktop` package, do the same with its new file.
 - **The installer for Windows or macOS**: open the new one.
 - **An unpacked file**: stop the daemon, put the new files in the place of the old ones, and start it again.
+- **The image for Raspberry Pi**: [with SSH, or a new card](../speakers/raspberry-pi.md#keep-it-up-to-date).
 - **Built from the source code**: [build it again](install.md#update-it).
 
 A [network speaker](../speakers/network-speakers.md) on another computer doesn't look for newer versions. Update it in

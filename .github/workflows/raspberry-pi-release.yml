@@ -1,0 +1,84 @@
+name: Raspberry Pi images of a release
+
+# Adds the images to a release that is already public, so nothing here can hold one up. It
+# starts by itself after Release, if the text of the release page names an image. By hand, it
+# adds them to the release you name, or tries again.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release, such as v0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raspberry-pi-release
+
+jobs:
+  which:
+    name: Which release
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+    steps:
+      - name: Look at its page
+        id: look
+        run: |
+          page=$(gh release view "$TAG" --json body,isDraft,tagName)
+          if [ "$(jq -r .isDraft <<< "$page")" != false ]; then
+            echo "$TAG isn't public yet"
+          elif [ "$BY_HAND" = false ] && ! jq -r .body <<< "$page" | grep -q 'for-raspberry-pi\.img\.xz'; then
+            echo "The page of $TAG doesn't name an image, so it gets none"
+          else
+            echo "tag=$(jq -r .tagName <<< "$page")" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+
+  images:
+    name: Images
+    needs: which
+    if: needs.which.outputs.tag != ''
+    uses: ./.github/workflows/raspberry-pi.yml
+    with:
+      release: ${{ needs.which.outputs.tag }}
+
+  add:
+    name: Add them to the release
+    needs: [which, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: raspberry-pi-{speaker,daemon,sources}
+          path: files
+          merge-multiple: true
+
+      - name: Upload
+        run: |
+          cd files
+          rm -f *.pgp
+          sha256sum -- * > ../checksums-raspberry-pi.txt
+          mv ../checksums-raspberry-pi.txt .
+          cat checksums-raspberry-pi.txt
+          gh release upload "$TAG" --clobber -- *
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.which.outputs.tag }}

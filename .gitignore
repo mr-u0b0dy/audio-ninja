@@ -42,3 +42,6 @@ audio-ninja-daemon.log
 # Coverage
 cobertura.xml
 tarpaulin-report.html
+
+# Python
+__pycache__/

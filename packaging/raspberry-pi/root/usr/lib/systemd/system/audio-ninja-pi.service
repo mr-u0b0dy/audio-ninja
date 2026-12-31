@@ -1,0 +1,13 @@
+[Unit]
+Description=Audio Ninja: the network, the setup Wi-Fi and the screen
+Documentation=https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/
+Wants=NetworkManager.service
+After=audio-ninja-pi-apply.service NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/audio-ninja-pi run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

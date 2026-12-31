@@ -28,6 +28,7 @@ file is for your system.
   sudo pacman -U ./audio-ninja-[0-9]*.pkg.tar.zst         # Arch
   ```
 
+- **A Raspberry Pi that does nothing else**: write [the image](../speakers/raspberry-pi.md) to its memory card.
 - **Other Linux systems**: get the file with the three programs, unpack it, and start `./audio-ninja-daemon` in a
   terminal.
 
