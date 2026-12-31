@@ -63,20 +63,33 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
 
   await test.step('the lock screen has them, and the volume keys work there', async () => {
     await phone.lock();
-    await phone.press(/^Next/);
-    await expect.poll(title).toMatch(`${SECOND.title}, ${SECOND.artist}`);
-    await phone.press(/^Pause$/);
+    // Its progress bar moves while something plays, and hides from the test what else is there.
+    await daemon.post('/transport/pause');
+    await expect.poll(state).toBe('paused');
+    let play: [number, number] = [0, 0];
+    let next = play;
+    await expect(async () => {
+      play = await phone.place(/^Play$/);
+      next = await phone.place(/^Next/);
+    }).toPass();
+    await phone.picture('lock-screen');
+    await phone.tapAt(play);
+    await expect.poll(transport).toBe('Playing');
+    await expect.poll(state).toBe('playing');
+    // Now this one pauses.
+    await phone.tapAt(play);
     await expect.poll(transport).toBe('Paused');
     await expect.poll(state).toBe('paused');
-    await phone.picture('lock-screen');
-    await phone.press(/^Play$/);
-    await expect.poll(transport).toBe('Playing');
+    await phone.tapAt(next);
+    await expect.poll(title).toMatch(`${SECOND.title}, ${SECOND.artist}`);
+    await expect.poll(state).toBe('playing');
+    await phone.picture('lock-screen-playing');
     await phone.key('VOLUME_DOWN');
     await expect.poll(volume).toBe(-24);
   });
 
   await test.step('paused and dark, they let go of the daemon until the screen is on', async () => {
-    await phone.press(/^Pause$/);
+    await daemon.post('/transport/pause');
     await expect.poll(state).toBe('paused');
     await phone.screenOff();
     await daemon.post('/transport/play');
@@ -95,12 +108,14 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await expect.poll(state, { timeout: 40_000 }).toBe('playing');
   });
 
-  await test.step('back at the home screen they stay', async () => {
+  await test.step('with the app behind the home screen, the notification has them', async () => {
     await phone.unlock();
-    await phone.back();
-    await phone.shell('cmd statusbar expand-notifications');
-    await phone.press(/^Pause$/);
+    await phone.key('HOME');
+    await daemon.post('/transport/pause');
     await expect.poll(state).toBe('paused');
+    await phone.shell('cmd statusbar expand-notifications');
+    await phone.press(/^Play$/);
+    await expect.poll(transport).toBe('Playing');
     await phone.picture('notification');
     await phone.shell('cmd statusbar collapse');
   });

@@ -17,6 +17,8 @@ const APK =
     new URL('../../../../target/android/audio-ninja-android-test.apk', import.meta.url),
   );
 const PIN = '1357';
+/** What `dumpsys window` says of the lock screen, from version to version. */
+const LOCKED = /(isKeyguardShowing|mKeyguardShowing|\bshowing|mShowingLockscreen)=true/;
 const PICTURES = fileURLToPath(new URL('../e2e-android-results/pictures', import.meta.url));
 
 /** What Android has of the app's media session: `dumpsys media_session`. */
@@ -29,6 +31,8 @@ export interface Session {
   /** The step of the volume keys, of 30. */
   volume: number;
 }
+
+type Place = [x: number, y: number];
 
 export class Phone {
   private constructor(private readonly device: AndroidDevice) {}
@@ -126,7 +130,7 @@ export class Phone {
     await this.shell(`locksettings set-pin ${PIN}`);
     await this.screenOff();
     await this.key('WAKEUP');
-    await expect.poll(() => this.isLocked()).toBe(true);
+    await expect.poll(() => this.shell('dumpsys window')).toMatch(LOCKED);
   }
 
   /** With the power button, which locks at once. */
@@ -138,20 +142,15 @@ export class Phone {
   async unlock(): Promise<void> {
     await this.shell(`locksettings clear --old ${PIN}`);
     await this.shell('wm dismiss-keyguard');
-    await expect.poll(() => this.isLocked()).toBe(false);
-  }
-
-  private async isLocked(): Promise<boolean> {
-    const windows = await this.shell('dumpsys window');
-    return /(isKeyguardShowing|mKeyguardShowing|\bshowing|mShowingLockscreen)=true/.test(windows);
   }
 
   /** What swiping the app away from the recent apps does. */
   async swipeAway(): Promise<void> {
-    const list = await this.shell('am stack list');
-    const task = new RegExp(`taskId=(\\d+): ${APP}/`).exec(list)?.[1];
-    if (!task) throw new Error(`no task of the app in: ${list}`);
-    await this.shell(`am stack remove ${task}`);
+    // Each part of the list is a stack, which newer versions call a root task, and what is in it.
+    const list = (await this.shell('am stack list')).split(/^(?=\S*(?:Stack|RootTask) id=)/m);
+    const id = / id=(\d+)/.exec(list.find((stack) => stack.includes(`: ${APP}/`)) ?? '')?.[1];
+    if (!id) throw new Error(`no task of the app in: ${list.join('')}`);
+    await this.shell(`am stack remove ${id}`);
   }
 
   async stop(): Promise<void> {
@@ -171,11 +170,10 @@ export class Phone {
     await this.shell(`settings put secure show_ime_with_hard_keyboard ${on ? 1 : 0}`);
   }
 
-  /** The texts of the system on the screen, such as a dialog's. */
+  /** The texts of the system on the screen, such as a dialog's. None while something moves. */
   async screenText(): Promise<string> {
-    return this.shell(
-      'uiautomator dump /data/local/tmp/ui.xml > /dev/null; cat /data/local/tmp/ui.xml',
-    );
+    const file = '/data/local/tmp/ui.xml';
+    return this.shell(`rm -f ${file}; uiautomator dump ${file} > /dev/null; cat ${file}`);
   }
 
   /** Presses a button of the system, such as one that allows something. */
@@ -195,10 +193,19 @@ export class Phone {
   }
 
   private async tap(label: RegExp): Promise<void> {
+    await this.tapAt(await this.place(label));
+  }
+
+  /** Presses there, also while something moves: a progress bar does all the time. */
+  async tapAt([x, y]: Place): Promise<void> {
+    await this.shell(`input tap ${x} ${y}`);
+  }
+
+  /** Where the button is, by its text or by what it says to a screen reader. */
+  async place(label: RegExp): Promise<Place> {
     const nodes = (await this.screenText()).split('<node ').map((node) => ({
       node,
       text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
-      // What a picture says to a screen reader.
       description: / content-desc="([^"]*)"/.exec(node)?.[1] ?? '',
     }));
     const button = nodes.find((n) => label.test(n.text) || label.test(n.description))?.node ?? '';
@@ -211,7 +218,7 @@ export class Phone {
       const texts = nodes.map((n) => n.text || n.description).filter(Boolean);
       throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
     }
-    await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+    return [(left + right) / 2, (top + bottom) / 2];
   }
 
   /** Hangs a QR code in front of the emulator's camera: packaging/android/start-emulator.sh. */
