@@ -20,7 +20,7 @@
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/starlight": "^0.43.4",
-    "astro": "^7.5.5"
+    "astro": "^7.5.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -29,7 +29,7 @@
     "lighthouse": "^13.9.1",
     "markdownlint-cli2": "^0.25.0",
     "smol-toml": "^1.9.1",
-    "starlight-links-validator": "^0.27.2"
+    "starlight-links-validator": "^0.28.1"
   },
   "overrides": {
     "svgo": {
