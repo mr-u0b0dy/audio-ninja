@@ -115,6 +115,13 @@ jobs:
             api: '37.0'
           - name: 16
             api: 36
+          # TEMPORARY
+          - name: 16b
+            api: 36
+          - name: 16c
+            api: 36
+          - name: 17b
+            api: '37.0'
           # The oldest one. Its emulator has the WebView of 2019, which real phones have long
           # updated, so the test there is that the app says so.
           - name: 10
@@ -169,7 +176,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ matrix.api }}
+          name: android-${{ matrix.name }}
           path: crates/gui/ui/e2e-android-results
           if-no-files-found: ignore
           retention-days: 7

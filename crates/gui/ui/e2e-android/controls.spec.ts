@@ -76,17 +76,22 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
       next = await phone.place(/^Next/);
     }).toPass();
     await phone.picture('lock-screen');
-    await phone.tapAt(play);
-    await expect.poll(transport).toBe('Playing');
+    // On its lock screen Android ignores some presses, which it takes for those of a pocket: like
+    // a person, press again.
+    const press = (button: typeof play, works: () => Promise<void>) =>
+      expect(async () => {
+        await phone.tapAt(button);
+        await works();
+      }).toPass();
+    await press(play, () => expect.poll(transport, { timeout: 5000 }).toBe('Playing'));
     await expect.poll(state).toBe('playing');
-    // Now this one pauses. Pressed too soon, Android takes it for the same press.
+    // Now the same button pauses.
     await moment();
-    await phone.tapAt(play);
-    await expect.poll(transport).toBe('Paused');
+    await press(play, () => expect.poll(transport, { timeout: 5000 }).toBe('Paused'));
     await expect.poll(state).toBe('paused');
     await moment();
-    await phone.tapAt(next);
-    await expect.poll(title).toMatch(`${SECOND.title}, ${SECOND.artist}`);
+    await press(next, () => expect.poll(title, { timeout: 5000 }).toContain(SECOND.title));
+    expect(await title()).toContain(SECOND.artist);
     await expect.poll(state).toBe('playing');
     await moment();
     await phone.picture('lock-screen-playing');

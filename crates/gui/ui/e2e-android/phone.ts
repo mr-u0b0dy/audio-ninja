@@ -216,7 +216,8 @@ export class Phone {
 
   /** Presses there, also while something moves: a progress bar does all the time. */
   async tapAt([x, y]: Place): Promise<void> {
-    await this.shell(`input tap ${x} ${y}`);
+    // As long as a finger stays.
+    await this.shell(`input swipe ${x} ${y} ${x} ${y} 80`);
   }
 
   /** Where the button is, by its text or by what it says to a screen reader. */

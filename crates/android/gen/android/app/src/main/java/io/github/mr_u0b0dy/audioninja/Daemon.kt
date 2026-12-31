@@ -4,6 +4,7 @@ package io.github.mr_u0b0dy.audioninja
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.Call
@@ -108,7 +109,10 @@ class Daemon(val address: String, val token: String?, private val listener: List
     private fun <T> call(request: Request.Builder, read: (Response) -> T?, done: (T?) -> Unit) {
         client.newCall(request.build()).enqueue(
             object : Callback {
-                override fun onFailure(call: Call, e: IOException) = tell(null)
+                override fun onFailure(call: Call, e: IOException) {
+                    Log.w("AudioNinja", "${call.request().url.encodedPath}: $e")
+                    tell(null)
+                }
 
                 override fun onResponse(call: Call, response: Response) = tell(
                     try {
