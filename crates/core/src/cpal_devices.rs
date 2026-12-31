@@ -18,7 +18,13 @@ pub(crate) fn name(device: &Device) -> Option<String> {
 
 /// Devices that can play something. `default_output_device` may not be one
 /// of them.
+///
+/// None on Android: there the default one plays wherever the user has sent the
+/// phone's sound, and the others have numbers that change.
 pub(crate) fn outputs(host: &Host) -> Result<Vec<Device>, cpal::Error> {
+    if cfg!(target_os = "android") {
+        return Ok(Vec::new());
+    }
     let devices = host.output_devices()?.filter(|d| {
         is_listed(d)
             && d.supported_output_configs()

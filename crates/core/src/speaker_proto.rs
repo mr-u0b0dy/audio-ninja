@@ -9,8 +9,9 @@
 //! forgotten; `bye` forgets it at once. A `hello` lists the `codecs` the
 //! speaker decodes; one that lists none takes PCM. It may ask for what it
 //! wants to hear with `mode` (a [`RenderMode`](crate::listener::RenderMode))
-//! and `facing`; one that does not plays the channel it is wired to. The
-//! `welcome` repeats the `mode` the daemon understood, so a speaker can tell
+//! and `facing`; one that does not plays the channel it is wired to. With
+//! `latency_ms` it says how slow its output is, and the daemon sends that
+//! much earlier. The `welcome` repeats the `mode` the daemon understood, so a speaker can tell
 //! an older daemon, which sends it one channel or nothing.
 //!
 //! **Media** (UDP, daemon → speaker): RTP version 2. The payload type says
@@ -109,6 +110,10 @@ pub enum Control {
         /// layout's front.
         #[serde(default, skip_serializing_if = "is_zero")]
         facing: i16,
+        /// How long the speaker's output needs from being handed audio until
+        /// it is heard. 0 if it is not known, or the speaker does not say.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        latency_ms: u16,
     },
     Welcome {
         /// Port of the daemon's time-sync service (same host).
@@ -125,8 +130,8 @@ pub enum Control {
     },
 }
 
-fn is_zero(x: &i16) -> bool {
-    *x == 0
+fn is_zero<T: Default + PartialEq>(x: &T) -> bool {
+    *x == T::default()
 }
 
 /// A speaker id is safe to show and to put in a sink id: 1–64 characters
@@ -468,12 +473,15 @@ mod tests {
             codecs: CODECS.map(String::from).to_vec(),
             mode: None,
             facing: 0,
+            latency_ms: 0,
         };
         let b = encode_control(&hello);
         assert_eq!(&b[..6], b"ANSP\x01\x00");
         assert_eq!(decode_control(&b).unwrap(), hello);
         let text = String::from_utf8(b[6..].to_vec()).unwrap();
-        assert!(!text.contains("mode") && !text.contains("facing"), "{text}");
+        for silent in ["mode", "facing", "latency"] {
+            assert!(!text.contains(silent), "{text}");
+        }
         // A speaker from before Opus lists no codecs, and asks for nothing.
         let old =
             b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"name\":\"A\",\"version\":\"0.1.0\"}";
@@ -482,8 +490,12 @@ mod tests {
                 codecs,
                 mode,
                 facing,
+                latency_ms,
                 ..
-            } => assert!(codecs.is_empty() && mode.is_none() && facing == 0),
+            } => {
+                assert!(codecs.is_empty() && mode.is_none());
+                assert_eq!((facing, latency_ms), (0, 0));
+            }
             m => panic!("{m:?}"),
         }
         let welcome = Control::Welcome {
@@ -509,11 +521,13 @@ mod tests {
                 codecs: vec![],
                 mode: Some(mode.to_string()),
                 facing: -90,
+                latency_ms: 210,
             };
             let b = encode_control(&hello);
             let json: serde_json::Value = serde_json::from_slice(&b[6..]).unwrap();
             assert_eq!(json["mode"], text);
             assert_eq!(json["facing"], -90);
+            assert_eq!(json["latency_ms"], 210);
             assert_eq!(decode_control(&b).unwrap(), hello);
             assert_eq!(text.parse(), Ok(mode));
 

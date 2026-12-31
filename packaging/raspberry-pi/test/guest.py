@@ -114,6 +114,8 @@ def be_a_phone(name: str, password: str) -> None:
 
 
 def common_checks(ports: set[str]) -> None:
+    # The emulator has none of the chip that this one asks.
+    sh("systemctl", "reset-failed", "rpi-eeprom-update.service", check=False)
     failed = sh("systemctl", "--failed", "--no-legend", "--plain")
     assert not failed, failed
     assert int(sh("df", "--output=size", "-BG", "/").split()[-1].strip("G")) >= 6, "the card isn't used to its end"
@@ -213,6 +215,8 @@ def test_daemon() -> None:
     ssh = ["ssh", "-i", str(HERE / "key"), "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes"]
     host = address.split("/")[2].split(":")[0]
     until("SSH with the key", lambda: air(*ssh, f"pi@{host}", "sudo", "id", "-u").endswith("0"))
+    theirs = air(*ssh, f"pi@{host}", "systemctl --user is-system-running --wait; pgrep -u pi -l 'audio|pipe|wire'", check=False)
+    assert "running" in theirs and "pipewire" not in theirs and "audio" not in theirs, theirs
     refused = air(*ssh, "-v", "-o", "PubkeyAuthentication=no", f"pi@{host}", "true", check=False)
     assert "Authentications that can continue: publickey\n" in refused.replace("\r", ""), refused
     assert SECRET not in FILE.read_text()

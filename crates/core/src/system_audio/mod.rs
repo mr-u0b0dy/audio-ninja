@@ -58,7 +58,10 @@ pub struct SystemAudio {
 }
 
 impl SystemAudio {
-    #[cfg_attr(not(feature = "audio-backends"), allow(dead_code))]
+    #[cfg_attr(
+        any(not(feature = "audio-backends"), target_os = "android"),
+        allow(dead_code)
+    )]
     fn ready(method: Method, device: String, guidance: String) -> Self {
         Self {
             available: true,

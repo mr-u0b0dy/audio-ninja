@@ -37,6 +37,8 @@ pub struct InfoResponse {
     name: String,
     version: String,
     features: Vec<String>,
+    /// Where Audio Ninja speakers say hello; `None` while they are off.
+    speaker_port: Option<u16>,
 }
 
 /// `POST /layout` body. Either a `preset`, or `speakers` (optionally
@@ -172,6 +174,9 @@ pub async fn info() -> Json<InfoResponse> {
             "RTP Transport".to_string(),
             "Room Calibration".to_string(),
         ],
+        speaker_port: audio_ninja::sink::rtp::installed()
+            .and_then(|server| server.local_addr().ok())
+            .map(|addr| addr.port()),
     })
 }
 

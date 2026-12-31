@@ -57,9 +57,13 @@ private const val COVER_PIXELS = 640
  * (Controls.kt) and the volume keys use it. The sound is the daemon's, so
  * the session has "remote" volume, and this never touches the phone's own audio.
  *
+ * Unless the phone is a speaker itself (PhoneSpeaker.kt). Then the volume keys are for the
+ * phone's own volume, as with any music on it, and Android gives the session the buttons of
+ * headphones too: play, pause and skip are for the whole room, wherever they are pressed.
+ *
  * There is one for the app, which the window and the notification's service share. It is
- * connected while the window is in front, and while the controls are up and either something
- * plays or the screen is on. Used on the main thread.
+ * connected while the window is in front, while the phone is a speaker, and while the controls are
+ * up and either something plays or the screen is on. Used on the main thread.
  */
 class Remote private constructor(private val context: Context) : Daemon.Listener {
     /** What the controls show. */
@@ -94,6 +98,7 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
     /** Null while there are no controls. */
     private var controls: Controls? = null
     private var isStarting = false
+    private var playsHere = false
 
     /** Swiped away: they come back when the app is opened again. */
     private var isDismissed = false
@@ -164,6 +169,8 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
     fun daemonChanged() {
         val (address, token) = daemonInUse() ?: return
         if (daemon?.address == address && daemon?.token == token && !isRefused) return
+        // Its sound comes from the old one.
+        if (daemon != null && daemon?.address != address) PhoneSpeaker.stop()
         daemon?.disconnect()
         daemon = Daemon(address, token, this)
         isRefused = false
@@ -183,6 +190,15 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
     fun stopped(service: Controls) {
         if (controls !== service) return
         controls = null
+        update()
+    }
+
+    /** The phone is a speaker now, or no longer. */
+    fun playsHere(here: Boolean) {
+        if (here == playsHere) return
+        playsHere = here
+        if (here) session.setPlaybackToLocal(AS_MUSIC) else session.setPlaybackToRemote(volume)
+        if (here) isDismissed = false
         update()
     }
 
@@ -301,13 +317,16 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
         val hasSound = playing?.isPlaying == true
         val isLive = daemon?.isLive == true
 
-        // The clock that ends the controls rests while the app is in front.
-        val isQuiet = window == null && !(hasSound && isLive)
+        // The clock that ends the controls rests while the app is in front, and while the phone is a
+        // speaker, which has one of its own.
+        val isQuiet = window == null && !playsHere && !(hasSound && isLive)
         quietSince = if (isQuiet) quietSince ?: now else null
         val restMs = if (playing == null && isLive) EMPTY_MS else REST_MS
         val isOver = quietSince?.let { now - it >= restMs } ?: false
 
-        if (controls == null && !isStarting && !isDismissed && window != null && hasSound && isLive) {
+        // A speaker has them from the start: the music may begin when the app has left the front.
+        val isWanted = playsHere || hasSound && isLive
+        if (controls == null && !isStarting && !isDismissed && window != null && isWanted) {
             // Only possible from the front: Android starts none for an app in the background.
             isStarting = Controls.start(context)
         }
@@ -341,7 +360,7 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
     private fun follow(isUp: Boolean, hasSound: Boolean): Boolean {
         val daemon = daemon
         if (daemon == null || isRefused) return false
-        if (window == null && !(isUp && (hasSound || isScreenOn))) {
+        if (window == null && !(isUp && (hasSound || isScreenOn || playsHere))) {
             daemon.disconnect()
             return false
         }

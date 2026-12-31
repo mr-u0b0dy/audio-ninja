@@ -3,7 +3,8 @@ title: Add network speakers
 ---
 
 `audio-ninja-speaker` turns any computer with an audio output into a speaker: a Raspberry Pi with a DAC, an old
-laptop, a mini PC behind an amplifier. Each one plays one speaker of your layout, in time with the others. It can also
+laptop, a mini PC behind an amplifier. An Android phone needs only
+[the app](phone-as-speaker.md). Each one plays one speaker of your layout, in time with the others. It can also
 play [the whole room on headphones, or a stereo mix](#headphones-and-stereo-mixes).
 
 :::caution[Status: tested in simulation only]
@@ -185,5 +186,8 @@ time](sync.md) explains it.
   different `--id` and `--output`.
 
 ## Protocol
+
+A speaker tells the daemon how slow its output is, and gets its sound that much earlier. Bluetooth headphones on such a
+computer play in time too, unless they need more than 0.35 seconds.
 
 To write a speaker of your own, see [Network protocols](protocols.md#the-audio-ninja-speaker-protocol).

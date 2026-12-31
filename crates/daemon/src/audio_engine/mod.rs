@@ -660,6 +660,7 @@ impl EngineThread {
             slipped: Vec::new(),
             next_drift_ns: 0,
             start: StartPlan::default(),
+            started_lead_ns: 0,
             awaited: false,
             emptied_ns: None,
         })
@@ -729,18 +730,18 @@ impl EngineThread {
     /// Notice network speakers that ask for something else than before.
     fn follow_listeners(&mut self) {
         self.asked_at = Instant::now();
-        if listeners::asking() == self.asking {
-            return;
+        if listeners::asking() != self.asking && self.update_listeners() {
+            self.mix_for_listeners(true);
+            self.place_session();
         }
-        let lead = self.outputs.as_ref().map_or(0, |o| o.lead_ns());
-        if !self.update_listeners() {
-            return;
-        }
-        self.mix_for_listeners(true);
-        self.place_session();
         // A live input holds the latency it started with, which has no room
-        // for sending ahead: start it again with the longer one.
-        let longer = self.outputs.as_ref().is_some_and(|o| o.lead_ns() > lead);
+        // for sending further ahead: start it again with the longer one. That
+        // is when the first listener joins, or one turns out to be slow.
+        let longer = self.outputs.as_mut().is_some_and(|o| {
+            let longer = o.lead_ns() > o.started_lead_ns;
+            o.started_lead_ns = o.started_lead_ns.max(o.lead_ns());
+            longer
+        });
         let live = matches!(
             self.session.as_ref().map(|s| &s.source),
             Some(Source::Live(_))
@@ -1541,16 +1542,6 @@ impl EngineThread {
             }
             self.seek(0);
         }
-        // A live input kept capturing while stopped: play only the newest,
-        // once there is enough of it (bounded, so a dead input cannot hang
-        // the engine).
-        if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
-            l.reset();
-            let give_up = Instant::now() + LIVE_START_WAIT;
-            while !l.ready(BLOCK_FRAMES) && Instant::now() < give_up {
-                std::thread::sleep(Duration::from_millis(2));
-            }
-        }
         // Queue audio before letting the sinks consume, to avoid a startup underrun.
         self.snap.state = PlayState::Playing;
         self.start_output();
@@ -2027,9 +2018,27 @@ impl EngineThread {
         debug_assert!(frames <= BLOCK_FRAMES * 4);
     }
 
+    /// A live input kept capturing while nothing played: play only the newest,
+    /// once there is enough of it (bounded, so a dead input cannot hang the
+    /// engine). Started with less, it would be sent to network speakers only
+    /// just in time, or too late, however early they need it.
+    fn await_live(&mut self) {
+        if self.tone.is_some() {
+            return;
+        }
+        if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
+            l.reset();
+            let give_up = Instant::now() + LIVE_START_WAIT;
+            while !l.ready(BLOCK_FRAMES) && Instant::now() < give_up {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+
     /// Prefill, then let the sinks consume from a scheduled instant, so the
     /// first frame is heard exactly at the timeline's anchor.
     fn start_output(&mut self) {
+        self.await_live();
         let Some(o) = &mut self.outputs else { return };
         // Only once: one that never asks for audio must not hold up every start.
         if !std::mem::replace(&mut o.awaited, true) {
@@ -2053,6 +2062,7 @@ impl EngineThread {
         } else {
             START_MARGIN_NS
         };
+        o.started_lead_ns = o.lead_ns();
         let lead = (device.max(o.lead_ns()) + margin).clamp(MIN_START_LEAD_NS, MAX_START_LEAD_NS);
         o.timeline = Some(MediaTimeline::new(now + lead, o.rate));
         o.emitted = 0;

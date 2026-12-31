@@ -13,6 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs the daemon with the app. A file on the card or a page on your phone sets up the Wi-Fi, the name and the sound board.
   Without a password for anybody, with SSH off until you add a key, and with a read-only card if you like. Tested on an
   emulated Raspberry Pi only ([guide](docs-site/src/content/docs/speakers/raspberry-pi.md))
+- **An Android phone as a speaker**, in time with the others: as headphones that hear the whole room, as one speaker of
+  it, or in stereo for another room. Choose under **Room → This phone** in the Android app. It plays on with the screen
+  off, and its notification has a button to stop. The daemon needs `--speaker-port` and `--timesync-port` for it. Tested
+  on emulated phones only.
+- `GET /api/v1/info` has `speaker_port`, the port for network speakers.
+
+### Changed
+
+- **Network speakers with a slow output get their sound earlier.** Each tells the daemon how much its output needs, up
+  to 350 ms. Bluetooth headphones on another computer were always late before.
+- A network speaker whose output goes away, such as headphones that are unplugged, opens it again when it is back.
+
+### Fixed
+
+- A live input that starts again for a network speaker is sent early enough. It was about 30 ms ahead before, which was
+  too late for most speakers.
 
 ## [0.2.0-rc.2] - 2026-12-31
 

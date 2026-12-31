@@ -44,6 +44,7 @@ Version 1, over UDP. A speaker sends a `hello` every second to the speaker port:
 | `codecs` | What the speaker decodes. Without it, or without `opus` in it, it gets PCM |
 | `mode` | What it asks to play: `channel:<speaker id>`, `stereo_zone` or `binaural`. Without it, it plays the channel wired to it |
 | `facing` | A whole number of degrees to the right of the layout's front, for a mix |
+| `latency_ms` | What its output needs from being handed sound until it is heard, up to 350. Without it, 0 |
 
 The daemon answers with the port of the clock service and the current sample rate, and with the `mode` if it
 understood one:
@@ -55,6 +56,8 @@ understood one:
 A speaker that says nothing for 5 seconds is gone. `{"type": "bye", "id": "living-left"}` leaves at once.
 
 ### Sound
+
+Sound is sent 150 ms before it must be heard, or `latency_ms` and 100 ms before it if that is more.
 
 Sound comes as RTP from the speaker port, to the address the `hello` came from. The RTP timestamp counts frames.
 

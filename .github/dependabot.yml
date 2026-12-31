@@ -31,10 +31,11 @@ updates:
     ignore:
       # cpal uses these two as well, and only one alsa can be linked. So they stay at cpal's
       # versions: a newer one stops every Rust update here. Change them when cpal does.
+      # (By version: `update-types` does nothing without a Cargo.lock.)
       - dependency-name: "alsa"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+        versions: [">=0.12"]
       - dependency-name: "windows"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+        versions: [">=0.63"]
 
   # The Android app: Gradle, its plugins and the libraries
   - package-ecosystem: "gradle"

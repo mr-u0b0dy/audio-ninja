@@ -488,6 +488,7 @@ fn test_outputs_follow_a_drifting_device() {
         slipped: Vec::new(),
         next_drift_ns: 0,
         start: StartPlan::default(),
+        started_lead_ns: 0,
         awaited: false,
         emptied_ns: None,
     };

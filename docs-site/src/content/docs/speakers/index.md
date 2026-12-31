@@ -15,7 +15,8 @@ You can use every kind of speaker on this page at once. All of them play the sam
 |---|---|---|---|
 | [Outputs of the computer](wired.md): analogue, USB, HDMI | One speaker per channel | In time | Simulated and virtual outputs |
 | [Another computer](network-speakers.md) with the speaker program | One speaker. Or a stereo or headphone mix | In time | The program itself, on one computer |
-| [A Raspberry Pi](raspberry-pi.md) with the ready-made image | The same | In time | An emulated Raspberry Pi |
+| [An Android phone](phone-as-speaker.md) with the app | One speaker. Or a stereo or headphone mix | In time | Emulated phones |
+| [A Raspberry Pi](raspberry-pi.md) with the ready-made image | One speaker. Or a stereo or headphone mix | In time | An emulated Raspberry Pi |
 | [Snapcast](snapcast.md) clients | One speaker each | In time | The standard client, on one computer |
 | [Sendspin](sendspin.md) players | One speaker each | In time | The library Music Assistant uses, on one computer |
 | [AES67](aes67.md) equipment | Up to 8 speakers in one stream | In time | Receivers written for the tests |
@@ -38,7 +39,7 @@ stay in time](sync.md) explains the design, and you can [measure yours](measure-
 | [Auracast broadcast](auracast.md) | C8 |
 | [ESP32 speaker firmware](esp32.md) | C10 |
 | [Battery levels](battery.md) | C12 |
-| [Your phone as a speaker](phone-as-speaker.md) | K4, K5 |
+| [A spare phone that stays a speaker](phone-as-speaker.md#planned) | K5 |
 
 ## Look something up
 

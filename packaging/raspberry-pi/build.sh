@@ -96,6 +96,14 @@ if [ "$variant" = daemon ]; then
   echo "DAEMON_OPTIONS='--bind 0.0.0.0 --speaker-port 4850 --timesync-port 4851'" \
     > "$root/home/audio-ninja/.config/audio-ninja/daemon.env"
   on_image chown -R audio-ninja: /home/audio-ninja/.config
+  # These start for everybody who logs in. With SSH that is pi too, whose daemon would want the
+  # same port, and whose PipeWire the same sound card.
+  units="$root/home/pi/.config/systemd/user"
+  mkdir -p "$units"
+  for unit in audio-ninja-daemon.service pipewire.socket pipewire.service wireplumber.service filter-chain.service; do
+    ln -s /dev/null "$units/$unit"
+  done
+  on_image chown -R pi: /home/pi/.config
 fi
 
 echo "== Services"

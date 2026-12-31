@@ -3,7 +3,9 @@
 The app from [`crates/gui/ui/`](../gui/ui/) in an Android app (Tauri 2), for Android 10 and newer. It needs no Google Play
 Services. [Android app](../../docs-site/src/content/docs/android/index.md) says how to install and use it.
 
-- **`src/lib.rs`** opens the window. There is no other Rust in the app: the UI talks to the daemon by itself.
+- **`src/lib.rs`** opens the window. The UI talks to the daemon by itself.
+- **`src/speaker.rs`** makes the phone a speaker of the room, with the core's `speaker.rs`, which `audio-ninja-speaker`
+  uses too. It knows nothing of Android, so its tests run on every system. `src/kotlin.rs` is how Kotlin calls it.
 - **`gen/android/`** is the Android project. `cargo tauri android init` made it once; since then it is ours, and
   committed.
   - `Bridge.kt` is what the UI asks of Android: the bars' colours, saving a file, the browser, the licences, and with
@@ -14,12 +16,14 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
   - `Remote.kt` is Android's media session for what the daemon plays: the lock screen and the volume keys use
     it. `Controls.kt` is its notification and the foreground service that keeps it alive, and `Daemon.kt` its own
     connection to the daemon.
+  - `PhoneSpeaker.kt` is the foreground service that the phone as a speaker lives in, with its notification: what Android
+    and the person allow it. `SpeakerCore.kt` is the Rust above.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
 - **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
   desktop app, which a test compares. Its app ID is the desktop app's too: Android allows no hyphen, so there it is
   `io.github.mr_u0b0dy.audioninja`.
 
-On other systems this crate is empty, so `cargo build --workspace` works without the Android SDK.
+On other systems this crate has no window and no Android, so `cargo build --workspace` works without the Android SDK.
 
 ## Build it
 
@@ -63,12 +67,16 @@ says how to make and keep it.
 - **The camera is the page's**: `getUserMedia` in the WebView, for which the page needs a safe origin, and
   `http://tauri.localhost` is one. The [qr](https://github.com/paulmillr/qr) package finds the code. Android's own
   scanners need Google Play Services.
-- **The service is of the kind `connectedDevice`**, not `mediaPlayback`: the phone plays nothing itself, it is connected
-  to something that does. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked for.
+- **The service of the controls is of the kind `connectedDevice`**, not `mediaPlayback`: it plays nothing itself, it is
+  connected to something that does. The phone as a speaker has one of its own, which is `mediaPlayback`. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked for.
 - **Android starts no foreground service from the background.** So the controls begin only while the app is in front and
   something plays, and stay for ten minutes after the sound has stopped.
-- **The buttons of Bluetooth headphones never get here.** Android gives them to the app that last played sound on the
-  phone, and this one doesn't. Playing silence would change that, but costs battery and takes the headphones.
+- **The buttons of Bluetooth headphones only get here while the phone is a speaker.** Android gives them to the app that
+  last played sound on the phone. Playing silence would change that, but costs battery and takes the headphones. The
+  media session has local volume then, so that the volume keys are the phone's own.
+- **The speaker plays through AAudio's normal path**, not the quick one: each frame has its time, so all that counts is
+  that the time Android reports is right. It comes with less battery, and Bluetooth reports it too.
+- **The Wi-Fi lock works with the screen on only** from Android 14 on. Before, it did in the dark too.
 - **The page lets go of the daemon while it isn't in front** (`DaemonProvider.tsx`): the service keeps the app running,
   and the page's connection would run on for nobody.
 - **When Android ends the window, Tauri ends the app**, and the controls with it.

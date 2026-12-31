@@ -15,4 +15,12 @@
     <string name="from_stream">Internet radio</string>
     <string name="from_input">Live input</string>
     <string name="from_receiver">Sent by another device</string>
+    <!-- The phone as a speaker. -->
+    <string name="speaker">This phone as a speaker</string>
+    <string name="as_headphones">Playing as headphones</string>
+    <string name="as_stereo">Playing in stereo</string>
+    <string name="as_speaker">Playing as %1$s</string>
+    <string name="in_time">In time with the room</string>
+    <string name="waiting">Waiting for music</string>
+    <string name="stop">Stop</string>
 </resources>

@@ -3,11 +3,12 @@ title: Android app
 ---
 
 The same app as on the desktop, on your Android phone or tablet. It controls Audio Ninja on your computer: what plays,
-the volume, the room and everything else.
+the volume, the room and everything else. The phone can also [play too](../speakers/phone-as-speaker.md), in time with
+your speakers.
 
 :::caution[Status: tested in simulation only]
-Tested on emulated phones with Android 16 and 17, and on Android 10 the lock screen only. Nobody has reported trying a
-real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
+Tested on emulated phones with Android 16 and 17, and on Android 10 without the app's screens. Nobody has reported trying
+a real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
 :::
 
 ## What you need
@@ -74,12 +75,15 @@ plays, with buttons for pause, next and previous. You don't have to unlock the p
 
 Android 17 may write "This phone" on them. The sound comes from your computer all the same.
 
-The buttons of Bluetooth headphones don't control it: Android gives them to the app that plays sound on the phone.
+The buttons of Bluetooth headphones control it only while [the phone plays too](../speakers/phone-as-speaker.md):
+Android gives them to the app that plays sound on the phone.
 
 **The volume keys** change the volume of Audio Ninja, not the phone's:
 
 - while the app is in front, also when nothing plays
 - anywhere else, the lock screen included, while something plays and the phone itself makes no sound
+
+While the phone is a speaker itself, they change its own volume, as with any music on it.
 
 One press is 2 dB, and the lowest step is silent: the same range as the slider in the app.
 
@@ -95,17 +99,17 @@ off, it has none.
 - **Files you save**, such as a layout or a diagnostics report, go where you tell Android to put them.
 - **Files you send** to play are chosen in Android's own file picker. It shows every file, also those that Audio Ninja
   can't play.
-- **The phone is only a remote control.** To play music from it, see [Play from your phone](../listen/receivers.md).
+- **Music that is on the phone** doesn't play from this app. For that, see [Play from your phone](../listen/receivers.md).
 
-Not there yet, and on the [roadmap](../todo/index.md): the phone as [a speaker](../speakers/phone-as-speaker.md) or
-[a measuring microphone](../room/phone-microphone.md).
+Not there yet, and on the [roadmap](../todo/index.md): the phone as [a measuring
+microphone](../room/phone-microphone.md).
 
 ## What it asks for
 
 - **Camera:** only for the QR code. It is on while you scan, and no picture is kept or sent.
 - **Nearby devices** (Android 17 and newer): to find and reach the daemon in your home network.
-
-It doesn't ask whether it may show notifications: Android shows media controls without that.
+- **Notifications** (Android 13 and newer): when you first make the phone a speaker, so that you can stop it from
+  there. Android shows the controls for the music without that.
 
 ## If something is wrong
 
@@ -122,6 +126,7 @@ It doesn't ask whether it may show notifications: Android shows media controls w
   it. If they show in the notifications only, look in Android's settings for the lock screen or for sound, where some
   phones can hide them.
 - **The volume keys change the phone's own volume** → nothing plays, or the phone itself makes a sound → open the app.
+  If the phone is a speaker, that is how it should be.
 - **"Audio Ninja needs a newer Android System WebView"** → Android draws the app with this part, and yours is too old →
   update **Android System WebView** in the Play Store.
 - **Android says "App not installed"** → an Audio Ninja with another key is there, such as a test build → remove it

@@ -58,7 +58,7 @@ export class Daemon {
     return readFileSync(join(this.folder, 'api-token'), 'utf8').trim();
   }
 
-  async start({ remote, newer }: Pick<Options, 'remote' | 'newer'>): Promise<void> {
+  async start({ remote, newer, speakers }: Omit<Options, 'port'>): Promise<void> {
     rmSync(this.folder, { recursive: true, force: true });
     mkdirSync(join(this.folder, 'music', 'Demo'), { recursive: true });
     this.options = [
@@ -67,6 +67,10 @@ export class Daemon {
       ['--config', join(this.folder, 'daemon.toml')],
       ['--output', 'null'],
       ['--simulated-mic', '--no-mdns', '--no-dlna-search', '--no-cast-search'],
+      // Next to its own port, so that each worker has others.
+      speakers
+        ? ['--speaker-port', String(this.port + 1000), '--timesync-port', String(this.port + 2000)]
+        : [],
       // Tests leave GitHub alone.
       newer === null ? ['--no-update-check'] : ['--updates-url', await this.release(newer)],
     ].flat();
@@ -248,15 +252,18 @@ interface Options {
   port: number | null;
   /** The version of the one release that the daemon finds, if any. */
   newer: string | null;
+  /** It takes network speakers. */
+  speakers: boolean;
 }
 
 export const test = base.extend<Options & { daemon: Daemon; complaints: string[] }>({
   remote: [false, { option: true }],
   port: [null, { option: true }],
   newer: [null, { option: true }],
-  daemon: async ({ remote, port, newer }, use, testInfo) => {
+  speakers: [false, { option: true }],
+  daemon: async ({ remote, port, newer, speakers }, use, testInfo) => {
     const daemon = new Daemon(port ?? 18_100 + testInfo.parallelIndex);
-    await daemon.start({ remote, newer });
+    await daemon.start({ remote, newer, speakers });
     await use(daemon);
     const log = await daemon.stop();
     if (testInfo.status !== testInfo.expectedStatus) {
