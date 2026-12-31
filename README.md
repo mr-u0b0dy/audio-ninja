@@ -1,14 +1,18 @@
 # Audio Ninja
 
-![Audio Ninja banner](assets/github/banner.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/github/banner-dark.svg">
+  <img src="assets/github/banner-light.svg" alt="Audio Ninja: a ninja in the middle of a ring of seven speakers" width="100%">
+</picture>
 
 [![CI](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.97%2B-orange.svg)](https://www.rust-lang.org/)
 
 Audio Ninja plays music, radio and 3D sound on the speakers you have. You tell it where each speaker
-stands, and it fits every recording to your room, from two speakers to 22.2. The speakers can be wired
-to the computer or be other devices on your network, and it keeps them in time with each other.
+stands, and it fits every recording to your room, from a single speaker to 22.2. The speakers can be wired
+to the computer or be other devices on your network, and it keeps them in time with each other. It runs on
+your own computer, without an account.
 
 > [!IMPORTANT]
 > **Almost everything here has been tested only with simulated or virtual sound.** Nobody has recorded a
@@ -17,7 +21,10 @@ to the computer or be other devices on your network, and it keeps them in time w
 > [download](https://github.com/mr-u0b0dy/audio-ninja/releases) is a test version. If you try it on real equipment, please
 > [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 
-![The app's Now playing view: a stereo file, the volume, and a plan of a 5.1 room with its six speakers](crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/github/app-dark.png">
+  <img src="assets/github/app-light.png" alt="The app while a surround recording plays: its cover and title, the volume, and a plan of the living room, where each of the eight speakers glows as loud as it plays" width="100%">
+</picture>
 
 ## What it does today
 
@@ -62,10 +69,25 @@ to the computer or be other devices on your network, and it keeps them in time w
 
 ### You control it
 
-From [the app](https://mr-u0b0dy.github.io/audio-ninja/get-started/the-app/), on the
-desktop or in a browser, from the [command line](https://mr-u0b0dy.github.io/audio-ninja/reference/command-line/), from
-[Home Assistant](https://mr-u0b0dy.github.io/audio-ninja/home-assistant/), or from your own programs
-through its [HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/github/phone-playing-dark.png">
+    <img src="assets/github/phone-playing-light.png" alt="The app on a phone: the living room on top, and the track with its controls below" width="38%">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/github/phone-room-dark.png">
+    <img src="assets/github/phone-room-light.png" alt="The layout editor on a phone: a speaker is picked on the plan of the room, with its angle and distance below" width="38%">
+  </picture>
+</p>
+
+- **[The app](https://mr-u0b0dy.github.io/audio-ninja/get-started/the-app/)**: in a browser, on a phone too, or in a
+  window of its own
+- **[The Android app](https://mr-u0b0dy.github.io/audio-ninja/android/)**: the same screens. It connects by QR code, and
+  you can pause and skip from the lock screen. You install it by hand, and it has run only on emulated phones so far
+- **[Home Assistant](https://mr-u0b0dy.github.io/audio-ninja/home-assistant/)**, the
+  **[command line](https://mr-u0b0dy.github.io/audio-ninja/reference/command-line/)**, or your own programs through the
+  **[HTTP API](https://mr-u0b0dy.github.io/audio-ninja/api/reference/)**
 
 ### What it doesn't do
 
@@ -110,8 +132,8 @@ To check it from the command line, in a second terminal:
 cargo run -p audio-ninja-cli --release -- status
 ```
 
-- **From a phone**: other devices can't reach it until you
-  [allow it](https://mr-u0b0dy.github.io/audio-ninja/reference/configuration/#remote-access-and-the-api-token).
+- **From a phone or another computer**: they can't reach it until you
+  [let them in](https://mr-u0b0dy.github.io/audio-ninja/get-started/phone-and-other-computers/).
 - **As a desktop app**: `make run-gui`, while the daemon runs. On Linux it also needs `libwebkit2gtk-4.1-dev`
   and `libgtk-3-dev`.
 - **Windows, and more ways to install**: see the
@@ -144,7 +166,7 @@ flowchart LR
 
 ## What comes next
 
-More ways to install, more in the Android app, and tests on real speakers. The
+More ways to install, your phone as a speaker or as the measuring microphone, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 
