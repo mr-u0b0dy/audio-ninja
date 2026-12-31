@@ -46,6 +46,9 @@ pub(super) struct Outputs {
     /// Frames each sink skipped (+) or repeated (−) this run to follow the
     /// timeline.
     pub(super) slipped: Vec<i64>,
+    /// A measurement plays, on one output alone: its frames don't slip, which
+    /// would move some of its speakers against the others.
+    pub(super) steady: bool,
     /// When drift is next checked, on the engine clock.
     pub(super) next_drift_ns: i64,
     /// How the sinks start together in this run.
@@ -376,7 +379,7 @@ impl Outputs {
         }
         for i in 0..self.sinks.len() {
             if self.aligned.get(i) == Some(&true) {
-                if check_drift {
+                if check_drift && !self.steady {
                     self.follow_drift(i, clock);
                 }
                 continue;

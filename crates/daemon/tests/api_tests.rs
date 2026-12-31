@@ -1325,7 +1325,7 @@ async fn test_an_output_cannot_be_chosen_during_a_calibration() {
         }
     }
     let state = AppState::new(OutputKind::Null)
-        .with_recorder(std::sync::Arc::new(|_, _| Ok(Box::new(Silence))));
+        .with_recorder(std::sync::Arc::new(|_, _, _| Ok(Box::new(Silence))));
     let app = axum::Router::new()
         .route("/layout", post(api::set_layout))
         .route("/calibration/start", post(api::calibration_start))

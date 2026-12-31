@@ -25,12 +25,14 @@ use tracing::{info, warn};
 use crate::audio_engine::{AudioEngineHandle, SignalPlan};
 
 /// Opens a recorder on an input device (`None` = default) at a sample rate.
+/// It is also told where the microphone should be, in metres to the right of
+/// the seat and in front of it: a simulated one goes there by itself.
 pub type RecorderFactory =
-    Arc<dyn Fn(Option<&str>, u32) -> Result<Box<dyn Recorder>, String> + Send + Sync>;
+    Arc<dyn Fn(Option<&str>, u32, (f64, f64)) -> Result<Box<dyn Recorder>, String> + Send + Sync>;
 
 /// Records from the system's input devices.
 pub fn system_recorder() -> RecorderFactory {
-    Arc::new(|device, rate| open_recorder(device, rate).map_err(|e| e.to_string()))
+    Arc::new(|device, rate, _at| open_recorder(device, rate).map_err(|e| e.to_string()))
 }
 
 pub const SWEEP_SECONDS: (f64, f64) = (1.0, 10.0);
@@ -157,6 +159,26 @@ pub struct SpeakerResult {
     pub response: Response,
 }
 
+/// When the sound of each speaker arrived, for finding out where it stands
+/// ([`crate::placement`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Timing {
+    /// All speakers play on one output, which kept its timing: their arrivals
+    /// can be compared exactly.
+    pub one_output: bool,
+    pub speakers: Vec<TimedSpeaker>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TimedSpeaker {
+    pub id: String,
+    pub is_lfe: bool,
+    /// The output and the channel it played on, if it is known.
+    pub wire: Option<(String, usize)>,
+    /// The first sound straight from the speaker, from an unknown start.
+    pub arrival_s: f64,
+}
+
 /// What `GET /calibration/status` returns.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CalibrationStatus {
@@ -187,6 +209,12 @@ pub struct CalibrationStatus {
     pub measurements: usize,
     /// The results have been written to the routes.
     pub applied: bool,
+    /// Counts the runs.
+    #[serde(skip)]
+    pub run: u64,
+    /// Once done.
+    #[serde(skip)]
+    pub timing: Option<Timing>,
 }
 
 /// Why a run could not start.
@@ -266,6 +294,18 @@ impl CalibrationService {
         speakers: Vec<(String, bool)>,
         req: CalibrationRequest,
     ) -> Result<(), StartError> {
+        self.start_at((0.0, 0.0), audio, speakers, req)
+    }
+
+    /// [`Self::start`] with the microphone `at` metres to the right of the
+    /// seat and in front of it.
+    pub fn start_at(
+        self: &Arc<Self>,
+        at: (f64, f64),
+        audio: AudioEngineHandle,
+        speakers: Vec<(String, bool)>,
+        req: CalibrationRequest,
+    ) -> Result<(), StartError> {
         req.validate().map_err(StartError::Invalid)?;
         if speakers.is_empty() {
             return Err(StartError::Invalid("no speakers to measure".into()));
@@ -298,6 +338,7 @@ impl CalibrationService {
                 running: true,
                 speakers: ids,
                 request: Some(req.clone()),
+                run: s.run + 1,
                 ..Default::default()
             };
         }
@@ -305,7 +346,7 @@ impl CalibrationService {
         let me = self.clone();
         std::thread::Builder::new()
             .name("audio-ninja-calibration".into())
-            .spawn(move || me.run(audio, speakers, req))
+            .spawn(move || me.run(at, audio, speakers, req))
             .map_err(|e| StartError::Invalid(e.to_string()))?;
         Ok(())
     }
@@ -332,11 +373,12 @@ impl CalibrationService {
 
     fn run(
         &self,
+        at: (f64, f64),
         audio: AudioEngineHandle,
         speakers: Vec<(String, bool)>,
         req: CalibrationRequest,
     ) {
-        let outcome = self.measure(&audio, speakers, &req);
+        let outcome = self.measure(at, &audio, speakers, &req);
         // Whatever happened, leave the speakers silent.
         let _ = audio.test_tone(None);
         self.update(|s| {
@@ -370,6 +412,7 @@ impl CalibrationService {
 
     fn measure(
         &self,
+        at: (f64, f64),
         audio: &AudioEngineHandle,
         speakers: Vec<(String, bool)>,
         req: &CalibrationRequest,
@@ -389,7 +432,7 @@ impl CalibrationService {
         };
         self.update(|s| s.sample_rate = Some(rate));
 
-        let recorder = (self.recorder)(req.input_device.as_deref(), rate)?;
+        let recorder = (self.recorder)(req.input_device.as_deref(), rate, at)?;
         if recorder.sample_rate() != rate {
             return Err(RunError::Failed(format!(
                 "the input records at {} Hz, the outputs play at {rate} Hz",
@@ -403,6 +446,7 @@ impl CalibrationService {
         );
         std::thread::sleep(PRE_ROLL);
         audio.play_signal(plan)?;
+        let playing = audio.snapshot();
 
         let budget = Duration::from_secs_f64(seq.total_frames as f64 / rate as f64)
             + Duration::from_secs(10);
@@ -476,6 +520,22 @@ impl CalibrationService {
         let analysis = analyzer
             .finish(&recording)
             .map_err(|e| RunError::measuring(e, &recording))?;
+        let timing = Timing {
+            one_output: playing
+                .measurement
+                .as_ref()
+                .is_some_and(|m| m.output.is_some()),
+            speakers: analysis
+                .measurements
+                .iter()
+                .map(|m| TimedSpeaker {
+                    id: m.speaker_id.clone(),
+                    is_lfe: m.is_lfe,
+                    wire: playing.wire_of(&m.speaker_id),
+                    arrival_s: m.analysis.direct_s,
+                })
+                .collect(),
+        };
         let corrections = solve_room(&analysis.measurements, rate);
         let results: Vec<SpeakerResult> = corrections
             .into_iter()
@@ -494,6 +554,7 @@ impl CalibrationService {
             s.results = results;
             s.drift_ppm = Some(analysis.drift_ppm);
             s.warnings = analysis.warnings;
+            s.timing = Some(timing);
         });
         Ok(())
     }

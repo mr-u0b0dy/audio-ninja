@@ -31,6 +31,7 @@ use audio_ninja_daemon::{
     outputs,
     pairing::{self, host_name},
     persist::ConfigStore,
+    placement,
     processing::ProcessingConfig,
     queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, updates, AppState,
     OutputKind,
@@ -625,6 +626,12 @@ async fn main() -> Result<()> {
         .route("/api/v1/calibration/apply", post(api::calibration_apply))
         .route("/api/v1/calibration/cancel", post(api::calibration_cancel))
         .route("/api/v1/calibration/export", get(api::calibration_export))
+        .route("/api/v1/placement", get(placement::view))
+        .route("/api/v1/placement/measure", post(placement::measure))
+        .route("/api/v1/placement/cancel", post(placement::cancel))
+        .route("/api/v1/placement/known", post(placement::set_known))
+        .route("/api/v1/placement/apply", post(placement::apply))
+        .route("/api/v1/placement/undo", post(placement::undo))
         // Statistics and monitoring
         .route("/api/v1/stats", get(api::stats))
         .route("/api/v1/stats/latency", get(api::stats_latency))

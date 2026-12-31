@@ -27,6 +27,7 @@ pub mod meter;
 pub mod netstream;
 pub mod opus;
 pub mod output;
+pub mod placement;
 pub mod presets;
 pub mod ptp;
 pub mod receiver;

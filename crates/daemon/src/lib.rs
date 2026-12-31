@@ -22,6 +22,7 @@ pub mod origin_guard;
 pub mod outputs;
 pub mod pairing;
 pub mod persist;
+pub mod placement;
 pub mod processing;
 pub mod queue;
 pub mod receivers;
@@ -50,6 +51,8 @@ pub struct AppState {
     /// The setup file; `None` when nothing is persisted.
     pub config: Option<Arc<ConfigHandle>>,
     pub calibration: Arc<calibrate::CalibrationService>,
+    /// Where the speakers stand (`/api/v1/placement`).
+    pub placement: Arc<placement::PlacementService>,
     /// Live events for `GET /api/v1/events`.
     pub events: Arc<events::EventHub>,
     /// The play queue (`/api/v1/queue`).
@@ -109,6 +112,9 @@ impl AppState {
             calibration: Arc::new(calibrate::CalibrationService::new(
                 calibrate::system_recorder(),
             )),
+            placement: Arc::new(placement::PlacementService::new(
+                calibrate::system_recorder(),
+            )),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
             receivers: Arc::new(receivers::ReceiverHub::new()),
@@ -122,8 +128,14 @@ impl AppState {
     /// Record calibration sweeps with `recorder` instead of the system's
     /// input devices.
     pub fn with_recorder(mut self, recorder: calibrate::RecorderFactory) -> Self {
-        self.calibration = Arc::new(calibrate::CalibrationService::new(recorder));
+        self.calibration = Arc::new(calibrate::CalibrationService::new(recorder.clone()));
+        self.placement = Arc::new(placement::PlacementService::new(recorder));
         self
+    }
+
+    /// A microphone measures speakers: the calibration, or where they stand.
+    pub fn measuring(&self) -> bool {
+        self.calibration.status().running || self.placement.running()
     }
 
     /// Like [`AppState::new`], keeping the setup in `store`. Call

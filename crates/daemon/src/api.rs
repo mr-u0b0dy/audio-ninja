@@ -291,7 +291,7 @@ pub async fn set_layout(
 ) -> Result<Json<LayoutView>, ApiError> {
     let layout = layout_from_request(request)?;
     let _gate = state.layouts.gate.lock().await;
-    if state.calibration.status().running {
+    if state.measuring() {
         return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
     }
     let mut library = state.layouts.library();
@@ -367,6 +367,9 @@ pub async fn calibration_start(
         let engine = state.engine.read().await;
         (engine.audio(), engine.layout.clone())
     };
+    if state.placement.running() {
+        return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
+    }
     let snap = audio.snapshot();
     if snap.layout_speakers.is_empty() {
         return Err(error_response(
@@ -847,7 +850,7 @@ pub async fn select_output_device(
     State(state): State<AppState>,
     Json(req): Json<SelectOutputRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if state.calibration.status().running {
+    if state.measuring() {
         return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
     }
     let (audio, found) = {

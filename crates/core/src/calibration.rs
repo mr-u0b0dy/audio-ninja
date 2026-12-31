@@ -213,11 +213,13 @@ pub fn peak_position(ir: &[f32]) -> Option<f64> {
         .iter()
         .enumerate()
         .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))?;
-    if v == 0.0 {
-        return None;
-    }
+    (v != 0.0).then(|| between_samples(ir, i))
+}
+
+/// The top of the peak of `ir` whose largest sample is `i`.
+fn between_samples(ir: &[f32], i: usize) -> f64 {
     if i == 0 || i + 1 >= ir.len() {
-        return Some(i as f64);
+        return i as f64;
     }
     let (a, b, c) = (
         ir[i - 1].abs() as f64,
@@ -226,9 +228,29 @@ pub fn peak_position(ir: &[f32]) -> Option<f64> {
     );
     let den = a - 2.0 * b + c;
     if den.abs() < 1e-12 {
-        return Some(i as f64);
+        return i as f64;
     }
-    Some(i as f64 + (0.5 * (a - c) / den).clamp(-0.5, 0.5))
+    i as f64 + (0.5 * (a - c) / den).clamp(-0.5, 0.5)
+}
+
+/// How far below its loudest echo the sound straight from a speaker may be.
+/// The ripples before a peak, which the end of the sweep's band makes, are
+/// smaller.
+const DIRECT_SHARE: f32 = 0.4;
+/// An echo that is louder than the straight sound comes within this time.
+const LOUDEST_ECHO_MS: f64 = 15.0;
+
+/// The first peak of `ir` that is nearly as large as its largest, at `peak`.
+fn first_arrival(ir: &[f32], peak: f64, sample_rate: u32) -> f64 {
+    let top = (peak.round() as usize).min(ir.len() - 1);
+    let least = ir[top].abs() * DIRECT_SHARE;
+    let from = top.saturating_sub(ms(LOUDEST_ECHO_MS, sample_rate)).max(1);
+    (from..top)
+        .find(|&i| {
+            let x = ir[i].abs();
+            x >= least && x >= ir[i - 1].abs() && x >= ir[i + 1].abs()
+        })
+        .map_or(peak, |i| between_samples(ir, i))
 }
 
 /// A magnitude response on a logarithmic frequency grid.
@@ -298,6 +320,9 @@ fn smooth(power: &[f64], sample_rate: u32, fraction: f64, points_per_octave: usi
 pub struct ImpulseAnalysis {
     /// When the sound arrives, from the start of the recording.
     pub arrival_s: f64,
+    /// When its first sound arrives, straight from the speaker. An echo that
+    /// is louder than that makes `arrival_s` later.
+    pub direct_s: f64,
     /// Level in the speaker's level band, in dB.
     pub level_db: f64,
     /// 1/6-octave smoothed response of the first 300 ms after arrival.
@@ -318,6 +343,7 @@ pub fn analyze_ir(
     let response = windowed_response(ir, peak as usize, sample_rate);
     Some(ImpulseAnalysis {
         arrival_s: peak / sample_rate as f64,
+        direct_s: first_arrival(ir, peak, sample_rate) / sample_rate as f64,
         level_db: response.band_level(level_band_hz),
         response,
     })
@@ -1289,7 +1315,9 @@ impl SequenceAnalyzer {
             }
             let start = seq.starts[seq.steps_of(i).start + h.reference];
             let late = drift * (start - seq.starts[0]) as f64;
-            analysis.arrival_s += (h.from as f64 - late) / rate as f64;
+            let shift = (h.from as f64 - late) / rate as f64;
+            analysis.arrival_s += shift;
+            analysis.direct_s += shift;
             measurements.push(SpeakerMeasurement {
                 speaker_id: id.clone(),
                 is_lfe: *is_lfe,
