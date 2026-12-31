@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MINUTES = {"speaker": 40, "daemon": 20}
+MINUTES = {"speaker": 15, "daemon": 10}
 
 
 def sh(*command: str) -> str:
@@ -61,11 +61,11 @@ def main() -> int:
         shutil.copy(daemon, tests / "audio-ninja-daemon")
         (tests / "audio-ninja-daemon").chmod(0o755)
         (mounted / "etc/modules-load.d/audio-ninja-test.conf").write_text("mac80211_hwsim\nsnd-dummy\n")
-        (mounted / "etc/systemd/system/serial-getty@ttyAMA0.service").symlink_to("/dev/null")
+        (mounted / "etc/systemd/system/serial-getty@ttyAMA1.service").symlink_to("/dev/null")
         for step, when in (("air", "Before=NetworkManager.service\nAfter=systemd-modules-load.service"), ("test", "")):
             unit = f"[Unit]\n{when}\n[Service]\nType={'oneshot' if step == 'air' else 'exec'}\nRemainAfterExit=yes\n"
             unit += f"ExecStart=/usr/bin/python3 -u /opt/audio-ninja-test/guest.py {variant} {step}\n"
-            unit += "StandardOutput=tty\nStandardError=tty\nTTYPath=/dev/ttyAMA0\nTimeoutStartSec=infinity\nKillMode=none\n"
+            unit += "StandardOutput=tty\nStandardError=tty\nTTYPath=/dev/ttyAMA1\nTimeoutStartSec=infinity\nKillMode=none\n"
             name = f"audio-ninja-test-{step}.service"
             (mounted / "etc/systemd/system" / name).write_text(unit)
             wants = mounted / "etc/systemd/system/multi-user.target.wants"
@@ -73,7 +73,7 @@ def main() -> int:
         sh(sys.executable, str(HERE / "guest.py"), variant, "prepare", str(mounted))
 
     end = time.monotonic() + MINUTES[variant] * 60
-    for start in range(1, 3):
+    for start in range(1, 12):
         # What the Pi's firmware does, which isn't emulated.
         with Card(card, folder) as mounted:
             boot = mounted / "boot/firmware"
@@ -82,14 +82,14 @@ def main() -> int:
             options = (boot / "cmdline.txt").read_text().strip()
         # Without Bluetooth, which sits on the only serial port that the emulator has.
         sh("fdtput", "-r", str(work / "bcm2710-rpi-3-b.dtb"), "/soc/serial@7e201000/bluetooth")
-        options = options.replace("console=serial0,115200", "console=ttyAMA0,115200").replace(" quiet", "")
+        options = options.replace("console=serial0,115200", "console=ttyAMA1,115200").replace(" quiet", "")
         print(f"\n===== Start {start}: {options}", flush=True)
         began = time.monotonic()
         qemu = subprocess.Popen(
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " earlycon=pl011,mmio32,0x3f201000 keep_bootcon dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
+                "-append", options + " dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",
