@@ -9,7 +9,8 @@ const NOTIFICATION = new RegExp(`NotificationRecord\\(\\w+: pkg=${APP} `);
 const IN_FRONT = new RegExp(`ResumedActivity.*${APP}/`);
 const SECOND = { title: 'Low water', artist: 'The Lowlands', cover: '2f6f4f' };
 
-const moment = () => new Promise((done) => setTimeout(done, 5000));
+/** Android's own screens and messages take a while on an emulator. */
+const moment = () => new Promise((done) => setTimeout(done, 4000));
 
 test('plays, pauses, skips and changes the volume from outside the app', async ({
   phone,
@@ -80,13 +81,16 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await phone.tapAt(play);
     await expect.poll(transport).toBe('Playing');
     await expect.poll(state).toBe('playing');
-    // Now this one pauses.
+    // Now this one pauses. Pressed too soon, Android takes it for the same press.
+    await moment();
     await phone.tapAt(play);
     await expect.poll(transport).toBe('Paused');
     await expect.poll(state).toBe('paused');
+    await moment();
     await phone.tapAt(next);
     await expect.poll(title).toMatch(`${SECOND.title}, ${SECOND.artist}`);
     await expect.poll(state).toBe('playing');
+    await moment();
     await phone.picture('lock-screen-playing');
     await phone.key('VOLUME_DOWN');
     await expect.poll(volume).toBe(-24);
@@ -96,7 +100,6 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await daemon.post('/transport/pause');
     await expect.poll(state).toBe('paused');
     await phone.screenOff();
-    // Android tells apps of the dark screen when it finds the time.
     await moment();
     await daemon.post('/transport/play');
     await moment();
@@ -122,6 +125,7 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await phone.shell('cmd statusbar expand-notifications');
     await phone.press(/^Play$/);
     await expect.poll(transport).toBe('Playing');
+    await moment();
     await phone.picture('notification');
     await phone.shell('cmd statusbar collapse');
   });
