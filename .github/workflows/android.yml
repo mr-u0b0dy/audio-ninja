@@ -93,6 +93,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The first one that keeps apps off the home network until someone allows it.
+          - name: 17
+            api: '37.0'
           - name: 16
             api: 36
           # The oldest one. Its emulator has the WebView of 2019, which real phones have long
@@ -134,6 +137,20 @@ jobs:
         run: |
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           packaging/android/start-emulator.sh ${{ matrix.api }}
+
+      # TEMPORARY: does it install over the test build of K1, and keep the daemon?
+      - name: Update
+        if: matrix.name == 16
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old && gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18300708099/zip > old/a.bin
+          file old/a.bin; cd old; (unzip -o a.bin || true) > /dev/null 2>&1; ls -l
+          old=$(ls ./*.apk 2>/dev/null | head -1); [ -n "$old" ] || { mv a.bin a.apk; old=a.apk; }
+          adb install "$old" && adb shell dumpsys package io.github.mr_u0b0dy.audioninja | grep -E 'versionCode|targetSdk'
+          adb install -r ../target/android/audio-ninja-android-test.apk
+          adb shell dumpsys package io.github.mr_u0b0dy.audioninja | grep -E 'versionCode|targetSdk'
 
       - name: Test
         working-directory: crates/gui/ui
