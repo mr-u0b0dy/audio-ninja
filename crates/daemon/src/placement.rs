@@ -377,7 +377,7 @@ impl Found {
                 }
                 None => {
                     p.problem.get_or_insert_with(|| {
-                        "its direction can't be told: it doesn't fit with the others".into()
+                        "its direction can't be told well enough".into()
                     });
                 }
             }
