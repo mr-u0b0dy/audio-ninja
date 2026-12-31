@@ -4,6 +4,7 @@ package io.github.mr_u0b0dy.audioninja
 
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.addCallback
@@ -14,6 +15,15 @@ import androidx.core.view.WindowInsetsCompat
 
 /** The first version of Chromium's WebView with everything the app's styles use (`color-mix`). */
 private const val OLDEST_WEBVIEW = 111
+
+private val MEDIA_KEYS = setOf(
+    KeyEvent.KEYCODE_MEDIA_PLAY,
+    KeyEvent.KEYCODE_MEDIA_PAUSE,
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+    KeyEvent.KEYCODE_MEDIA_STOP,
+    KeyEvent.KEYCODE_MEDIA_NEXT,
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+)
 
 /** The window: the app (crates/gui/ui) between the system's bars. */
 class MainActivity : TauriActivity() {
@@ -59,6 +69,13 @@ class MainActivity : TauriActivity() {
     override fun onStop() {
         Remote.of(this).left(this)
         super.onStop()
+    }
+
+    /** The media keys of a keyboard or a cable: a WebView keeps them to itself. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val isForMusic = event.keyCode in MEDIA_KEYS
+        return isForMusic && mediaController?.dispatchMediaButtonEvent(event) == true ||
+            super.dispatchKeyEvent(event)
     }
 
     /** Before the page loads, so that it finds the bridge from its first line on. */

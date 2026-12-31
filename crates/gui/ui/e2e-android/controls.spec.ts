@@ -48,11 +48,16 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
     await expect.poll(volume).toBe(-24);
     await expect.poll(async () => (await phone.session())?.volume).toBe(18);
     await phone.picture('volume');
-    await daemon.post('/transport/pause');
+  });
+
+  await test.step('so are the media keys, whatever has the focus', async () => {
+    await phone.shell('input tap 700 1440');
+    await phone.key('MEDIA_PAUSE');
     await expect.poll(state).toBe('paused');
+    // Also while nothing plays.
     await phone.key('VOLUME_UP');
     await expect.poll(volume).toBe(-22);
-    await daemon.post('/transport/play');
+    await phone.key('MEDIA_PLAY');
     await expect.poll(state).toBe('playing');
   });
 
@@ -91,7 +96,7 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
   });
 
   await test.step('back at the home screen they stay', async () => {
-    await phone.shell('wm dismiss-keyguard');
+    await phone.unlock();
     await phone.back();
     await phone.shell('cmd statusbar expand-notifications');
     await phone.key('MEDIA_PAUSE');

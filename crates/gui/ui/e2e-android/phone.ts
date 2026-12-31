@@ -16,6 +16,7 @@ const APK =
   fileURLToPath(
     new URL('../../../../target/android/audio-ninja-android-test.apk', import.meta.url),
   );
+const PIN = '1357';
 const PICTURES = fileURLToPath(new URL('../e2e-android-results/pictures', import.meta.url));
 
 /** What Android has of the app's media session: `dumpsys media_session`. */
@@ -120,11 +121,24 @@ export class Phone {
     await this.shell(`input keyevent KEYCODE_${name}`);
   }
 
-  /** The power button twice: off, and on again at the lock screen. */
+  /** With a PIN, as most phones have: the power button twice, off and on at the lock screen. */
   async lock(): Promise<void> {
-    await this.key('SLEEP');
+    await this.shell(`locksettings set-pin ${PIN}`);
+    await this.key('POWER');
     await expect.poll(() => this.shell('dumpsys power')).toContain('mWakefulness=Asleep');
     await this.key('WAKEUP');
+    await expect.poll(() => this.isLocked()).toBe(true);
+  }
+
+  async unlock(): Promise<void> {
+    await this.shell(`locksettings clear --old ${PIN}`);
+    await this.shell('wm dismiss-keyguard');
+    await expect.poll(() => this.isLocked()).toBe(false);
+  }
+
+  private async isLocked(): Promise<boolean> {
+    const windows = await this.shell('dumpsys window');
+    return /(isKeyguardShowing|mKeyguardShowing|\bshowing|mShowingLockscreen)=true/.test(windows);
   }
 
   /** What swiping the app away from the recent apps does. */
