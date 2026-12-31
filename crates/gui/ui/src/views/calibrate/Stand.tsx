@@ -376,12 +376,12 @@ function Values({
   return (
     <>
       <span className="tabular">{parts(to)}</span>
-      <span className="calibrate-hint tabular">
-        {angle && place.azimuth_within !== null
-          ? `Direction estimated, ±${place.azimuth_within}°. `
-          : null}
-        Now {parts(speaker)}
-      </span>
+      {angle && place.azimuth_within !== null ? (
+        <span className="calibrate-hint tabular">
+          Direction estimated, ±{place.azimuth_within}°
+        </span>
+      ) : null}
+      <span className="calibrate-hint tabular">Now {parts(speaker)}</span>
     </>
   );
 }

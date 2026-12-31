@@ -33,7 +33,8 @@ test('finds where the speakers stand, and moves them when told', async ({ page, 
   if (process.platform === 'linux') {
     const stand = page.getByRole('region', { name: 'Where your speakers stand' });
     for (const width of ['desktop', 'phone'] as const) {
-      await page.setViewportSize(WIDTHS[width]);
+      // So tall that the player's bar covers none of it.
+      await page.setViewportSize({ ...WIDTHS[width], height: 1700 });
       await expect.soft(stand).toHaveScreenshot(`positions-${width}.png`);
     }
   }

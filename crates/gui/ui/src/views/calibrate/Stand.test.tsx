@@ -113,7 +113,7 @@ it('moves speakers only when told, and back', async () => {
   const rows = within(list)
     .getAllByRole('listitem')
     .map((li) => li.textContent);
-  expect(rows[0]).toMatch(/^Front left37° left · 1.72 mDirection estimated, ±3°. Now 30° left · /);
+  expect(rows[0]).toMatch(/^Front left37° left · 1.72 mDirection estimated, ±3°Now 30° left · /);
   expect(rows[2]).toMatch(/^Centre3.09 mNow .*Its direction can’t be told.$/);
   expect(rows[3]).toBe('SubwooferA subwoofer’s sound is too low to time.');
   expect(within(list).getByRole('checkbox', { name: 'Subwoofer' })).toBeDisabled();
