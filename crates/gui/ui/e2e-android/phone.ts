@@ -85,7 +85,9 @@ export class Phone {
         node,
         text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
       }));
-      const button = nodes.find(({ text }) => label.test(text))?.node;
+      // A slow emulator thinks that Android itself hangs.
+      const slow = nodes.some(({ text }) => text.endsWith("isn't responding"));
+      const button = nodes.find(({ text }) => (slow ? /^Wait$/ : label).test(text))?.node;
       const [left, top, right, bottom] = (
         /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button ?? '') ?? []
       )
@@ -96,6 +98,7 @@ export class Phone {
         throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
       }
       await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+      if (slow) throw new Error('Android was slow');
     }).toPass({ timeout: 30_000 });
   }
 
@@ -103,7 +106,7 @@ export class Phone {
   showToCamera(text: string): void {
     const picture = join(tmpdir(), 'audio-ninja-e2e-code.png');
     writeFileSync(picture, qrPicture(text));
-    console.log('TEMPORARY', execFileSync('adb', ['emu', 'virtualscene-image', 'code', picture]).toString());
+    execFileSync('adb', ['emu', 'virtualscene-image', 'wall', picture]);
   }
 
   /** What the phone hears when a daemon announces itself. An emulator's Wi-Fi has no mDNS. */
