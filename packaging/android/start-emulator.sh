@@ -38,9 +38,12 @@ if ! timeout 300 "$adb" wait-for-device shell \
   cat emulator.log
   exit 1
 fi
-# The tests look into the app's files.
-"$adb" root
-"$adb" wait-for-device
+# The tests look into the app's files. This restarts what answers here, and can take a few tries.
+for _ in {1..20}; do
+  "$adb" root || true
+  sleep 2
+  if [ "$(timeout 10 "$adb" shell id -u || true)" = 0 ]; then break; fi
+done
 "$adb" shell settings put global window_animation_scale 0
 "$adb" shell settings put global transition_animation_scale 0
 "$adb" shell settings put global animator_duration_scale 0
