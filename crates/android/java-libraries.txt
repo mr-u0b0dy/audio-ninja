@@ -3,7 +3,7 @@
 # somebody else gets in: check its licence, then add it here. If it has another one, its text has
 # to go into scripts/third-party-licenses.sh too.
 androidx.
-com.fasterxml.jackson.
+com.fasterxml.jackson
 com.google.android.material:
 com.google.errorprone:
 com.google.guava:listenablefuture:

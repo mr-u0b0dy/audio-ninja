@@ -143,6 +143,15 @@ jobs:
         if: failure()
         run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
 
+      - name: TEMPORARY pictures in the log
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y imagemagick > /dev/null
+          for f in crates/gui/ui/e2e-android-results/pictures/*.png; do
+            convert "$f" -resize 480x -quality 70 /tmp/p.jpg
+            base64 -w 4000 /tmp/p.jpg | sed "s|^|PIC $(basename "$f" .png) |"
+          done
+
       - name: Upload pictures and traces
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
