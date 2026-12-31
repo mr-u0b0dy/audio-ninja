@@ -46,8 +46,11 @@ fi
 "$adb" shell settings put global window_animation_scale 0
 "$adb" shell settings put global transition_animation_scale 0
 "$adb" shell settings put global animator_duration_scale 0
-# A slow start makes parts of Android "not respond", which has nothing to do with the app.
+# A slow start makes parts of Android "not respond", which has nothing to do with the app. Android
+# looks at this setting only when something like the theme changes.
 "$adb" shell settings put global hide_error_dialogs 1
+"$adb" shell cmd uimode night yes
+"$adb" shell cmd uimode night no
 "$adb" shell input keyevent 82
 # The tests look into the app's files. This restarts what answers here, and can take a few tries.
 for _ in {1..20}; do

@@ -42,6 +42,7 @@ export class Phone {
 
   /** What the launcher does. */
   async launch(): Promise<void> {
+    await this.calm();
     await this.shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
   }
 
@@ -81,25 +82,35 @@ export class Phone {
   /** Presses a button of the system, such as one that allows something. */
   async press(label: RegExp): Promise<void> {
     await expect(async () => {
-      const nodes = (await this.screenText()).split('<node ').map((node) => ({
-        node,
-        text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
-      }));
-      // A slow emulator thinks that Android itself hangs.
-      const slow = nodes.some(({ text }) => text.endsWith("isn't responding"));
-      const button = nodes.find(({ text }) => (slow ? /^Wait$/ : label).test(text))?.node;
-      const [left, top, right, bottom] = (
-        /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button ?? '') ?? []
-      )
-        .slice(1)
-        .map(Number);
-      if (left === undefined || top === undefined || !right || !bottom) {
-        const texts = nodes.map(({ text }) => text).filter(Boolean);
-        throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
-      }
-      await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
-      if (slow) throw new Error('Android was slow');
+      await this.calm();
+      await this.tap(label);
     }).toPass({ timeout: 30_000 });
+  }
+
+  /** A slow emulator can think that Android itself hangs, and lay that over the app. */
+  async calm(): Promise<void> {
+    if (/isn('|&apos;)t responding/.test(await this.screenText())) {
+      await this.tap(/^Wait$/);
+      await expect.poll(() => this.screenText()).not.toMatch(/isn('|&apos;)t responding/);
+    }
+  }
+
+  private async tap(label: RegExp): Promise<void> {
+    const nodes = (await this.screenText()).split('<node ').map((node) => ({
+      node,
+      text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
+    }));
+    const button = nodes.find(({ text }) => label.test(text))?.node ?? '';
+    const [left, top, right, bottom] = (
+      /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button) ?? []
+    )
+      .slice(1)
+      .map(Number);
+    if (left === undefined || top === undefined || !right || !bottom) {
+      const texts = nodes.map(({ text }) => text).filter(Boolean);
+      throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
+    }
+    await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
   }
 
   /** Hangs a QR code in front of the emulator's camera: packaging/android/start-emulator.sh. */
