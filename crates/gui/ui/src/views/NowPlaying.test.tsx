@@ -281,6 +281,7 @@ describe('the position', () => {
       underflows: 0,
       slipped_frames: 0,
       error: null,
+      noise_reduction: null,
     };
     await open();
     expect(screen.getByText('Live')).toBeInTheDocument();

@@ -442,6 +442,14 @@ impl EngineThread {
                     .map_err(|e| self.problem(e));
                 self.answer(reply, r);
             }
+            Command::SetCleaner(device, cleaner, reply) => {
+                if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
+                    if l.name() == device {
+                        l.set_cleaner(cleaner);
+                    }
+                }
+                self.answer(reply, Ok(()));
+            }
             Command::Play(reply) => {
                 let r = self.play();
                 self.answer(reply, r);

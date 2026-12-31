@@ -3,6 +3,11 @@ import { ADDRESS } from './mockDaemon';
 import type { MockDaemon } from './mockDaemon';
 import type { Schemas } from '../api';
 
+interface NoiseRequest {
+  device: string;
+  level: Schemas['NoiseReduction'];
+}
+
 export function track(
   path: string,
   part: Partial<Schemas['LibraryTrack']> = {},
@@ -165,6 +170,12 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
     });
     return { body: daemon.topics.receivers.receivers[0] };
   });
+  on('POST /input/noise-reduction', ({ device, level }: NoiseRequest) => {
+    daemon.inputs = daemon.inputs.map((d) =>
+      d.name === device ? { ...d, noise_reduction: level } : d,
+    );
+    return { body: { device, level, playing: false } };
+  });
   on('POST /transport/load-input', ({ device }: { device: string }) => {
     const live = {
       device,
@@ -173,6 +184,7 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
       underflows: 0,
       slipped_frames: 0,
       error: null,
+      noise_reduction: null,
     };
     daemon.change('transport', { file: null, live });
     return { body: { success: true, status: 'loaded', device } };

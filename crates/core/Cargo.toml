@@ -16,6 +16,9 @@ audio-backends = ["cpal", "dep:windows", "dep:pulseaudio", "dep:alsa"]
 # IAMF file playback through libiamf (built from vendored C source; needs
 # CMake and a C compiler).
 iamf = ["dep:audio-ninja-iamf"]
+# N2: noise reduction for live inputs, for the program that plays them. Adds
+# 8 MB for the strong network.
+denoise = ["dep:nnnoiseless", "dep:tract-onnx", "dep:tract-pulse"]
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
@@ -56,6 +59,10 @@ hmac = "0.13"
 curve25519-dalek = "5.1"
 fiat-crypto = { version = "0.3", default-features = false }
 futures-util = "0.3"
+# N2: RNNoise, and what runs DeepFilterNet 3 (src/denoise/).
+nnnoiseless = { version = "0.5.2", default-features = false, optional = true }
+tract-onnx = { version = "0.23.12", optional = true }
+tract-pulse = { version = "0.23.12", optional = true }
 # C2: Google Cast devices speak TLS. On `ring`, see sink/cast/channel.rs.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 

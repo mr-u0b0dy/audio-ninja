@@ -59,6 +59,13 @@ MIT License: crates/core/licenses/libebur128.txt
 Used in crates/core/src/loudness.rs (KWeighting)
 
 --------------------------------------------------------------------------------
+DeepFilterNet 3, the weights of its network and the signal processing around it
+https://github.com/Rikorose/DeepFilterNet
+Copyright (c) 2021 Hendrik Schröter
+MIT License: crates/core/licenses/deepfilternet.txt
+Used in crates/core/src/denoise/ (strong.rs is written after its libDF)
+
+--------------------------------------------------------------------------------
 Schibsted Grotesk, the app's font
 https://github.com/schibsted/schibsted-grotesk
 Copyright 2023 The Schibsted-Grotesk Project Authors
@@ -75,3 +82,8 @@ Test data, in the source code only:
   Renderer (https://github.com/ebu/ebu_adm_renderer), Copyright (c) 2018-2019 EBU
   ADM Renderer Authors, BSD 3-Clause Clear License
   (crates/core/licenses/ebu-adm-renderer.txt).
+- crates/core/tests/fixtures/noise/speech.flac: from the LibriVox recording of
+  "Sense and Sensibility" by Jane Austen, in the public domain, as cut for the
+  tests of PocketSphinx (https://github.com/cmusphinx/pocketsphinx).
+- crates/core/tests/fixtures/noise/knocks.flac: from freesound.org, sound 573577,
+  CC0 1.0, as it is in the DeepFilterNet repository.

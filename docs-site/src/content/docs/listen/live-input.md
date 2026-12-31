@@ -35,6 +35,11 @@ at the end. Without `--device` you get the system's default input.
 
 What plays goes on until you load something else. Loading a file replaces the input, and the other way round.
 
+## Take noise out of it
+
+A fan or hiss in the background? Choose **Reduce background noise** under the input. See
+[Clean up a noisy input](../sound/clean-live-input.md).
+
 ## Check it worked
 
 ```bash
@@ -53,6 +58,7 @@ That has [a page of its own](computer-sound.md).
 - **Delay**: Audio Ninja holds about 30 ms of sound between the input and the outputs, and the outputs add their own. A
   sound card adds little. Network speakers add a few hundred milliseconds: fine for music, but not for the sound of a
   film, which comes later than the picture.
+- **Less noise**: taking noise out adds 20 or 40 ms to that.
 - **Channels**: up to 8, stereo if the device offers it.
 - **Sample rate**: 48 kHz, or 44.1 kHz if the device can't do that. `--rate 96000` asks for another.
 - **Clocks**: the input and the outputs never run at exactly the same speed. Audio Ninja leaves out or repeats a single

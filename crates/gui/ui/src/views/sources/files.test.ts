@@ -77,6 +77,7 @@ it('lists the inputs that can be recorded, under their whole name', () => {
     device_type,
     max_channels: 2,
     available: true,
+    noise_reduction: null,
   });
   expect(
     captureDevices([

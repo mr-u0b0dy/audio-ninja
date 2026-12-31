@@ -130,6 +130,7 @@ describe('getting ready', () => {
         device_type: 'loopback',
         max_channels: 2,
         available: true,
+        noise_reduction: null,
       },
     ];
     await open();

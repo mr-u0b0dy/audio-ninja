@@ -12,10 +12,12 @@ use serde::{Deserialize, Serialize};
 use crate::{
     audio_engine::{ControlError, EngineSnapshot, PlayState, CALIBRATION_RUNS},
     calibrate::{CalibrationRequest, CalibrationStatus, StartError},
+    inputs,
     processing::ProcessingConfig,
     AppState,
 };
 use audio_ninja::calibration::SpeakerCorrection;
+use audio_ninja::denoise::NoiseReduction;
 use audio_ninja::input::InputDevice;
 use audio_ninja::meter::DBFS_FLOOR;
 use audio_ninja::output::OutputDevice;
@@ -739,6 +741,9 @@ pub struct InputDeviceInfo {
     pub device_type: String,
     pub max_channels: u32,
     pub available: bool,
+    /// How much background noise is taken out of it; `None` where there is
+    /// none to take out.
+    pub noise_reduction: Option<NoiseReduction>,
 }
 
 #[derive(Serialize)]
@@ -804,6 +809,8 @@ pub struct SeekRequest {
 pub async fn list_input_devices(State(state): State<AppState>) -> Json<Vec<InputDeviceInfo>> {
     let devices = state.engine.write().await.enumerate_input_devices();
     let info = |d: InputDevice| InputDeviceInfo {
+        noise_reduction: inputs::may_be_noisy(&d.device_type)
+            .then(|| inputs::noise_reduction(&state, &d.name)),
         id: d.id,
         name: d.name,
         device_type: d.device_type,
@@ -931,11 +938,16 @@ pub async fn load_live_input(
         None if device.as_deref().is_some_and(system_audio::is_system) => SYSTEM_RATES.to_vec(),
         None => LIVE_RATES.to_vec(),
     };
+    let app = state.clone();
     let result = tokio::task::spawn_blocking(move || {
         let mut last = String::new();
         for rate in rates {
             match audio_ninja::input::open_live_input(device.as_deref(), rate, LIVE_TARGET_MS) {
-                Ok(input) => return audio.load_live(input),
+                Ok(mut input) => {
+                    let level = inputs::noise_reduction(&app, input.name());
+                    inputs::prepare(&mut input, level);
+                    return audio.load_live(input);
+                }
                 Err(e) => last = e.to_string(),
             }
         }

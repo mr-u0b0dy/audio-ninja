@@ -118,6 +118,9 @@ Input device management.
   - `<SOURCE_ID>`: An id or name from `input list`; `system` is what the computer plays
 - **`input status`**: Show current input status
 - **`input system`**: Show whether what the computer plays can be captured, and how
+- **`input noise <LEVEL>`**: Take background noise out of a microphone or line in
+  - `<LEVEL>`: `light` takes out steady noise. `strong` leaves only voices: music goes too. One of `off`, `light`, `strong`
+  - `--device <DEVICE>`: An id or name from `input list` [default: the input that plays]
 
 ### output
 

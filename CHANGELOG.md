@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Takes background noise out of a microphone or line input.** Under the input, choose Light for steady noise such as a
+  fan, or Strong to leave only voices; off until you choose it, and kept for each input. Light adds 20 ms of delay, Strong
+  40 ms and about 8 MB to the daemon. Strong takes music out as well. Also `audio-ninja input noise` and
+  `/api/v1/input/noise-reduction`. Tested with recordings only, not with a real microphone.
 - **Calibration finds where your speakers stand.** Type the distance of one speaker, measure again with the microphone
   50 cm to the right of your seat and 50 cm in front of it, and the app shows how far away and in which direction each
   one is. Your layout changes only when you press **Move the speakers**, and **Put them back** undoes it. It works for

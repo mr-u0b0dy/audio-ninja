@@ -62,6 +62,32 @@ describe('Health', () => {
     expect(daemon.requests).not.toContain('GET /stats/network');
   });
 
+  it('shows what taking noise out of an input costs, only while that is on', async () => {
+    play();
+    const live = {
+      device: 'USB Mic',
+      backlog_ms: 30,
+      overruns: 0,
+      underflows: 0,
+      slipped_frames: 0,
+      error: null,
+      noise_reduction: { level: 'strong' as const, added_ms: 39.98, processor_percent: 7.2 },
+    };
+    daemon.topics.transport = { ...daemon.topics.transport, live };
+    daemon.on('GET /transport/playback-status', () => ({ body: daemon.topics.transport }));
+    open();
+    await row(/HDMI/);
+    await waitFor(() => {
+      expect(tile('Noise reduction')).toHaveTextContent('7.2% CPUUSB Mic · adds 40 ms');
+    });
+    act(() => {
+      daemon.change('transport', { live: { ...live, noise_reduction: null } });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Noise reduction')).not.toBeInTheDocument();
+    });
+  });
+
   it('shows no numbers while nothing plays', async () => {
     open();
     expect(await row(/HDMI/)).toHaveTextContent('———Ready');

@@ -59,4 +59,12 @@ codegen-units = 1
 opt-level = 3
 strip = true
 
+# The networks of the noise reduction can't keep up without this.
+[profile.dev.package]
+nnnoiseless = { opt-level = 3 }
+tract-core = { opt-level = 3 }
+tract-data = { opt-level = 3 }
+tract-linalg = { opt-level = 3 }
+ndarray = { opt-level = 3 }
+
 # Per-crate size-focused overrides

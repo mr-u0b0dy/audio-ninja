@@ -26,7 +26,7 @@ use audio_ninja::system_audio;
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, cast, dlna, events, layouts, library, mqtt, netstream, now_playing,
+    bass, cast, dlna, events, inputs, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
     outputs,
     pairing::{self, host_name},
@@ -605,6 +605,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/input/select", post(api::select_input_source))
         .route("/api/v1/input/status", get(api::input_status))
         .route("/api/v1/input/system", get(api::system_audio_status))
+        .route(
+            "/api/v1/input/noise-reduction",
+            post(inputs::set_noise_reduction),
+        )
         .route("/api/v1/output/devices", get(api::list_output_devices))
         .route("/api/v1/output/select", post(api::select_output_device))
         .route("/api/v1/output/status", get(api::output_status))

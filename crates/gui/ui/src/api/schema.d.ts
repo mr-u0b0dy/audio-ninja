@@ -2047,6 +2047,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/input/noise-reduction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take background noise out of a microphone or line in
+         * @description Saved for that input. If it plays now, the change is heard at once.
+         *     `light` (RNNoise) takes out steady noise and leaves most music alone. `strong`
+         *     (DeepFilterNet 3) leaves only voices: it takes music out as well.
+         *     What it costs is in `live.noise_reduction` of `GET /transport/playback-status`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description An id or name from /input/devices; otherwise the input that plays
+                         * @example input_1
+                         */
+                        device?: string;
+                        level: components["schemas"]["NoiseReduction"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The input's name */
+                            device: string;
+                            level: components["schemas"]["NoiseReduction"];
+                            /** @description Whether it plays now */
+                            playing: boolean;
+                        };
+                    };
+                };
+                /** @description What the computer plays has no background noise */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such input */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No device was named, and no input plays */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/output/devices": {
         parameters: {
             query?: never;
@@ -6076,6 +6162,11 @@ export interface components {
             };
             index: components["schemas"]["LibraryIndex"];
         };
+        /**
+         * @description How much background noise is taken out of an input
+         * @enum {string}
+         */
+        NoiseReduction: "off" | "light" | "strong";
         LiveInputStatus: {
             device: string;
             /** @description Audio waiting to be played */
@@ -6085,6 +6176,14 @@ export interface components {
             underflows: number;
             slipped_frames: number;
             error: string | null;
+            /** @description The noise reduction that is on, if any */
+            noise_reduction: {
+                level: components["schemas"]["NoiseReduction"];
+                /** @description Added to the input's latency */
+                added_ms: number;
+                /** @description Share of one processor core */
+                processor_percent: number;
+            } | null;
         };
         NetStreamStatus: {
             url: string;
@@ -6805,6 +6904,12 @@ export interface components {
                     use_as?: string;
                     latency_ms?: number;
                 }[];
+                /** @description Inputs that background noise is taken out of; absent when there are none */
+                inputs?: {
+                    /** @example Line In */
+                    name: string;
+                    noise_reduction: components["schemas"]["NoiseReduction"];
+                }[];
                 /** @description Id of the saved layout in use; absent when there is none */
                 active_layout?: string;
                 /** @description Saved layouts with the wiring they had when last in use; absent when there are none */
@@ -6953,6 +7058,12 @@ export interface components {
             max_channels: number;
             /** @example true */
             available: boolean;
+            /**
+             * @description How much background noise is taken out of it; null for what the computer plays
+             * @example off
+             * @enum {string|null}
+             */
+            noise_reduction: "off" | "light" | "strong" | null;
         };
         SystemAudio: {
             available: boolean;

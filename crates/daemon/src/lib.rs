@@ -13,6 +13,7 @@ pub mod cast;
 pub mod dlna;
 pub mod engine;
 pub mod events;
+pub mod inputs;
 pub mod layouts;
 pub mod library;
 pub mod mqtt;

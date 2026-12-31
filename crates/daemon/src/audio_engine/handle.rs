@@ -12,6 +12,7 @@ use audio_ninja::artwork::Artwork;
 use audio_ninja::bass::BassSettings;
 use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
+use audio_ninja::denoise::Cleaner;
 use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveStats};
 use audio_ninja::meter::ChannelLevels;
@@ -72,6 +73,8 @@ pub enum Command {
     Load(PathBuf, Option<u32>, Reply<MediaInfo>),
     LoadLive(Box<LiveInput>, Reply<MediaInfo>),
     LoadStream(Box<NetStream>, Reply<MediaInfo>),
+    /// Take noise out of the live input of that name, or leave it in.
+    SetCleaner(String, Option<Box<Cleaner>>, Reply<()>),
     Play(Reply<()>),
     Pause,
     Stop,
@@ -327,6 +330,16 @@ impl AudioEngineHandle {
     pub fn load_live(&self, input: LiveInput) -> Result<MediaInfo, String> {
         self.request(|r| Command::LoadLive(Box::new(input), r))
             .map_err(|e| e.to_string())
+    }
+
+    /// Take noise out of the live input called `device` with `cleaner`, or
+    /// leave it in. Does nothing if something else is loaded by now.
+    pub fn set_cleaner(
+        &self,
+        device: String,
+        cleaner: Option<Cleaner>,
+    ) -> Result<(), ControlError> {
+        self.request(|r| Command::SetCleaner(device, cleaner.map(Box::new), r))
     }
 
     /// Play a network stream instead of a file (stopped until Play).

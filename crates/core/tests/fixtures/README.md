@@ -23,3 +23,6 @@ Example: `ffmpeg -f lavfi -i sine=frequency=440:sample_rate=44100:duration=0.5 -
 
 `bs2051-3.txt` holds the loudspeaker positions of ITU-R BS.2051-3, sound systems A to J, for
 checking the preset layouts. Its head says where they were read.
+
+`noise/` holds a recorded voice and recorded knocks, 16 kHz, for the noise reduction. Both are in the public domain or
+CC0; `NOTICE` says where they are from.

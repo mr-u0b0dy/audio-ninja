@@ -8,6 +8,7 @@ pub mod codecs;
 #[cfg(feature = "audio-backends")]
 mod cpal_devices;
 pub mod decode;
+pub mod denoise;
 #[cfg(any(test, feature = "audio-backends"))]
 mod device_names;
 pub mod dsp;
