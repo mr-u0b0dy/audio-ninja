@@ -13,13 +13,16 @@ It made the test version 0.2.0-rc.1. Homebrew and winget are planned: tasks F3 a
 ## What you need
 
 - The right to push tags to the repository. Pushing one publishes: there is no draft and no question in between.
+- [The key of the Android app](#the-key-of-the-android-app) in GitHub's settings. Without it a release stops before it
+  builds anything.
 - A green `main`.
 - A trial run: open **Release** under **Actions** and use **Run workflow** on `main`. It builds everything a release has
-  and stops before the release page. The files are in `release-files`, at the bottom of the run's page, for a week.
+  and stops before the release page. The files are in `release-files`, at the bottom of the run's page, for a week. If
+  the Android app among them is called `audio-ninja-android-trial.apk`, the key is missing.
 
 ## 1. Set the version
 
-Audio Ninja uses [semantic versioning](https://semver.org/). Write the new version in three files:
+Audio Ninja uses [semantic versioning](https://semver.org/). Write the new version in these files:
 
 | File | What shows it |
 |---|---|
@@ -66,7 +69,8 @@ Without a computer, **Draft a new release** on GitHub makes the tag too. Paste t
 ## 4. Check the release
 
 `.github/workflows/release.yml` starts by itself. It checks the licences and builds for each system below. It also
-installs, uses, updates and removes the Linux packages on fresh systems. When all of that has passed, it puts the
+installs, uses, updates and removes the Linux packages on fresh systems, and opens the Android app on an emulated phone.
+When all of that has passed, it puts the
 files on a draft release, and makes the draft public once they are all there. If anything fails, nothing is published:
 use **Re-run failed jobs** on the run's page, or fix the fault and release a new version.
 
@@ -76,6 +80,7 @@ The page should then have:
 |---|---|
 | Windows, Intel and AMD | `audio-ninja-windows-x86_64-setup.exe` |
 | macOS, Apple silicon and Intel | `audio-ninja-macos.pkg` |
+| Android 10 or newer | `audio-ninja-android.apk` |
 
 | System | File with the three programs |
 |---|---|
@@ -93,8 +98,7 @@ The page should then have:
   "Audio Ninja Contributors" as the maintainer, without an address.
 - **Once for all systems**: the three licence files, and `checksums.txt`, which covers every other file.
 
-Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. Nothing is
-signed.
+Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. Only the Android app is signed.
 
 Download the file for your own system, unpack it, start the daemon and open the app before you tell anybody.
 
@@ -137,6 +141,55 @@ so don't use them on your own computer.
 
 Nobody has signed them, so Windows and macOS warn whoever opens them. Signing needs a paid certificate for Windows and a
 paid Apple developer account.
+
+## The key of the Android app
+
+Android installs an update only if the same key has signed it. The maintainer has that key, GitHub signs each release
+with it, and nobody else gets it. You make it once, on your own computer.
+
+### Make it
+
+You need `keytool`, which comes with Java (`sudo apt install default-jdk-headless`, `sudo pacman -S jdk-openjdk` or
+`sudo dnf install java-latest-openjdk-headless`), and [GitHub's `gh`](https://cli.github.com), signed in as the owner of
+the repository. In the folder of the source code:
+
+```bash
+git switch main
+git pull
+scripts/make-android-key.sh
+```
+
+1. It asks for a password. Take a new one from your password manager and keep it there.
+2. It writes the key to `~/audio-ninja-android-key/audio-ninja-android.p12` and waits. Copy that file to a second place,
+   such as a USB stick, and press Enter.
+3. It puts both into GitHub's settings, under **Environments → android-signing**. GitHub shows them to nobody again, not
+   even to you.
+
+To check it, make a trial run on `main`: `release-files` then has `audio-ninja-android.apk`.
+
+### Keep it
+
+- **Never put the key or the password** into the repository, a chat, an issue or a pull request.
+- **If you lose the file or the password**, nobody can update the app. A new key works, but everyone has to remove the
+  app, install it again and connect it again. GitHub goes on signing with its copy, but doesn't give it back.
+- **If somebody else gets both**, they can make updates that phones accept. Tell people, delete both secrets on GitHub,
+  move the old file out of the folder, and run the script again for a new key.
+- **On a new computer**, put your copy into `~/audio-ninja-android-key/` and run the script again. It uses that one, and
+  refuses to make a second key while GitHub has one.
+
+### Who can use it
+
+GitHub opens `android-signing` only for runs on `main` and on version tags. A pull request can't reach it, and neither can
+another branch. Whoever may merge into `main` or push a tag could, so look closely at a pull request that changes
+`.github/workflows/`, `scripts/sign-android.sh` or names `android-signing`. The job that signs runs no code of others: the
+app is built before, without a signature.
+
+### If the key is missing
+
+The job **Key of the Android app** fails within a minute, and nothing is built or published. If you made the release on
+GitHub's page, that page is public already and stays without files. Make the key, then press **Re-run failed jobs**.
+
+A trial run goes on and signs the app with a key that it throws away. Don't install that one: no update fits it.
 
 ## Build it on your computer
 

@@ -18,7 +18,7 @@ The daemon has to run first. The app is the same everywhere:
 |---|---|
 | A browser on the daemon's computer | `http://localhost:8080` |
 | A phone, a tablet or another computer | [Let other devices in](phone-and-other-computers.md) first, then the address of the daemon's computer, such as `http://192.168.1.20:8080` |
-| An Android phone or tablet, as an app | The [Android app](../android/index.md), a test build |
+| An Android phone or tablet, as an app | The [Android app](../android/index.md) |
 | A window of its own | `audio-ninja-gui`, once you have [built it](install.md#add-the-desktop-window). The Windows and macOS installers have it, as **Audio Ninja** |
 
 The daemon saves what you change. Only the theme, the list of radio stations and the daemons you added stay on the device
