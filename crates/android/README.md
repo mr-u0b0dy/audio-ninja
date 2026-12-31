@@ -41,8 +41,14 @@ CI does the same in the job **Android**, and keeps the `.apk` for three months.
 ## The test key
 
 `gen/android/test.keystore` signs the test builds. It is public, password included (`android`), so that each test build
-installs over the one before. It says nothing about who made a file. The app in the stores will get a key of its own that
-isn't in the repository (roadmap K6).
+installs over the one before. It says nothing about who made a file.
+
+## The release key
+
+`scripts/build-android.sh --release` builds the app without a signature and without the debugging that the tests need.
+`release.yml` signs it with `scripts/sign-android.sh`, and `packaging/android/try-release.sh` opens it on an emulated phone.
+The key is the maintainer's: [Release process](../../docs-site/src/content/docs/developers/releasing.md#the-key-of-the-android-app)
+says how to make and keep it.
 
 ## Things to know
 
@@ -54,4 +60,6 @@ isn't in the repository (roadmap K6).
 - **The camera is the page's**: `getUserMedia` in the WebView, for which the page needs a safe origin, and
   `http://tauri.localhost` is one. The [qr](https://github.com/paulmillr/qr) package finds the code. Android's own
   scanners need Google Play Services.
+- **The version has a number too**, by which Android tells newer from older. `build-android.sh` makes it: 0.2.0-rc.2 is
+  200002, and 0.2.0 is 200099. It must never go down.
 - **Test builds can be looked into over USB**: `chrome://inspect` on a computer. The tests need that.
