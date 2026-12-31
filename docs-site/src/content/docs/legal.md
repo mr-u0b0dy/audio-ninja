@@ -15,8 +15,22 @@ Public 2.0 licences, and a font under the SIL Open Font License. The
 [NOTICE file](https://github.com/mr-u0b0dy/audio-ninja/blob/main/NOTICE) names the main parts, and
 release archives and packages come with every licence text in `THIRD-PARTY-LICENSES.txt`.
 
-No GPL or LGPL code is built in. On Linux the programs use libraries that your system provides, some
+No GPL or LGPL code is built into the programs. On Linux the programs use libraries that your system provides, some
 of them LGPL, such as ALSA's and, for the desktop app, GTK. They are not part of Audio Ninja.
+
+## The images for Raspberry Pi
+
+The [images for a memory card](speakers/raspberry-pi.md) are Raspberry Pi OS Lite with Audio Ninja added and some
+packages removed, so they hold several hundred packages by other people, unchanged and each under its own licence. The
+texts are on the card, in `/usr/share/doc`.
+
+- **Source code**: many of these licences, such as the GPL, ask that whoever passes on the program also passes on its
+  source code. It is in `audio-ninja-raspberry-pi-sources.tar`, next to the images.
+- **Firmware**: the Raspberry Pi's own and that of its Wi-Fi chips have no source code. Their owners allow passing them
+  on unchanged, for use on that hardware only. So use the images only on a Raspberry Pi.
+- **Left out**: Raspberry Pi Connect, which isn't open source.
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd.
 
 ## Audio formats
 

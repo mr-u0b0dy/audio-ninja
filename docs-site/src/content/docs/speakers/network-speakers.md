@@ -23,6 +23,9 @@ If you already have Snapcast clients, you can [use those](snapcast.md) instead.
 
 ## Put the program on the speaker's computer
 
+For a Raspberry Pi there is [a ready-made image](raspberry-pi.md): write it to the memory card, and it starts as a
+speaker.
+
 On Debian, Ubuntu or Fedora, download the `audio-ninja-speaker` package from the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases)
 and install it as in [Install](../get-started/install.md#download-it). For other systems, the program is in the file with
 all three programs there.

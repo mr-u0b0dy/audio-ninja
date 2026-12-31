@@ -8,13 +8,15 @@ name: CI
 #   or the core changed, Docs Site only when docs-site/, the API description, or
 #   the app's colours or font, which it uses, changed, Licences when a dependency, vendored code or a
 #   licence rule changed, Linux packages and Installers when what goes into
-#   them changed, Android when what only the Android app has changed.
+#   them changed, Android when what only the Android app has changed, Raspberry Pi
+#   images when their own files changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
 #   stale, runs Lint and Test. The docs site is deployed when it changed.
 # - Nightly, and by hand: everything, plus the slow jobs that rarely find
-#   anything new (release builds, Clippy off Linux, coverage).
+#   anything new (release builds, Clippy off Linux, coverage). Nightly runs leave out the
+#   Raspberry Pi images, which take long and rarely change.
 
 on:
   pull_request:
@@ -60,6 +62,7 @@ jobs:
       packages: ${{ steps.pick.outputs.packages }}
       installers: ${{ steps.pick.outputs.installers }}
       android: ${{ steps.pick.outputs.android }}
+      raspberry_pi: ${{ steps.pick.outputs.raspberry_pi }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -74,20 +77,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\npackages=%s\ninstallers=%s\nandroid=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\npackages=%s\ninstallers=%s\nandroid=%s\nraspberry_pi=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true true true true true true true ;;
+            workflow_dispatch) pick true true true true true true true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false false false false false false false
+                pick false false false false false false false false false false false
               fi
-              pick true true false true true true true true true true
+              pick true true false true true true true true true true false
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -100,7 +103,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false true true true true true true
+            pick true true true false true true true true true true true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -130,20 +133,21 @@ jobs:
           # The app itself has its tests in UI and App End to End; this is what only Android has. The
           # phone as a speaker is the core's.
           android=$(any "^crates/android/|^crates/core/src/(speaker(_proto)?|cpal_devices|sink/(cpal_sink|rtp))\.rs$|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/(daemons/|views/room/ThisPhone))|^\.github/workflows/(android|ci)\.yml$")
+          raspberry_pi=$(any '^packaging/raspberry-pi/|^\.github/workflows/raspberry-pi\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ] || [ "$packages" = true ] || [ "$installers" = true ] || [ "$android" = true ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ] || [ "$packages" = true ] || [ "$installers" = true ] || [ "$android" = true ] || [ "$raspberry_pi" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false ui=false e2e=false licences=false packages=false installers=false android=false
+              lint=false test=false ui=false e2e=false licences=false packages=false installers=false android=false raspberry_pi=false
             fi
           fi
-          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences" "$packages" "$installers" "$android"
+          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences" "$packages" "$installers" "$android" "$raspberry_pi"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -429,6 +433,13 @@ jobs:
     with:
       quick: ${{ github.event_name == 'pull_request' }}
 
+  # The images for a Raspberry Pi, started on an emulated one (roadmap C9).
+  raspberry-pi:
+    name: Raspberry Pi
+    needs: changes
+    if: needs.changes.outputs.raspberry_pi == 'true'
+    uses: ./.github/workflows/raspberry-pi.yml
+
   # Builds the site (docs-site/README.md) and checks it: links, Markdown, and the
   # pages in a browser. A push to main publishes what this job built.
   docs-site:
@@ -501,7 +512,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, ui, e2e, licences, packages, installers, android, docs-site]
+    needs: [changes, lint, test, ui, e2e, licences, packages, installers, android, raspberry-pi, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -522,6 +533,7 @@ jobs:
               and (.packages.result == "success" or ($c.outputs.packages == "false" and .packages.result == "skipped"))
               and (.installers.result == "success" or ($c.outputs.installers == "false" and .installers.result == "skipped"))
               and (.android.result == "success" or ($c.outputs.android == "false" and .android.result == "skipped"))
+              and (."raspberry-pi".result == "success" or ($c.outputs.raspberry_pi == "false" and ."raspberry-pi".result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 
