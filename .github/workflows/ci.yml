@@ -130,15 +130,10 @@ jobs:
           desktop='^scripts/pack-programs|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/ci\.yml$'
           packages=$(any "$desktop|^packaging/linux/|^scripts/(build-packages|build-arch-packages)|^\.github/workflows/packages\.yml$")
           installers=$(any "$desktop|^packaging/(windows|macos)/|^scripts/build-(windows|macos)-installer|^\.github/workflows/installers\.yml$")
-<<<<<<< HEAD
-          # The app itself has its tests in UI and App End to End; this is what only Android has.
-          android=$(any "^crates/android/|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/daemons/)|^\.github/workflows/(android|ci)\.yml$")
-          raspberry_pi=$(any '^packaging/raspberry-pi/|^\.github/workflows/raspberry-pi\.yml$')
-=======
           # The app itself has its tests in UI and App End to End; this is what only Android has. The
           # phone as a speaker is the core's.
           android=$(any "^crates/android/|^crates/core/src/(speaker(_proto)?|cpal_devices|sink/(cpal_sink|rtp))\.rs$|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/(daemons/|views/room/ThisPhone))|^\.github/workflows/(android|ci)\.yml$")
->>>>>>> origin/main
+          raspberry_pi=$(any '^packaging/raspberry-pi/|^\.github/workflows/raspberry-pi\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
