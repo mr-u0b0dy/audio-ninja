@@ -35,6 +35,6 @@ awk '
   function flush() { if (line != "") print line; line = "" }
   /^[[:space:]]*$/ { flush(); print ""; next }
   /^(#|\|)/ { flush(); print; next }
-  /^[[:space:]]*- / { flush(); line = $0; next }
+  /^[[:space:]]*(-|[0-9]+\.) / { flush(); line = $0; next }
   { sub(/^[[:space:]]+/, ""); line = line == "" ? $0 : line " " $0 }
   END { flush() }' <<< "$notes"

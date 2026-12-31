@@ -13,7 +13,7 @@ info:
     The live events WebSocket (`/events`, and only it) also takes the token
     as `?access_token=<token>` or a `bearer.<token>` entry in
     `Sec-WebSocket-Protocol`, because browsers can't set headers there.
-  version: 0.2.0-rc.1
+  version: 0.2.0-rc.2
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
