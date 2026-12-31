@@ -153,6 +153,15 @@ jobs:
         if: failure()
         run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
 
+      - name: Pictures # TEMPORARY
+        if: ${{ !cancelled() }}
+        working-directory: crates/gui/ui
+        run: |
+          for f in scan failed; do
+            p=e2e-android-results/pictures/$f.png; [ -f $p ] || continue
+            echo "PICTURE $f"; (convert $p -resize 540x -quality 70 /tmp/$f.jpg && base64 -w 2000 /tmp/$f.jpg) || base64 -w 2000 $p; echo "END $f"
+          done
+
       - name: Upload pictures and traces
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

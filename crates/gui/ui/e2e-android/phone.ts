@@ -103,7 +103,7 @@ export class Phone {
   showToCamera(text: string): void {
     const picture = join(tmpdir(), 'audio-ninja-e2e-code.png');
     writeFileSync(picture, qrPicture(text));
-    execFileSync('adb', ['emu', 'virtualscene-image', 'code', picture]);
+    console.log('TEMPORARY', execFileSync('adb', ['emu', 'virtualscene-image', 'code', picture]).toString());
   }
 
   /** What the phone hears when a daemon announces itself. An emulator's Wi-Fi has no mDNS. */
