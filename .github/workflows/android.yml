@@ -143,10 +143,6 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           packaging/android/start-emulator.sh ${{ matrix.api }}
 
-      - name: Debug # TEMPORARY
-        if: matrix.name != 10
-        run: packaging/android/debug.sh || true
-
       - name: Test
         working-directory: crates/gui/ui
         run: |

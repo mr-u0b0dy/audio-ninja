@@ -1,7 +1,7 @@
 import { TRACK, test as withDaemon, expect } from '../e2e/daemon';
 import { writePairingCode } from '../src/daemons/pairingCode';
 import { readThemes } from '../src/test/tokens';
-import { Phone } from './phone';
+import { APP, Phone } from './phone';
 
 const test = withDaemon.extend<{ phone: Phone }>({
   // There is no browser on the computer in these tests, and so nothing it could complain about.
@@ -28,7 +28,7 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
   await daemon.addMusic();
   await phone.dark(false);
   await phone.launch();
-  if ((await phone.api()) >= 37) await phone.press(/^Allow$/);
+  if ((await phone.api()) >= 37) await phone.press(/^Allow$/i);
   let page = await phone.page();
 
   await test.step('the first start asks for a daemon', async () => {
@@ -56,10 +56,10 @@ test('connects to a daemon on the network, plays and pauses', async ({ phone, da
 
   await test.step('the code lets it in', async () => {
     await page.getByRole('textbox', { name: 'Address' }).fill(address);
-    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('needs its code.');
     await page.getByRole('textbox', { name: 'Code' }).fill(daemon.code);
-    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
     await expect(page.getByRole('link', { name: CONNECTED })).toBeVisible();
   });
@@ -135,8 +135,18 @@ test('finds a daemon, scans its code, and keeps it to itself', async ({ phone, d
   await daemon.setUp();
   await phone.dark(false);
   await phone.launch();
-  if ((await phone.api()) >= 37) await phone.press(/^Allow$/);
+  if ((await phone.api()) >= 37) await phone.press(/^Don.t allow$/i);
   let page = await phone.page();
+
+  await test.step('says so when Android keeps it off the network', async () => {
+    if ((await phone.api()) < 37) return;
+    await expect(page.getByText('Android keeps Audio Ninja off your home network')).toBeVisible();
+    await page.getByRole('button', { name: 'Open Android’s settings' }).click();
+    await expect.poll(() => phone.screenText()).toContain('App info');
+    await phone.back();
+    // What someone would press there.
+    await phone.shell(`pm grant ${APP} android.permission.ACCESS_LOCAL_NETWORK`);
+  });
 
   await test.step('lists the daemon that announces itself', async () => {
     const found = page.getByRole('region', { name: 'On this Wi-Fi' });

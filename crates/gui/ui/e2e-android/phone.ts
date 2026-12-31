@@ -10,7 +10,7 @@ import type { AndroidDevice, Page } from '@playwright/test';
 
 import { announcement, qrPicture } from './pictures';
 
-const APP = 'io.github.mr_u0b0dy.audioninja';
+export const APP = 'io.github.mr_u0b0dy.audioninja';
 const APK =
   process.env.AUDIO_NINJA_APK ??
   fileURLToPath(
