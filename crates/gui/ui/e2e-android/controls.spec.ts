@@ -5,6 +5,8 @@ import { APP } from './phone';
 import { test } from './test';
 
 const NOTIFICATION = new RegExp(`NotificationRecord\\(\\w+: pkg=${APP} `);
+/** What `dumpsys activity activities` says of the app in front. */
+const IN_FRONT = new RegExp(`ResumedActivity.*${APP}/`);
 const SECOND = { title: 'Low water', artist: 'The Lowlands', cover: '2f6f4f' };
 
 test('plays, pauses, skips and changes the volume from outside the app', async ({
@@ -110,7 +112,8 @@ test('plays, pauses, skips and changes the volume from outside the app', async (
 
   await test.step('with the app behind the home screen, the notification has them', async () => {
     await phone.unlock();
-    await phone.key('HOME');
+    await phone.back();
+    await expect.poll(() => phone.shell('dumpsys activity activities')).not.toMatch(IN_FRONT);
     await daemon.post('/transport/pause');
     await expect.poll(state).toBe('paused');
     await phone.shell('cmd statusbar expand-notifications');
