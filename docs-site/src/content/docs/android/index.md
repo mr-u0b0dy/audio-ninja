@@ -25,7 +25,8 @@ All on the phone, in its browser:
 1. Sign in to [GitHub](https://github.com/login).
 2. Open the [nightly test runs](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml?query=event%3Aschedule+is%3Asuccess)
    and press the first one in the list.
-3. Scroll down to **Artifacts** and press `audio-ninja-android-test.apk`.
+3. Scroll down to **Artifacts** and press `audio-ninja-android-test.apk`. A night without a change to Audio Ninja has
+   none: go back and take the next run.
 4. Open the downloaded file. Android asks once whether this browser may install apps: allow it, go back and press
    **Install**.
 
@@ -66,5 +67,5 @@ notifications and on the lock screen, and the phone as [a speaker](../speakers/p
 - **"Audio Ninja needs a newer Android System WebView"** → Android draws the app with this part, and yours is too old →
   update **Android System WebView** in the Play Store.
 - **Android says "App not installed"** → an Audio Ninja with another key is there → remove it first.
-- **There is no artifact on GitHub's page** → it is kept for two weeks, and only for people who are signed in → sign in,
-  or take a newer run.
+- **There is no artifact on GitHub's page** → that night built none, or you aren't signed in → sign in,
+  or take another run. They are kept for three months.

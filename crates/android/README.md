@@ -33,7 +33,7 @@ scripts/build-android.sh
 It writes `audio-ninja-android-test.apk` and `.aab` to `target/android/`. For one kind of phone only, which is faster, add
 `aarch64`.
 
-CI does the same in the job **Android**, and keeps the `.apk` for two weeks.
+CI does the same in the job **Android**, and keeps the `.apk` for three months.
 
 ## The test key
 

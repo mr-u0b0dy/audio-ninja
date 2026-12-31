@@ -20,7 +20,7 @@
 
 With Playwright through the WebView's remote debugging, on the `.apk` that people get:
 
-- **Android 16** (WebView 133): the first start, the keyboard, a wrong and then the right code to a daemon at the network
+- **Android 16** (WebView 133): the first start, the keyboard, a missing and then the right code to a daemon at the network
   address of the computer, playing and pausing a file, Android's back button, the licences, the dialog that saves a file,
   a second start that remembers the daemon, light and dark with the bars around the app.
 - **Android 10**: the app installs and opens. The emulator's WebView is from 2019 and can't draw the UI, so the app says

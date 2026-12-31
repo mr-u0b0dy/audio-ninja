@@ -2,7 +2,7 @@ name: Android
 
 # Builds the Android app and uses it on an emulated phone, against a daemon that plays to
 # nowhere (crates/gui/ui/e2e-android/). CI calls this. Nothing here publishes: the test build
-# can be downloaded from the run for two weeks.
+# can be downloaded from the run for three months.
 
 on:
   workflow_call:
@@ -74,7 +74,7 @@ jobs:
           path: target/android/audio-ninja-android-test.apk
           archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
       - name: Upload the app bundle
         uses: actions/upload-artifact@v7
@@ -82,7 +82,7 @@ jobs:
           path: target/android/audio-ninja-android-test.aab
           archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   test:
     name: Test (Android ${{ matrix.name }})
