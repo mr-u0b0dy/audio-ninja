@@ -6,14 +6,13 @@ The same app as on the desktop, on your Android phone or tablet. It controls Aud
 the volume, the room and everything else.
 
 :::caution[Status: tested in simulation only]
-Tested on an emulated phone with Android 16. Nobody has reported trying a real phone yet. It is a test build that you
-install by hand: it isn't on Google Play or F-Droid.
+Tested on an emulated phone with Android 16. Nobody has reported trying a real phone yet. You install it by
+hand: it isn't on Google Play or F-Droid.
 :::
 
 ## What you need
 
 - Android 10 or newer
-- A GitHub account, which GitHub asks for when you download a test build
 - The daemon, [open to other devices](../get-started/phone-and-other-computers.md#let-other-devices-in). Version
   0.2.0-rc.1 has no QR code: type its code instead
 - The phone in the same Wi-Fi as that computer. Use a network you trust: the code and everything else travel
@@ -21,21 +20,35 @@ install by hand: it isn't on Google Play or F-Droid.
 
 ## Install it
 
-All on the phone, in its browser:
+On the phone, in its browser:
+
+1. Open the [release page](https://github.com/mr-u0b0dy/audio-ninja/releases) and press `audio-ninja-android.apk` under
+   **Assets** of the newest version. Version 0.2.0-rc.1 has no such file: until the next one is out, take
+   [a test build](#test-builds).
+2. Open the downloaded file. Android asks once whether this browser may install apps: allow it, go back and press
+   **Install**.
+
+Play Protect may say that it doesn't know the app: it isn't from Google Play.
+
+**To update it**, do the same with the file of the newer version. It keeps your computers. The app doesn't look for a newer
+version of itself, but [says when there is one for the computer](../get-started/update.md), and both come out together.
+
+### Test builds
+
+They have what was added since the last release. GitHub asks for an account when you download one.
 
 1. Sign in to [GitHub](https://github.com/login).
 2. Open the [nightly test runs](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/ci.yml?query=event%3Aschedule+is%3Asuccess)
    and press the first one in the list.
 3. Scroll down to **Artifacts** and press `audio-ninja-android-test.apk`. A night without a change to Audio Ninja has
    none: go back and take the next run.
-4. Open the downloaded file. Android asks once whether this browser may install apps: allow it, go back and press
-   **Install**.
 
-Play Protect may say that it doesn't know the app. That is true: the test build is signed with
+A test build is signed with
 [a key that anyone can use](https://github.com/mr-u0b0dy/audio-ninja/tree/main/crates/android), so it proves nothing
-about who made the file. Install it only from the page above.
+about who made the file. Install it only from the page above. A newer one installs over the older one.
 
-A newer test build installs over the older one and keeps your daemons.
+**From a test build to a release, or back**: they have different keys, so remove the one before you install the other, and
+connect to your computer again.
 
 ## Connect it
 
@@ -109,6 +122,7 @@ It doesn't ask whether it may show notifications: Android shows media controls w
 - **The volume keys change the phone's own volume** → nothing plays, or the phone itself makes a sound → open the app.
 - **"Audio Ninja needs a newer Android System WebView"** → Android draws the app with this part, and yours is too old →
   update **Android System WebView** in the Play Store.
-- **Android says "App not installed"** → an Audio Ninja with another key is there → remove it first.
+- **Android says "App not installed"** → an Audio Ninja with another key is there, such as a test build → remove it
+  first.
 - **There is no artifact on GitHub's page** → that night built none, or you aren't signed in → sign in,
   or take another run. They are kept for three months.

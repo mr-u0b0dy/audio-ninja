@@ -28,7 +28,7 @@ android {
     signingConfigs {
         // For test builds only. The key and its password are public, here in the repository, so
         // that a newer test build installs over an older one. It says nothing about who made a
-        // file. The app in the stores gets a key of its own (roadmap K6).
+        // file. A release is built with `unsigned`, and signed by scripts/sign-android.sh.
         create("test") {
             storeFile = rootProject.file("test.keystore")
             storePassword = "android"
@@ -49,7 +49,7 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("test")
+            signingConfig = if (project.hasProperty("unsigned")) null else signingConfigs.getByName("test")
             optimization {
                enable = true
             }

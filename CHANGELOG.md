@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **An Android app**, for Android 10 and newer: the same screens as on the desktop, as a test build to install by hand.
+- **An Android app**, for Android 10 and newer: the same screens as on the desktop, to install by hand.
   It was tested on an emulated phone only. [Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) says how to
   get it.
+- **The release page has the Android app**, `audio-ninja-android.apk`, signed with a key that only the maintainer has. It
+  doesn't install over a test build: remove that one first.
 - **Connect the Android app by QR code**: Settings, Phones and other computers, shows one with the computer's address and
   code, and the app scans it. It also lists the computers on the Wi-Fi that run Audio Ninja, and keeps their codes
   encrypted. Tested on an emulated phone only.

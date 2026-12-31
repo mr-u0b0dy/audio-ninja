@@ -18,6 +18,24 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # First, and only for this: without the key a release would lack the Android app, so it stops
+  # before anything is built. The key is in the environment `android-signing`, which GitHub opens
+  # for main and version tags only (scripts/make-android-key.sh). No other job may name it but
+  # `android-sign`. A trial run without the key goes on with a throwaway one.
+  android-key:
+    name: Key of the Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') && 'android-signing' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that it is there and opens
+        run: scripts/sign-android.sh --check
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_REQUIRED: ${{ github.ref_type == 'tag' }}
+
   # The licences of everything inside the programs: one file for all packages.
   licences:
     name: Third-party licences
@@ -69,7 +87,7 @@ jobs:
   # The programs and the installers for Windows and macOS, each tested where it is for.
   installers:
     name: Installers
-    needs: licences
+    needs: [licences, android-key]
     uses: ./.github/workflows/installers.yml
     with:
       intel_mac: true
@@ -77,16 +95,68 @@ jobs:
   # The programs for Linux, .deb and .rpm, and a test of each package on the systems it is for.
   packages:
     name: Linux packages
-    needs: licences
+    needs: [licences, android-key]
     uses: ./.github/workflows/packages.yml
     with:
       arm: true
+
+  # The Android app without a signature.
+  android:
+    name: Android app
+    needs: [licences, android-key]
+    uses: ./.github/workflows/android.yml
+    with:
+      release: true
+
+  # Nothing is built here: the code of others, which building runs, never gets near the key.
+  android-sign:
+    name: Sign the Android app
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') && 'android-signing' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-unsigned
+      - name: Sign
+        run: scripts/sign-android.sh audio-ninja-android-unsigned.apk signed
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_REQUIRED: ${{ github.ref_type == 'tag' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-android
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The very file of the release, on an emulated phone.
+  android-try:
+    name: Try the Android app
+    needs: android-sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-android
+          path: signed
+      - name: Start an emulated phone
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          packaging/android/start-emulator.sh 36
+      - name: Install, open and update
+        run: packaging/android/try-release.sh signed/*.apk
 
   # Everything for the release page, with its checksums. Runs only when
   # everything above has passed, so a release never misses a system.
   collect:
     name: Collect the files
-    needs: [licences, installers, packages]
+    needs: [licences, installers, packages, android-try]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -149,6 +219,8 @@ jobs:
       # v0.2.0-rc.1 is marked as a pre-release, and "latest" stays where it is.
       - name: Publish
         run: |
+          # A trial run's file, signed with a throwaway key, has another name.
+          [ -e files/audio-ninja-android.apk ] || { echo "::error::No signed Android app"; exit 1; }
           case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release view "$TAG" > /dev/null 2>&1 ||
             gh release create "$TAG" --draft $pre --verify-tag --title "$TAG" --notes-file RELEASE-NOTES.md

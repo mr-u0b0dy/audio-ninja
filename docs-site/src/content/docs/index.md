@@ -84,7 +84,7 @@ Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report th
 - **AirPlay from every device.** iPhones, iPads and Macs
   [may not work](listen/receivers.md#which-airplay-senders-work).
 
-On Android there is [a test build](android/index.md) of the app. The [roadmap](todo/index.md) says what comes next.
+There is [an app for Android](android/index.md). The [roadmap](todo/index.md) says what comes next.
 
 ## Find your page
 

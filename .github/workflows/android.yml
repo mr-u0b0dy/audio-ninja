@@ -2,13 +2,18 @@ name: Android
 
 # Builds the Android app and uses it on an emulated phone, against a daemon that plays to
 # nowhere (crates/gui/ui/e2e-android/). CI calls this. Nothing here publishes: the test build
-# can be downloaded from the run for three months.
+# can be downloaded from the run for three months. For a release it only builds, and the app has
+# no signature yet: release.yml does the rest.
 
 on:
   workflow_call:
     inputs:
       quick:
         description: Build faster, for an app that is larger and slower
+        type: boolean
+        default: false
+      release:
+        description: Build the app of a release, unsigned and without the tests
         type: boolean
         default: false
 
@@ -65,10 +70,20 @@ jobs:
         run: |
           npm ci --prefix crates/gui/ui --no-audit --no-fund
           export NDK_HOME=$ANDROID_NDK_LATEST_HOME
-          scripts/build-android.sh
+          scripts/build-android.sh ${{ inputs.release && '--release' || '' }}
+
+      - name: Upload the app without a signature
+        if: ${{ inputs.release }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-unsigned
+          path: target/android/audio-ninja-android-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
 
       # Not zipped, so that a phone's browser can open it as it is.
       - name: Upload the app
+        if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v7
         with:
           path: target/android/audio-ninja-android-test.apk
@@ -77,6 +92,7 @@ jobs:
           retention-days: 90
 
       - name: Upload the app bundle
+        if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v7
         with:
           path: target/android/audio-ninja-android-test.aab
@@ -87,6 +103,7 @@ jobs:
   test:
     name: Test (Android ${{ matrix.name }})
     needs: build
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
