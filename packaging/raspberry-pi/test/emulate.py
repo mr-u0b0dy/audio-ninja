@@ -8,7 +8,7 @@ DAEMON is the program audio-ninja-daemon for ARM. The emulated Pi has no Wi-Fi a
 so it gets two simulated radios and a sound card that plays to nowhere: one radio is the Pi's,
 and guest.py uses the other as a phone and as the Wi-Fi at home. It checks what a person would see.
 
-Needs qemu-system-arm. The image itself stays as it is.
+Needs qemu-system-arm and device-tree-compiler. The image itself stays as it is.
 """
 
 import os
@@ -73,13 +73,15 @@ def main() -> int:
         sh(sys.executable, str(HERE / "guest.py"), variant, "prepare", str(mounted))
 
     end = time.monotonic() + MINUTES[variant] * 60
-    for start in range(1, 9):
+    for start in range(1, 3):
         # What the Pi's firmware does, which isn't emulated.
         with Card(card, folder) as mounted:
             boot = mounted / "boot/firmware"
             for name in ("kernel8.img", "initramfs8", "bcm2710-rpi-3-b.dtb"):
                 shutil.copy(boot / name, work)
             options = (boot / "cmdline.txt").read_text().strip()
+        # Without Bluetooth, which sits on the only serial port that the emulator has.
+        sh("fdtput", "-r", str(work / "bcm2710-rpi-3-b.dtb"), "/soc/serial@7e201000/bluetooth")
         options = options.replace("console=serial0,115200", "console=ttyAMA0,115200").replace(" quiet", "")
         print(f"\n===== Start {start}: {options}", flush=True)
         began = time.monotonic()
@@ -87,7 +89,7 @@ def main() -> int:
             [
                 "qemu-system-aarch64", "-M", "raspi3b", "-display", "none", "-serial", "stdio", "-no-reboot",
                 "-kernel", work / "kernel8.img", "-initrd", work / "initramfs8", "-dtb", work / "bcm2710-rpi-3-b.dtb",
-                "-append", options + " earlycon=pl011,mmio32,0x3f201000 dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
+                "-append", options + " earlycon=pl011,mmio32,0x3f201000 keep_bootcon dwc_otg.fiq_fsm_enable=0 systemd.show_status=0",
                 "-drive", f"file={card},if=sd,format=raw,cache=unsafe",
             ],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace",

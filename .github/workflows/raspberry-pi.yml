@@ -120,7 +120,7 @@ jobs:
       - name: Use it on an emulated Raspberry Pi
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends qemu-system-arm
+          sudo apt-get install -yq --no-install-recommends qemu-system-arm device-tree-compiler
           dpkg-deb -x debs/audio-ninja_*_arm64.deb programs
           sudo python3 packaging/raspberry-pi/test/emulate.py ${{ matrix.variant }} out/*.img \
             programs/usr/bin/audio-ninja-daemon
