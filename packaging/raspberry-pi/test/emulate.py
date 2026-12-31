@@ -40,6 +40,7 @@ class Card:
 
     def __enter__(self) -> Path:
         self.loop = sh("losetup", "--find", "--show", "--partscan", str(self.image))
+        sh("udevadm", "settle")
         sh("mount", self.loop + "p2", str(self.folder))
         sh("mount", self.loop + "p1", str(self.folder / "boot/firmware"))
         return self.folder

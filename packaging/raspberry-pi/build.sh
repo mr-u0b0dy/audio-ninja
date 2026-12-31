@@ -45,6 +45,7 @@ echo "$base_sha256  $out/$base.img.xz" | sha256sum --check --quiet
 xz -dkc "$out/$base.img.xz" > "$image"
 
 card=$(losetup --find --show --partscan "$image")
+udevadm settle
 root=$(mktemp -d)
 cleanup() {
   umount --recursive "$root" 2> /dev/null || true
