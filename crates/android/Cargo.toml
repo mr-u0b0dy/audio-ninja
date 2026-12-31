@@ -9,8 +9,19 @@ license.workspace = true
 name = "audio_ninja_android"
 crate-type = ["cdylib"]
 
+[dependencies]
+# Only what the phone needs as a speaker: no IAMF, whose files the daemon plays.
+audio-ninja = { path = "../core", default-features = false, features = ["audio-backends"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
 [target.'cfg(target_os = "android")'.dependencies]
+# The version that Tauri uses.
+jni = "0.21"
 tauri.workspace = true
+tracing-subscriber.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

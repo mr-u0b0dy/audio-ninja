@@ -21,7 +21,7 @@ private const val NOTIFICATION = 1
 /**
  * The notification with the controls, which Android also shows on the lock screen and in the quick
  * settings. It is a foreground service, or Android would stop the app in the background, and of
- * the kind for a connected device: the phone itself plays nothing. Remote.kt says when.
+ * the kind for a connected device: what it controls isn't the phone. Remote.kt says when.
  */
 class Controls : Service() {
     private val remote by lazy { Remote.of(this) }

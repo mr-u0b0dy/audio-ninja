@@ -13,10 +13,13 @@
 //!   the first frame is due, and from then on compares when frames are
 //!   heard with when they are due, skipping or holding back frames when the
 //!   two differ by more than [`ALIGN_TOLERANCE_NS`].
+//! - The output may be slow, as Bluetooth headphones are. The speaker tells the
+//!   daemon, which then sends that much earlier. An output that goes away (the
+//!   headphones are unplugged) is opened again, on whatever is there now.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -24,12 +27,13 @@ use std::time::{Duration, Instant};
 use opus_pure::OpusDecoder;
 use serde::Serialize;
 use tokio::net::UdpSocket;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle as TaskHandle;
 use tracing::{debug, info, warn};
 
 use crate::clock::{Clock, ClockEstimator};
 use crate::listener::ListenerRequest;
-use crate::sink::{self, time_origin, SinkCodec, SpeakerSink};
+use crate::sink::{self, time_origin, SinkCodec, SinkShared, SpeakerSink};
 use crate::speaker_proto::{self as proto, Control, MediaPacket, Payload};
 use crate::timesync::TimeSyncClient;
 
@@ -62,6 +66,17 @@ const HELLO_INTERVAL: Duration = Duration::from_secs(1);
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
 /// The daemon counts as there while it answered this recently.
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a run waits for a just-opened output to say how slow it is.
+const LATENCY_WAIT_NS: i64 = 250_000_000;
+/// The latency is told to the daemon in steps of this, so that a device that
+/// changes its mind a little doesn't change what is sent.
+const LATENCY_STEP_MS: u64 = 10;
+/// Fading to and from silence when muted, in frames.
+const FADE_FRAMES: f32 = 960.0;
+/// An output that reported an error and takes nothing for this long is gone...
+const GONE_AFTER_ERROR_NS: i64 = 200_000_000;
+/// ...and so is one that takes nothing for this long without a word.
+const GONE_NS: i64 = 3_000_000_000;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -99,7 +114,39 @@ pub struct PlayoutStats {
     pub underruns: u64,
     /// Heard minus due for the latest heard frame, ms. Positive is late.
     pub sync_error_ms: Option<f64>,
+    /// The loudest sample of the latest packet played, 0 to 1.
+    pub peak: f32,
     pub playing: bool,
+}
+
+/// Notices an output that stopped taking audio: they do all the time, if only
+/// silence, for as long as they are there.
+#[derive(Debug, Default)]
+struct Pulse {
+    asked: u64,
+    errors: u64,
+    since: Option<i64>,
+}
+
+impl Pulse {
+    fn is_gone(&mut self, now: i64, sh: &SinkShared) -> bool {
+        let asked = sh.asked.load(Ordering::Acquire);
+        let errors = sh.device_errors.load(Ordering::Relaxed);
+        if asked != self.asked || self.since.is_none() {
+            *self = Self {
+                asked,
+                errors,
+                since: Some(now),
+            };
+            return false;
+        }
+        let limit = if errors > self.errors {
+            GONE_AFTER_ERROR_NS
+        } else {
+            GONE_NS
+        };
+        self.since.is_some_and(|t| now - t >= limit)
+    }
 }
 
 /// Plays one stream on one local sink. Time values are on [`OriginClock`];
@@ -141,6 +188,13 @@ pub struct Playout {
     /// Decoded audio, one channel or left and right interleaved, before it
     /// goes to the output's channels.
     decoded: Vec<f32>,
+    muted: bool,
+    /// What `decoded` is multiplied by: 1, or less while muted.
+    gain: f32,
+    opened_at: i64,
+    /// The longest latency since the output was opened, in ms.
+    latency_ms: u16,
+    pulse: Pulse,
     stats: PlayoutStats,
 }
 
@@ -149,6 +203,7 @@ impl Playout {
         let channels = sink.channels().max(1);
         let rate = sink.sample_rate();
         Self {
+            opened_at: clock.now_ns(),
             sink,
             channels,
             rate,
@@ -171,8 +226,60 @@ impl Playout {
             scratch: Vec::new(),
             opus: None,
             decoded: Vec::new(),
+            muted: false,
+            gain: 1.0,
+            latency_ms: 0,
+            pulse: Pulse::default(),
             stats: PlayoutStats::default(),
         }
+    }
+
+    /// Play silence, in time, until told otherwise.
+    pub fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        if self.next.is_none() {
+            self.gain = if muted { 0.0 } else { 1.0 };
+        }
+    }
+
+    /// From being handed audio until it is heard: what the output reports,
+    /// or what is taken for a Bluetooth one that leaves its radio out.
+    fn latency_ns(&self) -> i64 {
+        let reported = self.sink.shared().device_latency_ns.load(Ordering::Relaxed);
+        let local = self.sink.info().local;
+        local.map_or(reported, |l| l.latency_ns(reported)) as i64
+    }
+
+    /// [`Self::latency_ns`] beyond what the output reports, and so not in the
+    /// times it reports either.
+    fn unreported_ns(&self) -> i64 {
+        let reported = self.sink.shared().device_latency_ns.load(Ordering::Relaxed);
+        self.latency_ns() - reported as i64
+    }
+
+    /// The longest the output has needed so far, in ms, for the daemon.
+    pub fn latency_ms(&self) -> u16 {
+        self.latency_ms
+    }
+
+    fn follow_latency(&mut self) {
+        let ms = (self.latency_ns().max(0) as u64).div_ceil(1_000_000);
+        let ms = ms.next_multiple_of(LATENCY_STEP_MS);
+        let ms = ms.min(u64::from(sink::MAX_LATENCY_MS)) as u16;
+        self.latency_ms = self.latency_ms.max(ms);
+    }
+
+    /// The output is opened and has not said yet how slow it is.
+    fn latency_unknown(&self, now: i64) -> bool {
+        self.sink.info().kind == sink::SinkKind::LocalDevice
+            && self.latency_ns() == 0
+            && now - self.opened_at < LATENCY_WAIT_NS
+    }
+
+    /// The output went away: open another one.
+    pub fn is_gone(&mut self) -> bool {
+        let now = self.clock.now_ns();
+        self.sink.info().local.is_some() && self.pulse.is_gone(now, self.sink.shared())
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -270,6 +377,7 @@ impl Playout {
     pub fn tick(&mut self, to_local: &dyn Fn(i64) -> Option<i64>) {
         let now = self.clock.now_ns();
         let sh = self.sink.shared().clone();
+        self.follow_latency();
         if self.flushing {
             if sh.flush.load(Ordering::Acquire) {
                 return;
@@ -313,6 +421,10 @@ impl Playout {
 
     /// Pick the first packet that can still be played in time.
     fn begin_run(&mut self, now: i64, to_local: &dyn Fn(i64) -> Option<i64>) -> bool {
+        if self.latency_unknown(now) {
+            return false;
+        }
+        let ready = now + self.latency_ns() + START_MARGIN_NS;
         while let Some((&ts, p)) = self.pending.first_key_value() {
             let Some(due) = to_local(p.pts_ns) else {
                 return false; // not in step with the daemon yet
@@ -320,7 +432,7 @@ impl Playout {
             // pts is from the wire: saturate, so an absurd one is late or
             // waited on, never an overflow.
             let end = due.saturating_add(self.frames_ns(p.frames() as i64));
-            if end.saturating_sub(START_MARGIN_NS) > now {
+            if end > ready {
                 if let Some((d, _)) = &mut self.opus {
                     let _ = d.reset_state();
                 }
@@ -434,9 +546,23 @@ impl Playout {
                 }
             }
         }
+        self.fade();
         let n = self.sink.write_interleaved(&self.scratch);
         // Sinks answer in frames.
         self.written += n as u64;
+    }
+
+    /// Mute `scratch`, or not, without a click.
+    fn fade(&mut self) {
+        let to = if self.muted { 0.0 } else { 1.0 };
+        if self.gain != 1.0 || to != 1.0 {
+            for frame in self.scratch.chunks_mut(self.channels) {
+                let step = (to - self.gain).clamp(-1.0 / FADE_FRAMES, 1.0 / FADE_FRAMES);
+                self.gain += step;
+                frame.iter_mut().for_each(|x| *x *= self.gain);
+            }
+        }
+        self.stats.peak = self.scratch.iter().fold(0.0, |m, x| m.max(x.abs()));
     }
 
     /// Daemon-clock time when stream frame `frame` is due.
@@ -459,8 +585,7 @@ impl Playout {
         let Some(due) = self.due_daemon(first).and_then(to_local) else {
             return;
         };
-        let latency = sh.device_latency_ns.load(Ordering::Relaxed) as i64;
-        if now >= due - latency {
+        if now >= due - self.latency_ns() {
             sh.running.store(true, Ordering::Release);
             self.playing = true;
             self.next_check = now + CHECK_INTERVAL_NS / 2;
@@ -487,6 +612,7 @@ impl Playout {
         let Some(due) = to_local(due_daemon) else {
             return;
         };
+        let at = at.saturating_add(self.unreported_ns());
         let err = at.saturating_sub(due);
         self.last_heard = Some((due_daemon, at));
         self.stats.sync_error_ms = Some(err as f64 / 1e6);
@@ -570,6 +696,12 @@ pub struct SpeakerStatus {
     pub round_trip_ms: Option<f64>,
     pub sample_rate: Option<u32>,
     pub output: Option<String>,
+    /// How long the output needs from being handed audio until it is heard,
+    /// as the daemon is told.
+    pub latency_ms: Option<u16>,
+    pub muted: bool,
+    /// Times the output went away and was opened again.
+    pub reopened: u32,
     /// The mode the daemon understood; `None` if none was asked for, or the
     /// daemon is too old to know it.
     pub mode: Option<String>,
@@ -584,6 +716,12 @@ struct Shared {
     estimator: Mutex<ClockEstimator>,
     last_welcome: Mutex<Option<Instant>>,
     alive: AtomicBool,
+    muted: AtomicBool,
+    /// Asked to open the output again.
+    reopen: AtomicBool,
+    latency_ms: AtomicU16,
+    /// There is news for the daemon.
+    hello_now: Notify,
 }
 
 /// A running speaker. Says goodbye and stops when dropped.
@@ -620,25 +758,31 @@ impl Speaker {
             estimator: Mutex::new(ClockEstimator::default()),
             last_welcome: Mutex::new(None),
             alive: AtomicBool::new(true),
+            muted: AtomicBool::new(false),
+            reopen: AtomicBool::new(false),
+            latency_ms: AtomicU16::new(0),
+            hello_now: Notify::new(),
         });
         let (tx, rx) = mpsc::channel::<MediaPacket>();
 
         let hello = {
-            let (socket, msg) = (
-                socket.clone(),
-                proto::encode_control(&Control::Hello {
-                    id: config.id.clone(),
-                    name: config.name.clone(),
-                    version: env!("CARGO_PKG_VERSION").to_string(),
-                    codecs: proto::CODECS.map(String::from).to_vec(),
-                    mode: config.request.as_ref().map(|r| r.mode.to_string()),
-                    facing: config.request.as_ref().map_or(0, |r| r.facing),
-                }),
-            );
+            let (socket, shared, config) = (socket.clone(), shared.clone(), config.clone());
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(HELLO_INTERVAL);
                 loop {
-                    tick.tick().await;
+                    tokio::select! {
+                        _ = tick.tick() => {}
+                        _ = shared.hello_now.notified() => {}
+                    }
+                    let msg = proto::encode_control(&Control::Hello {
+                        id: config.id.clone(),
+                        name: config.name.clone(),
+                        version: env!("CARGO_PKG_VERSION").to_string(),
+                        codecs: proto::CODECS.map(String::from).to_vec(),
+                        mode: config.request.as_ref().map(|r| r.mode.to_string()),
+                        facing: config.request.as_ref().map_or(0, |r| r.facing),
+                        latency_ms: shared.latency_ms.load(Ordering::Relaxed),
+                    });
                     if let Err(e) = socket.send(&msg).await {
                         debug!("hello failed: {e}");
                     }
@@ -673,6 +817,7 @@ impl Speaker {
 
     pub fn status(&self) -> SpeakerStatus {
         let mut s = lock(&self.shared.status).clone();
+        s.muted = self.shared.muted.load(Ordering::Acquire);
         s.connected =
             lock(&self.shared.last_welcome).is_some_and(|t| t.elapsed() < WELCOME_TIMEOUT);
         let est = lock(&self.shared.estimator);
@@ -687,6 +832,17 @@ impl Speaker {
     /// was heard (local clock).
     pub fn last_heard(&self) -> Option<(i64, i64)> {
         lock(&self.shared.status).last_heard
+    }
+
+    /// Go on in time, but silent, as during a phone call; or be heard again.
+    pub fn set_muted(&self, muted: bool) {
+        self.shared.muted.store(muted, Ordering::Release);
+    }
+
+    /// Open the output again: the system plays somewhere else now, or what was
+    /// chosen for the output ([`sink::set_output_settings`]) has changed.
+    pub fn reopen(&self) {
+        self.shared.reopen.store(true, Ordering::Release);
     }
 
     /// Say goodbye and stop.
@@ -832,7 +988,9 @@ fn play(rx: mpsc::Receiver<MediaPacket>, shared: Arc<Shared>, output: Option<Str
                         st.output = Some(s.id().to_string());
                         st.sample_rate = Some(p.sample_rate);
                         st.error = None;
-                        playout = Some(Playout::new(s, clock.clone()));
+                        let mut o = Playout::new(s, clock.clone());
+                        o.set_muted(shared.muted.load(Ordering::Acquire));
+                        playout = Some(o);
                         retry_at = None;
                     }
                     Err(e) => {
@@ -848,12 +1006,32 @@ fn play(rx: mpsc::Receiver<MediaPacket>, shared: Arc<Shared>, output: Option<Str
             }
         }
 
+        if shared.reopen.swap(false, Ordering::AcqRel) {
+            playout = None;
+        }
+        if playout.as_mut().is_some_and(Playout::is_gone) {
+            info!("{output} went away: opening it again");
+            playout = None;
+            retry_at = None;
+            lock(&shared.status).reopened += 1;
+        }
+        if playout.is_none() {
+            // Its last word was "playing".
+            let mut st = lock(&shared.status);
+            (st.playout.playing, st.playout.peak) = (false, 0.0);
+        }
         if let Some(o) = playout.as_mut() {
+            o.set_muted(shared.muted.load(Ordering::Acquire));
             let est = lock(&shared.estimator).clone();
             o.tick(&|remote| est.to_local(remote));
             if publish_at.elapsed() > Duration::from_millis(100) {
                 publish_at = Instant::now();
+                let latency = o.latency_ms();
+                if shared.latency_ms.swap(latency, Ordering::Relaxed) != latency {
+                    shared.hello_now.notify_one();
+                }
                 let mut st = lock(&shared.status);
+                st.latency_ms = Some(latency);
                 st.playout = o.stats();
                 st.last_heard = o.last_heard();
             }

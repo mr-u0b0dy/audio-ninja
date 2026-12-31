@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use tower::util::ServiceExt;
 
 use audio_ninja::bass::{BassSettings, SpeakerBass, SpeakerSize};
+use audio_ninja::clock::Clock;
 use audio_ninja::listener::{ListenerRequest, RenderMode};
 use audio_ninja::sink::rtp::{self, RtpServer};
 use audio_ninja::sink::SinkCodec;
@@ -452,9 +453,28 @@ async fn test_speakers_hear_what_they_ask_for() {
             "{step}"
         );
     }
+    let ahead_ms = |client: &Client| {
+        let packets = client.packets.lock().unwrap();
+        let due = packets.last().map_or(0, |p| p.pts_ns);
+        (due - audio.clock().now_ns()) / 1_000_000
+    };
+    assert!(ahead_ms(&den) > 100, "{} ms ahead", ahead_ms(&den));
     let snap = audio.snapshot();
     assert_eq!(snap.listeners[0].underruns, 0, "{snap:?}");
     assert_eq!(snap.live.unwrap().stats.underflows, 0);
+
+    // Bluetooth headphones on a phone need everything 200 ms earlier.
+    let slow = r#","mode":"stereo_zone","latency_ms":200"#;
+    let slow = Client::start(addr, "slow", slow).await;
+    slow.levels().await;
+    until("an earlier start", || ahead_ms(&slow) > 250).await;
+    slow.packets.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let packets = slow.packets.lock().unwrap().clone();
+    assert!(packets.len() > 80, "{} packets of 5 ms", packets.len());
+    assert!(packets
+        .windows(2)
+        .all(|w| w[1].sequence == w[0].sequence.wrapping_add(1)));
     alive.store(false, std::sync::atomic::Ordering::Release);
     feeding.join().unwrap();
 }

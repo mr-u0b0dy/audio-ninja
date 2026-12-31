@@ -14,6 +14,7 @@ import { useLayout } from '../../shell/useLayout';
 import { ConfirmButton } from './ConfirmButton';
 import { Listeners } from './Listeners';
 import { SpeakerTable } from './SpeakerTable';
+import { ThisPhone } from './ThisPhone';
 import { Zones } from './Zones';
 import { useAction } from './useAction';
 import { useSavedLayouts } from './useSavedLayouts';
@@ -195,6 +196,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
 
   const zones = (
     <Fragment key="zones">
+      <ThisPhone speakers={layout.speakers} />
       <Zones action={action} />
       <Listeners speakers={layout.speakers} />
     </Fragment>

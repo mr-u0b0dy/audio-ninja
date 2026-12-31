@@ -14,6 +14,7 @@
 //! | `null:<n>` | discards `n` channels (1–64) at real-time pace |
 //! | `null:<n>:alsa` | like a surround output on Linux, for tests: `n` channels in ALSA's order ([`ChannelOrder`]), stereo until more are needed |
 //! | `null:<n>:late` | like an output that has to wake up first, for tests: `n` channels, and a second after it was opened before it plays |
+//! | `null:<n>:leaves` | like headphones that are unplugged soon after they were opened, for tests |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature); a Bluetooth one is a stereo zone ([`OutputUse`]) |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
 //! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
@@ -417,7 +418,7 @@ pub(crate) fn consume_into_counting(
 /// inserting silence.
 const SLIP_REPEAT_MAX: usize = 4;
 
-/// Parse `null` / `null:<n>` / `null:<n>:alsa` / `null:<n>:late`.
+/// Parse `null`, `null:<n>` and the ones for tests.
 fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
     if id == "null" {
         return Some(Ok(null::Output::plain(2)));
@@ -427,6 +428,7 @@ fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
         None => (n, null::Like::Plain),
         Some((n, "alsa")) => (n, null::Like::Alsa),
         Some((n, "late")) => (n, null::Like::Late),
+        Some((n, "leaves")) => (n, null::Like::Leaves),
         Some(_) => (id, null::Like::Plain), // no number
     };
     Some(match n.parse::<usize>() {

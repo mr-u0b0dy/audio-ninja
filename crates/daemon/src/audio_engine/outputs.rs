@@ -50,6 +50,8 @@ pub(super) struct Outputs {
     pub(super) next_drift_ns: i64,
     /// How the sinks start together in this run.
     pub(super) start: StartPlan,
+    /// What [`Self::lead_ns`] was then.
+    pub(super) started_lead_ns: i64,
     /// The outputs of this computer had their time to wake up.
     pub(super) awaited: bool,
     /// When the master ran empty at the end of the stream (engine clock).

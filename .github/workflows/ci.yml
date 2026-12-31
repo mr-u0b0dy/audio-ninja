@@ -112,7 +112,8 @@ jobs:
           # Only Linux packages and Installers build the desktop app, and no other crate depends on
           # it, so the tests have nothing to say about it. Lint formats it.
           # The daemon serves ui/dist, which only the nightly jobs, Linux packages and Installers build.
-          gui='^crates/(gui|android)/'
+          # What the Android app has in Kotlin has its own job, which tests it on emulated phones.
+          gui='^crates/(gui|android/gen)/'
           # The app's UI is a Node project with its own job; Rust lint has
           # nothing to say about it.
           ui_dir='^crates/gui/ui/'
@@ -126,8 +127,9 @@ jobs:
           desktop='^scripts/pack-programs|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/ci\.yml$'
           packages=$(any "$desktop|^packaging/linux/|^scripts/(build-packages|build-arch-packages)|^\.github/workflows/packages\.yml$")
           installers=$(any "$desktop|^packaging/(windows|macos)/|^scripts/build-(windows|macos)-installer|^\.github/workflows/installers\.yml$")
-          # The app itself has its tests in UI and App End to End; this is what only Android has.
-          android=$(any "^crates/android/|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/daemons/)|^\.github/workflows/(android|ci)\.yml$")
+          # The app itself has its tests in UI and App End to End; this is what only Android has. The
+          # phone as a speaker is the core's.
+          android=$(any "^crates/android/|^crates/core/src/(speaker(_proto)?|cpal_devices|sink/(cpal_sink|rtp))\.rs$|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/(daemons/|views/room/ThisPhone))|^\.github/workflows/(android|ci)\.yml$")
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
@@ -183,11 +185,11 @@ jobs:
       # --all-targets also checks that the benchmarks and examples compile.
       - name: Clippy
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings
 
       - name: Rustdoc
         if: ${{ !cancelled() }}
-        run: cargo doc --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --no-deps --all-features
+        run: cargo doc --workspace --exclude audio-ninja-gui --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -237,10 +239,10 @@ jobs:
       # need LAN discovery). The `ci` profile in .config/nextest.toml retries
       # a failed test twice: real-time tests fail when the runner pauses.
       - name: Run tests
-        run: cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-features --tests -E 'not test(e2e_)'
+        run: cargo nextest run --profile ci --workspace --exclude audio-ninja-gui --all-features --tests -E 'not test(e2e_)'
 
       - name: Run doc tests
-        run: cargo test --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-features --doc
+        run: cargo test --workspace --exclude audio-ninja-gui --all-features --doc
 
   # The app's UI (crates/gui/ui/, roadmap J1): tests and production build on
   # every system the app ships on. Lint and formatting run once; the licences of
@@ -578,7 +580,7 @@ jobs:
 
       - name: Clippy
         if: ${{ !cancelled() && runner.os != 'Linux' }}
-        run: cargo clippy --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --exclude audio-ninja-gui --all-targets --all-features -- -D warnings
 
   coverage:
     name: Coverage
@@ -613,7 +615,7 @@ jobs:
         shell: bash
 
       - name: Generate coverage
-        run: cargo llvm-cov nextest --workspace --exclude audio-ninja-gui --exclude audio-ninja-android --all-features --lcov --output-path lcov.info -E 'not test(e2e_)'
+        run: cargo llvm-cov nextest --workspace --exclude audio-ninja-gui --all-features --lcov --output-path lcov.info -E 'not test(e2e_)'
         env:
           NEXTEST_PROFILE: ci
 

@@ -246,6 +246,8 @@ async fn test_info_endpoint() {
     assert_eq!(body["name"], "Audio Ninja Engine");
     assert!(body["features"].is_array());
     assert!(body["features"].as_array().unwrap().len() >= 4);
+    // There, and null: network speakers are off unless someone turns them on.
+    assert_eq!(body.get("speaker_port"), Some(&serde_json::Value::Null));
 }
 
 #[tokio::test]

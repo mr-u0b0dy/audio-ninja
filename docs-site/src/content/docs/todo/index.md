@@ -77,7 +77,8 @@ every item.
 | [An Android app](../android/index.md) with the same screens | Done | K1 |
 | The Android app [finds the daemon and scans its code](../android/index.md#connect-it) | Done | K2 |
 | Media controls for the Android app: notification, lock screen and volume keys | Done | K3 |
-| [An Android phone or tablet as a speaker](../speakers/phone-as-speaker.md) or personal headphones | Planned | K4, K5 |
+| [An Android phone or tablet as a speaker](../speakers/phone-as-speaker.md) or personal headphones | Done | K4 |
+| [A spare phone or tablet that stays a speaker](../speakers/phone-as-speaker.md#planned) | Planned | K5 |
 | The Android app on Google Play and F-Droid | Planned | K6 |
 
 ## Packages to install
