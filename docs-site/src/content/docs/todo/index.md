@@ -62,7 +62,7 @@ every item.
 | [Finds their heights too, and needs no tape measure](../room/auto-place.md) | Planned | L8 |
 | [Your phone as the calibration microphone](../room/phone-microphone.md) | Planned | L7 |
 | [Sound that follows where you sit](../room/follow-the-listener.md) | Planned | L9 |
-| [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Planned | N1 |
+| [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Done | N1 |
 | [Less background noise](../sound/clean-live-input.md) from a microphone or line in | Done | N2 |
 | [Less of a steady low hum](../sound/anti-noise.md) at your seat (experimental) | Planned | N4 |
 | 3D sound on headphones from measured heads | Planned | I1 |

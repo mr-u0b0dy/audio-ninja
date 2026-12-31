@@ -169,6 +169,67 @@ describe('the mixes of an IAMF file', () => {
   });
 });
 
+describe('room noise', () => {
+  beforeEach(() => {
+    daemon.on('GET /input/devices', () => ({
+      body: [{ name: 'USB Mic', device_type: 'microphone', available: true }],
+    }));
+  });
+
+  it('is off until it is turned on, and then says what it hears', async () => {
+    await open();
+    expect(box('Keep it audible over room noise')).not.toBeChecked();
+    expect(screen.queryByRole('combobox', { name: 'Microphone' })).not.toBeInTheDocument();
+    daemon.roomNoise.status = {
+      ...daemon.roomNoise.status,
+      state: 'listening',
+      noise_risen_db: 12,
+      music_above_noise_db: 2,
+      boost_db: 4,
+    };
+    await user.click(box('Keep it audible over room noise'));
+    expect(daemon.roomNoise.enabled).toBe(true);
+    expect(await screen.findByText('12 dB above the quietest')).toBeInTheDocument();
+    expect(screen.getByText('4.0 dB louder')).toBeInTheDocument();
+  });
+
+  it('takes a microphone, what gets louder and by how much', async () => {
+    daemon.roomNoise.enabled = true;
+    await open();
+    await user.selectOptions(choice('Microphone'), 'USB Mic');
+    await user.selectOptions(choice('What gets louder'), 'Only voices');
+    slide('At most', 9);
+    await waitFor(() => {
+      expect(daemon.roomNoise).toMatchObject({
+        input_device: 'USB Mic',
+        lift: 'voices',
+        most_db: 9,
+      });
+    });
+    expect(slider('At most')).toHaveAttribute('aria-valuetext', '9 dB louder');
+  });
+
+  it('says why it can’t listen, or be changed', async () => {
+    daemon.roomNoise.enabled = true;
+    daemon.roomNoise.status.state = 'unavailable';
+    daemon.roomNoise.status.problem = 'no microphone found';
+    await open();
+    expect(screen.getByText('It can’t do this now: no microphone found.')).toBeInTheDocument();
+    daemon.on('POST /room-noise', () => ({ status: 404, body: { error: 'no input' } }));
+    await user.selectOptions(choice('Microphone'), 'USB Mic');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no input');
+    await waitFor(() => {
+      expect(choice('Microphone')).toHaveValue('');
+    });
+  });
+
+  it('isn’t there with an older daemon', async () => {
+    daemon.on('GET /room-noise', () => ({ status: 404, body: { error: 'not found' } }));
+    await open();
+    expect(screen.queryByRole('heading', { name: 'Room noise' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the peak', () => {
   it('is a dash until something plays', async () => {
     await open();

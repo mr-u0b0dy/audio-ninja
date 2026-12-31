@@ -11,6 +11,7 @@ has a step before all of these, which [takes noise out](clean-live-input.md) of 
 4. **[Placing](rendering.md)**: each channel to the speakers at its position.
 5. **[The limiter](#limiter-and-headroom)**: no speaker gets more than full level.
 6. **The volume.** Because it comes this late, it changes neither what the loudness measures nor when the limiter works.
+   [Room noise](room-noise.md) adds to it, up to full volume.
 7. **[Bass](../room/how-bass-works.md)**: the bass of small speakers and the LFE go to the subwoofers.
 8. **EQ, level and delay of each speaker**, from [calibration](../room/calibration.md) or set by hand.
 

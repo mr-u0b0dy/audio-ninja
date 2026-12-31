@@ -114,6 +114,11 @@ impl Biquad {
         Self::new([0.5 * b, -b, 0.5 * b, a1, a2])
     }
 
+    /// Change the filter while it runs. Small steps don't click.
+    pub fn set_coefficients(&mut self, coefficients: [f64; 5]) {
+        self.c = coefficients;
+    }
+
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
         let x = x as f64;

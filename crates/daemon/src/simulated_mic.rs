@@ -4,15 +4,19 @@
 //! outputs, each channel a little later and quieter than the one before, as
 //! if speakers stood around the seat. It goes where it is asked to, and hears
 //! them from there. The app's end-to-end tests (`crates/gui/ui/e2e/`)
-//! calibrate with it.
+//! calibrate with it, and it can listen to the room while music plays.
 
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
+use audio_ninja::clock::{Clock, MonotonicClock};
 use audio_ninja::input::{InputError, Recorder};
 use audio_ninja::placement::SPEED_OF_SOUND_M_S;
+use audio_ninja::room_noise::{Reel, RATE};
 
-use crate::audio_engine::{AudioEngineHandle, OutputTap};
+use crate::audio_engine::{AudioEngineHandle, OutputTap, Playing};
 use crate::calibrate::RecorderFactory;
+use crate::room_noise::{Microphone, MicrophoneFactory};
 
 /// The first speaker is about this far away, in time: 1.7 m.
 const NEAREST_MS: f64 = 5.0;
@@ -91,6 +95,84 @@ pub fn recorder(audio: AudioEngineHandle) -> RecorderFactory {
             rate,
             at,
         }) as Box<dyn Recorder>)
+    })
+}
+
+/// How loud the noise in the simulated room is, of full scale.
+pub type RoomNoise = Arc<Mutex<f32>>;
+
+/// What the microphone hears by itself.
+const HISS: f32 = 0.0003;
+
+/// Hears what is played while it is played, and the noise in the room.
+struct SimulatedEar {
+    playing: Receiver<Arc<Playing>>,
+    clock: Arc<MonotonicClock>,
+    reel: Reel,
+    heard_to_ns: i64,
+    noise: RoomNoise,
+    random: u32,
+}
+
+impl Microphone for SimulatedEar {
+    fn name(&self) -> String {
+        "Simulated microphone".into()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        RATE
+    }
+
+    fn read(&mut self) -> Result<Vec<f32>, String> {
+        for p in self.playing.try_iter() {
+            let channels: Vec<&[f32]> = p
+                .block
+                .outputs
+                .iter()
+                .flat_map(|o| o.channels.iter().map(Vec::as_slice))
+                .collect();
+            self.reel
+                .push(p.block.pts_ns, p.block.rate, channels.into_iter());
+        }
+        const BLOCK: usize = 160;
+        const BLOCK_NS: i64 = 10_000_000;
+        let loud = HISS + self.noise.lock().map_or(0.0, |n| *n);
+        let mut heard = Vec::new();
+        while self.heard_to_ns + BLOCK_NS <= self.clock.now_ns() {
+            let mut block = [0.0f32; BLOCK];
+            for c in 0..self.reel.channels() {
+                let late = (NEAREST_MS + c as f64 * STEP_MS) * 1e6;
+                let from = self.heard_to_ns - late as i64;
+                let gain = 0.5 * STEP_GAIN.powi(c as i32);
+                for (sum, x) in block.iter_mut().zip(self.reel.read(c, from, BLOCK)) {
+                    *sum += gain * x;
+                }
+            }
+            for x in &mut block {
+                self.random ^= self.random << 13;
+                self.random ^= self.random >> 17;
+                self.random ^= self.random << 5;
+                *x += loud * (self.random as f32 / u32::MAX as f32 * 2.0 - 1.0);
+            }
+            heard.extend(block);
+            self.heard_to_ns += BLOCK_NS;
+        }
+        Ok(heard)
+    }
+}
+
+/// Listens to a room that has `noise` in it besides what the engine plays.
+pub fn microphone(audio: AudioEngineHandle, noise: RoomNoise) -> MicrophoneFactory {
+    Arc::new(move |_device| {
+        let clock = audio.clock();
+        Ok(Box::new(SimulatedEar {
+            playing: audio.follow(),
+            heard_to_ns: clock.now_ns(),
+            clock,
+            reel: Reel::default(),
+            noise: noise.clone(),
+            random: 1,
+        }) as Box<dyn Microphone>)
     })
 }
 

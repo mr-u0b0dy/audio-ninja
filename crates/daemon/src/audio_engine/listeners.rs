@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use audio_ninja::listener::{ListenerMix, ListenerRequest, RenderMode};
+use audio_ninja::room_noise::PlayedOn;
 use audio_ninja::sink::rtp::{self, Listener, RtpServer};
 use audio_ninja::sink::{time_origin, SinkShared, SpeakerSink};
 use audio_ninja::{AudioBlock, SpeakerDescriptor};
@@ -135,6 +136,18 @@ impl Listeners {
                 }
             }
         }
+    }
+
+    /// What was just written, but for headphones.
+    pub(super) fn played(&self) -> impl Iterator<Item = PlayedOn> + '_ {
+        self.mixes
+            .iter()
+            .filter(|m| m.request.mode != RenderMode::Binaural)
+            .map(|m| PlayedOn {
+                output: m.request.mode.to_string(),
+                behind_ns: 0,
+                channels: m.block.channels.clone(),
+            })
     }
 
     /// Whether somebody asks for the channel of layout speaker `id`.

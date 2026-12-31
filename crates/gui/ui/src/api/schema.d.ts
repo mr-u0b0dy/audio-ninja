@@ -5732,6 +5732,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/room-noise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Playing louder while the room is noisy
+         * @description The settings, and what a microphone in the room hears now. What is played is taken out of that first. Only levels are worked out; no sound is kept. The microphone is open only while it is on and something plays.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings and how it is */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RoomNoise"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Change playing louder while the room is noisy (saved)
+         * @description What is left out stays as it is. How quiet the room can be is learnt from when it was turned on, so turn it on in a quiet moment.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        /** @description A microphone's id or name from `GET /input/devices`; an empty one is the system's default */
+                        input_device?: string;
+                        lift?: components["schemas"]["RoomNoiseLift"];
+                        most_db?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The settings now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RoomNoise"];
+                    };
+                };
+                /** @description A value out of range, or an input that carries what the computer plays */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such input */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/playback-status": {
         parameters: {
             query?: never;
@@ -6161,6 +6251,40 @@ export interface components {
                 extensions: string[];
             };
             index: components["schemas"]["LibraryIndex"];
+        };
+        /**
+         * @description What gets louder; `voices` is the band around 2 kHz that makes speech clear
+         * @enum {string}
+         */
+        RoomNoiseLift: "everything" | "voices";
+        RoomNoise: {
+            enabled: boolean;
+            /** @description The microphone's name; absent for the system's default */
+            input_device?: string;
+            lift: components["schemas"]["RoomNoiseLift"];
+            /**
+             * @description How much louder it may get; in Night mode never more than 3
+             * @default 6
+             */
+            most_db: number;
+            status: {
+                /**
+                 * @description `waiting`: nothing plays. `learning`: finding out how the room carries the music to the microphone. `unavailable`: see `problem`
+                 * @enum {string}
+                 */
+                state: "off" | "waiting" | "learning" | "listening" | "unavailable";
+                problem: string | null;
+                /** @description The open microphone */
+                listening_to: string | null;
+                /** @description How much louder the noise is than the quietest since it was turned on */
+                noise_risen_db: number | null;
+                /** @description How far what plays is above the noise, without the boost */
+                music_above_noise_db: number | null;
+                /** @description How much louder it plays now */
+                boost_db: number;
+                /** @description It would play louder, but the volume is all the way up */
+                at_full_volume: boolean;
+            };
         };
         /**
          * @description How much background noise is taken out of an input

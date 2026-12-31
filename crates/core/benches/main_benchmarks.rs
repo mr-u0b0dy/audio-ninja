@@ -284,6 +284,40 @@ fn bench_denoise(c: &mut Criterion) {
 #[cfg(not(feature = "denoise"))]
 fn bench_denoise(_: &mut Criterion) {}
 
+/// What 21.3 ms of sound on so many channels cost while a microphone listens.
+fn bench_room_noise(c: &mut Criterion) {
+    use audio_ninja::room_noise::{Lift, Played, PlayedOn, RoomFollower};
+    let mut group = c.benchmark_group("room_noise_block");
+    for channels in [2, 6, 16] {
+        let hiss = |i: usize| ((i * 7919) % 1000) as f32 * 1e-4 - 0.05;
+        let sound: Vec<f32> = (0..1024).map(hiss).collect();
+        let mut played = Played {
+            pts_ns: 0,
+            rate: 48_000,
+            volume: 0.1,
+            boost_db: 0.0,
+            outputs: vec![PlayedOn {
+                output: "speakers".into(),
+                behind_ns: 0,
+                channels: vec![sound.clone(); channels],
+            }],
+        };
+        let mut follower = RoomFollower::new(48_000);
+        follower.set(Lift::Everything, 6.0);
+        let mut block = 0i64;
+        group.bench_function(channels.to_string(), |b| {
+            b.iter(|| {
+                block += 1;
+                let now = block * 1024 * 1_000_000_000 / 48_000;
+                played.pts_ns = now + 100_000_000;
+                follower.played(black_box(&played));
+                follower.heard(sound.clone(), now);
+            })
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_bass_management,
@@ -296,7 +330,8 @@ criterion_group!(
     bench_loudness_stereo,
     bench_loudness_5_1,
     bench_loudness_types,
-    bench_denoise
+    bench_denoise,
+    bench_room_noise
 );
 
 criterion_main!(benches);

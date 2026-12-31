@@ -26,6 +26,7 @@ pub use crate::outputs::LocalOutputConfig;
 use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
+use crate::room_noise::RoomNoiseConfig;
 pub use crate::updates::UpdatesConfig;
 
 /// Version of the file format. History:
@@ -116,6 +117,10 @@ pub struct DaemonConfig {
     /// none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub inputs: Vec<InputConfig>,
+    /// Playing louder while the room is noisy; files without it load with it
+    /// off.
+    #[serde(skip_serializing_if = "RoomNoiseConfig::is_default")]
+    pub room_noise: RoomNoiseConfig,
     /// The saved layout that `layout` is a copy of, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_layout: Option<String>,
@@ -299,6 +304,7 @@ impl Default for DaemonConfig {
             codecs: Vec::new(),
             outputs: Vec::new(),
             inputs: Vec::new(),
+            room_noise: RoomNoiseConfig::default(),
             active_layout: None,
             saved_layouts: Vec::new(),
             library: LibraryConfig::default(),

@@ -7,6 +7,7 @@ import { DEFAULTS, isDefault } from '../sound/settings';
 import { useProcessing } from '../sound/useProcessing';
 import { ListeningMode } from './sound/ListeningMode';
 import { LivePeak } from './sound/LivePeak';
+import { RoomNoise } from './sound/RoomNoise';
 import { SignalChain } from './sound/SignalChain';
 import './sound/sound.css';
 
@@ -49,6 +50,7 @@ export function Sound() {
           <>
             <ListeningMode settings={settings} {...controls} />
             <SignalChain settings={settings} {...controls} />
+            <RoomNoise disabled={!live} onProblem={setProblem} />
             <LivePeak />
           </>
         ) : null}

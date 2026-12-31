@@ -169,7 +169,7 @@ export default defineConfig({
             { label: 'How sound is placed', slug: 'sound/rendering' },
             { label: 'How headphone sound is made', slug: 'sound/headphone-model' },
             { label: 'Use the library', slug: 'sound/library' },
-            { label: 'Room noise', slug: 'sound/room-noise', badge: planned },
+            { label: 'Room noise', slug: 'sound/room-noise' },
             { label: 'Cancel hum', slug: 'sound/anti-noise', badge: planned },
           ],
         },

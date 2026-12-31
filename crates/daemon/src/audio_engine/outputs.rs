@@ -9,6 +9,7 @@ use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::latency::LatencyBudget;
 use audio_ninja::listener::Limiter;
 use audio_ninja::meter::ChannelLevels;
+use audio_ninja::room_noise::PlayedOn;
 use audio_ninja::router::{ChannelRouter, ZoneDownmix};
 use audio_ninja::sink::{time_origin, SinkInfo, SinkKind, SpeakerSink, MAX_LATENCY_MS};
 use audio_ninja::AudioBlock;
@@ -153,6 +154,11 @@ const DRIFT_SMOOTHING: f64 = 0.2;
 /// 48 kHz, far beyond any crystal.
 const MAX_SLIP_FRAMES: i64 = 4;
 
+/// Players that fetch a stream play it when they like.
+fn is_timed(kind: SinkKind) -> bool {
+    !matches!(kind, SinkKind::HttpStream | SinkKind::Dlna | SinkKind::Cast)
+}
+
 impl Outputs {
     pub(super) fn master(&self) -> &dyn SpeakerSink {
         self.sinks[0].as_ref()
@@ -160,6 +166,30 @@ impl Outputs {
 
     pub(super) fn ids(&self) -> Vec<String> {
         self.sinks.iter().map(|s| s.id().to_string()).collect()
+    }
+
+    /// What was just written, for those who listen to the room: without the
+    /// outputs of [`Self::untimed`], and without headphones.
+    pub(super) fn played(&self) -> Vec<PlayedOn> {
+        let zone = self.sinks[self.routed..].iter().map(|_| &self.zone_block);
+        let blocks = self.blocks.iter().take(self.routed).chain(zone);
+        let sinks = self.sinks.iter().zip(blocks).enumerate();
+        sinks
+            .filter(|(_, (sink, _))| is_timed(sink.info().kind))
+            .map(|(i, (sink, block))| PlayedOn {
+                output: sink.id().to_string(),
+                behind_ns: self.start.sink(i).behind_ns,
+                channels: block.channels.clone(),
+            })
+            .chain(self.listeners.played())
+            .collect()
+    }
+
+    /// An output that plays nobody knows how much later.
+    pub(super) fn untimed(&self) -> Option<String> {
+        let mut sinks = self.sinks.iter();
+        let sink = sinks.find(|s| !is_timed(s.info().kind))?;
+        Some(sink.info().name.clone())
     }
 
     pub(super) fn set_running(&self, on: bool) {
