@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A daemon on the home network speaks plain HTTP. Android can allow that for everything or for
+     names, but not for local addresses alone. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

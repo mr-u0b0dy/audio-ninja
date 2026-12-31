@@ -292,3 +292,10 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-row);
 }
+
+/* At least 4 px for each module of a code with three addresses. */
+.settings__qr {
+  width: min(100%, 264px);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-row);
+}

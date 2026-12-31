@@ -1,6 +1,7 @@
 import { useDaemonState, useDaemonStore } from '../api';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { isThisComputer } from '../daemons/known';
+import { phoneTrouble } from '../daemons/pair';
 import { href } from './router';
 
 /** On every view while the daemon is away. What the views show is then its last known state. */
@@ -27,7 +28,7 @@ export function ConnectionBanner() {
         </>
       }
     >
-      {connection.error.message}. Trying again.
+      {phoneTrouble() ?? `${connection.error.message}.`} Trying again.
       {isThisComputer(store.daemon.address) ? ' Is audio-ninja-daemon running?' : null}
     </ErrorBanner>
   );

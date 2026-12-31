@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { saveConnection, useDaemonState, useDaemonStore } from '../api';
 import type { DaemonConnection } from '../api';
-import { browserStorage } from '../storage';
+import { daemonStorage } from '../storage';
 import { forget, loadKnown, remember, saveKnown } from './known';
 
 export interface Daemons {
@@ -19,11 +19,11 @@ export function useDaemons(): Daemons {
   // `store.daemon` isn't state: this renders again whenever the connection moves on.
   useDaemonState((s) => s.connection);
   const [known, setKnown] = useState(() =>
-    loadKnown(browserStorage(), store.chosen ? store.daemon : null),
+    loadKnown(daemonStorage(), store.chosen ? store.daemon : null),
   );
 
   const keep = useCallback((next: DaemonConnection[]) => {
-    saveKnown(browserStorage(), next);
+    saveKnown(daemonStorage(), next);
     setKnown(next);
   }, []);
 
@@ -32,7 +32,7 @@ export function useDaemons(): Daemons {
     current: store.daemon,
     use: (daemon) => {
       keep(remember(known, daemon));
-      saveConnection(browserStorage(), daemon);
+      saveConnection(daemonStorage(), daemon);
       store.connect(daemon);
     },
     forget: (address) => {

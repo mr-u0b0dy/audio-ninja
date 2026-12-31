@@ -15,13 +15,13 @@ val tauriProperties = Properties().apply {
 }
 
 android {
-    compileSdk = 36
+    compileSdk = 37
     namespace = "io.github.mr_u0b0dy.audioninja"
     defaultConfig {
         applicationId = "io.github.mr_u0b0dy.audioninja"
         minSdk = 29
-        // From 37 on, Android 17 blocks the home network until someone allows it (roadmap K2).
-        targetSdk = 36
+        // Android 17 blocks the home network until someone allows it: `network` in Bridge.kt.
+        targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }

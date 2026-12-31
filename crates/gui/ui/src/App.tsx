@@ -4,6 +4,7 @@ import { useDaemonState, useDaemonStore } from './api';
 import { Connect } from './daemons/Connect';
 import { FirstRun } from './first-run/FirstRun';
 import { loadSeen, saveSeen } from './first-run/seen';
+import { phoneApp } from './phone';
 import { Shell } from './shell/Shell';
 import { href, navigate, useRoute } from './shell/router';
 import { browserStorage } from './storage';
@@ -18,6 +19,11 @@ export function App() {
   const { chosen } = useDaemonStore();
   const { view, rest } = useRoute();
   useFirstRun(view === 'now-playing');
+  // Android asks by itself only what it hasn't asked before.
+  useEffect(() => {
+    const phone = phoneApp();
+    if (phone?.network() === 'blocked') phone.allowNetwork();
+  }, []);
   if (view === 'first-run' || !chosen) return <FirstRun />;
   if (locked || view === 'connect') return <Connect />;
   return <Shell route={{ view, rest }} />;

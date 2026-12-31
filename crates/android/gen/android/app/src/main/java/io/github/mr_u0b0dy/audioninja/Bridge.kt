@@ -2,11 +2,17 @@
 
 package io.github.mr_u0b0dy.audioninja
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +36,13 @@ class Bridge(private val activity: MainActivity) {
             unsaved = null
             result.data?.data?.let { place -> if (text != null) write(place, text) }
         }
+
+    private val askForNetwork =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    // Android has no services for the activity before it is created.
+    private val vault by lazy { Vault(activity) }
+    private val finder by lazy { Finder(activity) }
 
     /** Colours around the app: `ground` is the page's, as `#rrggbb`. */
     @JavascriptInterface
@@ -79,6 +92,52 @@ class Bridge(private val activity: MainActivity) {
         activity.assets.open(LICENCES).bufferedReader().use { it.readText() }
     } catch (_: IOException) {
         ""
+    }
+
+    /** Keep a text for the next start, encrypted; false if that isn't possible. */
+    @JavascriptInterface
+    fun keep(name: String, text: String): Boolean = vault.put(name, text)
+
+    /** What `keep` got; empty if nothing. */
+    @JavascriptInterface
+    fun recall(name: String): String = vault.get(name) ?: ""
+
+    /** `ok`, `offline` (no Wi-Fi) or `blocked` (Android 17 and newer, until someone allows it). */
+    @JavascriptInterface
+    fun network(): String = when {
+        !mayUseNetwork() -> "blocked"
+        !isOnWifi() -> "offline"
+        else -> "ok"
+    }
+
+    /** Android asks only if the answer isn't known yet. */
+    @JavascriptInterface
+    fun allowNetwork() = activity.runOnUiThread {
+        if (!mayUseNetwork()) askForNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    /** This app's page in Android's settings, which has what it may do. */
+    @JavascriptInterface
+    fun openSettings() = activity.runOnUiThread {
+        val page = Uri.fromParts("package", activity.packageName, null)
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page))
+    }
+
+    /** The daemons on this network, as JSON: Finder.kt. */
+    @JavascriptInterface
+    fun found(): String = finder.found()
+
+    private fun mayUseNetwork() =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+            activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** A cable counts too: some tablets and television boxes have one. */
+    private fun isOnWifi(): Boolean {
+        val networks = activity.getSystemService(ConnectivityManager::class.java)
+        val now = networks.getNetworkCapabilities(networks.activeNetwork) ?: return false
+        return now.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            now.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     private fun write(place: Uri, text: String) {
