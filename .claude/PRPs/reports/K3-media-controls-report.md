@@ -36,7 +36,26 @@
 
 ## What was tested
 
-RESULTS
+On the `.apk` that people get, on emulated phones with Android 10, 16 and 17, locked with a PIN, against a real daemon at
+the computer's network address (`e2e-android/controls.spec.ts`):
+
+- **Nothing shows until something plays**, and then the title, the artist and the cover do, on the lock screen too.
+  Nobody is asked anything.
+- **Play, pause and next**, pressed on the lock screen, and play in the notification with the app closed by the back
+  button.
+- **The volume keys**: with the app in front, also while paused, and on the lock screen.
+- **A keyboard's media keys** while the page has the focus. A WebView keeps them to itself otherwise.
+- **Paused, with a dark screen**: the app doesn't notice that the daemon plays again, so it has let go. It does once the
+  screen is on.
+- **A daemon that stops** shows as connecting, and is found again once it is back.
+- **The code** is in no file of the app.
+- **Swiping the app away** ends the session and the notification.
+
+Not tested: a real phone, real Wi-Fi, how much battery it costs, the ten minutes, previous and seeking from the lock
+screen, a phone that is off for hours, phones whose maker changed the lock screen.
+
+Android 17's emulator writes "This phone" on the controls, where Android 16 has "Other device". The session says the same
+to both. A name there would take a route of Android's media router, which K4 could add.
 
 ## Licences
 

@@ -59,6 +59,8 @@ export class Phone {
   /** What the launcher does. */
   async launch(): Promise<void> {
     await this.calm();
+    // The screen goes dark only when a test says so.
+    await this.shell('svc power stayon true');
     await this.shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
   }
 
@@ -139,9 +141,25 @@ export class Phone {
     await expect.poll(() => this.shell('dumpsys power')).toMatch(/mWakefulness=(Asleep|Dozing)/);
   }
 
+  /** With the PIN, which is gone then. The app is in front again. */
   async unlock(): Promise<void> {
+    await expect(async () => {
+      if (await this.isInFront()) return;
+      await this.key('WAKEUP');
+      await this.shell('wm dismiss-keyguard');
+      await this.shell(`sleep 2; input text ${PIN}; input keyevent KEYCODE_ENTER; sleep 2`);
+      expect(await this.isInFront()).toBe(true);
+    }).toPass({ timeout: 60_000 });
     await this.shell(`locksettings clear --old ${PIN}`);
-    await this.shell('wm dismiss-keyguard');
+  }
+
+  async isInFront(): Promise<boolean> {
+    const activities = await this.shell('dumpsys activity activities');
+    // A resumed app can still be under the lock screen.
+    return (
+      new RegExp(`(?<!Last)ResumedActivity.*${APP}/`).test(activities) &&
+      !/isSleeping=true/.test(activities)
+    );
   }
 
   /** What swiping the app away from the recent apps does. */
