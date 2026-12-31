@@ -83,6 +83,7 @@ export class MockCalibration {
     device_type: 'microphone',
     max_channels: 2,
     available: true,
+    noise_reduction: null,
   }));
   private readonly daemon: MockDaemon;
 

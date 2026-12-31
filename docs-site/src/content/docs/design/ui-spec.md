@@ -115,8 +115,8 @@ Each view lists what it must contain and the states it must handle, with its moc
   from a tape, two more places for the microphone, and what was found beside the layout, with the
   room plan. Nothing moves before "Move the speakers", and "Put them back" undoes it.
 - **Health** (`health.html`): one summary line ("Two speakers need attention…"), then a row per
-  output: speakers, latency, drift, dropouts, status, battery; CPU per feature (N2); rows that
-  need attention use `--warn-bg`.
+  output: speakers, latency, drift, dropouts, status, battery; what noise reduction costs while an
+  input uses it (N2); rows that need attention use `--warn-bg`.
 - **Settings** (`settings.html`): daemons and pairing (QR and code, A3/K2), theme, outputs and
   inputs, receivers on/off, Home Assistant (E1), updates, licences (A6), about.
 - **First run** (`first-run.html`): find or enter a daemon, pair, choose a layout preset, then

@@ -683,6 +683,30 @@ Whether what the computer plays can be captured, and how. To play it, call /tran
 
 See [Live input](../listen/live-input.md#what-the-computer-plays).
 
+### `POST /input/noise-reduction`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Take background noise out of a microphone or line in. Saved for that input. If it plays now, the change is heard at
+once. `light` (RNNoise) takes out steady noise and leaves most music alone. `strong` (DeepFilterNet 3) leaves only
+voices: it takes music out as well. What it costs is in `live.noise_reduction` of `GET /transport/playback-status`.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `device` | text | An id or name from /input/devices; otherwise the input that plays |
+| `level` (required) | `off`, `light` or `strong` | How much background noise is taken out of an input |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Saved |
+| `400` | What the computer plays has no background noise |
+| `404` | No such input |
+| `409` | No device was named, and no input plays |
+
+<!-- By hand from here -->
+
+See [Clean up a noisy input](../sound/clean-live-input.md).
+
 ### `POST /transport/load-input`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->

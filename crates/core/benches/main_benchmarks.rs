@@ -262,6 +262,28 @@ fn bench_bass_management(c: &mut Criterion) {
     group.finish();
 }
 
+/// One engine block of a live input: 21.3 ms of sound.
+#[cfg(feature = "denoise")]
+fn bench_denoise(c: &mut Criterion) {
+    use audio_ninja::denoise::{Cleaner, NoiseReduction};
+    let mut group = c.benchmark_group("denoise_stereo_block");
+    for level in [NoiseReduction::Light, NoiseReduction::Strong] {
+        let mut cleaner = Cleaner::new(level, 48_000, 2).unwrap().unwrap();
+        let hiss = |i: usize| ((i * 7919) % 1000) as f32 * 1e-4 - 0.05;
+        let channel: Vec<f32> = (0..1024).map(hiss).collect();
+        let mut block = AudioBlock {
+            sample_rate: 48_000,
+            channels: vec![channel; 2],
+        };
+        group.bench_function(format!("{level:?}").to_lowercase(), |b| {
+            b.iter(|| cleaner.process(black_box(&mut block)))
+        });
+    }
+    group.finish();
+}
+#[cfg(not(feature = "denoise"))]
+fn bench_denoise(_: &mut Criterion) {}
+
 criterion_group!(
     benches,
     bench_bass_management,
@@ -273,7 +295,8 @@ criterion_group!(
     bench_loudness_mono,
     bench_loudness_stereo,
     bench_loudness_5_1,
-    bench_loudness_types
+    bench_loudness_types,
+    bench_denoise
 );
 
 criterion_main!(benches);

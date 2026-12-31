@@ -322,7 +322,8 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         transport.clone(),
         &["position", "timeline_error_ms", "live", "stream"],
     );
-    // A live input's stats move all the time; its device is what matters.
+    // A live input's stats move all the time; its device and whether noise is
+    // taken out of it are what matters.
     // A stream's buffer level and underrun count move too; its state and
     // title are what matter.
     let stream_key = snap.stream.as_ref().map(|s| {
@@ -331,7 +332,9 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     });
     let key = json!({
         "t": key,
-        "live": snap.live.as_ref().map(|l| &l.device),
+        "live": snap.live.as_ref().map(|l| {
+            (&l.device, l.stats.noise_reduction.as_ref().map(|n| n.level))
+        }),
         "stream": stream_key,
     });
     publish_if_changed(hub, sent, Topic::Transport, key, transport);

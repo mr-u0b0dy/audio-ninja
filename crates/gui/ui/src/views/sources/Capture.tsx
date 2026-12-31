@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
-import type { ApiClient } from '../../api';
+import type { ApiClient, Schemas } from '../../api';
 import { isThisComputer } from '../../daemons/known';
-import { captureDevices } from './files';
+import { NOISE_REDUCTION, captureDevices } from './files';
 import type { Action } from '../room/useAction';
 import { useRead } from '../room/useRead';
 
@@ -23,7 +23,17 @@ export function Capture({ act }: { act: Action }) {
   if (!inputs.data && !inputs.problem) return null;
   const names = captureDevices(inputs.data ?? []);
   const device = [chosen, playing].find((name) => name && names.includes(name)) ?? names[0];
+  // Older daemons don't say.
+  const noise = inputs.data?.find((d) => d.name === device)?.noise_reduction;
   const here = isThisComputer(store.daemon.address);
+
+  function reduceNoise(level: Schemas['NoiseReduction']) {
+    if (device === undefined) return;
+    void act.run('change the noise reduction', async () => {
+      await store.api.post('/input/noise-reduction', { body: { device, level } });
+      await inputs.reload();
+    });
+  }
 
   function play(input: string, name = input) {
     void act.run(`play ${name}`, async () => {
@@ -75,6 +85,29 @@ export function Capture({ act }: { act: Action }) {
               ))}
             </select>
           </div>
+          {noise ? (
+            <div className="sources__field">
+              <label htmlFor={`${id}-noise`}>Reduce background noise</label>
+              <select
+                id={`${id}-noise`}
+                value={noise}
+                disabled={!live || act.busy}
+                aria-describedby={`${id}-noise-hint`}
+                onChange={(event) => {
+                  reduceNoise(event.target.value as Schemas['NoiseReduction']);
+                }}
+              >
+                {Object.entries(NOISE_REDUCTION).map(([level, { label }]) => (
+                  <option key={level} value={level}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <p className="sources__hint" id={`${id}-noise-hint`}>
+                {NOISE_REDUCTION[noise].hint}
+              </p>
+            </div>
+          ) : null}
           <button
             type="button"
             className="button"

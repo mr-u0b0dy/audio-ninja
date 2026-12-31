@@ -110,6 +110,7 @@ describe('describeNowPlaying', () => {
       underflows: 0,
       slipped_frames: 0,
       error: null,
+      noise_reduction: null,
     };
     expect(describeNowPlaying({ ...stopped, live }, empty)).toEqual({
       title: 'USB Audio',

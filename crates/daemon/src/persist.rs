@@ -18,6 +18,7 @@ use audio_ninja::sink::SinkCodec;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
+pub use crate::inputs::InputConfig;
 pub use crate::layouts::SavedLayout;
 pub use crate::library::LibraryConfig;
 pub use crate::mqtt::MqttConfig;
@@ -111,6 +112,10 @@ pub struct DaemonConfig {
     /// speaker), where that was chosen; files without it load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<LocalOutputConfig>,
+    /// Inputs that background noise is taken out of; files without it load as
+    /// none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<InputConfig>,
     /// The saved layout that `layout` is a copy of, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_layout: Option<String>,
@@ -293,6 +298,7 @@ impl Default for DaemonConfig {
             receivers: ReceiversConfig::default(),
             codecs: Vec::new(),
             outputs: Vec::new(),
+            inputs: Vec::new(),
             active_layout: None,
             saved_layouts: Vec::new(),
             library: LibraryConfig::default(),

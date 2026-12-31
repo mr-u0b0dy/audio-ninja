@@ -348,6 +348,17 @@ enum InputCommands {
 
     /// Show whether what the computer plays can be captured, and how
     System,
+
+    /// Take background noise out of a microphone or line in
+    Noise {
+        /// `light` takes out steady noise. `strong` leaves only voices: music
+        /// goes too
+        #[arg(value_parser = ["off", "light", "strong"])]
+        level: String,
+        /// An id or name from `input list` [default: the input that plays]
+        #[arg(long)]
+        device: Option<String>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -655,6 +666,19 @@ async fn main() -> Result<()> {
                 println!(
                     "{answer}\n{}",
                     system["guidance"].as_str().unwrap_or_default()
+                );
+            }
+
+            InputCommands::Noise { level, device } => {
+                let body = serde_json::json!({ "level": level, "device": device });
+                let r = client.post("/input/noise-reduction", Some(body)).await?;
+                println!(
+                    "Noise reduction for {}: {level}{}",
+                    r["device"].as_str().unwrap_or("the input"),
+                    match r["playing"].as_bool() {
+                        Some(true) => "",
+                        _ => ", from the next time it plays",
+                    }
                 );
             }
         },

@@ -18,7 +18,7 @@ default = ["audio-backends"]
 audio-backends = ["audio-ninja/audio-backends"]
 
 [dependencies]
-audio-ninja.workspace = true
+audio-ninja = { workspace = true, features = ["denoise"] }
 tokio.workspace = true
 axum = { workspace = true, features = ["ws"] }
 tower.workspace = true

@@ -116,6 +116,11 @@ impl Resampler {
         self.to
     }
 
+    /// Input frames that it holds back until the next block.
+    pub fn half_width(&self) -> usize {
+        self.half
+    }
+
     /// Forget all input, as after a seek. Input before the next block is
     /// taken as silence.
     pub fn reset(&mut self) {

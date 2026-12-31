@@ -54,6 +54,9 @@ fonts=crates/gui/ui/src/assets/fonts
   heading "libebur128 (the K-weighting filter in the loudness meter)"
   cat crates/core/licenses/libebur128.txt
 
+  heading "DeepFilterNet 3 (the strong noise reduction)"
+  cat crates/core/licenses/deepfilternet.txt
+
   heading "The app: npm packages"
   node crates/gui/ui/scripts/check-licenses.mjs --print
 

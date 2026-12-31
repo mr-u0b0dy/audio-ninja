@@ -102,7 +102,30 @@ describe('capture', () => {
     device_type: 'microphone',
     max_channels: 2,
     available: true,
+    noise_reduction: 'off' as const,
   };
+
+  it('takes noise out of the input that is chosen, and says what that does', async () => {
+    daemon.inputs = [{ ...mic, id: 'input_0', name: 'Line In' }, mic];
+    await open();
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Input' }),
+      'USB Mic (2- Scarlett)',
+    );
+    const noise = screen.getByRole('combobox', { name: 'Reduce background noise' });
+    expect(noise).toHaveValue('off');
+    await user.selectOptions(noise, 'Strong, for voices only');
+    expect(daemon.bodies['POST /input/noise-reduction']).toEqual([
+      { device: 'USB Mic (2- Scarlett)', level: 'strong' },
+    ]);
+    await waitFor(() => {
+      expect(noise).toHaveValue('strong');
+    });
+    expect(noise).toHaveAccessibleDescription(/music is taken out too/);
+    // The other input keeps its own.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Input' }), 'Line In');
+    expect(noise).toHaveValue('off');
+  });
 
   it('plays the input that is chosen', async () => {
     daemon.inputs = [{ ...mic, id: 'input_0', name: 'Line In' }, mic];

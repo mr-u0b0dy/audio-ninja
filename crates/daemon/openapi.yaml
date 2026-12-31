@@ -948,6 +948,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/SystemAudio'
 
+  /input/noise-reduction:
+    post:
+      summary: Take background noise out of a microphone or line in
+      description: |
+        Saved for that input. If it plays now, the change is heard at once.
+        `light` (RNNoise) takes out steady noise and leaves most music alone. `strong`
+        (DeepFilterNet 3) leaves only voices: it takes music out as well.
+        What it costs is in `live.noise_reduction` of `GET /transport/playback-status`.
+      tags: [Audio I/O]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level]
+              properties:
+                device:
+                  type: string
+                  description: An id or name from /input/devices; otherwise the input that plays
+                  example: input_1
+                level:
+                  $ref: '#/components/schemas/NoiseReduction'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device, level, playing]
+                properties:
+                  device: { type: string, description: The input's name }
+                  level:
+                    $ref: '#/components/schemas/NoiseReduction'
+                  playing: { type: boolean, description: Whether it plays now }
+        '400':
+          description: What the computer plays has no background noise
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No device was named, and no input plays
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /output/devices:
     get:
       summary: List all output devices
@@ -3381,9 +3436,13 @@ components:
                 type: string
         index:
           $ref: '#/components/schemas/LibraryIndex'
+    NoiseReduction:
+      type: string
+      enum: ['off', light, strong]
+      description: How much background noise is taken out of an input
     LiveInputStatus:
       type: object
-      required: [device, backlog_ms, overruns, underflows, slipped_frames, error]
+      required: [device, backlog_ms, overruns, underflows, slipped_frames, error, noise_reduction]
       properties:
         device: { type: string }
         backlog_ms: { type: number, description: Audio waiting to be played }
@@ -3391,6 +3450,16 @@ components:
         underflows: { type: integer }
         slipped_frames: { type: integer }
         error: { type: string, nullable: true }
+        noise_reduction:
+          type: object
+          nullable: true
+          description: The noise reduction that is on, if any
+          required: [level, added_ms, processor_percent]
+          properties:
+            level:
+              $ref: '#/components/schemas/NoiseReduction'
+            added_ms: { type: number, description: Added to the input's latency }
+            processor_percent: { type: number, description: Share of one processor core }
     NetStreamStatus:
       type: object
       required: [url, state, station, title, codec, buffered_ms, buffer_ms, reconnects, underruns, last_error]
@@ -4423,6 +4492,18 @@ components:
                     example: one_speaker
                   latency_ms:
                     type: integer
+            inputs:
+              type: array
+              description: Inputs that background noise is taken out of; absent when there are none
+              items:
+                type: object
+                required: [name, noise_reduction]
+                properties:
+                  name:
+                    type: string
+                    example: Line In
+                  noise_reduction:
+                    $ref: '#/components/schemas/NoiseReduction'
             active_layout:
               type: string
               description: Id of the saved layout in use; absent when there is none
@@ -4583,7 +4664,7 @@ components:
 
     InputDeviceInfo:
       type: object
-      required: [id, name, device_type, max_channels, available]
+      required: [id, name, device_type, max_channels, available, noise_reduction]
       properties:
         id:
           type: string
@@ -4606,6 +4687,12 @@ components:
         available:
           type: boolean
           example: true
+        noise_reduction:
+          type: string
+          enum: ['off', light, strong, null]
+          nullable: true
+          description: How much background noise is taken out of it; null for what the computer plays
+          example: 'off'
 
     SystemAudio:
       type: object

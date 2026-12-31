@@ -165,6 +165,7 @@ Every part is optional. What is missing has its default.
 | `[[dlna]]`, `[[cast]]` | Devices you have used, so that they work before they are found again | [DLNA and Sonos](../speakers/dlna.md), [Google Cast](../speakers/google-cast.md) |
 | `[[codecs]]` | Network speakers and Snapcast clients that get FLAC or Opus. The others get PCM | [Network speakers](../speakers/network-speakers.md) |
 | `[[outputs]]` | How an output of this computer is used, where you chose it | [Bluetooth](../speakers/bluetooth.md) |
+| `[[inputs]]` | Inputs that background noise is taken out of | [Clean up a noisy input](../sound/clean-live-input.md) |
 
 Two settings can be made only here: `dir` under `[library.uploads]`, the folder that uploads go to, and `bind` in a
 receiver's part, the one IPv4 address it listens on.
@@ -342,6 +343,10 @@ sink_id = "cpal:JBL Flip 5"
 bluetooth = true
 use_as = "one_speaker"  # speakers, stereo_zone or one_speaker
 latency_ms = 240
+
+[[inputs]]
+name = "USB Audio CODEC"
+noise_reduction = "light"  # light or strong
 ```
 
 The daemon adds an `identity` to `[mqtt]` and to each receiver, by which other devices know it again, and `last_server`

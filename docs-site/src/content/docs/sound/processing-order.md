@@ -2,7 +2,8 @@
 title: What happens to the sound, in order
 ---
 
-Everything that plays takes the same way. Each step can be off, and then changes nothing.
+Everything that plays takes the same way. Each step can be off, and then changes nothing. Only a microphone or line input
+has a step before all of these, which [takes noise out](clean-live-input.md) of it.
 
 1. **[Compression](#compression)**: quiet parts up.
 2. **[Loudness](#loudness)**: one loudness for every title.

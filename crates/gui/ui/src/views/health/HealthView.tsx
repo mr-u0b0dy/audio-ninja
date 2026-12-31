@@ -32,6 +32,7 @@ const readDaemon = async (api: ApiClient) => {
 };
 const readRenderers = (api: ApiClient) => api.get('/dlna');
 const readCast = (api: ApiClient) => api.get('/cast');
+const readPlaying = (api: ApiClient) => api.get('/transport/playback-status');
 const readStreams = (api: ApiClient) => api.get('/streams');
 
 const COUNTERS_MS = 2_000;
@@ -163,6 +164,7 @@ export function HealthView() {
             }
           />
           <DaemonTile />
+          {transport?.live?.noise_reduction ? <NoiseTile /> : null}
         </dl>
         {rows.length === 0 ? (
           <EmptyState title="No outputs">
@@ -191,6 +193,19 @@ function Tile({ title, value, hint }: { title: string; value: string | null; hin
       <dd className="health__value tabular">{value ?? '—'}</dd>
       <dd className="health__hint">{hint}</dd>
     </div>
+  );
+}
+
+/** What taking noise out of the input that plays costs. */
+function NoiseTile() {
+  const live = usePolled(readPlaying, DAEMON_MS).data?.live;
+  const noise = live?.noise_reduction;
+  return (
+    <Tile
+      title="Noise reduction"
+      value={noise ? `${formatNumber(noise.processor_percent, 1)}% CPU` : null}
+      hint={noise ? `${live.device} · adds ${ms(noise.added_ms)}` : 'Measuring'}
+    />
   );
 }
 

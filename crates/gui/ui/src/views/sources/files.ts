@@ -44,6 +44,21 @@ export function describeTrack(track: Schemas['LibraryTrack']): string {
   return [artist, format.join(' '), length].filter(Boolean).join(' · ');
 }
 
+type NoiseReduction = Schemas['NoiseReduction'];
+
+/** How much noise can be taken out of an input, and what that does to it. */
+export const NOISE_REDUCTION: Record<NoiseReduction, { label: string; hint: string }> = {
+  off: { label: 'Off', hint: '' },
+  light: {
+    label: 'Light',
+    hint: 'Takes out steady noise, like a fan or hiss. Music stays, but can lose quiet parts. Adds 20 ms of delay.',
+  },
+  strong: {
+    label: 'Strong, for voices only',
+    hint: 'Leaves only voices: music is taken out too. Adds 40 ms of delay.',
+  },
+};
+
 /**
  * The inputs a daemon can play, by the names `load-input` takes. The "loopback" entry stands for
  * everything the computer plays, which `GET /input/system` says more about.

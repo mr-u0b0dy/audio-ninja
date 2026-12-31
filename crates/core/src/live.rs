@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 
 use crate::decode::MediaInfo;
+use crate::denoise::{Cleaner, CleaningStatus};
 use crate::AudioBlock;
 
 /// How much audio the ring can hold.
@@ -29,6 +30,9 @@ const WARMUP_SMOOTHING: f64 = 0.1;
 /// Audio read after starting before the latency it settled at becomes the
 /// level to hold, seconds.
 const WARMUP_SECONDS: usize = 1;
+/// A new noise reduction listens along this long before it is heard: until
+/// then it doesn't know the noise. Tenths of a second.
+const CLEANER_WARMUP_TENTHS: usize = 5;
 
 /// What the engine gets when it asks for a block.
 #[derive(Debug)]
@@ -118,6 +122,15 @@ pub struct LiveStats {
     /// Frames dropped (+) or repeated (−) to hold the latency steady.
     pub slipped_frames: i64,
     pub error: Option<String>,
+    /// The noise reduction that is on, and what it costs.
+    pub noise_reduction: Option<CleaningStatus>,
+}
+
+/// A noise reduction (or none) that is about to take over.
+struct NextCleaner {
+    cleaner: Option<Box<Cleaner>>,
+    /// Frames until it does.
+    wait: usize,
 }
 
 /// The engine side.
@@ -145,6 +158,8 @@ pub struct LiveInput {
     shared: Arc<Shared>,
     /// The output device it hears, if any.
     captures: Option<String>,
+    cleaner: Option<Box<Cleaner>>,
+    next_cleaner: Option<NextCleaner>,
     /// Keeps the capture running; dropped with the input.
     _guard: Option<Box<dyn Send>>,
 }
@@ -187,6 +202,8 @@ pub fn channel(name: &str, rate: u32, channels: usize, target_ms: u32) -> (LiveW
             overruns_base: 0,
             shared,
             captures: None,
+            cleaner: None,
+            next_cleaner: None,
             _guard: None,
         },
     )
@@ -218,6 +235,58 @@ impl LiveInput {
         self.captures = Some(output.into());
     }
 
+    /// Take noise out with `cleaner` from now on, or leave it in. While
+    /// playing, the change is a short crossfade.
+    pub fn set_cleaner(&mut self, cleaner: Option<Box<Cleaner>>) {
+        let fits = |c: &Cleaner| c.rate() == self.info.sample_rate && c.channels() == self.channels;
+        let cleaner = cleaner.filter(|c| fits(c));
+        if self.primed {
+            let warmup = self.info.sample_rate as usize * CLEANER_WARMUP_TENTHS / 10;
+            let wait = cleaner.as_ref().map_or(0, |c| c.delay() + warmup);
+            self.next_cleaner = Some(NextCleaner { cleaner, wait });
+        } else {
+            self.cleaner = cleaner;
+            self.next_cleaner = None;
+        }
+    }
+
+    fn clean(&mut self, block: &mut AudioBlock) {
+        let mut taking_over = None;
+        if let Some(next) = &mut self.next_cleaner {
+            let mut cleaned = block.clone();
+            if let Some(c) = &mut next.cleaner {
+                c.process(&mut cleaned);
+            }
+            let frames = block.frame_len();
+            if next.wait == 0 {
+                taking_over = Some(cleaned);
+            }
+            next.wait = next.wait.saturating_sub(frames);
+        }
+        if let Some(c) = &mut self.cleaner {
+            c.process(block);
+        }
+        if let Some(new) = taking_over {
+            let step = 1.0 / block.frame_len().max(1) as f32;
+            for (old, new) in block.channels.iter_mut().zip(&new.channels) {
+                for (i, (o, n)) in old.iter_mut().zip(new).enumerate() {
+                    *o += (n - *o) * (i + 1) as f32 * step;
+                }
+            }
+            self.cleaner = self.next_cleaner.take().and_then(|n| n.cleaner);
+        }
+    }
+
+    /// Playing starts anew: what the noise reduction still holds is old.
+    fn restart_cleaner(&mut self) {
+        if let Some(next) = self.next_cleaner.take() {
+            self.cleaner = next.cleaner;
+        }
+        if let Some(c) = &mut self.cleaner {
+            c.restart();
+        }
+    }
+
     /// Frames queued before the writer's last flush.
     fn stale(&self) -> usize {
         let flushed = self.shared.flushed.load(Ordering::Acquire);
@@ -247,6 +316,10 @@ impl LiveInput {
             underflows: self.underflows,
             slipped_frames: self.slipped,
             error: self.shared.error.lock().ok().and_then(|e| e.clone()),
+            noise_reduction: match &self.next_cleaner {
+                Some(next) => next.cleaner.as_ref().map(|c| c.status()),
+                None => self.cleaner.as_ref().map(|c| c.status()),
+            },
         }
     }
 
@@ -290,6 +363,7 @@ impl LiveInput {
                 avail -= excess;
             }
             self.primed = true;
+            self.restart_cleaner();
             self.smoothed = (avail - frames + downstream) as f64;
             self.read_since_start = 0;
             self.baseline = None;
@@ -355,6 +429,7 @@ impl LiveInput {
                 ch.push(last);
             }
         }
+        self.clean(&mut block);
         LiveRead::Block(block)
     }
 }
