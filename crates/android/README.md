@@ -10,7 +10,8 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
     `ui/src/phone.ts` has its other side. On a phone, `phoneApp()` is there; in a phone's browser it isn't.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
 - **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
-  desktop app, which a test compares.
+  desktop app, which a test compares. Its app ID is the desktop app's too: Android allows no hyphen, so there it is
+  `io.github.mr_u0b0dy.audioninja`.
 
 On other systems this crate is empty, so `cargo build --workspace` works without the Android SDK.
 
