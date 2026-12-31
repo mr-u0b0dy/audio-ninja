@@ -5373,6 +5373,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What another device needs to connect, for the QR code
+         * @description Needs the token like everything else, and so tells a device on the
+         *     network only what it knows already. `open` is false while the daemon
+         *     listens only to its own computer: start it with `--bind 0.0.0.0` to
+         *     let other devices in.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The addresses and the token; never cached */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Pairing"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/token/rotate": {
         parameters: {
             query?: never;
@@ -6267,6 +6310,17 @@ export interface components {
             transport_state: string;
             /** @example true */
             has_layout: boolean;
+        };
+        Pairing: {
+            /** @description Whether other devices can reach the API */
+            open: boolean;
+            /** @description Where they reach it, at most three, the likeliest first. Leaves out containers, virtual machines and VPNs. */
+            addresses: string[];
+            /**
+             * @description The API token
+             * @example 3f9c2a7e5b1d4c8fa06e92d17b3c5a4e8d2f1b6c9a0e7d3f5b8c1a4e6d9f2b7c
+             */
+            token: string | null;
         };
         ErrorResponse: {
             /** @example Speaker not found */

@@ -91,7 +91,29 @@ describe('Phones and other computers', () => {
     expect(
       await access.findByText(/Phones and computers on this network can control/),
     ).toBeInTheDocument();
-    expect(access.getByText(/audio-ninja token show/)).toBeInTheDocument();
+    // One from before the QR code, which tells the app nothing.
+    await user.click(access.getByRole('button', { name: 'Show the code' }));
+    expect(await access.findByText(/audio-ninja token show/)).toBeInTheDocument();
+    expect(access.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('shows the code to scan and to type, once someone asks', async () => {
+    reachable();
+    daemon.on('GET /auth/pairing', () => ({
+      body: {
+        open: true,
+        addresses: ['http://192.168.1.20:8080', 'http://10.0.0.5:8080'],
+        token: 's3cret',
+      },
+    }));
+    open();
+    const access = await section(title);
+    const show = await access.findByRole('button', { name: 'Show the code' });
+    expect(daemon.requests).not.toContain('GET /auth/pairing');
+    await user.click(show);
+    expect(await access.findByText('s3cret')).toBeInTheDocument();
+    expect(access.getByRole('img', { name: 'QR code for the Android app' })).toBeInTheDocument();
+    expect(access.getByText('http://10.0.0.5:8080')).toBeInTheDocument();
   });
 
   it('shows and copies the code this device has', async () => {
@@ -101,7 +123,7 @@ describe('Phones and other computers', () => {
     const access = await section(title);
     expect(access.queryByText('s3cret')).not.toBeInTheDocument();
     await user.click(await access.findByRole('button', { name: 'Show the code' }));
-    await user.click(access.getByRole('button', { name: 'Copy code' }));
+    await user.click(await access.findByRole('button', { name: 'Copy code' }));
     expect(write).toHaveBeenCalledWith('s3cret');
     expect(await access.findByText('Copied.')).toBeInTheDocument();
     write.mockRejectedValueOnce(new Error('plain HTTP'));

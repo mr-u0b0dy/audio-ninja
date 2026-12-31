@@ -144,3 +144,16 @@
   font-size: var(--text-13);
   color: var(--muted);
 }
+
+.connect__camera {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--ink);
+  border-radius: var(--radius-row);
+}
+
+.connect__seen {
+  min-height: 1.5em;
+  margin: 0;
+}

@@ -79,6 +79,21 @@ Get the stored setup, where it is kept, and any problems.
 - `persistent` is `false` when changes aren't saved, because a newer version wrote the file or it can't be read. With
   `--no-config`, `path` and `config` are `null`.
 
+### `GET /auth/pairing`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+What another device needs to connect, for the QR code. Needs the token like everything else, and so tells a device on
+the network only what it knows already. `open` is false while the daemon listens only to its own computer: start it
+with `--bind 0.0.0.0` to let other devices in.
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The addresses and the token; never cached |
+| `401` | The token is missing or wrong |
+
+<!-- By hand from here -->
+
 ### `POST /auth/token/rotate`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->

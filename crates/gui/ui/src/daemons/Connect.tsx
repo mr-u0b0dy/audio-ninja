@@ -2,20 +2,24 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 
 import { inBrowser, parseAddress, useDaemonState, useDaemonStore } from '../api';
+import type { DaemonConnection } from '../api';
 import { phoneApp } from '../phone';
 import { href, navigate } from '../shell/router';
 import { DaemonList } from './DaemonList';
+import { FoundDaemons } from './FoundDaemons';
+import { ScanCode } from './ScanCode';
 import { hostOf, isThisComputer } from './known';
-import { BAD_ADDRESS, explainPairing } from './pair';
+import { BAD_ADDRESS, PairingFailed, connectAnywhere, explainPairing } from './pair';
 import type { PairProblem } from './pair';
+import type { PairingCode } from './pairingCode';
 import { useDaemons } from './useDaemons';
 import './daemons.css';
 
 /**
  * The pairing screen: an address and a code. The app shows it when the daemon wants its code, and
  * at `#/connect` to add another daemon. What is typed is tried first, so a mistake never
- * disconnects the daemon in use. K2 adds the QR code. With `firstRun`, it is the first step of the
- * first setup, which goes on by itself once a daemon answers.
+ * disconnects the daemon in use. The Android app can scan both, and lists the daemons it finds. With
+ * `firstRun`, it is the first step of the first setup, which goes on by itself once a daemon answers.
  */
 export function Connect({ firstRun = false }: { firstRun?: boolean }) {
   const store = useDaemonStore();
@@ -26,9 +30,10 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
   const [address, setAddress] = useState(() => (refused ? hostOf(store.daemon.address) : ''));
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<PairProblem | null>(() =>
-    refused ? explainPairing(refused, store.daemon) : null,
+    refused ? explainPairing(refused, { ...store.daemon, notTyped: true }) : null,
   );
   const [trying, setTrying] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const attempt = useRef<AbortController>(undefined);
   const addressField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
@@ -36,6 +41,8 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
 
   // On opening and after each failed try: straight to the field that needs a look.
   useEffect(() => {
+    // On a phone, scanning comes first.
+    if (!problem && phoneApp()) return;
     (problem?.field === 'code' ? codeField : addressField).current?.focus();
   }, [problem]);
 
@@ -46,6 +53,9 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
     [],
   );
 
+  const check = (daemon: DaemonConnection, signal: AbortSignal) => store.check(daemon, signal);
+  const one = ({ address: only, token }: DaemonConnection) => ({ addresses: [only], token });
+
   async function connect(event: SubmitEvent) {
     event.preventDefault();
     const parsed = parseAddress(address);
@@ -55,19 +65,65 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
     }
     // A code copied from a terminal can bring a line break or spaces along.
     const daemon = { address: parsed, token: code.replace(/\s/g, '') || null };
+    await attemptTo((signal) => connectAnywhere(check, one(daemon), signal));
+  }
+
+  /** Goes on with the daemon that `reach` answers, or says why there is none. */
+  async function attemptTo(
+    reach: (signal: AbortSignal) => Promise<DaemonConnection>,
+    notTyped = false,
+  ) {
     const abort = new AbortController();
+    attempt.current?.abort();
     attempt.current = abort;
     setTrying(true);
     try {
-      await store.check(daemon, abort.signal);
+      const daemon = await reach(abort.signal);
+      if (abort.signal.aborted) return;
+      daemons.use(daemon);
+      if (!firstRun) leave();
     } catch (error) {
       if (abort.signal.aborted) return;
       setTrying(false);
-      setProblem(explainPairing(error, daemon));
-      return;
+      if (!(error instanceof PairingFailed)) throw error;
+      setAddress(hostOf(error.daemon.address));
+      setProblem(explainPairing(error.cause, { ...error.daemon, notTyped }));
     }
-    daemons.use(daemon);
-    if (!firstRun) leave();
+  }
+
+  // Android's back button closes the camera, like a page of its own.
+  function scan() {
+    window.history.pushState(null, '');
+    window.addEventListener(
+      'popstate',
+      () => {
+        setScanning(false);
+      },
+      { once: true },
+    );
+    setProblem(null);
+    setScanning(true);
+  }
+
+  async function scanned(pairing: PairingCode) {
+    const closed = new Promise((resolve) => {
+      window.addEventListener('popstate', resolve, { once: true });
+    });
+    window.history.back();
+    // Before going anywhere else, or that would be undone.
+    await closed;
+    await attemptTo((signal) => connectAnywhere(check, pairing, signal), true);
+  }
+
+  if (scanning) {
+    return (
+      <ScanCode
+        onCode={(pairing) => void scanned(pairing)}
+        onClose={() => {
+          window.history.back();
+        }}
+      />
+    );
   }
 
   const problemId = `${id}-problem`;
@@ -90,6 +146,29 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
           Nothing answers on this computer. To play from here, start <code>audio-ninja-daemon</code>
           : this goes on by itself. Or connect to another computer that runs it.
         </p>
+      ) : null}
+
+      {phoneApp() ? (
+        <>
+          <div className="connect__buttons">
+            <button type="button" className="button button--main" disabled={trying} onClick={scan}>
+              Scan the code
+            </button>
+          </div>
+          <FoundDaemons
+            known={daemons.known}
+            onPick={(daemon) => {
+              setAddress(hostOf(daemon.address));
+              setProblem(null);
+              if (daemon.token) {
+                void attemptTo((signal) => connectAnywhere(check, one(daemon), signal), true);
+              } else {
+                codeField.current?.focus();
+              }
+            }}
+          />
+          <h2>Or type it</h2>
+        </>
       ) : null}
 
       <form className="connect__form" noValidate onSubmit={(event) => void connect(event)}>
@@ -133,7 +212,7 @@ export function Connect({ firstRun = false }: { firstRun?: boolean }) {
             }}
           />
           <p id={`${id}-code-hint`} className="field__hint">
-            To see it, run <code>audio-ninja token show</code> on that computer.
+            It’s in Settings on that computer, or run <code>audio-ninja token show</code> there.
             {phoneApp() ? null : ' For a daemon on this computer, leave it empty.'}
           </p>
         </div>

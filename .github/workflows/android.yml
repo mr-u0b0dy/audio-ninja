@@ -93,6 +93,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The first one that keeps apps off the home network until someone allows it.
+          - name: 17
+            api: '37.0'
           - name: 16
             api: 36
           # The oldest one. Its emulator has the WebView of 2019, which real phones have long

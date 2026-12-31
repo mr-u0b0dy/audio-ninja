@@ -2,15 +2,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To say so when the phone isn't on Wi-Fi. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- From Android 17 on, to reach a daemon in the home network, and to find it. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Only while scanning a daemon's code, which can be typed too. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
-    <!-- Cleartext: a daemon on the home network speaks plain HTTP, and Android can't allow that
-         for local addresses alone. No backup: it would copy the daemons' codes to the cloud. -->
+    <!-- No backup: the key for the daemons' codes stays in the phone, so a copy is no use. -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.AudioNinja"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security"
+        android:theme="@style/Theme.AudioNinja">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"

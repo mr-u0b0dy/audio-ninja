@@ -2,7 +2,8 @@
 title: Control it from your phone or another computer
 ---
 
-At first, only the computer that runs the daemon can control it. After these steps, any phone, tablet or computer in your
+At first, only the computer that runs the daemon can control it. After these steps, any phone, tablet or computer in
+your
 home can that has the code.
 
 :::caution[Status: tested in simulation only]
@@ -23,14 +24,14 @@ Tested with a second browser the size of a phone, on one computer. Nobody has re
    audio-ninja-daemon --bind 0.0.0.0
    ```
 
-2. In a second terminal there, show the code:
+2. Open the app on that computer, go to **Settings → Phones and other computers** and press **Show the code**. It
+   shows a
+   QR code for the Android app, the computer's address, such as `http://192.168.1.20:8080`, and the code to type.
 
-   ```bash
-   audio-ninja token show
-   ```
+Show the code only to people who may control your speakers: the QR code has it inside.
 
-3. Find the computer's address on your network, such as `192.168.1.20`. `hostname -I` prints it on Linux,
-   `ipconfig getifaddr en0` on a Mac with Wi-Fi, and `ipconfig` on Windows.
+On a computer without a screen, `audio-ninja token show` prints the code. `hostname -I` prints the address on Linux,
+`ipconfig getifaddr en0` on a Mac with Wi-Fi, and `ipconfig` on Windows.
 
 To leave it on, put `bind = "0.0.0.0"` under `[api]` in
 [the setup file](../reference/configuration.md#remote-access-and-the-api-token). Then you can start the daemon without
@@ -45,14 +46,15 @@ The device remembers the code.
 
 ## Connect the Android app
 
-[Install it](../android/index.md), then type the address and the code when it opens.
+[Install it](../android/index.md), press **Scan the code** when it opens, and hold the phone in front of the QR code.
 
 ## Connect the desktop app
 
 1. Open **Settings** and press **Add a daemon**.
 2. Type the computer's address, without `:8080`, and the code. Press **Connect**.
 
-The app tries both before it switches, so a mistake doesn't disconnect you. **Settings → Daemons** lists the computers it
+The app tries both before it switches, so a mistake doesn't disconnect you. **Settings → Daemons** lists the computers
+it
 knows: **Use** switches, and **Forget** removes one with its code.
 
 This doesn't work in a browser. A page there controls only the daemon it came from: for another one, open that one's
@@ -71,8 +73,8 @@ computer. The old code stops working at once, and each device asks for the new o
 
 - **The page doesn't open on the phone** → the daemon still listens only to its own computer, or a firewall is in the
   way → start it with `--bind 0.0.0.0`, and allow TCP port 8080.
-- **"… didn't accept that code"** → the code was mistyped, or is an old one → copy what `audio-ninja token show` prints
-  now.
+- **"… didn't accept that code"** → the code was mistyped, or is an old one → copy the one that
+  **Settings → Phones and other computers** shows now.
 - **The app opens but can't connect, at a name such as `music.example.com`** → the daemon accepts its own page only at
   addresses that look like a home network's → use the number, or see
   [remote access](../reference/configuration.md#remote-access-and-the-api-token).

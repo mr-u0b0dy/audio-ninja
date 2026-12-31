@@ -29,6 +29,7 @@ use audio_ninja_daemon::{
     bass, cast, dlna, events, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
     outputs,
+    pairing::{self, host_name},
     persist::ConfigStore,
     processing::ProcessingConfig,
     queue, receivers, sendspin_players, simulated_mic, speakers, streams, ui, updates, AppState,
@@ -144,9 +145,9 @@ struct Args {
     #[arg(long)]
     no_sap: bool,
 
-    /// Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin,
-    /// the AirPlay and Sendspin receivers) and no search for Sendspin
-    /// players or a Snapcast server to play from
+    /// Don't use mDNS: no announcements (this daemon for the Android app,
+    /// Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers)
+    /// and no search for Sendspin players or a Snapcast server to play from
     #[arg(long)]
     no_mdns: bool,
 
@@ -347,17 +348,6 @@ fn start_aes67(
     Ok(())
 }
 
-/// This machine's name, for the mDNS announcement.
-fn host_name() -> String {
-    ["HOSTNAME", "COMPUTERNAME"]
-        .iter()
-        .filter_map(|v| std::env::var(v).ok())
-        .chain(std::fs::read_to_string("/etc/hostname").ok())
-        .map(|h| h.trim().to_string())
-        .find(|h| !h.is_empty())
-        .unwrap_or_else(|| "audio-ninja".into())
-}
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
@@ -553,6 +543,8 @@ async fn main() -> Result<()> {
     }
     let api_auth = Arc::new(api_auth);
 
+    let addr = SocketAddr::new(bind_ip, port);
+
     // Build REST API routes
     let app = Router::new()
         // Status and info
@@ -745,8 +737,9 @@ async fn main() -> Result<()> {
         .route("/api/v1/updates/check", post(updates::check_updates))
         // Live events (WebSocket)
         .route("/api/v1/events", get(events::events_ws))
-        // API token
-        .merge(auth::routes(api_auth.clone()));
+        // API token, and what another device needs to connect (pairing.rs)
+        .merge(auth::routes(api_auth.clone()))
+        .merge(pairing::routes(api_auth.clone(), addr));
     // Only the app, on the desktop or served here (and origins passed with
     // --allow-origin), may call the API from a browser (origin_guard.rs), and
     // requests from other devices need the token (auth.rs). The app's own files
@@ -757,7 +750,6 @@ async fn main() -> Result<()> {
     }
 
     // Start server
-    let addr = SocketAddr::new(bind_ip, port);
     let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
         anyhow::anyhow!(
             "can't listen on http://{addr}: {e}. If another program or another daemon \
@@ -768,6 +760,10 @@ async fn main() -> Result<()> {
     if ui::is_built() {
         info!("Open the app in a browser: {}", ui::address(addr));
     }
+    let announcement = (remote && !args.no_mdns).then(|| {
+        pairing::Announcement::start(addr, &host_name())
+            .map_err(|e| tracing::warn!("could not announce this daemon over mDNS: {e}"))
+    });
 
     // The peer address tells the token check who is on this computer,
     // and binds stream tokens to the renderer they were issued for.
@@ -779,6 +775,7 @@ async fn main() -> Result<()> {
         ended = server => ended?,
         () = told_to_stop() => info!("Stopping"),
     }
+    let _ = tokio::task::spawn_blocking(move || drop(announcement)).await;
     let _ = tokio::task::spawn_blocking(system_audio::shut_down).await;
     // Without waiting for connections, or for threads that never end.
     std::process::exit(0)

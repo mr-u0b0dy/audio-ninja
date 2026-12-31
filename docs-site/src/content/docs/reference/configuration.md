@@ -39,7 +39,7 @@ audio-ninja-daemon --bind 0.0.0.0 --verbose
 | `--aes67-ptp-domain <N>` | PTP domain. Default: `0` |
 | `--aes67-ttl <N>` | Multicast TTL of the AES67 stream. Default: `32` |
 | `--no-sap` | Don't announce the AES67 stream with SAP |
-| `--no-mdns` | Don't use mDNS: no announcements (Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers) and no search for Sendspin players or a Snapcast server to play from |
+| `--no-mdns` | Don't use mDNS: no announcements (this daemon for the Android app, Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers) and no search for Sendspin players or a Snapcast server to play from |
 | `--config <FILE>` | File the setup (layout, routing, default sink, processing) is kept in [default: \<config dir>/audio-ninja/daemon.toml] |
 | `--no-config` | Neither read nor save the setup |
 | `--http-stream <NAME>` | Serve an HTTP audio stream named NAME (the stereo-zone sink `http:NAME`, at /stream/http:NAME.wav\|.l16\|.flac). Repeatable; streams made through the API are saved in the setup instead |
@@ -72,7 +72,8 @@ port = 8080
 ```
 
 The first time it starts like this, the daemon makes a random **API token** and saves it in `api-token` next to the
-setup file. Every request from another device needs it. See it on the daemon's computer:
+setup file. Every request from another device needs it. The app shows it under **Settings → Phones and other computers**,
+with a QR code for the [Android app](../android/index.md). In a terminal on the daemon's computer:
 
 ```bash
 audio-ninja token show
@@ -93,6 +94,8 @@ A request with no token, or a wrong one, gets `401 Unauthorized`.
 - **In the desktop window**, add the other computer under **Settings → Add a daemon**: see
   [Connect the desktop app](../get-started/phone-and-other-computers.md#connect-the-desktop-app).
 - **On the daemon's own computer** nothing needs the token.
+- **Phones find the daemon** by an announcement on the network (mDNS, `_audio-ninja._tcp`) with the computer's name, the
+  address and the version. The token isn't in it. `--no-mdns` turns it off.
 - **To change it**, run `audio-ninja token rotate`. The old one stops working at once.
 - **With `--no-config`** the token isn't saved. The daemon makes a new one at each start and prints it in its log.
 

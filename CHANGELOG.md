@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An Android app**, for Android 10 and newer: the same screens as on the desktop, as a test build to install by hand.
   It was tested on an emulated phone only. [Android app](https://mr-u0b0dy.github.io/audio-ninja/android/) says how to
   get it.
+- **Connect the Android app by QR code**: Settings, Phones and other computers, shows one with the computer's address and
+  code, and the app scans it. It also lists the computers on the Wi-Fi that run Audio Ninja, and keeps their codes
+  encrypted. Tested on an emulated phone only.
+- The daemon announces itself on the network (mDNS) once other devices may connect. `--no-mdns` turns it off.
+- `GET /api/v1/auth/pairing`: the addresses and the code that another device needs.
 - On a phone, Now playing has the daemon on top, as a button that opens the picker.
 
 ## [0.2.0-rc.1] - 2026-12-31

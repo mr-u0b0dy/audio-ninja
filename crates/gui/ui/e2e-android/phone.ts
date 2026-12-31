@@ -1,12 +1,16 @@
 /** The phone that `adb` sees, and the app on it. */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { _android, expect } from '@playwright/test';
 import type { AndroidDevice, Page } from '@playwright/test';
 
-const APP = 'io.github.mr_u0b0dy.audioninja';
+import { announcement, qrPicture } from './pictures';
+
+export const APP = 'io.github.mr_u0b0dy.audioninja';
 const APK =
   process.env.AUDIO_NINJA_APK ??
   fileURLToPath(
@@ -38,6 +42,7 @@ export class Phone {
 
   /** What the launcher does. */
   async launch(): Promise<void> {
+    await this.calm();
     await this.shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
   }
 
@@ -72,6 +77,61 @@ export class Phone {
     return this.shell(
       'uiautomator dump /data/local/tmp/ui.xml > /dev/null; cat /data/local/tmp/ui.xml',
     );
+  }
+
+  /** Presses a button of the system, such as one that allows something. */
+  async press(label: RegExp): Promise<void> {
+    await expect(async () => {
+      await this.calm();
+      await this.tap(label);
+    }).toPass({ timeout: 30_000 });
+  }
+
+  /** A slow emulator can think that Android itself hangs, and lay that over the app. */
+  async calm(): Promise<void> {
+    if (/isn('|&apos;)t responding/.test(await this.screenText())) {
+      await this.tap(/^Wait$/);
+      await expect.poll(() => this.screenText()).not.toMatch(/isn('|&apos;)t responding/);
+    }
+  }
+
+  private async tap(label: RegExp): Promise<void> {
+    const nodes = (await this.screenText()).split('<node ').map((node) => ({
+      node,
+      text: / text="([^"]*)"/.exec(node)?.[1] ?? '',
+    }));
+    const button = nodes.find(({ text }) => label.test(text))?.node ?? '';
+    const [left, top, right, bottom] = (
+      /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(button) ?? []
+    )
+      .slice(1)
+      .map(Number);
+    if (left === undefined || top === undefined || !right || !bottom) {
+      const texts = nodes.map(({ text }) => text).filter(Boolean);
+      throw new Error(`no ${label} on the screen: ${texts.join(' | ')}`);
+    }
+    await this.shell(`input tap ${(left + right) / 2} ${(top + bottom) / 2}`);
+  }
+
+  /** Hangs a QR code in front of the emulator's camera: packaging/android/start-emulator.sh. */
+  showToCamera(text: string): void {
+    const picture = join(tmpdir(), 'audio-ninja-e2e-code.png');
+    writeFileSync(picture, qrPicture(text));
+    execFileSync('adb', ['emu', 'virtualscene-image', 'wall', picture]);
+  }
+
+  /** What the phone hears when a daemon announces itself. An emulator's Wi-Fi has no mDNS. */
+  async announce(name: string, address: string): Promise<void> {
+    const packet = announcement(name, address).toString('hex');
+    await this.shell(`echo ${packet} | xxd -r -p | timeout 1 nc -u 224.0.0.251 5353`);
+  }
+
+  /** The app's files that have `text` in them. */
+  async filesWith(text: string): Promise<string> {
+    const files = `/data/data/${APP}`;
+    // Fails where nobody may look, instead of finding nothing.
+    expect(await this.shell(`ls ${files}`)).toContain('shared_prefs');
+    return (await this.shell(`grep -rlF '${text}' ${files} || true`)).trim();
   }
 
   /** The colour of the bars: the pixels in the corners, `rrggbb` at the top and at the bottom. */
