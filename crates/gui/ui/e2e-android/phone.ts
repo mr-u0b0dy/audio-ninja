@@ -109,7 +109,7 @@ export class Phone {
   /** What the phone hears when a daemon announces itself. An emulator's Wi-Fi has no mDNS. */
   async announce(name: string, address: string): Promise<void> {
     const packet = announcement(name, address).toString('hex');
-    await this.shell(`echo ${packet} | xxd -r -p | nc -u -w 1 224.0.0.251 5353`);
+    await this.shell(`echo ${packet} | xxd -r -p | timeout 1 nc -u 224.0.0.251 5353`);
   }
 
   /** The app's files that have `text` in them. */
