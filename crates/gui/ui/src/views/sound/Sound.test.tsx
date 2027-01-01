@@ -326,6 +326,7 @@ describe('a hum at the seat', () => {
     const on = await screen.findByRole('checkbox', { name });
     expect(on).not.toBeChecked();
     expect(on).toHaveAccessibleDescription(/louder elsewhere in the room/);
+    await screen.findByRole('option', { name: 'USB Mic' });
     await user.selectOptions(choice('Microphone at your seat'), 'USB Mic');
     await waitFor(() => {
       expect(hum.input_device).toBe('USB Mic');
