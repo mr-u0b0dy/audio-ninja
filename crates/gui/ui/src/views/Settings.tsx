@@ -5,6 +5,7 @@ import { useRoute } from '../shell/router';
 import { useDaemons } from '../daemons/useDaemons';
 import { AboutSection } from './settings/AboutSection';
 import { AccessSection } from './settings/AccessSection';
+import { AuracastSection } from './settings/AuracastSection';
 import { DaemonsSection } from './settings/DaemonsSection';
 import { LibrarySection } from './settings/LibrarySection';
 import { OutputsSection } from './settings/OutputsSection';
@@ -38,6 +39,7 @@ export function Settings() {
         <AccessSection key={daemons.current.address} daemons={daemons} />
         <ThemeSection />
         <OutputsSection />
+        <AuracastSection />
         <SendspinSection />
         <ReceiversSection />
         <LibrarySection />

@@ -32,6 +32,8 @@ use crate::device_names::unique;
 use crate::live::{self, LiveWriter};
 
 pub(super) mod bluetooth;
+#[cfg(feature = "auracast")]
+pub(super) mod broadcast;
 
 /// Our output's name on the server and in the sound settings.
 const OUTPUT: &str = "audio_ninja";

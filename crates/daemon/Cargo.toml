@@ -16,6 +16,8 @@ path = "src/main.rs"
 [features]
 default = ["audio-backends"]
 audio-backends = ["audio-ninja/audio-backends"]
+# Broadcasting with Auracast, on Linux (experimental).
+auracast = ["audio-backends", "audio-ninja/auracast"]
 
 [dependencies]
 audio-ninja = { workspace = true, features = ["denoise"] }

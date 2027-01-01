@@ -18,13 +18,15 @@ pub(super) struct World {
     pub(super) outputs: Vec<pa::SinkInfo>,
     /// What our streams to one output sent there.
     pub(super) played: BTreeMap<u32, Vec<f32>>,
-    modules: Vec<pa::ModuleInfo>,
+    pub(super) modules: Vec<pa::ModuleInfo>,
     streams: Vec<pa::SinkInputInfo>,
     default: CString,
     next: u32,
     /// Connections that asked for events, and ones that record, by output.
     listening: Vec<UnixStream>,
     recording: Vec<(UnixStream, u32)>,
+    /// As PulseAudio calls itself, and PipeWire in its place.
+    pub(super) called: &'static str,
     /// What people see instead of an output's name.
     label: Option<&'static str>,
 }
@@ -182,6 +184,7 @@ fn serve(socket: UnixStream, world: &Mutex<World>) {
                 default_sink_name: Some(world.default.clone()),
                 sample_spec: world.outputs[0].sample_spec,
                 channel_map: pa::ChannelMap::stereo(),
+                server_name: Some(c_string(world.called)),
                 ..Default::default()
             }),
             Command::GetSinkInfoList => reply!(world.outputs),

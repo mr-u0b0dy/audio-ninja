@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod audio_engine;
+pub mod auracast;
 pub mod auth;
 pub mod bass;
 pub mod batteries;
@@ -76,6 +77,8 @@ pub struct AppState {
     pub library: Arc<library::Library>,
     /// Home Assistant through an MQTT broker (`/api/v1/mqtt`).
     pub mqtt: Arc<mqtt::MqttService>,
+    /// The Auracast broadcast (`/api/v1/auracast`).
+    pub auracast: Arc<auracast::AuracastService>,
     /// Whether a newer version is out (`/api/v1/updates`).
     pub updates: Arc<updates::UpdateService>,
 }
@@ -135,6 +138,7 @@ impl AppState {
             seats: Arc::default(),
             library: Arc::new(library::Library::new(None)),
             mqtt: Arc::default(),
+            auracast: Arc::default(),
             updates: Arc::default(),
         }
     }
@@ -182,6 +186,7 @@ impl AppState {
         Self {
             library: Arc::new(library::Library::new(uploads)),
             mqtt: Arc::new(mqtt::MqttService::saved_with(store.path())),
+            auracast: Arc::new(auracast::AuracastService::saved_with(store.path())),
             config: Some(Arc::new(ConfigHandle {
                 store,
                 desired: Mutex::new(desired),
@@ -287,6 +292,9 @@ impl AppState {
             handle.warn(w);
         }
         for w in cast::restore(&cfg.cast) {
+            handle.warn(w);
+        }
+        for w in self.auracast.restore(&cfg.auracast) {
             handle.warn(w);
         }
         if !cfg.zones.is_empty() {

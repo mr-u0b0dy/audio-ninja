@@ -2986,6 +2986,64 @@ Set the device's own volume.
 
 <!-- By hand from here -->
 
+## Auracast broadcast
+
+Experimental, and only in a daemon built with the `auracast` feature on Linux. While it is on, the stereo zone
+`bluetooth:auracast` is there: put it into the [zones](#post-zones) to play on it. See
+[Broadcast with Auracast](../speakers/auracast.md). Tested in simulation only.
+
+### `GET /auracast`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The Auracast broadcast, and how it goes. Experimental. Only Linux, and only builds with the `auracast` feature, can
+broadcast: `available` says whether this one can.
+
+<!-- By hand from here -->
+
+```json
+{
+  "available": true,
+  "unavailable": null,
+  "enabled": true,
+  "name": "Garden party",
+  "quality": "high",
+  "code_set": true,
+  "state": "on_air",
+  "problem": null,
+  "sink_id": "bluetooth:auracast"
+}
+```
+
+### `POST /auracast`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Turn the Auracast broadcast on or off, or change it (saved). What is left out stays as it is. The computer's sound
+system starts again each time, so its own sound stops for a moment, and Bluetooth may be switched off and on. While
+the broadcast is on, its output is `bluetooth:auracast`, a stereo zone.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` or `false` |  |
+| `name` | text, at most 32 characters | What speakers, earbuds and phones list it as |
+| `code` | text, at most 16 characters | What listeners have to enter, 4 to 16 ASCII characters. Never shown again. Empty for none: then anyone near can listen |
+| `quality` | `standard` or `high` | standard: 24 kHz, which every receiver can play. high: 48 kHz, which hearing aids often can't |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The broadcast, usually still `starting` |
+| `400` | A name or code that cannot be used |
+| `409` | This build or system can't broadcast |
+| `500` | The code could not be saved |
+
+<!-- By hand from here -->
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auracast -H 'Content-Type: application/json' \
+  -d '{"enabled": true, "name": "Garden party", "code": "Quiet please"}'
+```
+
 ## Receivers
 
 What phones, apps and music servers can play to. See [Play from your phone](../listen/receivers.md) and

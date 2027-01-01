@@ -93,9 +93,9 @@ fn find(id: &str) -> Result<BluetoothOutput, SinkError> {
         id: id.to_string(),
         reason: e.to_string(),
     })?;
-    outputs
-        .into_iter()
-        .find(|o| o.key == key)
+    let found = outputs.into_iter().find(|o| o.key == key);
+    found
+        .or_else(|| BluetoothOutput::away(key))
         .ok_or_else(|| SinkError::NotFound(id.to_string()))
 }
 

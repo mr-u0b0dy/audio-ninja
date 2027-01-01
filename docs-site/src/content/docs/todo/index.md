@@ -45,7 +45,7 @@ every item.
 | Pairing with [Sendspin players](../speakers/sendspin.md) and [servers](../listen/music-servers.md#pair-and-keep-others-out) | Done | C6 |
 | AES67 streams that show up in other makers' tools | Done | C5 |
 | [Bluetooth LE Audio headphones and speakers](../speakers/le-audio.md) | Done | C7 |
-| [Auracast](../speakers/auracast.md), to play to many earbuds and speakers at once (experimental) | Planned | C8 |
+| [Auracast](../speakers/auracast.md), to play to many earbuds and speakers at once (experimental) | Done | C8 |
 | Ready-made [memory cards for a Raspberry Pi](../speakers/raspberry-pi.md), as a speaker or with the daemon | Done | C9 |
 | Ready-made speaker software for [ESP32 boards](../speakers/esp32.md) | Planned | C10 |
 | [Battery levels](../speakers/battery.md) of wireless speakers | Done | C12 |

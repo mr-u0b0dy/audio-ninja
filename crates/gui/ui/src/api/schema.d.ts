@@ -4296,6 +4296,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auracast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Auracast broadcast, and how it goes
+         * @description Experimental. Only Linux, and only builds with the `auracast` feature, can broadcast: `available` says whether this one can.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The broadcast */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Auracast"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Turn the Auracast broadcast on or off, or change it (saved)
+         * @description What is left out stays as it is. The computer's sound system starts again each time, so its own sound stops for a moment, and Bluetooth may be switched off and on. While the broadcast is on, its output is `bluetooth:auracast`, a stereo zone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        /**
+                         * @description What speakers, earbuds and phones list it as
+                         * @example Living room
+                         */
+                        name?: string;
+                        /**
+                         * Format: password
+                         * @description What listeners have to enter, 4 to 16 ASCII characters. Never shown again. Empty for none: then anyone near can listen
+                         */
+                        code?: string;
+                        quality?: components["schemas"]["AuracastQuality"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The broadcast, usually still `starting` */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Auracast"];
+                    };
+                };
+                /** @description A name or code that cannot be used */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description This build or system can't broadcast */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The code could not be saved */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mqtt": {
         parameters: {
             query?: never;
@@ -7853,6 +7959,32 @@ export interface components {
             checked_at_ms: number | null;
             /** @description Why the last check didn't work */
             error: string | null;
+        };
+        /**
+         * @description standard: 24 kHz, which every receiver can play. high: 48 kHz, which hearing aids often can't
+         * @enum {string}
+         */
+        AuracastQuality: "standard" | "high";
+        Auracast: {
+            /** @description This build can broadcast on this system if the Bluetooth adapter can */
+            available: boolean;
+            /** @description Why it can't */
+            unavailable: string | null;
+            enabled: boolean;
+            /** @example Living room */
+            name: string;
+            quality: components["schemas"]["AuracastQuality"];
+            /** @description Whether listeners need a code. It is never shown */
+            code_set: boolean;
+            /**
+             * @description problem: it is on, but not on the air; it keeps trying
+             * @enum {string}
+             */
+            state: "off" | "starting" | "on_air" | "problem";
+            /** @description What is in the way */
+            problem: string | null;
+            /** @example bluetooth:auracast */
+            sink_id: string;
         };
         Mqtt: {
             /**

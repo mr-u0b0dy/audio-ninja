@@ -294,6 +294,19 @@ Sendspin players that Audio Ninja plays on, and pairing them.
 - **`sendspin unpair <PLAYER>`**: Give up the pairing with a player
   - `<PLAYER>`: The player: its name, or the start of its id
 
+### auracast
+
+Broadcast to many Auracast speakers and earbuds at once (experimental, on Linux, in builds that have it).
+
+- **`auracast status`**: Show whether the broadcast is on the air
+  - `--json`: Print JSON
+- **`auracast on`**: Broadcast, with the settings of last time unless you give others. The computer's own sound stops for a moment, and its Bluetooth too if it already broadcasts.
+  - `--name <NAME>`: What speakers, earbuds and phones list it as, 4 to 32 characters
+  - `--code`: Ask for a code that listeners have to enter, or read it from standard input when that is not a terminal: 4 to 16 letters without accents, digits or signs
+  - `--no-code`: Let anyone near listen
+  - `--quality <QUALITY>`: `high` for most speakers and earbuds, `standard` for hearing aids too. One of `high`, `standard`
+- **`auracast off`**: End the broadcast. The computer's own sound and Bluetooth stop for a moment
+
 ### mqtt
 
 Show Audio Ninja in Home Assistant, through an MQTT broker.

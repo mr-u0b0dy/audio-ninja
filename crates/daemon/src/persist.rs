@@ -18,6 +18,7 @@ use audio_ninja::sink::SinkCodec;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
+use crate::auracast::AuracastConfig;
 pub use crate::inputs::InputConfig;
 pub use crate::layouts::SavedLayout;
 pub use crate::library::LibraryConfig;
@@ -136,6 +137,10 @@ pub struct DaemonConfig {
     /// folders and the default limits.
     #[serde(skip_serializing_if = "LibraryConfig::is_default")]
     pub library: LibraryConfig,
+    /// The Auracast broadcast; files without it load with it off. Its code is not
+    /// here but in a file of its own.
+    #[serde(skip_serializing_if = "AuracastConfig::is_default")]
+    pub auracast: AuracastConfig,
     /// The MQTT broker for Home Assistant; files without it load with none,
     /// which is off. The password is not here but in a file of its own.
     #[serde(skip_serializing_if = "MqttConfig::is_default")]
@@ -310,6 +315,7 @@ impl Default for DaemonConfig {
             outputs: Vec::new(),
             inputs: Vec::new(),
             room_noise: RoomNoiseConfig::default(),
+            auracast: AuracastConfig::default(),
             active_layout: None,
             saved_layouts: Vec::new(),
             seats: SeatsConfig::default(),

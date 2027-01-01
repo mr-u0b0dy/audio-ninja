@@ -16,6 +16,8 @@ audio-backends = ["cpal", "dep:windows", "dep:pulseaudio", "dep:alsa", "dep:zbus
 # IAMF file playback through libiamf (built from vendored C source; needs
 # CMake and a C compiler).
 iamf = ["dep:audio-ninja-iamf"]
+# Broadcasting with Auracast, on Linux (experimental).
+auracast = ["audio-backends", "zbus?/service"]
 # N2: noise reduction for live inputs, for the program that plays them. Adds
 # 8 MB for the strong network.
 denoise = ["dep:nnnoiseless", "dep:tract-onnx", "dep:tract-pulse"]

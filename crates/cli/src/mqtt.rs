@@ -72,15 +72,16 @@ fn hidden_line(prompt: &str) -> Result<String> {
     result
 }
 
-fn ask_password(user: &str) -> Result<String> {
+/// Ask for a line without showing it, or read it from what isn't a terminal.
+pub(crate) fn secret_line(prompt: &str) -> Result<String> {
     if std::io::stdin().is_terminal() {
-        return hidden_line(&format!("Password of {user} at the broker (not shown): "));
+        return hidden_line(prompt);
     }
     let mut line = String::new();
     std::io::stdin()
         .lock()
         .read_line(&mut line)
-        .context("could not read the password")?;
+        .context("could not read it from standard input")?;
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
@@ -131,7 +132,9 @@ pub async fn run(client: &ApiClient, cmd: MqttCommands) -> Result<()> {
                 bail!("give the broker's name or address; `audio-ninja mqtt off` turns it off");
             }
             let password = match &username {
-                Some(user) => ask_password(user)?,
+                Some(user) => {
+                    secret_line(&format!("Password of {user} at the broker (not shown): "))?
+                }
                 None => String::new(),
             };
             let mut body = json!({

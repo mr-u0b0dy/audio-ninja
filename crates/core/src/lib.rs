@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 pub mod artwork;
+pub mod auracast;
 pub mod bass;
 pub mod battery;
 pub mod calibration;
