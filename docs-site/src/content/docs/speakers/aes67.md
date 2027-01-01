@@ -27,8 +27,17 @@ rights. Give the daemon only that one:
 sudo setcap cap_net_bind_service=+ep "$(command -v audio-ninja-daemon)"
 ```
 
-Do this again each time you build or install the daemon. Starting it with `sudo` works too, but then it runs as
+Do this again each time you build, install or update the daemon. Starting it with `sudo` works too, but then it runs as
 another user, with a setup file of its own and often without your sound outputs.
+
+The service of the Linux packages takes no rights from a program's file, so there this isn't enough: the daemon stops
+with "PTP uses ports 319 and 320". Allow it for your own service with `systemctl --user edit audio-ninja-daemon`, and
+these two lines:
+
+```ini
+[Service]
+NoNewPrivileges=no
+```
 
 ## Start the daemon
 
@@ -39,9 +48,13 @@ audio-ninja-daemon --aes67-dest 239.69.1.10:5004 --aes67-channels 8
 - `--aes67-channels` is the number of channels, 1 to 8. Without it, the stream has 2.
 - `--aes67-name` is what receivers show, "Audio Ninja" unless you change it.
 - `--aes67-source` is this computer's address on the audio network. Give it if the computer is on several networks.
-- `--aes67-rtsp-port` is the TCP port where RAVENNA equipment reads what the stream holds, 8554 unless you change it.
+- `--aes67-rtsp-port` is the TCP port where RAVENNA equipment reads what the stream holds, 8554 unless you change it. It
+  needs a version [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about), as does everything about
+  RAVENNA on this page.
 
-The daemon doesn't remember these options, so give them each time you start it.
+If Audio Ninja runs in the background, as after an installer or a package,
+[write the options in its file](../get-started/background-service.md#give-it-options) instead, once. A second daemon
+can't start beside it. In a terminal, give them each time.
 
 ## Set up the receiver
 
@@ -106,7 +119,7 @@ made for it. That is enough for speakers, but not for mixing the stream with oth
 
 ## If something is wrong
 
-- **"PTP uses ports 319 and 320"** when the daemon starts → it may not open them → allow them as above.
+- **"PTP uses ports 319 and 320"** when the daemon starts → it may not open them → [allow them](#allow-the-clock-ports).
 - **"listening (no time yet, so nothing is sent)"** in `audio-ninja aes67` → there is no clock to follow → wait a few
   seconds, or use `--aes67-ptp auto`.
 - **The receiver doesn't list the stream** → multicast is blocked, or the daemon uses the wrong network → give

@@ -15,6 +15,9 @@ has a step before all of these, which [takes noise out](clean-live-input.md) of 
 7. **[Bass](../room/how-bass-works.md)**: the bass of small speakers and the LFE go to the subwoofers.
 8. **EQ, level and delay of each speaker**, from [calibration](../room/calibration.md) or set by hand.
 
+[Another seat](../room/follow-the-listener.md) than the main one changes the room's speakers just before and after
+step 7.
+
 The app shows these steps in the **Sound** view, except the volume and the bass, which have their own places.
 
 **Headphones of others and stereo zones** branch off after step 6: they get the volume, the loudness and the

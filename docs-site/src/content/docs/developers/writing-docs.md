@@ -29,12 +29,24 @@ Tested with a simulated device. It has not been tried on a real one yet.
 :::
 
 :::note[Planned]
-This isn't built yet. It is task C7 on the [roadmap](../todo/index.md).
+This isn't built yet. It is task C10 on the [roadmap](../todo/index.md).
 :::
 ```
 
 Say in one or two sentences what was tested and with what. Features that make no sound, such as saved layouts, only need
 the note when something about them is unfinished.
+
+## Say which version it needs
+
+The site is published with every merge, and people have the version that they downloaded. When you add something, write
+on its page that it needs a version *newer than* the newest one in `CHANGELOG.md`, and link to what that means:
+
+```markdown
+- **Audio Ninja** [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about).
+```
+
+That stays true after the next release, so nobody has to change it then. It goes under **What you need**, or beside the
+step that needs it.
 
 ## One kind of page at a time
 

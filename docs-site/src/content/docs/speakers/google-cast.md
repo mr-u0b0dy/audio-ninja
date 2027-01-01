@@ -20,6 +20,9 @@ Tested with a simulated device. No real one has been tried, so delays, formats a
   audio-ninja-daemon --bind 0.0.0.0
   ```
 
+  If Audio Ninja runs in the background, as after an installer or a package, [write the option in its
+  file](../get-started/background-service.md#give-it-options) instead, once. A second daemon can't start beside it.
+
   Other devices then need [the API token](../reference/configuration.md#remote-access-and-the-api-token) to control
   Audio Ninja. The Cast device doesn't
 - A firewall on that computer that lets in TCP port 8080, and UDP port 5353 so that devices are found

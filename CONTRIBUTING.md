@@ -300,9 +300,10 @@ Audio Ninja is Apache-2.0, and everything in it must fit that.
 
 **Separation of Concerns**
 - `crates/iamf`: IAMF decoding (libiamf)
-- `decode`: File decoding (WAV, FLAC)
-- `render`: Spatial audio rendering (VBAP, HOA)
-- `sink`: Outputs (local devices, RTP speakers, Snapcast, Sendspin, AES67)
+- `decode`, `netstream`: Opening files and streams, and decoding them
+- `render`, `spatial`: Loudness, compression, and placing channels on the speakers of a room
+- `bass`, `seat`: Subwoofers, and the sound at another seat
+- `sink`: Outputs (local devices, network speakers, Snapcast, Sendspin, AES67, HTTP streams)
 - `clock`, `timesync`, `ptp`: Engine time and clock sync
 - `calibration`: Room measurement and correction
 - `dsp`: Audio processing filters
@@ -319,8 +320,8 @@ Audio Ninja is Apache-2.0, and everything in it must fit that.
 
 **Calibration**
 - Measure → Solve → Apply workflow
-- Export to standard DSP formats
-- Support multiple measurement points
+- Export for CamillaDSP
+- One seat: `seat` moves delays and levels to another
 
 ### Testing
 
@@ -332,13 +333,14 @@ Audio Ninja is Apache-2.0, and everything in it must fit that.
 
 **Test Organization**
 ```
-tests/
-  ├── calibration_tests.rs  # Room calibration
-  ├── hoa_tests.rs          # HOA decoder
-  ├── mapping_tests.rs      # Layout presets, downmix/upmix
-  ├── speaker_tests.rs      # Native RTP speakers
-  ├── timesync_tests.rs     # Clock sync over UDP
-  └── vbap_tests.rs         # VBAP renderer
+crates/core/tests/           # one file for each subject, such as:
+  ├── calibration_tests.rs  # Calibration
+  ├── mapping_tests.rs      # Layout presets
+  ├── spatial_tests.rs      # Placing channels on a room
+  ├── speaker_tests.rs      # Network speakers
+  └── timesync_tests.rs     # Clock sync over UDP
+crates/daemon/tests/         # The API, on a daemon without sound
+crates/gui/ui/src/           # The app's tests, beside what they test
 ```
 
 **Running Tests**
@@ -396,7 +398,8 @@ audio-ninja/
 │   ├── core/              # Core library
 │   │   ├── src/
 │   │   │   ├── lib.rs     # Library root
-│   │   │   ├── decode.rs  # WAV/FLAC decoding
+│   │   │   ├── decode/    # Opening and decoding files
+│   │   │   ├── spatial.rs # Placing channels on a room
 │   │   │   ├── vbap.rs    # VBAP renderer
 │   │   │   ├── hoa.rs     # HOA decoder
 │   │   │   ├── hrtf.rs    # Binaural rendering
@@ -417,6 +420,9 @@ audio-ninja/
 │   │   │   ├── api.rs     # REST API handlers
 │   │   │   └── engine.rs  # State management
 │   │   └── tests/         # API tests
+│   ├── speaker/           # audio-ninja-speaker, the network speaker program
+│   ├── iamf/, iamf-sys/   # IAMF decoding, around AOM's libiamf
+│   ├── android/           # The app for Android (Tauri, Kotlin)
 │   ├── gui/               # The app
 │   │   ├── src/           # Desktop window (Tauri)
 │   │   └── ui/            # The UI, for the desktop and browsers (React, TypeScript)
@@ -424,11 +430,9 @@ audio-ninja/
 │       ├── src/
 │       │   └── main.rs    # CLI implementation
 │       └── README.md      # CLI documentation
-├── docs/                  # Documentation
-│   ├── vbap.md
-│   ├── hoa.md
-│   ├── binaural_rendering.md
-│   └── ...
+├── docs-site/             # The documentation (Astro, Starlight)
+├── packaging/             # Packages, installers and Raspberry Pi images
+├── scripts/               # What builds and checks them
 ├── Cargo.toml            # Workspace root
 ├── README.md
 ├── CONTRIBUTING.md
@@ -479,13 +483,12 @@ make run-gui
 3. **Merge**
    - Squash small fixup commits
    - Use descriptive merge commit message
-   - Update CHANGELOG (when established)
+   - Add to `CHANGELOG.md`, under **Unreleased**
 
 ## Getting Help
 
 - **Questions**: Use [GitHub Discussions](https://github.com/mr-u0b0dy/audio-ninja/discussions)
 - **Issues**: Use [GitHub Issues](https://github.com/mr-u0b0dy/audio-ninja/issues)
-- **Chat**: (Discord/Matrix/IRC - if established)
 
 ## License
 

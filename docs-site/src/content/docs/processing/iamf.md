@@ -122,5 +122,5 @@ CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=2 \
 
 - [`crates/iamf`](../../../../../crates/iamf/README.md) is the decoder for Rust programs, with an example.
 - [`crates/iamf-sys`](../../../../../crates/iamf-sys/README.md) has the C code, and says what you need to build it.
-- [`VENDORED.md`](../../../../../crates/iamf-sys/VENDORED.md) lists the versions, our one change to them, and the
+- [`VENDORED.md`](../../../../../crates/iamf-sys/VENDORED.md) lists the versions, our two changes to them, and the
   licences.

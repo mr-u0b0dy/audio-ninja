@@ -31,7 +31,7 @@ Nobody has reported trying a real Raspberry Pi, a sound board or a real Wi-Fi ye
 They are on the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases), under **Assets** of the newest
 version. They come about an hour after its other files.
 
-**If that is still 0.2.0-rc.1**, it has no such files: take a test build instead. GitHub asks for an account when you
+**If that is still 0.2.0-rc.1**, it has no such files: look for a test build instead. GitHub asks for an account when you
 download one:
 
 1. Sign in to [GitHub](https://github.com/login).
@@ -39,7 +39,9 @@ download one:
    builds](https://github.com/mr-u0b0dy/audio-ninja/actions/workflows/raspberry-pi.yml?query=is%3Asuccess) and press
    the first one in the list.
 3. Scroll down to **Artifacts**, take `raspberry-pi-speaker` or `raspberry-pi-daemon`, and unpack the file. They are
-   kept for a week.
+   kept for a week, and not every run has them. If you find none, install Raspberry Pi OS Lite, and on it
+   [the speaker program](network-speakers.md#put-the-program-on-the-speakers-computer) or
+   [the daemon](../get-started/install.md#download-it).
 
 ## Write it to the card
 

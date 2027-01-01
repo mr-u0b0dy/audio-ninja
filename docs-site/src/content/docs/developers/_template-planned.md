@@ -1,9 +1,9 @@
 ---
-title: LE Audio speakers and headphones
+title: ESP32 speaker firmware
 ---
 
 :::note[Planned]
-This isn't built yet. It is task C7 on the [roadmap](../todo/index.md).
+This isn't built yet. It is task C10 on the [roadmap](../todo/index.md).
 :::
 
 The plan is to …: one or two sentences on what the reader will be able to do. No commands, no screens, no dates.

@@ -12,6 +12,8 @@ yet.
 
 ## Turn it on
 
+You need Audio Ninja [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about).
+
 In the app, open **Sources → This computer**, choose the **Input**, and under it choose **Reduce background noise**:
 
 | Setting | What it does | Extra delay |

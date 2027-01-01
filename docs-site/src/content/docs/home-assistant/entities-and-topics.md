@@ -10,7 +10,7 @@ use the topics too, without Home Assistant.
 | Entity | Kind | What it does |
 |---|---|---|
 | Playback | Sensor | `playing`, `paused` or `stopped`. Its attributes hold the track, the volume, the source and the list of sources |
-| Play, Pause, Stop | Buttons | As in the app. **Play** starts the [play queue](../listen/streams-and-queue.md#the-play-queue) when nothing is loaded |
+| Play, Pause, Stop | Buttons | As in the app. **Play** starts the [play queue](../listen/queue.md) when nothing is loaded |
 | Volume | Number, 0 to 100 % | Audio Ninja's volume, for everything it plays. 100 % is full (0 dB), 0 % is silent |
 | Source | Select | **Play queue**, and each live input of the daemon's computer. Choosing one plays it |
 | … receiver | Switches | One for each [receiver](../listen/receivers.md): DLNA, AirPlay 1, Snapcast and Sendspin |

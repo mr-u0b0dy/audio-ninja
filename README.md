@@ -20,6 +20,8 @@ your own computer, without an account.
 > equipment, or the Music Assistant app. Every version to
 > [download](https://github.com/mr-u0b0dy/audio-ninja/releases) so far is a test version. If you try it on real equipment, please
 > [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
+>
+> This page describes the newest code. The [changelog](CHANGELOG.md) says what each version has.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/github/app-dark.png">
@@ -48,12 +50,16 @@ your own computer, without an account.
 - [27 speaker layouts](https://mr-u0b0dy.github.io/audio-ninja/room/preset-layouts/) to start from, and
   [your own](https://mr-u0b0dy.github.io/audio-ninja/room/saved-layouts/) with each speaker where it stands
 - [Any recording on any layout](https://mr-u0b0dy.github.io/audio-ninja/room/any-mix/), placed by position
-- [Calibration with a microphone](https://mr-u0b0dy.github.io/audio-ninja/room/calibration/): the delay,
-  level and bass correction of each speaker
+- [Calibration with a microphone](https://mr-u0b0dy.github.io/audio-ninja/room/calibration/), or with
+  [an Android phone](https://mr-u0b0dy.github.io/audio-ninja/room/phone-microphone/): the delay, level and bass
+  correction of each speaker, and [where it stands](https://mr-u0b0dy.github.io/audio-ninja/room/measured-positions/)
+- [The sound centred on the seat that you tap](https://mr-u0b0dy.github.io/audio-ninja/room/follow-the-listener/)
 - [Bass management](https://mr-u0b0dy.github.io/audio-ninja/room/bass-management/) for up to four subwoofers
 - Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/sound/loudness/),
   [compression](https://mr-u0b0dy.github.io/audio-ninja/sound/drc/) for quiet listening, and a limiter
 - [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from a calculated head model
+- [Louder while the room is noisy](https://mr-u0b0dy.github.io/audio-ninja/sound/room-noise/), and
+  [less noise](https://mr-u0b0dy.github.io/audio-ninja/sound/clean-live-input/) from a microphone or line in
 
 ### Uses many kinds of speakers at once
 
@@ -61,6 +67,7 @@ your own computer, without an account.
 | --- | --- | --- |
 | [Outputs of the computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/wired/): analogue, USB, HDMI | One speaker of your layout per channel | Simulated and virtual outputs |
 | [Another computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
+| [A Raspberry Pi](https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/) with the ready-made image | One speaker, a stereo mix, or a mix for headphones | An emulated Raspberry Pi |
 | [An Android phone](https://mr-u0b0dy.github.io/audio-ninja/speakers/phone-as-speaker/) with the app, or [a spare one](https://mr-u0b0dy.github.io/audio-ninja/speakers/spare-phone/) for good | One speaker, a stereo mix, or a mix for headphones | Emulated phones |
 | [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
 | [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |

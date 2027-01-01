@@ -16,9 +16,11 @@ and nobody has let one run for days.
 ## What you need
 
 - The phone, with a charger that stays plugged in. Connect it to a loudspeaker with a cable or Bluetooth, or use its own
-- The app on it, [connected to your computer](../android/index.md#connect-it). 0.2.0-rc.1 can't do this yet. If the
-  release page has nothing newer, take [a test build](../android/index.md#test-builds)
-- The daemon, [set up for speakers on the network](phone-as-speaker.md#let-the-daemon-take-speakers)
+- The app on it, [connected to your computer](../android/index.md#connect-it). It has to be
+  [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about): until there is one, take
+  [a test build](../android/index.md#test-builds)
+- The daemon, 0.2.0-rc.2 or newer, [set up for speakers on the
+  network](phone-as-speaker.md#let-the-daemon-take-speakers)
 - A computer that keeps its address. In your router's settings, give it a fixed one: if the address changes, the phone
   looks for it in vain
 

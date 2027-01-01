@@ -19,6 +19,8 @@ hero:
 Every version to [download](https://github.com/mr-u0b0dy/audio-ninja/releases) so far is a test version. Nearly
 everything on this page was tested with simulated or virtual sound only, not with real speakers, microphones, phones, or
 Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report them](https://github.com/mr-u0b0dy/audio-ninja/issues).
+
+These pages describe the newest code. What a download doesn't have yet [says so](get-started/update.md#which-version-a-page-is-about).
 :::
 
 ![The app's Now playing screen: a track with its play button and volume on the left, and a plan of a 5.1 room on the right.](../../../../crates/gui/ui/e2e/screenshots/now-playing-desktop.png)
@@ -47,7 +49,8 @@ Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report th
   [your own](room/saved-layouts.md)
 - Each channel is [placed where it belongs](room/any-mix.md), whatever speakers you have
 - [Subwoofers](room/bass-management.md) take the bass that small speakers can't play
-- [Calibration](room/calibration.md) with a microphone sets level, delay and EQ
+- [Calibration](room/calibration.md) with a microphone or [your phone](room/phone-microphone.md) sets level, delay and EQ
+- The sound [centres on the seat](room/follow-the-listener.md) that you tap
 
 </div>
 
@@ -55,7 +58,9 @@ Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report th
 
 ### Uses many kinds of speakers
 
-- [Wired ones](speakers/wired.md), and [other computers](speakers/network-speakers.md) such as a Raspberry Pi
+- [Wired ones](speakers/wired.md), and [other computers](speakers/network-speakers.md) such as a
+  [Raspberry Pi](speakers/raspberry-pi.md)
+- [Android phones](speakers/phone-as-speaker.md), as a speaker or your own headphones
 - [Snapcast](speakers/snapcast.md), [Sendspin](speakers/sendspin.md) and [AES67](speakers/aes67.md) devices
 - [DLNA and Sonos](speakers/dlna.md), [Google Cast](speakers/google-cast.md) and
   [Bluetooth](speakers/bluetooth.md), which play a stereo mix of everything
@@ -66,7 +71,7 @@ Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report th
 
 ### Is yours to control
 
-- [One app](get-started/the-app.md), in a window or in a browser, also on your phone
+- [One app](get-started/the-app.md), in a window, in a browser or [on Android](android/index.md)
 - [Home Assistant](home-assistant.md), a [command line](reference/command-line.md) and an [API](api/index.md)
 - It runs on your own computer, without an account
 - Free under the [Apache 2.0 licence](legal.md)
@@ -84,7 +89,7 @@ Bluetooth, Cast and DLNA devices. Expect to find problems, and please [report th
 - **AirPlay from every device.** iPhones, iPads and Macs
   [may not work](listen/receivers.md#which-airplay-senders-work).
 
-There is [an app for Android](android/index.md). The [roadmap](todo/index.md) says what comes next.
+The [roadmap](todo/index.md) says what comes next.
 
 ## Find your page
 

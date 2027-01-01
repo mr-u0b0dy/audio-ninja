@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The daemon takes back the announcement of its AES67 stream also when the system stops it, not only after Ctrl+C.
+- **The documentation was compared with the program once more**, page by page. Pages say which version they need, and how to
+  give the daemon an option when it runs in the background.
 
 ## [0.2.0-rc.2] - 2027-01-01
 

@@ -4792,7 +4792,7 @@ components:
           properties:
             version:
               type: integer
-              example: 2
+              example: 3
             default_sink:
               type: string
             processing:
@@ -4876,6 +4876,22 @@ components:
                     example: Line In
                   noise_reduction:
                     $ref: '#/components/schemas/NoiseReduction'
+            dlna:
+              type: array
+              description: DLNA renderers that were used, with their buffer and format; absent when there are none
+              items:
+                type: object
+            cast:
+              type: array
+              description: Google Cast devices that were used, with their buffer and format; absent when there are none
+              items:
+                type: object
+            room_noise:
+              type: object
+              description: Playing louder while the room is noisy; absent until it is changed
+            auracast:
+              type: object
+              description: The Auracast broadcast, without its code; absent until it is changed
             active_layout:
               type: string
               description: Id of the saved layout in use; absent when there is none
@@ -4884,6 +4900,27 @@ components:
               description: Saved layouts with the wiring they had when last in use; absent when there are none
               items:
                 type: object
+            seats:
+              type: object
+              description: Where the listener sits, and the saved seats; absent at the main seat without any saved
+              properties:
+                current:
+                  type: object
+                  description: Absent at the main seat
+                  properties:
+                    right_m: { $ref: '#/components/schemas/SeatRight' }
+                    front_m: { $ref: '#/components/schemas/SeatFront' }
+                saved:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name, right_m, front_m]
+                    properties:
+                      id: { type: string, example: armchair }
+                      name: { $ref: '#/components/schemas/SeatName' }
+                      layout: { type: string, description: The saved layout it belongs to, example: living-room }
+                      right_m: { $ref: '#/components/schemas/SeatRight' }
+                      front_m: { $ref: '#/components/schemas/SeatFront' }
             api:
               type: object
               description: How the API is reached (setup file version 2)

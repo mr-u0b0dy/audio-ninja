@@ -29,6 +29,9 @@ Give it a name when you start the daemon:
 audio-ninja-daemon --bind 0.0.0.0 --http-stream kitchen
 ```
 
+If Audio Ninja runs in the background, as after an installer or a package, [write the options in its
+file](../get-started/background-service.md#give-it-options) instead, once. A second daemon can't start beside it.
+
 Or make one while it runs, which is then saved with your setup:
 
 ```bash

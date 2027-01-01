@@ -10,7 +10,7 @@ telling us what happens.
 - **[Roadmap](../todo/index.md)**: what is planned. The full task cards are in the
   [plan](../../../../../.claude/PRPs/prds/v0.2-platform-roadmap.prd.md).
 - **[App design](../design/index.md)**: how the app looks and behaves, and how that is checked.
-- **[Release process](releasing.md)**: how a version would be published. There hasn't been one yet.
+- **[Release process](releasing.md)**: how a version is published.
 
 ## How the code is laid out
 

@@ -10,7 +10,8 @@ The options of `audio-ninja-daemon`, who may reach it, and the file it keeps you
 audio-ninja-daemon --bind 0.0.0.0 --verbose
 ```
 
-`audio-ninja-daemon --help` prints the same list as this one. The service of the Linux package takes them from
+`audio-ninja-daemon --help` prints the same list as this one. If it runs in the
+background, as after an installer or a package, it takes them from
 [a file](../get-started/background-service.md#give-it-options).
 
 <!-- From the program, by crates/daemon/src/docs.rs -->
@@ -265,6 +266,13 @@ id = "FR"
 label = "M-030"
 azimuth = 30.0
 distance = 2.5
+
+[[seats.saved]]         # where you sit when it isn't the main seat
+id = "armchair"
+name = "Armchair"
+layout = "living-room"
+right_m = -1.2          # metres from the main seat, to the right
+front_m = 0.3           # and to the front
 
 [queue]
 current = "5bf4571a-85e0-40b6-b4e9-d3c64ff79774"

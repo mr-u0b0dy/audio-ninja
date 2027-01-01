@@ -23,7 +23,7 @@ the announcements. AES67 listens on the address it sends from. The others listen
 
 | Kind | Sent before it is heard |
 |---|---|
-| Audio Ninja speakers | 150 ms |
+| Audio Ninja speakers | 150 ms, or up to 450 ms for one whose output is slow |
 | Snapcast | 250 ms |
 | Sendspin | 300 ms in chunks of 20 ms, or up to 450 ms if a player asks for more |
 | AES67 | The receivers' latency, 10 ms unless you change it |
@@ -34,7 +34,7 @@ Version 1, over UDP. A speaker sends a `hello` every second to the speaker port:
 0) and JSON.
 
 ```json
-{"type": "hello", "id": "living-left", "name": "Living room left", "version": "0.1.0",
+{"type": "hello", "id": "living-left", "name": "Living room left", "version": "0.2.0",
  "codecs": ["pcm", "opus"]}
 ```
 

@@ -7456,7 +7456,7 @@ export interface components {
             /** @description Whether changes are saved */
             persistent: boolean;
             config: {
-                /** @example 2 */
+                /** @example 3 */
                 version?: number;
                 default_sink?: string;
                 processing?: components["schemas"]["ProcessingConfig"];
@@ -7502,10 +7502,38 @@ export interface components {
                     name: string;
                     noise_reduction: components["schemas"]["NoiseReduction"];
                 }[];
+                /** @description DLNA renderers that were used, with their buffer and format; absent when there are none */
+                dlna?: Record<string, never>[];
+                /** @description Google Cast devices that were used, with their buffer and format; absent when there are none */
+                cast?: Record<string, never>[];
+                /** @description Playing louder while the room is noisy; absent until it is changed */
+                room_noise?: Record<string, never>;
+                /** @description The Auracast broadcast, without its code; absent until it is changed */
+                auracast?: Record<string, never>;
                 /** @description Id of the saved layout in use; absent when there is none */
                 active_layout?: string;
                 /** @description Saved layouts with the wiring they had when last in use; absent when there are none */
                 saved_layouts?: Record<string, never>[];
+                /** @description Where the listener sits, and the saved seats; absent at the main seat without any saved */
+                seats?: {
+                    /** @description Absent at the main seat */
+                    current?: {
+                        right_m?: components["schemas"]["SeatRight"];
+                        front_m?: components["schemas"]["SeatFront"];
+                    };
+                    saved?: {
+                        /** @example armchair */
+                        id: string;
+                        name: components["schemas"]["SeatName"];
+                        /**
+                         * @description The saved layout it belongs to
+                         * @example living-room
+                         */
+                        layout?: string;
+                        right_m: components["schemas"]["SeatRight"];
+                        front_m: components["schemas"]["SeatFront"];
+                    }[];
+                };
                 /** @description How the API is reached (setup file version 2) */
                 api?: {
                     /**

@@ -15,7 +15,8 @@ a real phone yet. You install it by hand: it isn't on Google Play or F-Droid.
 
 - Android 10 or newer
 - The daemon, [open to other devices](../get-started/phone-and-other-computers.md#let-other-devices-in). Version
-  0.2.0-rc.1 has no QR code and isn't found on the Wi-Fi: type its address and code instead
+  0.2.0-rc.1 has no QR code and isn't found on the Wi-Fi: type its address and code instead. What needs a newer one
+  [says so on its page](../get-started/update.md#which-version-a-page-is-about)
 - The phone in the same Wi-Fi as that computer. Use a network you trust: the code and everything else travel
   unencrypted
 
@@ -124,8 +125,9 @@ calibration](../room/phone-microphone.md).
 - **The computer isn't in the list** → some routers keep devices from seeing each other, and guest networks do it on
   purpose → scan the code or type the address. If that fails too, use the main network.
 - **"Nothing answered at …"** → the phone isn't in the same Wi-Fi, or the daemon listens only to its own computer →
-  open the address with `:8080` after it in the phone's browser. If that doesn't work either, start the daemon with
-  `--bind 0.0.0.0` and allow TCP port 8080 in the firewall.
+  open the address with `:8080` after it in the phone's browser. If that doesn't work either,
+  [let other devices in](../get-started/phone-and-other-computers.md#let-other-devices-in) and allow TCP port 8080 in the
+  firewall.
 - **There are no controls on the lock screen** → they come only once the app has been open while something played → open
   it. If they show in the notifications only, look in Android's settings for the lock screen or for sound, where some
   phones can hide them.

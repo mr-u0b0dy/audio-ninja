@@ -31,6 +31,7 @@ file is for your system.
 - **A Raspberry Pi that does nothing else**: write [the image](../speakers/raspberry-pi.md) to its memory card.
 - **Other Linux systems**: get the file with the three programs, unpack it, and start `./audio-ninja-daemon` in a
   terminal.
+- **An Android phone or tablet**, to control one of these or to play along: get [the app](../android/index.md).
 
 The installers and the packages set up the daemon to [run in the background](background-service.md) from each login on.
 On Arch you [turn that on](background-service.md#start-it) yourself.
@@ -103,7 +104,7 @@ This builds the app first, then two programs with it, and puts them where Rust k
 audio-ninja --version
 ```
 
-It prints the version, such as `audio-ninja 0.2.0-rc.1`. Go on with the [quick start](quick-start.md).
+It prints the version, such as `audio-ninja 0.2.0-rc.2`. Go on with the [quick start](quick-start.md).
 
 ## If something is wrong
 

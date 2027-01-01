@@ -66,7 +66,7 @@ Tested with Home Assistant 2026.12.3 and simulated sound.
 
 ## Check it worked
 
-The card's play button starts what is loaded, or the [play queue](../listen/streams-and-queue.md#the-play-queue) if
+The card's play button starts what is loaded, or the [play queue](../listen/queue.md) if
 nothing is. Its volume follows the slider in the app.
 
 ## If something is wrong
