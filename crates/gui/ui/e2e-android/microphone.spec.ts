@@ -97,13 +97,7 @@ test('listens to a calibration, and to nothing else', async ({ phone, daemon }) 
   });
 
   await test.step('not once the app has left the front', async () => {
-    if (hasPage)
-      await (
-        await phone.page()
-      )
-        .getByRole('button', { name: 'Measure again', exact: true })
-        .click();
-    await begin();
+    await begin(true);
     await measuring();
     await phone.key('HOME');
     await expect.poll(async () => (await run()).state).toBe('failed');
