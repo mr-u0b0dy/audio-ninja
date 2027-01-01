@@ -6,6 +6,7 @@
 #[macro_use]
 mod output;
 
+mod anti_noise;
 mod auracast;
 mod bass;
 mod calibrate;
@@ -147,6 +148,11 @@ enum Commands {
     /// Play louder while the room is noisy, by a microphone in it
     #[command(subcommand)]
     RoomNoise(room_noise::RoomNoiseCommands),
+
+    /// Less of a steady low hum at your seat, by playing its opposite
+    /// (experimental, in builds that have it)
+    #[command(subcommand)]
+    AntiNoise(anti_noise::AntiNoiseCommands),
 
     /// Live levels per speaker (or per output channel)
     Levels {
@@ -745,6 +751,7 @@ async fn main() -> Result<()> {
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
         Commands::Seat(cmd) => seat::seat(&client, cmd).await?,
+        Commands::AntiNoise(cmd) => anti_noise::run(&client, cmd).await?,
         Commands::RoomNoise(cmd) => room_noise::room_noise(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,

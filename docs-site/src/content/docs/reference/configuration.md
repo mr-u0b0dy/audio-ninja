@@ -172,6 +172,7 @@ Every part is optional. What is missing has its default.
 | `[[codecs]]` | Network speakers and Snapcast clients that get FLAC or Opus. The others get PCM | [Network speakers](../speakers/network-speakers.md) |
 | `[[outputs]]` | How an output of this computer is used, where you chose it | [Bluetooth](../speakers/bluetooth.md) |
 | `[room_noise]` | Playing louder while the room is noisy | [Stay audible over room noise](../sound/room-noise.md) |
+| `[anti_noise]` | The microphone for less of a hum at your seat. That it is on isn't saved | [Cancel hum at your seat](../sound/anti-noise.md) |
 | `[[inputs]]` | Inputs that background noise is taken out of | [Clean up a noisy input](../sound/clean-live-input.md) |
 
 Two settings can be made only here: `dir` under `[library.uploads]`, the folder that uploads go to, and `bind` in a
@@ -373,6 +374,9 @@ enabled = true
 input_device = "USB Mic"  # without it, the system's default microphone
 lift = "everything"       # everything or voices
 most_db = 6.0             # 3 to 12
+
+[anti_noise]
+input_device = "USB Mic"  # without it, the system's default microphone
 ```
 
 The daemon adds an `identity` to `[mqtt]` and to each receiver, by which other devices know it again, and `last_server`

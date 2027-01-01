@@ -67,6 +67,8 @@ use audio_ninja::{AudioBlock, SpeakerDescriptor, SpeakerLayout};
 use crate::ears::EarsSetting;
 use tracing::{info, warn};
 
+#[cfg(feature = "anc")]
+pub use handle::WiredSpeaker;
 pub use handle::{
     AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, LatencyStageMs,
     ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, Playing,
@@ -570,6 +572,11 @@ impl EngineThread {
             Command::SetTap(tap) => self.tap = tap,
             Command::SetLift(lift, db) => self.lifter.set(lift, db),
             Command::Follow(follower) => self.followers.push(follower),
+            #[cfg(feature = "anc")]
+            Command::WiredSpeakers(reply) => {
+                let r = self.wired_speakers();
+                self.answer(reply, r);
+            }
             Command::Shutdown => return false,
         }
         self.publish(true);
@@ -1825,6 +1832,59 @@ impl EngineThread {
         };
         self.ensure_outputs_at(&[self.tone_rate()])?;
         Ok(resume_at)
+    }
+
+    /// The layout's speakers that play on wired outputs of this computer.
+    #[cfg(feature = "anc")]
+    fn wired_speakers(&mut self) -> Result<Vec<WiredSpeaker>, ControlError> {
+        if self.active() {
+            return Err(ControlError::Conflict("something plays".into()));
+        }
+        self.ensure_outputs_at(&[self.tone_rate()])?;
+        let Some(o) = &self.outputs else {
+            return Ok(Vec::new());
+        };
+        let wire = |index: usize, id: &str| {
+            if o.router.is_none() {
+                let channel = self.auto_channels.get(index).copied().flatten()?;
+                return (o.routed > 0).then_some((o.master(), channel));
+            }
+            let route = self.routes.iter().find(|r| r.speaker_id == id)?;
+            let sink = o.sinks.iter().find(|s| s.id() == route.sink_id)?;
+            Some((sink.as_ref(), route.channel))
+        };
+        let speakers = self.room.iter().enumerate().filter_map(|(i, speaker)| {
+            let (sink, channel) = wire(i, &speaker.id)?;
+            let info = sink.info();
+            let here = matches!(info.kind, SinkKind::LocalDevice | SinkKind::Null);
+            let wired = info
+                .local
+                .is_some_and(|l| !l.bluetooth && l.use_as == OutputUse::Speakers);
+            let overlay = sink.overlay().filter(|o| channel < o.channels())?;
+            (here && wired).then(|| WiredSpeaker {
+                speaker: speaker.clone(),
+                overlay,
+                channel,
+            })
+        });
+        let mut speakers: Vec<WiredSpeaker> = speakers.collect();
+        if self.room.is_empty() && self.routes.is_empty() && o.routed > 0 {
+            // Without a layout, an output's first two channels are stereo.
+            let sink = o.master();
+            let local = sink.info().local;
+            let wired = local.is_some_and(|l| !l.bluetooth && l.use_as == OutputUse::Speakers);
+            let sides = [("Left", -30.0), ("Right", 30.0)];
+            if let Some(overlay) = sink.overlay().filter(|_| wired) {
+                for (channel, (name, azimuth)) in sides.iter().enumerate().take(sink.channels()) {
+                    speakers.push(WiredSpeaker {
+                        speaker: SpeakerDescriptor::new(*name, *azimuth, 0.0, 2.0),
+                        overlay: overlay.clone(),
+                        channel,
+                    });
+                }
+            }
+        }
+        Ok(speakers)
     }
 
     /// The bed channel for a speaker, if its sink has a channel for it.

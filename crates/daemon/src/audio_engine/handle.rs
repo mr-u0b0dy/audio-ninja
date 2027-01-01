@@ -102,6 +102,8 @@ pub enum Command {
     /// Make the music, or the voices in it, this much louder, dB.
     SetLift(Lift, f32),
     Follow(SyncSender<Arc<Playing>>),
+    #[cfg(feature = "anc")]
+    WiredSpeakers(Reply<Vec<WiredSpeaker>>),
     Shutdown,
 }
 
@@ -138,6 +140,16 @@ pub struct Playing {
     pub block: Played,
     /// An output that plays nobody knows how much later. It isn't in `block`.
     pub untimed: Option<String>,
+}
+
+/// A layout speaker on a wired output of this computer, which is open.
+#[cfg(feature = "anc")]
+#[derive(Clone)]
+pub struct WiredSpeaker {
+    pub speaker: SpeakerDescriptor,
+    /// Where sound for it gets in past the engine.
+    pub overlay: Arc<audio_ninja::sink::overlay::Overlay>,
+    pub channel: usize,
 }
 
 /// Blocks that wait for a follower: a good second.
@@ -508,6 +520,13 @@ impl AudioEngineHandle {
     /// but never above full volume.
     pub fn set_lift(&self, lift: Lift, db: f32) {
         let _ = self.tx.send(Command::SetLift(lift, db));
+    }
+
+    /// The layout's speakers on wired outputs of this computer, opening them if
+    /// needed. Refused while something plays.
+    #[cfg(feature = "anc")]
+    pub fn wired_speakers(&self) -> Result<Vec<WiredSpeaker>, ControlError> {
+        self.request(Command::WiredSpeakers)
     }
 
     /// Get every block that is played from now on, a little before it is due.

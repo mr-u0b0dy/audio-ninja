@@ -154,6 +154,8 @@ pub(super) fn open(
     let playback =
         play_on(output.key.clone(), sample_rate, CHANNELS, fill, lost).map_err(failed)?;
     let sink = RingSink {
+        #[cfg(feature = "anc")]
+        overlay: None,
         info,
         sample_rate,
         producer,

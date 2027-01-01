@@ -39,6 +39,8 @@ pub mod http_stream;
 mod local;
 mod net;
 mod null;
+#[cfg(feature = "anc")]
+pub mod overlay;
 pub mod rtp;
 pub mod sendspin;
 pub mod snapcast;
@@ -257,6 +259,12 @@ pub trait SpeakerSink: Send {
     fn channels(&self) -> usize {
         self.info().channels
     }
+
+    /// Where anti-noise gets in, for a wired output of this computer.
+    #[cfg(feature = "anc")]
+    fn overlay(&self) -> Option<Arc<overlay::Overlay>> {
+        None
+    }
 }
 
 /// Every sink is a ring feeding a backend; the backend is kept alive here.
@@ -265,6 +273,8 @@ pub(crate) struct RingSink {
     sample_rate: u32,
     producer: rtrb::Producer<f32>,
     shared: Arc<SinkShared>,
+    #[cfg(feature = "anc")]
+    overlay: Option<Arc<overlay::Overlay>>,
     _backend: Box<dyn Send>,
 }
 
@@ -297,6 +307,10 @@ impl SpeakerSink for RingSink {
         }
         frames
     }
+    #[cfg(feature = "anc")]
+    fn overlay(&self) -> Option<Arc<overlay::Overlay>> {
+        self.overlay.clone()
+    }
 }
 
 /// About 500 ms of audio.
@@ -310,6 +324,12 @@ pub(crate) fn ring_capacity(sample_rate: u32, channels: usize) -> usize {
 pub fn time_origin() -> Instant {
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
     *ORIGIN.get_or_init(Instant::now)
+}
+
+/// A moment as [`SinkShared::heard_at_ns`] has it.
+#[cfg(feature = "anc")]
+pub(crate) fn since_origin_ns(at: Instant) -> i64 {
+    at.saturating_duration_since(time_origin()).as_nanos() as i64
 }
 
 /// Fill `out` from the ring. `heard_at`, when known, is when `out[0]` will

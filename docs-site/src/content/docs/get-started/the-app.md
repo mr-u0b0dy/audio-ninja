@@ -181,7 +181,8 @@ Then come the steps, in the order the sound goes through them:
 | Room correction | Nothing here: it says what the [calibration](../room/calibration.md), or your own trims and delays, do now |
 
 **Room noise** below them plays a little louder [while the room is noisy](../sound/room-noise.md). It is off until you turn
-it on.
+it on. **Hum at your seat (experimental)** plays the [opposite of a steady hum](../sound/anti-noise.md). It is only there
+if the daemon was built with it.
 
 **Peak** is the loudest sample of the last second, over all channels, after the volume. **Reset to defaults** sets every
 step back but leaves the volume.

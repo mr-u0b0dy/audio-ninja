@@ -286,6 +286,79 @@ describe('room noise', () => {
   });
 });
 
+describe('a hum at the seat', () => {
+  let hum: Schemas['AntiNoise'];
+
+  beforeEach(() => {
+    hum = {
+      available: true,
+      unavailable: null,
+      enabled: false,
+      status: {
+        state: 'off',
+        problem: null,
+        stopped: null,
+        listening_to: null,
+        tones: [],
+        speakers: [],
+      },
+    };
+    daemon.on('GET /input/devices', () => ({
+      body: [{ name: 'USB Mic', device_type: 'microphone', available: true }],
+    }));
+    daemon.on('GET /anti-noise', () => ({ body: hum }));
+    daemon.on('POST /anti-noise', (body) => {
+      hum = { ...hum, ...(body as Partial<Schemas['AntiNoise']>) };
+      return { body: hum };
+    });
+  });
+
+  it('isn’t there in the usual builds', async () => {
+    hum.available = false;
+    await open();
+    await screen.findByRole('heading', { name: 'Room noise' });
+    expect(screen.queryByRole('heading', { name: /^Hum at/ })).not.toBeInTheDocument();
+  });
+
+  it('is off, says its limits, and then how much quieter it is', async () => {
+    await open();
+    const name = 'Play the opposite of a steady low hum';
+    const on = await screen.findByRole('checkbox', { name });
+    expect(on).not.toBeChecked();
+    expect(on).toHaveAccessibleDescription(/louder elsewhere in the room/);
+    await user.selectOptions(choice('Microphone at your seat'), 'USB Mic');
+    await waitFor(() => {
+      expect(hum.input_device).toBe('USB Mic');
+      expect(on).toBeEnabled();
+    });
+    hum.status = {
+      ...hum.status,
+      state: 'cancelling',
+      tones: [{ hz: 60, quieter_db: 18 }],
+      speakers: ['Sub'],
+    };
+    await user.click(on);
+    expect(await screen.findByText('60 Hz 18 dB quieter')).toBeInTheDocument();
+    expect(screen.getByText('Playing its opposite on Sub')).toBeInTheDocument();
+  });
+
+  it('can be tried again after it gave up', async () => {
+    hum.enabled = true;
+    hum.status.state = 'gave_up';
+    hum.status.stopped = 'the hum got louder while it played';
+    await open();
+    expect(
+      await screen.findByText('It stopped last because the hum got louder while it played.'),
+    ).toBeInTheDocument();
+    const before = daemon.requests.filter((r) => r === 'POST /anti-noise').length;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      const after = daemon.requests.filter((r) => r === 'POST /anti-noise').length;
+      expect(after).toBe(before + 1);
+    });
+  });
+});
+
 describe('the peak', () => {
   it('is a dash until something plays', async () => {
     await open();
