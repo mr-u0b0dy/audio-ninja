@@ -90,6 +90,18 @@ export function SeatedRoomPlan() {
               </span>
               .
             </p>
+            {seat ? (
+              <button
+                type="button"
+                className="button button--small"
+                onClick={() => {
+                  setAim(null);
+                  setMode('remove');
+                }}
+              >
+                Remove seat
+              </button>
+            ) : null}
             <button type="button" className="button button--small" onClick={leave}>
               Cancel
             </button>
@@ -147,17 +159,6 @@ export function SeatedRoomPlan() {
                   Save seat
                 </button>
               </>
-            ) : null}
-            {seat ? (
-              <button
-                type="button"
-                className="button button--small"
-                onClick={() => {
-                  setMode('remove');
-                }}
-              >
-                Remove seat
-              </button>
             ) : null}
             <button
               ref={change}

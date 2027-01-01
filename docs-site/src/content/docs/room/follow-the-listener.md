@@ -30,6 +30,7 @@ The music plays on without a break. To go back, press **Main seat**.
 
 To keep a place, press **Save seat** and give it a name, such as *Armchair*. It then has a button of its own. A saved
 seat belongs to the layout that you saved it in. When you switch to another layout, you start at its main seat.
+To remove one, sit there, press **Change seat** and then **Remove seat**.
 
 The seat is for everyone: it stays until somebody changes it, also after a restart.
 

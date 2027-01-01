@@ -107,7 +107,8 @@ it('saves a seat with a name, goes back to it and removes it', async () => {
     expect(daemon.topics.seats.current).toEqual({ right_m: 0.8, front_m: 0, id: 'armchair' });
   });
 
-  await user.click(await screen.findByRole('button', { name: 'Remove seat' }));
+  await user.click(await screen.findByRole('button', { name: 'Change seat' }));
+  await user.click(button('Remove seat'));
   expect(screen.getByRole('alert')).toHaveTextContent('Remove “Armchair”?');
   await user.click(button('Remove'));
   expect(await screen.findByText('0.8 m right')).toBeVisible();

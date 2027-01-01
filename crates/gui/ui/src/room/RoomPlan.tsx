@@ -314,7 +314,7 @@ function You({
     >
       {aiming ? <circle className="room-plan__aim" r="14" /> : null}
       <circle className="room-plan__dot" r="7" />
-      <text className="room-plan__label" y="22" textAnchor="middle">
+      <text className="room-plan__label" y={aiming ? 30 : 22} textAnchor="middle">
         You
       </text>
     </g>
