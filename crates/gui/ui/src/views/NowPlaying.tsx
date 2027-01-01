@@ -11,7 +11,7 @@ import { VolumeSlider } from '../player/VolumeSlider';
 import { describeFormat } from '../player/format';
 import { usePlayKey } from '../player/usePlayKey';
 import { usePlayer } from '../player/usePlayer';
-import { LiveRoomPlan } from '../room/LiveRoomPlan';
+import { SeatedRoomPlan } from '../room/SeatedRoomPlan';
 import { href } from '../shell/router';
 import { useLayout } from '../shell/useLayout';
 import './now-playing.css';
@@ -25,7 +25,7 @@ export function NowPlaying() {
     describeFormat(s.transport, s.layout?.speakers, s.config?.processing.binaural ?? false),
   );
   const phone = useLayout() === 'phone';
-  const room = <LiveRoomPlan key="room" />;
+  const room = <SeatedRoomPlan key="room" />;
   return (
     <>
       {problem ? <ErrorBanner onDismiss={dismiss}>{problem}</ErrorBanner> : null}
@@ -37,7 +37,7 @@ export function NowPlaying() {
               <div className="now-playing__daemon">
                 <DaemonLink />
               </div>
-              <LiveRoomPlan />
+              <SeatedRoomPlan />
             </div>
           ) : null}
           <div key="player" className="now-playing__player">

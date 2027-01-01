@@ -101,6 +101,13 @@ function initialTopics(): TopicData {
       test_tone: null,
       discovered: [],
     },
+    seats: {
+      available: true,
+      distances_set: true,
+      current: { right_m: 0, front_m: 0, id: 'main' },
+      saved: [],
+      speakers: [],
+    },
     calibration: idleRun(),
     placement: {
       run: idleRun(),
@@ -142,6 +149,11 @@ function initialTopics(): TopicData {
     },
   };
 }
+
+const pickPlace = ({ right_m, front_m }: { right_m: number; front_m: number }) => ({
+  right_m,
+  front_m,
+});
 
 export class MockDaemon {
   /** Asked for from every request when set. */
@@ -199,6 +211,33 @@ export class MockDaemon {
     this.on('POST /processing', (body) => {
       this.change('config', { processing: body as Schemas['ProcessingConfig'] });
       return { body };
+    });
+    this.on('POST /seats/current', (body) => {
+      const to = body as { id?: string; right_m?: number; front_m?: number };
+      const { saved } = this.topics.seats;
+      const { right_m = 0, front_m = 0 } = to.id ? (saved.find((s) => s.id === to.id) ?? {}) : to;
+      const same = saved.find((s) => s.right_m === right_m && s.front_m === front_m);
+      const id = right_m === 0 && front_m === 0 ? 'main' : (same?.id ?? null);
+      this.change('seats', { current: { right_m, front_m, id } });
+      return { body: this.topics.seats };
+    });
+    this.on('POST /seats', (body) => {
+      const { name } = body as { name: string };
+      const { current, saved } = this.topics.seats;
+      const seat = { id: name.toLowerCase(), name, ...pickPlace(current) };
+      this.change('seats', {
+        saved: [...saved, seat],
+        current: { ...current, id: seat.id },
+      });
+      return { status: 201, body: this.topics.seats };
+    });
+    this.onAny('DELETE', /^\/seats\/(.+)$/, (id) => {
+      const { current, saved } = this.topics.seats;
+      this.change('seats', {
+        saved: saved.filter((s) => s.id !== id),
+        current: current.id === id ? { ...current, id: null } : current,
+      });
+      return { status: 204 };
     });
     this.on('POST /transport/play', () => {
       if (this.topics.transport.file === null) {

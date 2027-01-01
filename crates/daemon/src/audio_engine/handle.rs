@@ -19,6 +19,7 @@ use audio_ninja::meter::ChannelLevels;
 use audio_ninja::netstream::{NetStream, NetStreamStatus};
 use audio_ninja::room_noise::{Lift, Played};
 use audio_ninja::router::Route;
+use audio_ninja::seat::{Seat, SpeakerChange};
 use audio_ninja::sink::SinkError;
 use audio_ninja::tags::Tags;
 use audio_ninja::{SpeakerDescriptor, SpeakerLayout};
@@ -82,6 +83,7 @@ pub enum Command {
     Seek(u64),
     SetProcessing(ProcessingConfig),
     SetBass(BassSettings, Reply<()>),
+    SetSeat(Seat, Reply<()>),
     /// The layout's speakers, and each one's stereo-zone fold.
     SetLayout(Vec<SpeakerDescriptor>, Vec<(f32, f32)>, Reply<()>),
     /// Layout and routes together, without a click while playing.
@@ -211,6 +213,15 @@ pub struct BassStatus {
     pub crossed_over: Vec<String>,
 }
 
+/// Where the listener sits, and what that changes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SeatStatus {
+    pub seat: Seat,
+    /// Each speaker that plays, on top of its own delay and level. Empty at
+    /// the main seat.
+    pub changes: Vec<SpeakerChange>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SpeakerLevel {
     pub speaker_id: String,
@@ -276,6 +287,7 @@ pub struct EngineSnapshot {
     pub timeline_error_ms: Option<f64>,
     pub processing: ProcessingConfig,
     pub bass: BassStatus,
+    pub seat: SeatStatus,
     pub last_error: Option<String>,
 }
 
@@ -391,6 +403,11 @@ impl AudioEngineHandle {
     /// Change bass management, with a glide while playing.
     pub fn set_bass(&self, settings: BassSettings) -> Result<(), ControlError> {
         self.request(|r| Command::SetBass(settings, r))
+    }
+
+    /// Centre the sound on `seat`. While playing, the change fades in.
+    pub fn set_seat(&self, seat: Seat) -> Result<(), ControlError> {
+        self.request(|r| Command::SetSeat(seat, r))
     }
 
     /// Tell the engine the layout's speaker ids, in order. Routes for

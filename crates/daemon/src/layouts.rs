@@ -41,6 +41,7 @@ use crate::api::{
 };
 use crate::audio_engine::EngineSnapshot;
 use crate::persist::DaemonConfig;
+use crate::seats::{follow_layout, LayoutChange};
 use crate::AppState;
 
 /// Most layouts kept.
@@ -500,9 +501,13 @@ pub async fn create(
         .map_err(|e| error_response(StatusCode::CONFLICT, e))?;
     let wiring = if current {
         let now = chosen_routes(&state).await;
+        let old = library.active.clone();
         library.leave_active(now.clone());
         library.active = Some(id.clone());
-        Some(put_in_use(&state, layout, now, &[], library.clone()).await?)
+        let wiring = put_in_use(&state, layout, now, &[], library.clone()).await?;
+        let (old, new) = (old.as_deref(), id.as_str());
+        follow_layout(&state, LayoutChange::Saved { old, new }).await;
+        Some(wiring)
     } else {
         keep(&state, library.clone()).await;
         None
@@ -569,10 +574,12 @@ pub async fn remove(
         return Err(not_found(&id));
     }
     library.saved.retain(|s| s.id != id);
-    if library.active() == Some(&id) {
+    let in_use = library.active() == Some(&id);
+    if in_use {
         library.active = None;
     }
     keep(&state, library).await;
+    follow_layout(&state, LayoutChange::Removed { id: &id, in_use }).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -596,9 +603,14 @@ pub async fn activate(
     } else {
         target.routes
     };
+    let old = library.active.clone();
     library.leave_active(now.clone());
     library.active = Some(id.clone());
     let wiring = put_in_use(&state, target.layout, now, &remembered, library.clone()).await?;
+    if old.as_ref() != Some(&id) {
+        let old = old.as_deref();
+        follow_layout(&state, LayoutChange::Switched { old }).await;
+    }
     view(&library, &id, Some(wiring))
         .map(Json)
         .ok_or_else(|| not_found(&id))

@@ -297,6 +297,7 @@ pub async fn set_layout(
         return Err(error_response(StatusCode::CONFLICT, CALIBRATION_RUNS));
     }
     let mut library = state.layouts.library();
+    let old = library.active().map(str::to_string);
     library.leave_active(crate::layouts::chosen_routes(&state).await);
     state.layouts.set(library.clone());
     let mut engine = state.engine.write().await;
@@ -318,6 +319,11 @@ pub async fn set_layout(
             library.store(cfg);
         })
         .await;
+    // One that is not saved and replaces another such is a change to it.
+    if let Some(old) = old.as_deref() {
+        let change = crate::seats::LayoutChange::Switched { old: Some(old) };
+        crate::seats::follow_layout(&state, change).await;
+    }
     state.events.nudge();
     Ok(Json(view))
 }

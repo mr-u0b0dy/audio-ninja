@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
 import {
@@ -13,6 +13,7 @@ import {
 } from './geometry';
 import type { Layer, Mark, Placement, Plan, Speaker, Spot } from './geometry';
 import type { SpeakerLevel, SpeakerLevels } from './levels';
+import { describePlace } from './seats';
 import { useReducedMotion } from './useReducedMotion';
 import './room-plan.css';
 
@@ -35,8 +36,10 @@ export interface RoomPlanProps {
   batteries?: Readonly<Record<string, number>> | undefined;
   /** Where the listener sits; the main seat when left out. */
   listener?: Spot | undefined;
-  /** "I'm sitting here" (L9): called with the place that was pressed. */
+  /** Choosing a seat: called with the place that was pressed, or where the dot was on Enter. */
   onPickSpot?: ((spot: Spot) => void) | undefined;
+  /** With `onPickSpot`: the arrow keys want the listener's dot here. */
+  onAim?: ((spot: Spot) => void) | undefined;
   /** The speaker that stands out, with `tag` beside it. */
   selected?: string | null | undefined;
   /** A few words about the selected speaker, such as "SL · 110° · 2.6 m". */
@@ -78,6 +81,7 @@ export function RoomPlan({
   batteries = {},
   listener = { x: 0, y: 0 },
   onPickSpot,
+  onAim,
   selected = null,
   tag,
   onSelect,
@@ -191,15 +195,12 @@ export function RoomPlan({
         {layers.has('height') ? (
           <circle className="room-plan__ring room-plan__ring--height" r={HEIGHT_RING} />
         ) : null}
-        <g
-          className="room-plan__you"
-          transform={`translate(${listener.x * unitsPerMetre} ${-listener.y * unitsPerMetre})`}
-        >
-          <circle r="7" />
-          <text className="room-plan__label" y="22" textAnchor="middle">
-            You
-          </text>
-        </g>
+        <You
+          at={{ x: listener.x * unitsPerMetre, y: -listener.y * unitsPerMetre }}
+          listener={listener}
+          onAim={onPickSpot && onAim}
+          onPick={onPickSpot}
+        />
         {/* A finger is wider than a mark. Under all marks, so that none is in another's way. */}
         {onSelect
           ? marks.map((mark) => (
@@ -255,6 +256,68 @@ export function RoomPlan({
         {levels ? <li>Outline = quiet now</li> : null}
       </ul>
     </section>
+  );
+}
+
+/** How far an arrow key moves the dot, in metres; less with Shift. */
+const KEY_STEP = 0.1;
+const SMALL_KEY_STEP = 0.05;
+
+function You({
+  at,
+  listener,
+  onAim,
+  onPick,
+}: {
+  at: { x: number; y: number };
+  listener: Spot;
+  onAim: ((spot: Spot) => void) | undefined;
+  onPick: ((spot: Spot) => void) | undefined;
+}) {
+  const aiming = onAim !== undefined;
+  const dot = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (aiming) dot.current?.focus({ preventScroll: true });
+  }, [aiming]);
+
+  function press(event: KeyboardEvent<SVGGElement>) {
+    if (!onAim || event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.shiftKey ? SMALL_KEY_STEP : KEY_STEP;
+    const move = {
+      ArrowLeft: { x: -step, y: 0 },
+      ArrowRight: { x: step, y: 0 },
+      ArrowUp: { x: 0, y: step },
+      ArrowDown: { x: 0, y: -step },
+    }[event.key];
+    if (!move && event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    // The plan's own arrow keys go from speaker to speaker.
+    event.stopPropagation();
+    if (move) onAim({ x: listener.x + move.x, y: listener.y + move.y });
+    else onPick?.(listener);
+  }
+
+  return (
+    <g
+      ref={dot}
+      className="room-plan__you"
+      transform={`translate(${at.x} ${at.y})`}
+      {...(aiming
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            'aria-label': `You: ${describePlace(listener)}`,
+            'aria-description': 'The arrow keys move it, Enter chooses it',
+            onKeyDown: press,
+          }
+        : {})}
+    >
+      {aiming ? <circle className="room-plan__aim" r="14" /> : null}
+      <circle className="room-plan__dot" r="7" />
+      <text className="room-plan__label" y={aiming ? 30 : 22} textAnchor="middle">
+        You
+      </text>
+    </g>
   );
 }
 

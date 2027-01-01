@@ -57,11 +57,12 @@ The title, artist and cover, if they are known. Below them:
 
 ### The room plan
 
-Your room from above, with you in the middle and the front at the top.
+Your room from above, with the main seat in the middle and the front at the top.
 
 | On the plan | What it is |
 |---|---|
-| Circle | A speaker at ear level. Its distance from you is to scale |
+| Dot | You |
+| Circle | A speaker at ear level. Its distance from the main seat is to scale |
 | Diamond on the inner ring | A height speaker |
 | Small circle outside the ring | A low speaker, near the floor |
 | Rectangle | A subwoofer |
@@ -71,6 +72,9 @@ Your room from above, with you in the middle and the front at the top.
 | Dark, no glow | Nothing plays |
 
 Hover over a speaker for its full name. With the keyboard, Tab goes to the plan and the arrow keys move between speakers.
+
+**Change seat** under the plan [centres the sound somewhere else](../room/follow-the-listener.md): tap where you sit.
+Seats that you save have a button there.
 
 ## Sources
 

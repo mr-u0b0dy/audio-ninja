@@ -89,7 +89,8 @@ Each view lists what it must contain and the states it must handle, with its moc
 - **Now playing** (`now-playing.html`, `now-playing-dark.html`, `android-now-playing.html`):
   title, source, transport, volume; the room plan with speakers glowing by real level, height
   ring, subs, zones; format line (for example "IAMF 7.1.4 → your 5.1.2") and render mode;
-  "I'm sitting here" (L9); battery badge on a speaker at 20 % or less (C12). Empty state:
+  **Change seat** under the plan (L9): then a tap on the plan, or the arrow keys and Enter, centres the sound there, and
+  saved seats have a button each; battery badge on a speaker at 20 % or less (C12). Empty state:
   "Nothing playing" with a button to Sources.
   The cover, when the daemon has one, is a square with 4 px corners: 176 px above the title, 96 px
   beside it on the phone, 44 px in the mini player. The artist is under the title. Without a cover
@@ -148,7 +149,7 @@ Compared with the app's code on December 29, 2026.
 
 | View or part | Missing |
 |---|---|
-| Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
+| Now playing | A seat that follows you by itself (L10). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
 | Room | Auto-place (L8) |
 | Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
 | Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |

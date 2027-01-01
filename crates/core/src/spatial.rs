@@ -558,6 +558,51 @@ impl PositionMap {
         self
     }
 
+    /// Another seat than the one the room was made for: a bed of `channels`
+    /// channels, in which speaker `i` of `room` has channel `wires[i]`, onto
+    /// the same speakers as they are `seen` from there.
+    ///
+    /// Each surround and height channel is panned within its layer to where
+    /// its speaker stood around the main seat. The front speakers, overhead
+    /// ones and all other channels keep what they have.
+    pub fn for_seat(
+        room: &[SpeakerDescriptor],
+        seen: &[SpeakerDescriptor],
+        wires: &[usize],
+        channels: usize,
+    ) -> Self {
+        let mut columns: Vec<Gains> = (0..channels).map(|c| vec![(c, 1.0)]).collect();
+        let before = mains(room);
+        let after: Vec<Main> = before
+            .iter()
+            .map(|m| Main {
+                index: m.index,
+                label: None,
+                layer: m.layer,
+                azimuth: wrap_azimuth(seen[m.index].azimuth),
+            })
+            .collect();
+        for m in &before {
+            let front = m.layer == Layer::Middle && m.azimuth.abs() <= FRONT_MAX_DEG;
+            if front || m.layer == Layer::Top {
+                continue;
+            }
+            let layer: Vec<&Main> = after.iter().filter(|s| s.layer == m.layer).collect();
+            let near = if m.layer == Layer::Middle {
+                NEAR_DEG
+            } else {
+                NEAR_HEIGHT_DEG
+            };
+            if let Some(column) = columns.get_mut(wires[m.index]) {
+                *column = pan_ring(m.azimuth, &layer, near)
+                    .into_iter()
+                    .map(|(i, g)| (wires[i], g))
+                    .collect();
+            }
+        }
+        Self::from_columns(&columns, channels)
+    }
+
     fn from_columns(columns: &[Gains], outputs: usize) -> Self {
         let mut rows = vec![Vec::new(); outputs];
         for (input, column) in columns.iter().enumerate() {

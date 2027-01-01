@@ -61,7 +61,8 @@ every item.
 | [Calibration that also finds where the speakers stand](../room/measured-positions.md) | Done | L6 |
 | [Finds their heights too, and needs no tape measure](../room/auto-place.md) | Planned | L8 |
 | [Your phone as the calibration microphone](../room/phone-microphone.md) | Done | L7 |
-| [Sound that follows where you sit](../room/follow-the-listener.md) | Planned | L9 |
+| [Tap where you sit, and the sound centres there](../room/follow-the-listener.md) | Done | L9 |
+| [Sound that follows you by itself](../room/follow-the-listener.md#what-it-cant-do), with a phone that has ultra-wideband | Planned | L10 |
 | [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Done | N1 |
 | [Less background noise](../sound/clean-live-input.md) from a microphone or line in | Done | N2 |
 | [Less of a steady low hum](../sound/anti-noise.md) at your seat (experimental) | Planned | N4 |

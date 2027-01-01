@@ -31,6 +31,25 @@ test('every screen looks as before', async ({ page, daemon }) => {
   }
 });
 
+test('choosing a seat looks as before', async ({ page, daemon }) => {
+  await daemon.setUp();
+  await daemon.addMusic();
+  await daemon.loadTrack();
+  await daemon.post('/seats', { name: 'Armchair', right_m: -0.5, front_m: -0.2 });
+  await daemon.post('/seats/current', { id: 'armchair' });
+  for (const width of ['phone', 'desktop'] as const) {
+    await page.setViewportSize(WIDTHS[width]);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Armchair' })).toBeVisible();
+    await expect.soft(page).toHaveScreenshot(`seat-${width}.png`);
+    expect(await seriousProblems(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Change seat' }).click();
+    await expect.soft(page).toHaveScreenshot(`seat-choose-${width}.png`);
+    expect(await seriousProblems(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
 test.describe('with a newer version out', () => {
   test.use({ newer: '99.0.0' });
 

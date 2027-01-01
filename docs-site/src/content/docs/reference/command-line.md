@@ -362,6 +362,21 @@ Bass management: small speakers, crossovers and the LFE gain.
   - `--crossover <CROSSOVER>`: Crossover in Hz, 40 to 250, for the speakers in --small, or without it for every small speaker
   - `--lfe-gain <LFE_GAIN>`: Gain of the LFE channel in dB, -20 to 15 (10 is standard; 0 when an AV receiver adds it)
 
+### seat
+
+Centre the sound on where you sit, and save seats.
+
+- **`seat show`**: Show where the sound is centred, the saved seats, and what changes at this one
+  - `--json`: Print JSON instead of a table
+- **`seat here <RIGHT> [FRONT]`**: Centre the sound on a place, in metres from the main seat. The main seat is where the distances of your layout start, and where the microphone stood for the calibration.
+  - `<RIGHT>`: To the right; negative to the left, e.g. -1.2
+  - `[FRONT]`: Towards the front; negative to the back. Default: `0`
+- **`seat use <SEAT>`**: Centre the sound on a saved seat, or on `main`
+  - `<SEAT>`: Its name or id
+- **`seat save <NAME>`**: Save the place where the sound is centred now
+- **`seat remove <SEAT>`**: Remove a saved seat; the sound stays where it is
+  - `<SEAT>`: Its name or id
+
 ### room-noise
 
 Play louder while the room is noisy, by a microphone in it.

@@ -18,6 +18,7 @@ mod mqtt;
 mod positions;
 mod receivers;
 mod room_noise;
+mod seat;
 mod sendspin;
 mod setup;
 mod token;
@@ -132,6 +133,10 @@ enum Commands {
     /// Bass management: small speakers, crossovers and the LFE gain
     #[command(subcommand)]
     Bass(bass::BassCommands),
+
+    /// Centre the sound on where you sit, and save seats
+    #[command(subcommand)]
+    Seat(seat::SeatCommands),
 
     /// Play louder while the room is noisy, by a microphone in it
     #[command(subcommand)]
@@ -732,6 +737,7 @@ async fn main() -> Result<()> {
         Commands::Library(cmd) => library::run(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
+        Commands::Seat(cmd) => seat::seat(&client, cmd).await?,
         Commands::RoomNoise(cmd) => room_noise::room_noise(&client, cmd).await?,
         Commands::Levels { watch } => setup::levels(&client, watch).await?,
         Commands::Latency => setup::latency(&client).await?,

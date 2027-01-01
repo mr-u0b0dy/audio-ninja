@@ -97,7 +97,8 @@ clock, which moves the sound by such amounts.
 
 ## What it can't do
 
-- **One seat only.** It can't average several places, so another seat can sound worse than before.
+- **One seat only.** It can't average several places, so another seat can sound worse than before. For that one, you can
+  [move the delays and levels](follow-the-listener.md), but not the EQ.
 - **No curve to aim for.** It cuts peaks down to the speaker's own level and doesn't shape the sound any further.
 - **No crossovers.** You choose which speakers are small, and [the crossover](bass-management.md).
 - **No heights.** [Where speakers stand](#where-speakers-stand) has the rest.
