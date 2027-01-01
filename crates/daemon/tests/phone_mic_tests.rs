@@ -7,6 +7,7 @@
 
 use std::f64::consts::PI;
 use std::net::SocketAddr;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use axum::routing::{get, post};
@@ -130,22 +131,42 @@ impl Default for Phone {
     }
 }
 
-/// `x` at a place between its samples.
-fn between(x: &[f32], at: f64) -> f64 {
-    const HALF: isize = 24;
-    let centre = at.floor() as isize;
-    (centre - HALF + 1..=centre + HALF)
-        .filter_map(|i| {
-            let sample = *x.get(usize::try_from(i).ok()?)? as f64;
-            let t = at - i as f64;
+/// Samples on each side that one between them is made of.
+const HALF: usize = 24;
+/// Places between two samples that are told apart.
+const PLACES: usize = 4096;
+
+/// What each sample counts for, by place. Worked out once: a slow computer
+/// has to hear as fast as the daemon plays.
+fn weights() -> &'static [[f32; 2 * HALF]] {
+    static WEIGHTS: OnceLock<Vec<[f32; 2 * HALF]>> = OnceLock::new();
+    WEIGHTS.get_or_init(|| {
+        let of = |place: usize, i: usize| {
+            let t = place as f64 / PLACES as f64 + HALF as f64 - 1.0 - i as f64;
             let sinc = if t.abs() < 1e-9 {
                 1.0
             } else {
                 (PI * t).sin() / (PI * t)
             };
-            Some(sample * sinc * (0.5 + 0.5 * (PI * t / HALF as f64).cos()))
-        })
-        .sum()
+            (sinc * (0.5 + 0.5 * (PI * t / HALF as f64).cos())) as f32
+        };
+        (0..=PLACES)
+            .map(|place| std::array::from_fn(|i| of(place, i)))
+            .collect()
+    })
+}
+
+/// `x` at a place between its samples, and nothing where it has none.
+fn between(x: &[f32], at: f64) -> f64 {
+    let first = at.floor() - (HALF - 1) as f64;
+    if first < 0.0 {
+        return 0.0;
+    }
+    let Some(x) = x.get(first as usize..first as usize + 2 * HALF) else {
+        return 0.0;
+    };
+    let weights = &weights()[((at - at.floor()) * PLACES as f64).round() as usize];
+    x.iter().zip(weights).map(|(x, w)| x * w).sum::<f32>() as f64
 }
 
 impl Phone {
@@ -205,12 +226,16 @@ impl Phone {
                 if self.hole_at_s.is_some_and(|s| at_s > s) {
                     lost = (0.03 * RATE) as usize;
                 }
-                // The daemon's samples may come a little later than they play.
-                while tap_len(&tap) > 0 && tap_len(&tap) + quiet < sent + lost + PART + 100 {
-                    if stop_at.is_some() || began.elapsed().as_secs() > 50 {
-                        break;
+                // The daemon's samples may come a little later than they play,
+                // and after the last there are no more.
+                while tap_len(&tap) > 0
+                    && tap_len(&tap) + quiet < sent + lost + PART + 100
+                    && stop_at.is_none()
+                {
+                    let pause = Duration::from_millis(5);
+                    if let Ok(order) = tokio::time::timeout(pause, next(ws)).await {
+                        stop_at = Some(stopped_at(&order, began));
                     }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
                 }
                 let mut message = run.to_le_bytes().to_vec();
                 message.extend((sent as u64).to_le_bytes());
@@ -234,8 +259,7 @@ impl Phone {
             // The Wi-Fi is quick at times, and at times it isn't.
             let pause = Duration::from_millis((60.0 + 55.0 * chance()) as u64);
             if let Ok(order) = tokio::time::timeout(pause, next(ws)).await {
-                assert_eq!(order["type"], "stop");
-                stop_at = Some((began.elapsed().as_secs_f64() * RATE) as usize);
+                stop_at = Some(stopped_at(&order, began));
             }
         }
         audio.set_tap(None);
@@ -252,6 +276,11 @@ impl Phone {
             .map(|(x, (ms, db))| between(x, n - ms * RATE / 1e3) * 10f64.powf(db / 20.0))
             .sum()
     }
+}
+
+fn stopped_at(order: &Value, began: Instant) -> usize {
+    assert_eq!(order["type"], "stop");
+    (began.elapsed().as_secs_f64() * RATE) as usize
 }
 
 fn tap_len(tap: &OutputTap) -> usize {
