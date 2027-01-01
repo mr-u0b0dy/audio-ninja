@@ -111,8 +111,8 @@ Each view lists what it must contain and the states it must handle, with its moc
   still has to allow, each with its reason and a button. Then one screen without navigation: the name, what it plays as
   the title, how it does in one sentence, what is still missing, and a button that is held for two seconds to leave.
 - **Sound** (`sound.html`): loudness, dynamic range and Night mode, dialogue lift, headphones
-  (binaural, HRTF choice I1), room noise: a switch, the microphone, what gets louder and by how much at most, with a live
-  readout of the noise and the boost (N1),
+  (binaural, and whose ears: included, your own from a SOFA file, or a simple model), room noise: a switch, the
+  microphone, what gets louder and by how much at most, with a live readout of the noise and the boost (N1),
   experimental anti-noise behind its switch with its limits shown (N4).
 - **Calibrate** (`calibrate.html`): mic choice (USB mic, or in the Android app the phone, L7, with a countdown to put it
   down), step by step per speaker,
@@ -155,7 +155,7 @@ Compared with the app's code on January 1, 2027.
 |---|---|
 | Now playing | A seat that follows you by itself (L10) |
 | Room | Auto-place (L8) |
-| Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
+| Sound | Anti-noise (N4) |
 | Settings | Home Assistant, and the list of licences outside the Android app |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |

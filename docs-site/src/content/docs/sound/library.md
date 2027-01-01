@@ -20,7 +20,7 @@ Building it needs a C compiler and CMake, for the IAMF decoder. `default-feature
 | Module | What it does | Does the player use it? | Angles to the left are |
 |---|---|---|---|
 | `spatial` | Places channels on the speakers of a room, by position | Yes | negative, but `M+030` is left |
-| `hrtf::SphericalHeadVirtualizer` | [Headphone sound](headphone-model.md) | Yes | positive |
+| `hrtf::Virtualizer` | [Headphone sound](headphone-model.md), with measured ears or a simple model | Yes | positive |
 | `bass` | Crossovers and the LFE | Yes | |
 | `loudness` | BS.1770 loudness, compression, limiter | Yes | |
 | `render::ReferenceRenderer` | The first five [steps](processing-order.md) in one | Yes | |
@@ -50,10 +50,10 @@ fn main() {
 ## Headphones
 
 ```rust
-use audio_ninja::hrtf::SphericalHeadVirtualizer;
+use audio_ninja::hrtf::{Head, Virtualizer};
 
 fn main() {
-    let mut head = SphericalHeadVirtualizer::new(48_000);
+    let mut head = Virtualizer::new(&Head::standard(), 48_000);
     let left = vec![0.5f32; 512];
     let right = vec![0.0f32; 512];
     // Call it again with the next block: it remembers where it was.
@@ -62,7 +62,8 @@ fn main() {
 }
 ```
 
-The channels are in the order of WAV files. `for_speakers` places them as you say.
+The channels are in the order of WAV files. `for_speakers` places them as you say. `Ears::from_sofa` reads other ears from
+a SOFA file, and `Head::Sphere` is the simple model.
 
 ## VBAP
 

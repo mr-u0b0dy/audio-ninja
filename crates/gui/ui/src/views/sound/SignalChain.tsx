@@ -7,6 +7,7 @@ import { href } from '../../shell/router';
 import { COMPRESSION, describeCorrection, loudnessAt, lufsOf } from '../../sound/settings';
 import type { Compression } from '../../sound/settings';
 import { formatNumber } from '../room/words';
+import { EarsField } from './EarsField';
 import { MixStep } from './MixStep';
 import type { SoundControls } from './controls';
 
@@ -115,8 +116,9 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
           <p className="sound-hint">
             {settings.binaural
               ? 'Everything plays the headphone mix now, speakers too. Turn it off to hear the room.'
-              : 'Renders the room for headphones on the daemon’s output, using a simple model of a head.'}
+              : 'Renders the room for headphones on the daemon’s output, mixed down for two ears.'}
           </p>
+          <EarsField settings={settings} {...{ change, disabled, onProblem }} />
         </Step>
 
         <Step title="Room correction" number={5}>

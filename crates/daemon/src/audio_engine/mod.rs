@@ -42,6 +42,7 @@ use std::time::{Duration, Instant};
 use audio_ninja::bass::{BassPlan, BassStage, BedSpeaker};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
 use audio_ninja::decode::{DecodeError, FileDecoder, MediaInfo};
+use audio_ninja::hrtf::{Ears, Head};
 use audio_ninja::layout::Label;
 use audio_ninja::listener::{Limiter, RenderMode};
 use audio_ninja::live::{LiveInput, LiveRead};
@@ -62,6 +63,8 @@ use audio_ninja::spatial::{
     labels_for_count, room_labels, speaker_at, speakers_for_count, PositionMap, Spread,
 };
 use audio_ninja::{AudioBlock, SpeakerDescriptor, SpeakerLayout};
+
+use crate::ears::EarsSetting;
 use tracing::{info, warn};
 
 pub use handle::{
@@ -287,6 +290,8 @@ struct EngineThread {
     /// Auto routing may fall back to the null sink when the default fails.
     fallback: bool,
     default_sink: Option<String>,
+    /// The ears that the person loaded.
+    own_ears: Option<Arc<Ears>>,
     routes: Vec<Route>,
     /// Stereo-zone sinks, fed a downmix of the whole layout.
     zones: Vec<String>,
@@ -358,6 +363,7 @@ impl EngineThread {
             snap,
             fallback,
             default_sink,
+            own_ears: None,
             routes: Vec::new(),
             zones: Vec::new(),
             layout: Vec::new(),
@@ -479,18 +485,30 @@ impl EngineThread {
                 }
             }
             Command::SetProcessing(cfg) => {
+                let head = cfg.ears.head(self.own_ears.as_ref());
                 if let Some(s) = &mut self.session {
-                    cfg.apply(&mut s.renderer);
+                    cfg.apply(&mut s.renderer, head);
                 }
                 // Ramp only while playing: otherwise the next block starts
                 // at the new volume (a stored volume at startup included).
                 if self.snap.state != PlayState::Playing {
                     self.volume = cfg.volume_gain();
                 }
-                let ears = self.snap.processing.binaural != cfg.binaural;
+                let ears = self.snap.processing.binaural != cfg.binaural
+                    || self.snap.processing.ears != cfg.ears;
                 self.snap.processing = cfg;
                 self.place_session();
                 if ears {
+                    self.mix_for_listeners(false);
+                }
+            }
+            Command::SetOwnEars(ears) => {
+                self.own_ears = ears;
+                let head = self.head();
+                if let Some(s) = &mut self.session {
+                    s.renderer.set_head(head);
+                }
+                if self.snap.processing.ears == EarsSetting::Own {
                     self.mix_for_listeners(false);
                 }
             }
@@ -805,6 +823,11 @@ impl EngineThread {
         o.listeners.update(wanted, o.rate, &master)
     }
 
+    /// Whose head headphones play for.
+    fn head(&self) -> Head {
+        self.snap.processing.ears.head(self.own_ears.as_ref())
+    }
+
     /// Make the listeners' mixes for the bed as it is now; with `keep`, only
     /// those that are missing.
     fn mix_for_listeners(&mut self, keep: bool) {
@@ -825,6 +848,7 @@ impl EngineThread {
         let bed = Bed {
             speakers,
             ears: self.snap.processing.binaural,
+            head: self.snap.processing.ears.head(self.own_ears.as_ref()),
         };
         o.listeners.mix(&bed, o.rate, keep);
     }
@@ -950,7 +974,8 @@ impl EngineThread {
         if s.out_rate != o.rate {
             s.out_rate = o.rate;
             let mut renderer = ReferenceRenderer::new(o.rate);
-            self.snap.processing.apply(&mut renderer);
+            let head = self.snap.processing.ears.head(self.own_ears.as_ref());
+            self.snap.processing.apply(&mut renderer, head);
             renderer.continue_loudness_from(&s.renderer);
             s.renderer = renderer;
         }
@@ -1557,7 +1582,7 @@ impl EngineThread {
         );
 
         let mut renderer = ReferenceRenderer::new(out_rate);
-        self.snap.processing.apply(&mut renderer);
+        self.snap.processing.apply(&mut renderer, self.head());
 
         self.snap.file = path.clone();
         self.snap.live = None;

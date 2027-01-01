@@ -14,7 +14,7 @@ use std::str::FromStr;
 
 use serde::{Serialize, Serializer};
 
-use crate::hrtf::SphericalHeadVirtualizer;
+use crate::hrtf::{Head, Virtualizer};
 use crate::layout::{is_valid_id, wrap_azimuth};
 use crate::router::{stereo_zone_gains_for, ZoneDownmix};
 use crate::{AudioBlock, SpeakerDescriptor};
@@ -128,17 +128,19 @@ enum Kind {
     /// Bed channel; `None` if the layout has no such speaker.
     Channel(Option<usize>),
     Stereo(ZoneDownmix),
-    Binaural(Box<SphericalHeadVirtualizer>),
+    Binaural(Box<Virtualizer>),
 }
 
 impl ListenerMix {
     /// `speakers` says where each bed channel plays. Set `ears` when the bed
     /// itself is a headphone render (its front pair carries the two ears):
     /// a mix then passes that on instead of rendering it a second time.
+    /// `head` is whose ears a headphone mix is for.
     pub fn new(
         request: &ListenerRequest,
         speakers: &[SpeakerDescriptor],
         ears: bool,
+        head: &Head,
         sample_rate: u32,
     ) -> Self {
         let stereo = |facing: i16| {
@@ -153,7 +155,7 @@ impl ListenerMix {
             RenderMode::StereoZone | RenderMode::Binaural if ears => stereo(0),
             RenderMode::StereoZone => stereo(request.facing),
             RenderMode::Binaural => {
-                let mut v = SphericalHeadVirtualizer::for_speakers(sample_rate, speakers);
+                let mut v = Virtualizer::for_speakers(head, sample_rate, speakers);
                 // Facing right turns the room to the left.
                 v.set_rotation(f32::from(request.facing));
                 Kind::Binaural(Box::new(v))
@@ -282,13 +284,22 @@ mod tests {
 
     /// What `request` hears of a high tone on speaker `id` alone.
     fn heard(request: ListenerRequest, speakers: &[SpeakerDescriptor], id: &str) -> Vec<f32> {
+        heard_by(&Head::Sphere, request, speakers, id)
+    }
+
+    fn heard_by(
+        head: &Head,
+        request: ListenerRequest,
+        speakers: &[SpeakerDescriptor],
+        id: &str,
+    ) -> Vec<f32> {
         let mut bed = AudioBlock::silence(speakers.len(), 4800, RATE);
         let ch = speakers.iter().position(|s| s.id == id).unwrap();
         for (i, x) in bed.channels[ch].iter_mut().enumerate() {
             *x = 0.25 * (std::f32::consts::TAU * 6000.0 * i as f32 / RATE as f32).sin();
         }
         let mut out = AudioBlock::silence(0, 0, RATE);
-        ListenerMix::new(&request, speakers, false, RATE).process(&bed, &mut out);
+        ListenerMix::new(&request, speakers, false, head, RATE).process(&bed, &mut out);
         assert_eq!(out.channels.len(), request.mode.channels());
         assert!(out.channels.iter().all(|c| c.len() == 4800));
         out.channels.iter().map(|c| rms(&c[1000..])).collect()
@@ -325,26 +336,36 @@ mod tests {
         assert!((level[0] - 0.25 / 2f32.sqrt()).abs() < 1e-3, "{level:?}");
         assert_eq!(heard(sl, &room, "SR"), [0.0]);
         let gone = ListenerRequest::new(RenderMode::Channel("TFL".into()));
-        assert!(!ListenerMix::new(&gone, &room, false, RATE).is_heard());
+        assert!(!ListenerMix::new(&gone, &room, false, &Head::Sphere, RATE).is_heard());
         assert_eq!(heard(gone, &room, "SL"), [0.0]);
     }
 
     #[test]
     fn test_mixes_carry_every_speaker_on_its_side() {
         let room = preset("7.1.4");
-        for mode in [RenderMode::StereoZone, RenderMode::Binaural] {
+        for (mode, head) in [
+            (RenderMode::StereoZone, Head::Sphere),
+            (RenderMode::Binaural, Head::Sphere),
+            (RenderMode::Binaural, Head::standard()),
+        ] {
             for s in &room {
-                let level = heard(ListenerRequest::new(mode.clone()), &room, &s.id);
+                let request = ListenerRequest::new(mode.clone());
+                let level = heard_by(&head, request, &room, &s.id);
                 let (l, r) = (level[0], level[1]);
-                let what = format!("{mode} {}: {l} {r}", s.id);
+                let what = format!("{mode} {head:?} {}: {l} {r}", s.id);
+                // One tone can fall where a real ear hears little.
+                let (least, more) = match head {
+                    Head::Sphere => (0.05, 1.3),
+                    Head::Measured(_) => (0.01, 1.1),
+                };
                 if s.is_subwoofer() {
-                    assert_eq!(l, r, "{what}");
+                    assert!((l - r).abs() < 1e-5, "{what}");
                 } else if s.azimuth < -5.0 {
-                    assert!(l > 0.05 && l > 1.3 * r, "{what}");
+                    assert!(l > least && l > more * r, "{what}");
                 } else if s.azimuth > 5.0 {
-                    assert!(r > 0.05 && r > 1.3 * l, "{what}");
+                    assert!(r > least && r > more * l, "{what}");
                 } else {
-                    assert!(l > 0.05 && (l - r).abs() < 1e-3, "{what}");
+                    assert!(l > least && (l - r).abs() < 1e-3, "{what}");
                 }
             }
         }
@@ -392,7 +413,7 @@ mod tests {
         bed.channels[1] = (0..512).map(|i| (i as f32 * 0.2).sin() * 0.5).collect();
         let mut out = AudioBlock::silence(0, 0, RATE);
         let request = ListenerRequest::facing(RenderMode::Binaural, 90);
-        ListenerMix::new(&request, &room, true, RATE).process(&bed, &mut out);
+        ListenerMix::new(&request, &room, true, &Head::Sphere, RATE).process(&bed, &mut out);
         assert_eq!(out.channels, bed.channels[..2]);
     }
 
@@ -401,7 +422,13 @@ mod tests {
         let room = preset("7.1.4");
         let tone: Vec<f32> = (0..1024).map(|i| (i as f32 * 0.05).sin()).collect();
         for mode in [RenderMode::StereoZone, RenderMode::Binaural] {
-            let mut mix = ListenerMix::new(&ListenerRequest::new(mode), &room, false, RATE);
+            let mut mix = ListenerMix::new(
+                &ListenerRequest::new(mode),
+                &room,
+                false,
+                &Head::Sphere,
+                RATE,
+            );
             let mut out = AudioBlock::silence(0, 0, RATE);
             let mut bed = AudioBlock::silence(room.len(), 0, RATE);
             bed.channels.fill(tone.clone());
@@ -429,7 +456,13 @@ mod tests {
             RenderMode::StereoZone,
             RenderMode::Binaural,
         ] {
-            let mut mix = ListenerMix::new(&ListenerRequest::new(mode.clone()), &room, false, RATE);
+            let mut mix = ListenerMix::new(
+                &ListenerRequest::new(mode.clone()),
+                &room,
+                false,
+                &Head::Sphere,
+                RATE,
+            );
             let mut bed = AudioBlock::silence(2, 64, RATE);
             bed.channels[0].fill(0.5);
             let mut out = AudioBlock::silence(0, 0, RATE);

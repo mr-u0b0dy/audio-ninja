@@ -144,6 +144,8 @@ Sendspin servers and players know the daemon. Copy these too when you move a set
 
 ### What is in it
 
+The ears that you [loaded for headphones](../sound/headphones.md#use-other-ears) are in `own.ears`, also next to it.
+
 Every part is optional. What is missing has its default.
 
 | Part | What it holds | More |
@@ -193,6 +195,7 @@ loudness = "film_home"  # television, streaming_music, film_theatrical, film_hom
 drc = "music"           # speech, music, cinema
 headroom_db = 3.0
 binaural = false        # true for headphones
+ears = "measured"       # whose ears headphones play for; or "own", or "model"
 spread = "front"        # or "fill": stereo plays on every speaker
 
 [bass]

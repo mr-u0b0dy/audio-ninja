@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **3D sound on headphones from measured ears.** Headphones mode, and the headphone mix on phones and other computers, now
+  play as the ears of a dummy head hear it, so front, back and above sound different. Load a SOFA file to use your own
+  ears, or go back to the simple model: **Sound → Ears for headphones**, or `audio-ninja processing ears`. It also takes
+  less of the processor than before. Tested in simulation only
 - **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
   A file goes back to its start
 - **Radio stations that only give a playlist link play.** Paste the address of an `.m3u`, `.m3u8` or `.pls` file under

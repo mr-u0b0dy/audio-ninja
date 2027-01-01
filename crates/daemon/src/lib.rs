@@ -13,6 +13,7 @@ pub mod batteries;
 pub mod calibrate;
 pub mod cast;
 pub mod dlna;
+pub mod ears;
 pub mod engine;
 pub mod events;
 pub mod inputs;
@@ -66,6 +67,8 @@ pub struct AppState {
     pub events: Arc<events::EventHub>,
     /// The play queue (`/api/v1/queue`).
     pub queue: Arc<queue::PlayQueue>,
+    /// The ears that were loaded for headphones (`/api/v1/processing/ears`).
+    pub ears: Arc<ears::EarsService>,
     /// What phones and apps send audio to (`/api/v1/receivers`).
     pub receivers: Arc<receivers::ReceiverHub>,
     /// Playing louder while the room is noisy (`/api/v1/room-noise`).
@@ -131,6 +134,7 @@ impl AppState {
             placement: Arc::new(placement::PlacementService::new(recorder)),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
+            ears: Arc::default(),
             receivers: Arc::new(receivers::ReceiverHub::new()),
             room_noise: Arc::new(room_noise::RoomNoiseService::new(
                 room_noise::system_microphone(),
@@ -186,6 +190,7 @@ impl AppState {
         let uploads = library::uploads_dir_for(store.path());
         Self {
             library: Arc::new(library::Library::new(uploads)),
+            ears: Arc::new(ears::EarsService::saved_with(store.path())),
             mqtt: Arc::new(mqtt::MqttService::saved_with(store.path())),
             auracast: Arc::new(auracast::AuracastService::saved_with(store.path())),
             config: Some(Arc::new(ConfigHandle {
@@ -208,8 +213,17 @@ impl AppState {
         info!("Restoring setup from {}", handle.store.path().display());
         let audio = self.engine.read().await.audio();
 
-        match cfg.processing.validate() {
-            Ok(()) => audio.set_processing(cfg.processing.clone()),
+        if let Err(e) = self.ears.restore() {
+            handle.warn(e);
+        }
+        audio.set_own_ears(self.ears.own());
+        let mut processing = cfg.processing.clone();
+        if processing.ears == ears::EarsSetting::Own && self.ears.own().is_none() {
+            handle.warn("your own ears are not there; playing with the ones included".into());
+            processing.ears = ears::EarsSetting::Measured;
+        }
+        match processing.validate() {
+            Ok(()) => audio.set_processing(processing),
             Err(e) => handle.warn(format!("stored processing settings ignored: {e}")),
         }
 

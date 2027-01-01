@@ -60,7 +60,9 @@ type BodyOption<O> = O extends { requestBody: { content: { 'application/json': i
   ? { body: B }
   : O extends { requestBody?: { content: { 'application/json': infer B } } }
     ? { body?: B }
-    : object;
+    : O extends { requestBody: { content: { 'application/octet-stream': unknown } } }
+      ? { body: Blob }
+      : object;
 type PathOption<O> = O extends { parameters: { path: infer P } } ? { path: P } : object;
 type QueryOption<O> = O extends { parameters: { query: infer Q } }
   ? { query: Q }
@@ -177,12 +179,14 @@ export class ApiClient {
 
     try {
       signal?.throwIfAborted();
-      const headers = this.headers(body !== undefined);
+      const file = body instanceof Blob;
+      const type = file ? 'application/octet-stream' : 'application/json';
+      const headers = this.headers(body === undefined ? null : type);
       const response = await this.fetch(this.url(path, options), {
         method,
         headers,
         signal: abort.signal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: file ? body : JSON.stringify(body) }),
       });
       if (!response.ok) throw refusal(response.status, await response.text());
       return (await read(response)) as T;
@@ -197,9 +201,9 @@ export class ApiClient {
     }
   }
 
-  private headers(hasBody: boolean): Record<string, string> {
+  private headers(type: string | null): Record<string, string> {
     const headers: Record<string, string> = {};
-    if (hasBody) headers['Content-Type'] = 'application/json';
+    if (type) headers['Content-Type'] = type;
     if (this.token) {
       // A header can't carry these, and fetch would report them as a network failure.
       if (!/^[\x21-\x7e]+$/.test(this.token)) {

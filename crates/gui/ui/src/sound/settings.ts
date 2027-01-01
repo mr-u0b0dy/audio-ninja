@@ -5,8 +5,11 @@ export type Processing = Schemas['ProcessingConfig'];
 type Loudness = NonNullable<Processing['loudness']> | null;
 export type Compression = NonNullable<Processing['drc']>;
 
-/** What the daemon starts with (`ProcessingConfig::default`), the volume apart. */
-export const DEFAULTS: Omit<Processing, 'volume_db'> = {
+/**
+ * What the daemon starts with (`ProcessingConfig::default`), but for the volume, and for whose ears
+ * headphones play for: that is about a person, not about the sound.
+ */
+export const DEFAULTS: Omit<Processing, 'volume_db' | 'ears'> = {
   loudness: null,
   drc: null,
   headroom_db: 3,
@@ -113,6 +116,24 @@ export function describeCorrection(
   const all = speakers.layout_speakers.length;
   const who = corrected === all ? `all ${all}` : `${corrected} of ${all}`;
   return `${what.charAt(0).toUpperCase()}${what.slice(1)} for ${who} speakers.`;
+}
+
+/** What the choices for `ears` are called. */
+export function earsLabel(ears: Processing['ears'], about: Schemas['Ears'] | undefined): string {
+  if (ears === 'model') return 'Simple model';
+  if (ears === 'measured') return 'Dummy head';
+  return `Your own: ${about?.own?.name || 'without a name'}`;
+}
+
+/** What to expect of the ears in use. */
+export function describeEars(ears: Processing['ears'], about: Schemas['Ears'] | undefined): string {
+  if (ears === 'model') return 'Left and right only: front, back and above sound alike.';
+  const used = ears === 'own' ? about?.own : about?.measured;
+  const heights = !used || used.highest - used.lowest > 20;
+  const from = used ? ` Measured from ${String(used.directions)} directions.` : '';
+  return heights
+    ? `Front, back and above sound different, as with real ears.${from}`
+    : `Front and back sound different. Heights weren’t measured, and play from ear height.${from}`;
 }
 
 type Mix = Schemas['IamfInfo']['mix_presentations'][number];

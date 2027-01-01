@@ -455,7 +455,12 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     let stored = state
         .config_view()
         .and_then(|v| serde_json::to_value(v).ok());
-    let config = json!({ "processing": snap.processing, "bass": snap.bass, "stored": stored });
+    let config = json!({
+        "processing": snap.processing,
+        "ears": state.ears.view(),
+        "bass": snap.bass,
+        "stored": stored,
+    });
     publish_if_changed(hub, sent, Topic::Config, config.clone(), config);
 
     // Queue: the items and the current one.

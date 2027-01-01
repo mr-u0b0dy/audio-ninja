@@ -85,6 +85,7 @@ describe('the steps', () => {
         drc: null,
         headroom_db: 6,
         binaural: true,
+        ears: 'measured',
         volume_db: -20,
         spread: 'fill',
       });
@@ -120,6 +121,61 @@ describe('the steps', () => {
     });
     expect(screen.getByText('Delays for 1 of 2 speakers.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Recalibrate' })).toBeInTheDocument();
+  });
+});
+
+describe('whose ears headphones play for', () => {
+  const own = { name: 'SADIE II, D1', license: '', directions: 2100, lowest: -81, highest: 90 };
+  const file = (name: string) => new File(['HDF'], name);
+
+  it('are measured ones unless told otherwise', async () => {
+    await open();
+    expect(choice('Ears for headphones')).toHaveValue('measured');
+    expect(screen.getByText(/Front, back and above sound different/)).toHaveTextContent('710');
+    expect(screen.queryByRole('option', { name: /Your own/ })).not.toBeInTheDocument();
+    await user.selectOptions(choice('Ears for headphones'), 'Simple model');
+    await waitFor(() => {
+      expect(settings().ears).toBe('model');
+    });
+    expect(screen.getByText(/Left and right only/)).toBeInTheDocument();
+  });
+
+  it('can be your own, from a file', async () => {
+    let sent: URLSearchParams | undefined;
+    daemon.on('POST /processing/ears', (_, url) => {
+      sent = url?.searchParams;
+      const { processing } = daemon.topics.config;
+      const now = { measured: { ...own, name: 'KEMAR' }, own };
+      daemon.change('config', { processing: { ...processing, ears: 'own' }, ears: now });
+      return { body: now };
+    });
+    await open();
+    await user.upload(screen.getByLabelText('SOFA file'), file('D1 & co.sofa'));
+    await waitFor(() => {
+      expect(choice('Ears for headphones')).toHaveValue('own');
+    });
+    expect(sent?.get('name')).toBe('D1 & co.sofa');
+    expect(screen.getByRole('option', { name: 'Your own: SADIE II, D1' })).toBeInTheDocument();
+    // The defaults are about the sound, not about whose ears these are.
+    expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeDisabled();
+  });
+
+  it('say why a file can’t be used, and stay as they were', async () => {
+    daemon.on('POST /processing/ears', () => ({
+      status: 422,
+      body: { error: 'this isn’t an HDF5 file' },
+    }));
+    await open();
+    await user.upload(screen.getByLabelText('SOFA file'), file('song.sofa'));
+    expect(await screen.findByText(/Couldn.t use song.sofa: this isn.t an HDF5/)).toBeVisible();
+    expect(choice('Ears for headphones')).toHaveValue('measured');
+    expect(screen.getByRole('button', { name: 'Load your own' })).toBeEnabled();
+  });
+
+  it('aren’t offered by a daemon that doesn’t have them', async () => {
+    delete daemon.topics.config.ears;
+    await open();
+    expect(screen.queryByLabelText('Ears for headphones')).not.toBeInTheDocument();
   });
 });
 

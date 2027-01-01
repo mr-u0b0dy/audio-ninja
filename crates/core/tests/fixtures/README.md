@@ -26,3 +26,8 @@ checking the preset layouts. Its head says where they were read.
 
 `noise/` holds a recorded voice and recorded knocks, 16 kHz, for the noise reduction. Both are in the public domain or
 CC0; `NOTICE` says where they are from.
+
+`sofa/` holds 28 directions of the MIT KEMAR (see `src/hrtf/ears/README.md` and `NOTICE`), 200 samples each, written in
+three ways: `netcdf.sofa` with the netCDF-4 library, `old-group.sofa` with h5py, and `newest.sofa` with h5py's
+`libver="latest"`. In the last two the head stands at 2, −1, 0, and the first 20 samples are given as a delay; in the last
+one it also looks 70° to the left and has its right ear first.

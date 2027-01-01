@@ -66,7 +66,7 @@ every item.
 | [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Done | N1 |
 | [Less background noise](../sound/clean-live-input.md) from a microphone or line in | Done | N2 |
 | [Less of a steady low hum](../sound/anti-noise.md) at your seat (experimental) | Planned | N4 |
-| 3D sound on headphones from measured heads | Planned | I1 |
+| [3D sound on headphones from measured ears](../sound/headphones.md#use-other-ears) | Done | I1 |
 
 ## The app and other controls
 

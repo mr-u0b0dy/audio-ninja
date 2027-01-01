@@ -142,6 +142,7 @@ describe('the shell at 1280 px', () => {
         drc: null,
         headroom_db: 3,
         binaural: true,
+        ears: 'measured',
         volume_db: -80,
         spread: 'fill',
       });

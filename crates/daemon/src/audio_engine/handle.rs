@@ -13,6 +13,7 @@ use audio_ninja::bass::BassSettings;
 use audio_ninja::clock::MonotonicClock;
 use audio_ninja::decode::MediaInfo;
 use audio_ninja::denoise::Cleaner;
+use audio_ninja::hrtf::Ears;
 use audio_ninja::listener::RenderMode;
 use audio_ninja::live::{LiveInput, LiveStats};
 use audio_ninja::meter::ChannelLevels;
@@ -82,6 +83,8 @@ pub enum Command {
     Stop,
     Seek(u64),
     SetProcessing(ProcessingConfig),
+    /// The ears that the person loaded, for `ears: own`.
+    SetOwnEars(Option<Arc<Ears>>),
     SetBass(BassSettings, Reply<()>),
     SetSeat(Seat, Reply<()>),
     /// The layout's speakers, and each one's stereo-zone fold.
@@ -398,6 +401,11 @@ impl AudioEngineHandle {
             snap.processing = cfg.clone();
         }
         let _ = self.tx.send(Command::SetProcessing(cfg));
+    }
+
+    /// The ears that [`crate::ears::EarsSetting::Own`] stands for.
+    pub fn set_own_ears(&self, ears: Option<Arc<Ears>>) {
+        let _ = self.tx.send(Command::SetOwnEars(ears));
     }
 
     /// Change bass management, with a glide while playing.

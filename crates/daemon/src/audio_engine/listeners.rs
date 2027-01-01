@@ -11,6 +11,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use audio_ninja::hrtf::Head;
 use audio_ninja::listener::{ListenerMix, ListenerRequest, RenderMode};
 use audio_ninja::room_noise::PlayedOn;
 use audio_ninja::sink::rtp::{self, Listener, RtpServer};
@@ -47,6 +48,8 @@ pub(super) struct Bed {
     pub(super) speakers: Vec<SpeakerDescriptor>,
     /// It is a headphone render already.
     pub(super) ears: bool,
+    /// Whose ears a headphone mix is for.
+    pub(super) head: Head,
 }
 
 /// The open listeners and the mixes they need.
@@ -108,7 +111,7 @@ impl Listeners {
                 Some(i) => old.swap_remove(i),
                 None => Mix {
                     request: request.clone(),
-                    mix: ListenerMix::new(request, &bed.speakers, bed.ears, rate),
+                    mix: ListenerMix::new(request, &bed.speakers, bed.ears, &bed.head, rate),
                     block: AudioBlock::silence(0, 0, rate),
                 },
             });

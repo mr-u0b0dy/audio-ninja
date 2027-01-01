@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use tower::util::ServiceExt;
 
 use audio_ninja_daemon::persist::{ConfigStore, DaemonConfig};
-use audio_ninja_daemon::{api, AppState, OutputKind};
+use audio_ninja_daemon::{api, ears, AppState, OutputKind};
 
 fn app(state: AppState) -> Router {
     Router::new()
@@ -27,6 +27,7 @@ fn app(state: AppState) -> Router {
             "/api/v1/processing",
             get(api::get_processing).post(api::set_processing),
         )
+        .route("/api/v1/processing/ears", ears::route())
         .with_state(state)
 }
 
@@ -128,6 +129,87 @@ async fn test_setup_survives_restart() {
     assert_eq!(config["persistent"], true);
     assert_eq!(config["warnings"], json!([]));
     assert_eq!(config["path"], path.display().to_string());
+}
+
+async fn send_file(app: &Router, name: &str, file: Vec<u8>) -> (StatusCode, Value) {
+    let req = Request::post(format!("/api/v1/processing/ears?name={name}"))
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(file))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX);
+    let body = serde_json::from_slice(&bytes.await.unwrap()).unwrap_or(Value::Null);
+    (status, body)
+}
+
+/// Ears of one's own: loaded from a SOFA file, used at once, there after a
+/// restart, and gone when told so.
+#[tokio::test]
+async fn test_own_ears() {
+    const EARS: &str = "/api/v1/processing/ears";
+    const PROCESSING: &str = "/api/v1/processing";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("daemon.toml");
+    let sofa = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/sofa/netcdf.sofa"
+    );
+    let sofa = std::fs::read(sofa).unwrap();
+
+    {
+        let (_, app) = restored(&path).await;
+        let (_, ears) = send(&app, "GET", EARS, None).await;
+        assert_eq!(ears["measured"]["directions"], 710);
+        assert_eq!(ears["own"], Value::Null);
+        let (_, processing) = send(&app, "GET", PROCESSING, None).await;
+        assert_eq!(processing["ears"], "measured");
+
+        // They can't be used before they are there.
+        let (code, body) = send(&app, "POST", PROCESSING, Some(json!({"ears": "own"}))).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "{body}");
+        // A file that has none changes nothing.
+        let (code, body) = send_file(&app, "x.sofa", b"not ears".to_vec()).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(body["error"].as_str().unwrap().contains("HDF5"), "{body}");
+        let (code, body) = send_file(&app, "x.sofa", vec![0; (64 << 20) + 1]).await;
+        assert_eq!(code, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+        assert!(!dir.path().join("own.ears").exists());
+
+        let (code, ears) = send_file(&app, "x.sofa", sofa.clone()).await;
+        assert_eq!(code, StatusCode::OK, "{ears}");
+        assert_eq!(ears["own"]["name"], "MIT, KEMAR");
+        assert_eq!(ears["own"]["directions"], 28);
+        let (_, processing) = send(&app, "GET", PROCESSING, None).await;
+        assert_eq!(processing["ears"], "own");
+        assert_eq!(processing["binaural"], false, "the rest stays");
+    }
+
+    let (_, app) = restored(&path).await;
+    let (_, ears) = send(&app, "GET", EARS, None).await;
+    assert_eq!(ears["own"]["directions"], 28);
+    let (_, processing) = send(&app, "GET", PROCESSING, None).await;
+    assert_eq!(processing["ears"], "own");
+
+    // A file that is damaged, or gone: the included ones play, and any other
+    // setting can still be changed.
+    std::fs::write(dir.path().join("own.ears"), b"ANEARS1").unwrap();
+    let (state, app) = restored(&path).await;
+    assert_eq!(state.config_view().unwrap().warnings.len(), 2);
+    let (_, mut processing) = send(&app, "GET", PROCESSING, None).await;
+    assert_eq!(processing["ears"], "measured");
+    processing["volume_db"] = json!(-30.0);
+    let (code, _) = send(&app, "POST", PROCESSING, Some(processing)).await;
+    assert_eq!(code, StatusCode::OK);
+
+    let (code, _) = send_file(&app, "", sofa).await;
+    assert_eq!(code, StatusCode::OK);
+    let (code, ears) = send(&app, "DELETE", EARS, None).await;
+    assert_eq!((code, &ears["own"]), (StatusCode::OK, &Value::Null));
+    assert!(!dir.path().join("own.ears").exists());
+    let (_, processing) = send(&app, "GET", PROCESSING, None).await;
+    assert_eq!(processing["ears"], "measured");
+    assert_eq!(processing["volume_db"], -30.0);
 }
 
 /// The first title must not come out at full level, and a setup from before

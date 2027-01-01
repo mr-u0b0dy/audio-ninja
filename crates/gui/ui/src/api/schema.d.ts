@@ -5800,7 +5800,7 @@ export interface paths {
                         "application/json": components["schemas"]["ProcessingConfig"];
                     };
                 };
-                /** @description A value is out of range */
+                /** @description A value is out of range, or `ears` is `own` and none were loaded */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5812,6 +5812,119 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/processing/ears": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ears that headphones can play for
+         * @description Which of them are used is `ears` in the processing settings.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The ears that are included, and the ones that were loaded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ears"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Load ears of your own from a SOFA file, and use them
+         * @description The body is the file itself, not a form, and at most 64 MB. It needs impulse responses (`DataType` `FIR`) for two ears from at least 8 directions, such as the convention `SimpleFreeFieldHRIR` has. They take the place of ones that were loaded before, and `ears` in the processing settings becomes `own`. A large file takes some seconds.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /**
+                     * @description The file's name, to show for a file that doesn't say what it is
+                     * @example my-ears.sofa
+                     */
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Loaded, and in use */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ears"];
+                    };
+                };
+                /** @description The file is larger than 64 MB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not a SOFA file, or one without usable ears; `error` says why */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Forget the ears that were loaded
+         * @description If they are in use, the included ones are used from then on.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forgotten, or there were none */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ears"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -6951,6 +7064,7 @@ export interface components {
         };
         ConfigEvent: {
             processing: components["schemas"]["ProcessingConfig"];
+            ears?: components["schemas"]["Ears"];
             bass?: components["schemas"]["BassStatus"];
             /** @description The stored setup, or null with `--no-config` */
             stored: components["schemas"]["ConfigView"] | null;
@@ -8449,6 +8563,12 @@ export interface components {
             /** @default false */
             binaural: boolean;
             /**
+             * @description Whose ears headphones play for, also on network speakers that ask for a headphone mix: the measured ones that are included, your own from a SOFA file, or none (a formula for a head like a ball).
+             * @default measured
+             * @enum {string}
+             */
+            ears: "measured" | "own" | "model";
+            /**
              * @description Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration.
              * @default 0
              */
@@ -8459,6 +8579,35 @@ export interface components {
              * @enum {string}
              */
             spread: "front" | "fill";
+        };
+        Ears: {
+            measured: components["schemas"]["EarsAbout"];
+            /** @description The ears that were loaded, or null */
+            own: components["schemas"]["EarsAbout"] | null;
+        };
+        EarsAbout: {
+            /**
+             * @description What the measurement calls itself, or the name of the file
+             * @example KEMAR dummy head (MIT, 1994)
+             */
+            name: string;
+            /** @description The terms it came with, as it says itself */
+            license: string;
+            /**
+             * @description Directions that are used
+             * @example 710
+             */
+            directions: number;
+            /**
+             * @description The lowest of them, in degrees
+             * @example -40
+             */
+            lowest: number;
+            /**
+             * @description The highest of them, in degrees
+             * @example 90
+             */
+            highest: number;
         };
         SetTransportModeRequest: {
             /**

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MODES,
   describeCorrection,
+  describeEars,
   isDefault,
   loudnessAt,
   lufsOf,
@@ -16,6 +17,7 @@ const plain: Processing = {
   drc: null,
   headroom_db: 3,
   binaural: false,
+  ears: 'measured',
   volume_db: -12,
   spread: 'front',
 };
@@ -47,6 +49,15 @@ describe('modes', () => {
     expect(isDefault(plain)).toBe(true);
     expect(isDefault({ ...plain, spread: 'fill' })).toBe(false);
     expect(isDefault({ ...plain, drc: 'music' })).toBe(false);
+  });
+});
+
+describe('ears', () => {
+  it('that were only measured at ear height say so', () => {
+    const about = { name: 'x', license: '', directions: 360, lowest: 0, highest: 0 };
+    const ears = { measured: about, own: about };
+    expect(describeEars('own', ears)).toMatch(/Heights weren’t measured/);
+    expect(describeEars('own', { ...ears, own: { ...about, highest: 60 } })).toMatch(/above/);
   });
 });
 

@@ -6,12 +6,14 @@
 //! The volume is applied by the engine after the renderer, so it never
 //! changes what the limiter or the loudness measurement see.
 
-use audio_ninja::hrtf::HeadphoneProfile;
+use audio_ninja::hrtf::{Head, HeadphoneProfile};
 use audio_ninja::loudness::LoudnessTarget;
 use audio_ninja::render::{DRCPreset, ReferenceRenderer};
 use audio_ninja::spatial::Spread;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
+
+use crate::ears::EarsSetting;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +44,9 @@ pub struct ProcessingConfig {
     pub headroom_db: f32,
     /// Downmix to binaural stereo for headphones.
     pub binaural: bool,
+    /// Whose ears headphones play for: here, and on the network speakers that
+    /// ask for a headphone mix.
+    pub ears: EarsSetting,
     /// Playback volume in dB (0 is full; at the bottom of the range the
     /// output is silent). Not applied to the test tone or calibration.
     pub volume_db: f32,
@@ -57,6 +62,7 @@ impl Default for ProcessingConfig {
             drc: None,
             headroom_db: 3.0,
             binaural: false,
+            ears: EarsSetting::default(),
             volume_db: 0.0,
             spread: Spread::Front,
         }
@@ -117,7 +123,8 @@ impl ProcessingConfig {
         }
     }
 
-    pub fn apply(&self, renderer: &mut ReferenceRenderer) {
+    /// Set `renderer` up. `head` is the one that `ears` stands for.
+    pub fn apply(&self, renderer: &mut ReferenceRenderer, head: Head) {
         match &self.loudness {
             Some(setting) => renderer.set_loudness_target(match setting {
                 LoudnessSetting::Television => LoudnessTarget::Television,
@@ -138,6 +145,7 @@ impl ProcessingConfig {
 
         renderer.set_headroom_db(self.headroom_db);
 
+        renderer.set_head(head);
         if self.binaural {
             if !renderer.has_binaural() {
                 if let Err(e) = renderer.enable_binaural(HeadphoneProfile::Flat) {
@@ -193,6 +201,16 @@ mod tests {
     }
 
     #[test]
+    fn test_ears_are_measured_unless_set() {
+        // Older settings files don't say.
+        let old: ProcessingConfig = serde_json::from_str(r#"{"binaural": true}"#).unwrap();
+        assert_eq!(old.ears, EarsSetting::Measured);
+        let cfg: ProcessingConfig = serde_json::from_str(r#"{"ears": "model"}"#).unwrap();
+        assert_eq!(cfg.ears, EarsSetting::Model);
+        assert!(serde_json::from_str::<ProcessingConfig>(r#"{"ears": "mine"}"#).is_err());
+    }
+
+    #[test]
     fn test_rejects_out_of_range() {
         let cfg = ProcessingConfig {
             headroom_db: 50.0,
@@ -226,9 +244,9 @@ mod tests {
             binaural: true,
             ..Default::default()
         }
-        .apply(&mut r);
+        .apply(&mut r, Head::standard());
         assert!(r.has_binaural());
-        ProcessingConfig::default().apply(&mut r);
+        ProcessingConfig::default().apply(&mut r, Head::Sphere);
         assert!(!r.has_binaural());
     }
 }

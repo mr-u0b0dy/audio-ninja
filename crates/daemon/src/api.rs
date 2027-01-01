@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     audio_engine::{ControlError, EngineSnapshot, PlayState, CALIBRATION_RUNS},
     calibrate::{CalibrationRequest, CalibrationStatus, StartError},
+    ears::EarsSetting,
     inputs,
     processing::ProcessingConfig,
     AppState,
@@ -1115,6 +1116,12 @@ pub async fn set_processing(
 ) -> Result<Json<ProcessingConfig>, ApiError> {
     cfg.validate()
         .map_err(|e| error_response(StatusCode::BAD_REQUEST, e))?;
+    if cfg.ears == EarsSetting::Own && state.ears.own().is_none() {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "there are no ears of your own yet: load a SOFA file first",
+        ));
+    }
     state
         .engine
         .read()

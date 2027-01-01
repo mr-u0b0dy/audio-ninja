@@ -11,7 +11,8 @@ Audio Ninja is open source under the
 [Apache License 2.0](https://github.com/mr-u0b0dy/audio-ninja/blob/main/LICENSE).
 
 The programs also contain other people's software, under the MIT, BSD, ISC, zlib, Unicode and Mozilla
-Public 2.0 licences, and a font under the SIL Open Font License. The
+Public 2.0 licences, a font under the SIL Open Font License, and measurements of a dummy head's ears by the
+MIT Media Laboratory. The
 [NOTICE file](https://github.com/mr-u0b0dy/audio-ninja/blob/main/NOTICE) names the main parts, and
 release archives and packages come with every licence text in `THIRD-PARTY-LICENSES.txt`.
 

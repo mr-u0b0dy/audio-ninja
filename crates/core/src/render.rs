@@ -3,7 +3,7 @@
 //! The engine's renderer: volume processing, loudness, limiter, and the step
 //! from decoded channels to the room's speakers or headphones.
 
-use crate::hrtf::{HeadphoneProfile, SphericalHeadVirtualizer};
+use crate::hrtf::{Head, HeadphoneProfile, Virtualizer};
 use crate::layout::Label;
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};
 use crate::spatial::{labels_for_count, speaker_at, PositionMap};
@@ -74,7 +74,11 @@ pub struct ReferenceRenderer {
     loudness_normalizer: Option<LoudnessNormalizer>,
     headroom_manager: HeadroomManager,
     drc: Option<DynamicRangeControl>,
-    binaural: Option<SphericalHeadVirtualizer>,
+    binaural: Option<Virtualizer>,
+    head: Head,
+    /// What played for another head until the last block, and its gain: it
+    /// fades out over the next.
+    leaving: Option<(Virtualizer, f32)>,
     /// Brings the ears of `binaural` to the level of its usual layouts.
     binaural_gain: f32,
     binaural_rotation: f32,
@@ -111,6 +115,8 @@ impl ReferenceRenderer {
             headroom_manager: HeadroomManager::new(3.0, sample_rate),
             drc: None,
             binaural: None,
+            head: Head::default(),
+            leaving: None,
             binaural_gain: 1.0,
             binaural_rotation: 0.0,
             content: Content::default(),
@@ -173,14 +179,14 @@ impl ReferenceRenderer {
         let usual = n <= 8 && labels_for_count(n).is_some_and(|l| l == *labels);
         self.binaural_gain = 1.0;
         let mut v = if n == 0 || usual {
-            SphericalHeadVirtualizer::new(self.sample_rate)
+            Virtualizer::new(&self.head, self.sample_rate)
         } else {
             // `for_speakers` gives each speaker the level it has in a stereo
             // pair; more of them share it, as in the usual layouts.
             let mains = labels.iter().filter(|l| !l.is_lfe()).count().max(1);
             self.binaural_gain = (2.0 / mains as f32).sqrt();
             let speakers: Vec<_> = labels.iter().copied().map(speaker_at).collect();
-            SphericalHeadVirtualizer::for_speakers(self.sample_rate, &speakers)
+            Virtualizer::for_speakers(&self.head, self.sample_rate, &speakers)
         };
         v.set_rotation(self.binaural_rotation);
         self.binaural = Some(v);
@@ -251,21 +257,34 @@ impl ReferenceRenderer {
     }
 
     /// Enable binaural rendering for headphone playback: each channel
-    /// plays from its virtual loudspeaker through a spherical-head model.
+    /// plays from its virtual loudspeaker to the ears of [`Self::set_head`].
     /// Headphone EQ profiles are accepted but not applied yet.
     pub fn enable_binaural(&mut self, _headphone_profile: HeadphoneProfile) -> anyhow::Result<()> {
-        self.binaural = Some(SphericalHeadVirtualizer::new(self.sample_rate));
+        self.binaural = Some(Virtualizer::new(&self.head, self.sample_rate));
         self.build_binaural();
         Ok(())
+    }
+
+    /// Whose head hears what headphones play; the formula for a ball unless
+    /// this was called. The same head again changes nothing; another one
+    /// fades in.
+    pub fn set_head(&mut self, head: Head) {
+        if self.head != head {
+            self.head = head;
+            let gain = self.binaural_gain;
+            self.leaving = self.binaural.clone().map(|v| (v, gain));
+            self.build_binaural();
+        }
     }
 
     /// Disable binaural rendering
     pub fn disable_binaural(&mut self) {
         self.binaural = None;
+        self.leaving = None;
     }
 
     /// Turn the virtual loudspeakers: `azimuth_deg` positive to the left.
-    /// Elevation and distance are not modelled.
+    /// Elevation and distance are not used.
     pub fn set_binaural_position(
         &mut self,
         azimuth_deg: f32,
@@ -344,6 +363,20 @@ impl Renderer for ReferenceRenderer {
             if self.binaural_gain != 1.0 {
                 for x in left.iter_mut().chain(&mut right) {
                     *x *= self.binaural_gain;
+                }
+            }
+            if let Some((mut before, gain)) = self.leaving.take() {
+                let (l, r) = before.process(&input.channels);
+                // The new head's filters start empty, so let them fill up
+                // for a third of the block before they're heard.
+                let fill = frames / 3;
+                for (new, old) in [(&mut left, l), (&mut right, r)] {
+                    for (i, (new, old)) in new.iter_mut().zip(old).enumerate() {
+                        let heard = (i + 1).saturating_sub(fill);
+                        let t = heard as f32 / (frames - fill) as f32;
+                        let t = t * t * (3.0 - 2.0 * t); // without a kink at either end
+                        *new = *new * t + old * gain * (1.0 - t);
+                    }
                 }
             }
             input.channels = vec![left, right];
@@ -677,6 +710,39 @@ mod tests {
         let out = renderer.render(block(), &opts);
         let (l, r) = (energy(&out.channels[0]), energy(&out.channels[1]));
         assert!(l > 4.0 * r, "turned left: left {l}, right {r}");
+    }
+
+    #[test]
+    fn test_another_head_fades_in() {
+        let tone = |block: usize| AudioBlock {
+            sample_rate: 48000,
+            channels: vec![(0..1024)
+                .map(|i| (block * 1024 + i) as f32 * std::f32::consts::TAU * 300.0 / 48000.0)
+                .map(|phase| 0.3 * phase.sin())
+                .collect()],
+        };
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        let mut renderer = ReferenceRenderer::new(48000);
+        renderer.enable_binaural(HeadphoneProfile::Flat).unwrap();
+        let mut heard = Vec::new();
+        for block in 0..9 {
+            match block {
+                3 => renderer.set_head(Head::standard()),
+                6 => renderer.set_head(Head::Sphere),
+                _ => renderer.set_head(renderer.head.clone()),
+            }
+            heard.extend(renderer.render(tone(block), &opts).channels.swap_remove(0));
+        }
+        assert!(matches!(renderer.binaural, Some(Virtualizer::Sphere(_))));
+        // A step would bend the tone far more than it bends itself.
+        let bends = |x: &[f32]| {
+            let bend = x.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs());
+            bend.fold(0.0, f32::max)
+        };
+        assert!(bends(&heard[1024..]) < 1.5 * bends(&heard[1024..3 * 1024]));
     }
 
     #[test]
