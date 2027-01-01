@@ -3408,6 +3408,64 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /anti-noise:
+    get:
+      summary: Less of a steady low hum at the seat, and how it goes
+      description: >
+        Experimental. Only builds with the `anc` feature have it: `available`
+        says whether this one does.
+      tags: [Processing]
+      responses:
+        '200':
+          description: The settings, and what it does now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AntiNoise' }
+    post:
+      summary: Play the opposite of a hum, or stop that
+      description: >
+        A microphone at the seat looks for steady tones of 30 to 200 Hz while
+        nothing plays, and the speakers on wired outputs of this computer play
+        their opposite. What is left out stays as it is. Turning it on while it
+        is on starts it afresh. Only the microphone is saved: it is off
+        whenever the daemon starts.
+      tags: [Processing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                input_device:
+                  type: string
+                  description: >
+                    The microphone at the seat, by an `id` or `name` from
+                    `GET /input/devices`. Empty for the system's default
+      responses:
+        '200':
+          description: The new state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AntiNoise' }
+        '400':
+          description: The input is what the computer plays, not a microphone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such input
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: This build doesn't have it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /transport/playback-status:
     get:
       summary: Get playback status
@@ -3851,6 +3909,60 @@ components:
             at_full_volume:
               type: boolean
               description: It would play louder, but the volume is all the way up
+    AntiNoise:
+      type: object
+      required: [available, unavailable, enabled, status]
+      properties:
+        available: { type: boolean, description: This build has it }
+        unavailable: { type: string, nullable: true, description: Why not }
+        enabled: { type: boolean }
+        input_device:
+          type: string
+          description: The microphone's name; absent for the system's default
+        status:
+          type: object
+          required: [state, problem, stopped, listening_to, tones, speakers]
+          properties:
+            state:
+              type: string
+              enum:
+                - 'off'
+                - paused
+                - listening
+                - measuring
+                - cancelling
+                - resting
+                - gave_up
+                - unavailable
+              description: >-
+                `paused`: silent, for the reason in `problem`. `listening`:
+                looking for a steady hum. `measuring`: playing the hum softly
+                on each speaker in turn. `resting`: silent for some seconds
+                after it stopped itself. `gave_up`: silent until it is turned
+                on again, after three failures. `unavailable`: see `problem`
+            problem: { type: string, nullable: true }
+            stopped:
+              type: string
+              nullable: true
+              description: Why it stopped itself last, since it was turned on
+            listening_to: { type: string, nullable: true, description: The open microphone }
+            tones:
+              type: array
+              description: The hums it works on, the strongest first
+              items:
+                type: object
+                required: [hz, quieter_db]
+                properties:
+                  hz: { type: number }
+                  quieter_db:
+                    type: number
+                    description: >-
+                      How much quieter the microphone hears it than before. That
+                      is true at the microphone, not in the rest of the room
+            speakers:
+              type: array
+              items: { type: string }
+              description: The names of the speakers that play anti-noise
     NoiseReduction:
       type: string
       enum: ['off', light, strong]
@@ -4954,6 +5066,9 @@ components:
             room_noise:
               type: object
               description: Playing louder while the room is noisy; absent until it is changed
+            anti_noise:
+              type: object
+              description: The microphone for less of a hum at the seat; absent until one is chosen
             auracast:
               type: object
               description: The Auracast broadcast, without its code; absent until it is changed

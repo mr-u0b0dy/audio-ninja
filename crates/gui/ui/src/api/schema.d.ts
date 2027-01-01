@@ -6379,6 +6379,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/anti-noise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Less of a steady low hum at the seat, and how it goes
+         * @description Experimental. Only builds with the `anc` feature have it: `available` says whether this one does.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings, and what it does now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AntiNoise"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Play the opposite of a hum, or stop that
+         * @description A microphone at the seat looks for steady tones of 30 to 200 Hz while nothing plays, and the speakers on wired outputs of this computer play their opposite. What is left out stays as it is. Turning it on while it is on starts it afresh. Only the microphone is saved: it is off whenever the daemon starts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        /** @description The microphone at the seat, by an `id` or `name` from `GET /input/devices`. Empty for the system's default */
+                        input_device?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The new state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AntiNoise"];
+                    };
+                };
+                /** @description The input is what the computer plays, not a microphone */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such input */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description This build doesn't have it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/playback-status": {
         parameters: {
             query?: never;
@@ -6842,6 +6939,35 @@ export interface components {
                 boost_db: number;
                 /** @description It would play louder, but the volume is all the way up */
                 at_full_volume: boolean;
+            };
+        };
+        AntiNoise: {
+            /** @description This build has it */
+            available: boolean;
+            /** @description Why not */
+            unavailable: string | null;
+            enabled: boolean;
+            /** @description The microphone's name; absent for the system's default */
+            input_device?: string;
+            status: {
+                /**
+                 * @description `paused`: silent, for the reason in `problem`. `listening`: looking for a steady hum. `measuring`: playing the hum softly on each speaker in turn. `resting`: silent for some seconds after it stopped itself. `gave_up`: silent until it is turned on again, after three failures. `unavailable`: see `problem`
+                 * @enum {string}
+                 */
+                state: "off" | "paused" | "listening" | "measuring" | "cancelling" | "resting" | "gave_up" | "unavailable";
+                problem: string | null;
+                /** @description Why it stopped itself last, since it was turned on */
+                stopped: string | null;
+                /** @description The open microphone */
+                listening_to: string | null;
+                /** @description The hums it works on, the strongest first */
+                tones: {
+                    hz: number;
+                    /** @description How much quieter the microphone hears it than before. That is true at the microphone, not in the rest of the room */
+                    quieter_db: number;
+                }[];
+                /** @description The names of the speakers that play anti-noise */
+                speakers: string[];
             };
         };
         /**
@@ -7626,6 +7752,8 @@ export interface components {
                 cast?: Record<string, never>[];
                 /** @description Playing louder while the room is noisy; absent until it is changed */
                 room_noise?: Record<string, never>;
+                /** @description The microphone for less of a hum at the seat; absent until one is chosen */
+                anti_noise?: Record<string, never>;
                 /** @description The Auracast broadcast, without its code; absent until it is changed */
                 auracast?: Record<string, never>;
                 /** @description Id of the saved layout in use; absent when there is none */

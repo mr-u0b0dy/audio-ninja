@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#[cfg(feature = "anc")]
+pub mod anti_noise;
 pub mod artwork;
 pub mod auracast;
 pub mod bass;

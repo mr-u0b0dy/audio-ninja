@@ -201,6 +201,7 @@ fn build_stream<T>(
     config: cpal::StreamConfig,
     mut consumer: rtrb::Consumer<f32>,
     shared: Arc<SinkShared>,
+    #[cfg(feature = "anc")] mut overlay: super::overlay::OverlayEnd,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
@@ -222,9 +223,21 @@ where
             }
             // When this buffer's first frame will be heard.
             let mut heard_at = latency.map(|l| Instant::now() + l);
+            #[cfg(feature = "anc")]
+            let (from, mut frames) = (heard_at.unwrap_or_else(Instant::now), 0);
             for chunk in data.chunks_mut(scratch.len()) {
                 let buf = &mut scratch[..chunk.len()];
                 consume_into(&mut consumer, &shared, buf, channels, heard_at.take());
+                #[cfg(feature = "anc")]
+                {
+                    let after = frames as f64 / f64::from(config.sample_rate);
+                    frames += buf.len() / channels;
+                    overlay.mix_into(
+                        buf,
+                        shared.running.load(Ordering::Acquire),
+                        super::since_origin_ns(from + std::time::Duration::from_secs_f64(after)),
+                    );
+                }
                 for (d, s) in chunk.iter_mut().zip(buf.iter()) {
                     *d = T::from_sample(*s);
                 }
@@ -310,11 +323,22 @@ fn open_device(
     let (producer, consumer) = rtrb::RingBuffer::<f32>::new(ring_capacity(sample_rate, channels));
     let shared = Arc::new(SinkShared::default());
 
-    let stream = match format {
-        cpal::SampleFormat::I16 => build_stream::<i16>(&device, config, consumer, shared.clone()),
-        cpal::SampleFormat::I32 => build_stream::<i32>(&device, config, consumer, shared.clone()),
-        _ => build_stream::<f32>(&device, config, consumer, shared.clone()),
-    }
+    #[cfg(feature = "anc")]
+    let (overlay, overlay_end) = super::overlay::overlay(sample_rate, channels);
+
+    let build = match format {
+        cpal::SampleFormat::I16 => build_stream::<i16>,
+        cpal::SampleFormat::I32 => build_stream::<i32>,
+        _ => build_stream::<f32>,
+    };
+    let stream = build(
+        &device,
+        config,
+        consumer,
+        shared.clone(),
+        #[cfg(feature = "anc")]
+        overlay_end,
+    )
     .map_err(|e| open_err(format!("{sample_rate} Hz / {channels} ch / {format}: {e}")))?;
     // The stream runs continuously; `running` gates consumption so flushes
     // are always serviced.
@@ -327,6 +351,8 @@ fn open_device(
         sample_rate,
         producer,
         shared,
+        #[cfg(feature = "anc")]
+        overlay: Some(Arc::new(overlay)),
         _backend: Box::new(SendStream(stream)),
     };
     Ok(fit(sink, used))

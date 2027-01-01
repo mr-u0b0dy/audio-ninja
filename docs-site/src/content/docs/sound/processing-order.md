@@ -22,7 +22,8 @@ The app shows these steps in the **Sound** view, except the volume and the bass,
 
 **Headphones of others and stereo zones** branch off after step 6: they get the volume, the loudness and the
 compression, but not the crossovers and corrections that are made for the speakers of the room. The test tone and
-calibration skip steps 1 to 7, so the volume doesn't change them.
+calibration skip steps 1 to 7, so the volume doesn't change them. [Anti-noise](anti-noise.md) skips all of them, and plays
+only while nothing else does.
 
 :::caution[Status: tested in simulation only]
 The order and the numbers below are checked by tests with calculated signals.

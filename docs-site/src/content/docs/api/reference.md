@@ -1316,6 +1316,58 @@ learnt from when it was turned on, so turn it on in a quiet moment.
 
 The answer is that of `GET /room-noise`.
 
+### `GET /anti-noise`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Less of a steady low hum at the seat, and how it goes. Experimental. Only builds with the `anc` feature have it:
+`available` says whether this one does.
+
+<!-- By hand from here -->
+
+```json
+{
+  "available": true,
+  "unavailable": null,
+  "enabled": true,
+  "input_device": "USB Mic",
+  "status": {
+    "state": "cancelling",
+    "problem": null,
+    "stopped": null,
+    "listening_to": "USB Mic",
+    "tones": [{ "hz": 59.98, "quieter_db": 18.2 }],
+    "speakers": ["Subwoofer"]
+  }
+}
+```
+
+`stopped` says why it stopped itself last. See [Cancel hum at your seat](../sound/anti-noise.md).
+
+### `POST /anti-noise`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Play the opposite of a hum, or stop that. A microphone at the seat looks for steady tones of 30 to 200 Hz while
+nothing plays, and the speakers on wired outputs of this computer play their opposite. What is left out stays as it
+is. Turning it on while it is on starts it afresh. Only the microphone is saved: it is off whenever the daemon starts.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` or `false` |  |
+| `input_device` | text | The microphone at the seat, by an `id` or `name` from `GET /input/devices`. Empty for the system's default |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The new state |
+| `400` | The input is what the computer plays, not a microphone |
+| `404` | No such input |
+| `409` | This build doesn't have it |
+
+<!-- By hand from here -->
+
+The answer is that of `GET /anti-noise`.
+
 ## Now playing
 
 ### `GET /now-playing`

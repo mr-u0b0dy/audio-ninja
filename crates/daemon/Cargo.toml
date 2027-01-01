@@ -18,6 +18,8 @@ default = ["audio-backends"]
 audio-backends = ["audio-ninja/audio-backends"]
 # Broadcasting with Auracast, on Linux (experimental).
 auracast = ["audio-backends", "audio-ninja/auracast"]
+# N4: playing the opposite of a steady low hum (experimental).
+anc = ["audio-ninja/anc"]
 
 [dependencies]
 audio-ninja = { workspace = true, features = ["denoise"] }

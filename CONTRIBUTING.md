@@ -309,6 +309,7 @@ Audio Ninja is Apache-2.0, and everything in it must fit that.
 - `crates/proto`: The speaker protocol and the clock, which programs and boards share. It has to build for an ESP32 too
 - `calibration`: Room measurement and correction
 - `dsp`: Audio processing filters
+- `room_noise`, `anti_noise`: What a microphone hears of the room's noise, and the opposite of a hum
 
 **Transport Layer**
 - Carry timestamps for synchronization

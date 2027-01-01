@@ -25,7 +25,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja::system_audio;
 
 use audio_ninja_daemon::{
-    api, auracast,
+    anti_noise, api, auracast,
     auth::{self, ApiAuth, TokenFile, TokenSource},
     bass, batteries, cast, dlna, ears, events, inputs, layouts, library, mqtt, netstream,
     now_playing,
@@ -643,6 +643,10 @@ async fn main() -> Result<()> {
         .route(
             "/api/v1/room-noise",
             get(room_noise::get_room_noise).post(room_noise::set_room_noise),
+        )
+        .route(
+            "/api/v1/anti-noise",
+            get(anti_noise::get_anti_noise).post(anti_noise::set_anti_noise),
         )
         .route("/api/v1/transport/play", post(api::transport_play))
         .route("/api/v1/transport/pause", post(api::transport_pause))

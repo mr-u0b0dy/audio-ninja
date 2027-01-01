@@ -130,6 +130,8 @@ pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> Rin
         rtrb::RingBuffer::<f32>::new(ring_capacity(sample_rate, channels));
     let shared = Arc::new(SinkShared::default());
     let alive = Arc::new(AtomicBool::new(true));
+    #[cfg(feature = "anc")]
+    let (overlay, mut overlay_end) = super::overlay::recorded_overlay(sample_rate, channels);
 
     let thread = {
         let shared = shared.clone();
@@ -197,6 +199,12 @@ pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> Rin
                         first_due,
                         !quiet,
                     );
+                    #[cfg(feature = "anc")]
+                    overlay_end.mix_into(
+                        &mut scratch[..n * channels],
+                        running,
+                        super::since_origin_ns(first_due.unwrap_or(now)),
+                    );
                 }
             })
             .expect("spawn null sink thread")
@@ -210,6 +218,8 @@ pub(super) fn open(output: Output, min_channels: usize, sample_rate: u32) -> Rin
         sample_rate,
         producer,
         shared,
+        #[cfg(feature = "anc")]
+        overlay: Some(Arc::new(overlay)),
         _backend: Box::new(PacingThread {
             alive,
             thread: Some(thread),

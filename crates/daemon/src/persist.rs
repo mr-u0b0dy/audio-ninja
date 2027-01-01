@@ -18,6 +18,7 @@ use audio_ninja::sink::SinkCodec;
 use audio_ninja::SpeakerLayout;
 use serde::{Deserialize, Serialize};
 
+use crate::anti_noise::AntiNoiseConfig;
 use crate::auracast::AuracastConfig;
 pub use crate::inputs::InputConfig;
 pub use crate::layouts::SavedLayout;
@@ -123,6 +124,10 @@ pub struct DaemonConfig {
     /// off.
     #[serde(skip_serializing_if = "RoomNoiseConfig::is_default")]
     pub room_noise: RoomNoiseConfig,
+    /// The microphone for less of a hum at the seat; files without it load
+    /// with the system's. Whether that is on isn't kept.
+    #[serde(skip_serializing_if = "AntiNoiseConfig::is_default")]
+    pub anti_noise: AntiNoiseConfig,
     /// The saved layout that `layout` is a copy of, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_layout: Option<String>,
@@ -315,6 +320,7 @@ impl Default for DaemonConfig {
             outputs: Vec::new(),
             inputs: Vec::new(),
             room_noise: RoomNoiseConfig::default(),
+            anti_noise: AntiNoiseConfig::default(),
             auracast: AuracastConfig::default(),
             active_layout: None,
             saved_layouts: Vec::new(),

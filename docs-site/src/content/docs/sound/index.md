@@ -17,6 +17,7 @@ The processing was checked by calculation and with test signals. Nobody has judg
 | To hear quiet parts at night, or speech under loud effects | [Make quiet parts louder](drc.md) |
 | To follow a film while a fan runs | [Stay audible over room noise](room-noise.md) |
 | Less noise from a microphone or line in | [Clean up a noisy input](clean-live-input.md) |
+| Less of a steady hum where you sit (experimental) | [Cancel hum at your seat](anti-noise.md) |
 | Headphones | [Listen on headphones](headphones.md) |
 | Stereo from every speaker | [Stereo in a surround room](../room/any-mix.md#stereo-in-a-surround-room) |
 | More or less bass from the subwoofers | [Set up the bass](../room/bass-management.md) |
@@ -33,9 +34,3 @@ headphone mix off.
 - [How sound is placed](rendering.md): between speakers and on headphones
 - [How the headphone sound is made](headphone-model.md)
 - [Use the library](library.md): the same methods in your own program
-
-## Planned
-
-| What | Roadmap task |
-|---|---|
-| [Cancel hum at your seat](anti-noise.md) | N4 |

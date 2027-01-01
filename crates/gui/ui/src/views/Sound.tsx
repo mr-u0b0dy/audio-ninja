@@ -5,6 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { View } from '../components/View';
 import { DEFAULTS, isDefault } from '../sound/settings';
 import { useProcessing } from '../sound/useProcessing';
+import { AntiNoise } from './sound/AntiNoise';
 import { ListeningMode } from './sound/ListeningMode';
 import { LivePeak } from './sound/LivePeak';
 import { RoomNoise } from './sound/RoomNoise';
@@ -51,6 +52,7 @@ export function Sound() {
             <ListeningMode settings={settings} {...controls} />
             <SignalChain settings={settings} {...controls} />
             <RoomNoise disabled={!live} onProblem={setProblem} />
+            <AntiNoise disabled={!live} onProblem={setProblem} />
             <LivePeak />
           </>
         ) : null}

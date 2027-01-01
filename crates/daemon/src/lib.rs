@@ -4,6 +4,7 @@
 //!
 //! This provides the API and engine state for testing.
 
+pub mod anti_noise;
 pub mod api;
 pub mod audio_engine;
 pub mod auracast;
@@ -73,6 +74,8 @@ pub struct AppState {
     pub receivers: Arc<receivers::ReceiverHub>,
     /// Playing louder while the room is noisy (`/api/v1/room-noise`).
     pub room_noise: Arc<room_noise::RoomNoiseService>,
+    /// Less of a hum at the seat (`/api/v1/anti-noise`).
+    pub anti_noise: Arc<anti_noise::AntiNoiseService>,
     /// The saved layouts (`/api/v1/layouts`).
     pub layouts: Arc<layouts::LayoutService>,
     /// Where the listener sits (`/api/v1/seats`).
@@ -139,6 +142,9 @@ impl AppState {
             room_noise: Arc::new(room_noise::RoomNoiseService::new(
                 room_noise::system_microphone(),
             )),
+            anti_noise: Arc::new(anti_noise::AntiNoiseService::new(
+                room_noise::system_microphone(),
+            )),
             layouts: Arc::new(layouts::LayoutService::default()),
             seats: Arc::default(),
             library: Arc::new(library::Library::new(None)),
@@ -156,10 +162,11 @@ impl AppState {
         self
     }
 
-    /// Hear how noisy the room is with `microphones` instead of the system's
+    /// Listen to the room, for its noise or a hum, with `microphones` instead of the system's
     /// input devices.
     pub fn with_microphones(mut self, microphones: room_noise::MicrophoneFactory) -> Self {
-        self.room_noise = Arc::new(room_noise::RoomNoiseService::new(microphones));
+        self.room_noise = Arc::new(room_noise::RoomNoiseService::new(microphones.clone()));
+        self.anti_noise = Arc::new(anti_noise::AntiNoiseService::new(microphones));
         self
     }
 
@@ -324,6 +331,7 @@ impl AppState {
         if let Err(e) = room_noise::restore(self, audio, &cfg.room_noise) {
             handle.warn(format!("stored room noise settings ignored: {e}"));
         }
+        self.anti_noise.restore(&cfg.anti_noise);
         // After the queue, whose uploads must stay.
         library::start_clean_up(self);
         // Last, so a sender finds the rest of the setup in place.

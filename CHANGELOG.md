@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Firmware that makes an ESP32 board a speaker** (experimental): an ESP32-S3 or a first ESP32 with an amplifier such as
   the MAX98357A, or a DAC such as the PCM5102A. Write it from the browser, and set it up with your phone. It plays one
   speaker of the room or a stereo mix, in PCM or Opus. Tested on emulated boards only, which have neither Wi-Fi nor sound
+- **Less of a steady low hum at your seat** (experimental): with a microphone there, the speakers on the computer's own
+  outputs play the opposite of a fridge's or a fan's hum while no music plays. It works on notes from 30 to 200 Hz, about a
+  head's width around the microphone, and stops by itself when the hum gets louder. It isn't in the downloads: build the
+  daemon with `--features anc`. Then it is under **Sound → Hum at your seat**, or `audio-ninja anti-noise`. Tested in
+  simulation only
 - **3D sound on headphones from measured ears.** Headphones mode, and the headphone mix on phones and other computers, now
   play as the ears of a dummy head hear it, so front, back and above sound different. Load a SOFA file to use your own
   ears, or go back to the simple model: **Sound → Ears for headphones**, or `audio-ninja processing ears`. It also takes
