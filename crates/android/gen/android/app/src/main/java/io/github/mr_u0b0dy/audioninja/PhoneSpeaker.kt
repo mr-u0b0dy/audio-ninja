@@ -20,6 +20,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -156,6 +157,7 @@ class PhoneSpeaker : Service() {
         locks += { focus?.let(audio::abandonAudioFocusRequest) }
         stayAwake()
         watchOutputs()
+        watchBattery()
         quietSince = SystemClock.elapsedRealtime()
         main.post(look)
         return true
@@ -250,6 +252,26 @@ class PhoneSpeaker : Service() {
         output = Output.now(audio)
         audio.registerAudioDeviceCallback(changes, main)
         locks += { audio.unregisterAudioDeviceCallback(changes) }
+    }
+
+    /** The app in the room says how full the phone is, and warns before it is empty. */
+    private fun watchBattery() {
+        val changes = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val full = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                // A box under the television has none, and Android makes one up.
+                val isThere = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+                val percent = if (isThere && level >= 0 && full > 0) level * 100 / full else -1
+                SpeakerCore.battery(percent, isCharging)
+            }
+        }
+        // Android has kept the last one, and sends it at once.
+        registerReceiver(changes, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        locks += { unregisterReceiver(changes) }
     }
 
     private fun outputsChanged() {

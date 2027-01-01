@@ -1,5 +1,7 @@
 import { useDaemonState } from '../../api';
 import type { Schemas } from '../../api';
+import { BatteryLevel } from '../../battery/BatteryLevel';
+import { useBatteries } from '../../battery/useBatteries';
 import { isMix } from '../../room/wiring';
 import { formatNumber } from './words';
 
@@ -9,6 +11,7 @@ import { formatNumber } from './words';
  */
 export function Listeners({ speakers }: { speakers: readonly Schemas['LayoutSpeaker'][] }) {
   const all = useDaemonState((s) => s.sinks?.listeners) ?? [];
+  const batteries = useBatteries();
   const headphones = all.filter((l) => l.mode === 'binaural');
   const others = all.filter((l) => l.mode !== 'binaural');
 
@@ -23,6 +26,8 @@ export function Listeners({ speakers }: { speakers: readonly Schemas['LayoutSpea
             <span className="room-problem">{listener.problem}</span>
           </>
         ) : null}
+        {batteries[listener.id] ? ' · ' : null}
+        <BatteryLevel battery={batteries[listener.id]} />
       </span>
     </li>
   );

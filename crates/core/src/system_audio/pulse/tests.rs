@@ -461,3 +461,49 @@ fn test_channels_of_the_default_output() {
     server.world().default = ours;
     assert_eq!(channels_of_default(&mut server.connect()), None);
 }
+
+#[test]
+fn test_which_bluetooth_device_we_play_on() {
+    let server = FakeServer::start();
+    let address = || address_we_play_on(&mut server.connect());
+    assert_eq!(address(), None, "wired speakers");
+
+    let bluetooth = |name: &str, props: &[(&CStr, &str)]| {
+        let index = server.world().add_output(name, pa::SinkFlags::HARDWARE);
+        let mut world = server.world();
+        let output = world.outputs.iter_mut().find(|o| o.index == index);
+        let output = output.unwrap();
+        for (key, value) in props {
+            let value = c_string(value).into_bytes_with_nul();
+            output.props.set_bytes(*key, &value);
+        }
+        index
+    };
+    let pipewire = bluetooth("patio", &[(c"api.bluez5.address", "AA:00:00:00:00:01")]);
+    let pulse = [
+        (c"device.api", "bluez"),
+        (c"device.string", "AA:00:00:00:00:02"),
+    ];
+    let pulse = bluetooth("den", &pulse);
+    bluetooth(
+        "card",
+        &[(c"device.api", "alsa"), (c"device.string", "front:0")],
+    );
+
+    // The default output, while we play nothing.
+    for (default, expected) in [
+        ("patio", Some("AA:00:00:00:00:01")),
+        ("den", Some("AA:00:00:00:00:02")),
+        ("card", None),
+    ] {
+        server.world().default = c_string(default);
+        assert_eq!(address().as_deref(), expected, "{default}");
+    }
+    // Where our sound is, if somebody has moved it. Others' don't count.
+    server.world().add_stream(1, pulse);
+    server.world().add_stream(std::process::id(), pipewire);
+    assert_eq!(address().as_deref(), Some("AA:00:00:00:00:01"));
+    // In two places, a device of ours could be either.
+    server.world().add_stream(std::process::id(), pulse);
+    assert_eq!(address(), None);
+}

@@ -199,27 +199,36 @@ impl Server {
 
     /// Our own streams that play on output `index`.
     fn own_streams_on(&mut self, index: u32) -> Result<Vec<u32>> {
-        let streams: Vec<pa::SinkInputInfo> = self.ask(Command::GetSinkInputInfoList)?;
-        let streams: Vec<_> = streams
-            .into_iter()
-            .filter(|s| s.sink_index == index)
-            .collect();
+        let streams = self.streams()?;
+        let there = streams.into_iter().filter(|s| s.sink_index == index);
+        let ours = self.ours_of(there.collect())?;
+        Ok(ours.iter().map(|s| s.index).collect())
+    }
+
+    /// Our own streams that play anywhere.
+    fn own_streams(&mut self) -> Result<Vec<pa::SinkInputInfo>> {
+        let streams = self.streams()?;
+        self.ours_of(streams)
+    }
+
+    fn streams(&mut self) -> Result<Vec<pa::SinkInputInfo>> {
+        self.ask(Command::GetSinkInputInfoList)
+    }
+
+    fn ours_of(&mut self, mut streams: Vec<pa::SinkInputInfo>) -> Result<Vec<pa::SinkInputInfo>> {
         if streams.is_empty() {
-            return Ok(Vec::new());
+            return Ok(streams);
         }
         let us = std::process::id().to_string();
         let ours = |props: &Props| prop(props, Prop::ApplicationProcessId).as_ref() == Some(&us);
         let clients: Vec<pa::ClientInfo> = self.ask(Command::GetClientInfoList)?;
-        Ok(streams
-            .iter()
-            .filter(|s| {
-                ours(&s.props)
-                    || clients
-                        .iter()
-                        .any(|c| Some(c.index) == s.client_index && ours(&c.props))
-            })
-            .map(|s| s.index)
-            .collect())
+        streams.retain(|s| {
+            ours(&s.props)
+                || clients
+                    .iter()
+                    .any(|c| Some(c.index) == s.client_index && ours(&c.props))
+        });
+        Ok(streams)
     }
 }
 
@@ -440,6 +449,37 @@ fn channels_of_default(server: &mut Server) -> Option<usize> {
     let output = outputs.into_iter().find(|o| o.name == default)?;
     let ours = text(&output.name).starts_with(OUTPUT);
     (!ours).then_some(usize::from(output.sample_spec.channels))
+}
+
+pub fn bluetooth_address() -> Option<String> {
+    let mut server = Server::connect(&server_path().ok()?).ok()?;
+    address_we_play_on(&mut server)
+}
+
+/// `None` also if our streams are on several outputs: which one a device of ours
+/// stands for can't be told then.
+fn address_we_play_on(server: &mut Server) -> Option<String> {
+    let outputs = server.outputs().ok()?;
+    let ours = server.own_streams().ok()?;
+    let mut on = ours.iter().map(|s| s.sink_index);
+    let output = match on.next() {
+        Some(first) if on.all(|i| i == first) => outputs.iter().find(|o| o.index == first)?,
+        Some(_) => return None,
+        None => {
+            let default = server.default_output().ok()??;
+            outputs.iter().find(|o| o.name == default)?
+        }
+    };
+    let of = |key: &CStr| {
+        let value = output.props.get_bytes(key)?;
+        let value = value.strip_suffix(&[0]).unwrap_or(value);
+        Some(String::from_utf8_lossy(value).into_owned())
+    };
+    // PipeWire says it like this, and PulseAudio like that.
+    of(c"api.bluez5.address").or_else(|| {
+        let bluetooth = of(c"device.api")? == "bluez";
+        of(c"device.string").filter(|_| bluetooth)
+    })
 }
 
 fn label(source: &pa::SourceInfo) -> String {

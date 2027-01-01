@@ -1,10 +1,13 @@
 import { Fragment, useState } from 'react';
 
+import { BatteryLevel } from '../../battery/BatteryLevel';
 import { href } from '../../shell/router';
 import { ms } from './health';
 import type { HealthRow } from './health';
 
 const NONE = '—';
+
+const needsAttention = (row: HealthRow) => row.tone === 'attention' || row.trouble === 'battery';
 
 function Status({ row }: { row: HealthRow }) {
   return (
@@ -18,6 +21,8 @@ function Status({ row }: { row: HealthRow }) {
           </a>
         </>
       ) : null}
+      {row.battery ? ' ' : null}
+      <BatteryLevel battery={row.battery} />
     </>
   );
 }
@@ -79,7 +84,7 @@ export function HealthTable({ rows }: { rows: readonly HealthRow[] }) {
       <tbody>
         {rows.map((row) => (
           <Fragment key={row.key}>
-            <tr data-attention={row.tone === 'attention' || undefined}>
+            <tr data-attention={needsAttention(row) || undefined}>
               <th scope="row">{row.output}</th>
               <td>{row.plays}</td>
               <td className="tabular">{row.latency ?? NONE}</td>
@@ -116,7 +121,7 @@ export function HealthList({ rows }: { rows: readonly HealthRow[] }) {
           row.dropouts === null ? null : `${row.dropouts} dropout${row.dropouts === 1 ? '' : 's'}`,
         ].filter(Boolean);
         return (
-          <li key={row.key} data-attention={row.tone === 'attention' || undefined}>
+          <li key={row.key} data-attention={needsAttention(row) || undefined}>
             <div className="health-list__row">
               <div className="health-list__text">
                 <span className="health-list__name">{row.output}</span>

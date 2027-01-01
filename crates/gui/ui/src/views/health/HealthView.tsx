@@ -1,5 +1,6 @@
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient } from '../../api';
+import { useBatteries } from '../../battery/useBatteries';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { View } from '../../components/View';
@@ -51,6 +52,7 @@ export function HealthView() {
   const zones = useDaemonState((s) => s.zones?.zones);
   const transport = useDaemonState((s) => s.transport);
   const config = useDaemonState((s) => s.config);
+  const batteries = useBatteries();
   const counters = usePolled(readCounters, COUNTERS_MS);
   const renderers = useRead(readRenderers, [zones, speakers?.discovered]).data;
   const cast = useRead(readCast, [zones, speakers?.discovered]).data;
@@ -105,6 +107,7 @@ export function HealthView() {
     zones: zones ?? [],
     renderers: [...(renderers?.renderers ?? []), ...(cast?.devices ?? [])],
     streams: streams?.streams ?? [],
+    batteries,
     playing,
   });
   const { worstMs, dropouts } = totals(rows);

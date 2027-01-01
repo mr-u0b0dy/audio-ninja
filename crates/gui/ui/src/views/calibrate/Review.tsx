@@ -10,7 +10,7 @@ import { download } from '../room/download';
 import type { Action } from '../room/useAction';
 import { formatDb, formatNumber, listNames } from '../room/words';
 import { ResponsePlot } from './ResponsePlot';
-import { useWiringSource } from './useWiringSource';
+import { useWiringSource } from '../../room/useWiringSource';
 
 /** What was measured and what would change. Nothing does until Apply. */
 export function Review({

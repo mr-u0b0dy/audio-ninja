@@ -26,7 +26,7 @@ use audio_ninja::system_audio;
 use audio_ninja_daemon::{
     api,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, cast, dlna, events, inputs, layouts, library, mqtt, netstream, now_playing,
+    bass, batteries, cast, dlna, events, inputs, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
     outputs,
     pairing::{self, host_name},
@@ -773,6 +773,7 @@ async fn main() -> Result<()> {
     // --allow-origin), may call the API from a browser (origin_guard.rs), and
     // requests from other devices need the token (auth.rs). The app's own files
     // come after those checks: a browser loads them before it has the token.
+    let batteries = batteries::watch(app_state.clone());
     let app = ui::serve(auth::secure(app, api_auth, &allowed_origins)).with_state(app_state);
     if !ui::is_built() {
         tracing::warn!("This daemon was built without the app: run `make ui`, then build it again");
@@ -786,6 +787,7 @@ async fn main() -> Result<()> {
         )
     })?;
     info!("Listening on http://{addr}");
+    tokio::spawn(batteries);
     if ui::is_built() {
         info!("Open the app in a browser: {}", ui::address(addr));
     }

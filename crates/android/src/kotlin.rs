@@ -99,6 +99,17 @@ extern "system" fn Java_io_github_mr_1u0b0dy_audioninja_SpeakerCore_outputChange
     speaker::output_changed(bluetooth != 0, u32::try_from(latency_ms).ok());
 }
 
+/// `percent` is -1 if the phone has no battery.
+#[no_mangle]
+extern "system" fn Java_io_github_mr_1u0b0dy_audioninja_SpeakerCore_battery(
+    _: JNIEnv,
+    _: JObject,
+    percent: jint,
+    charging: jboolean,
+) {
+    speaker::battery(percent, charging != 0);
+}
+
 #[no_mangle]
 extern "system" fn Java_io_github_mr_1u0b0dy_audioninja_SpeakerCore_status(
     env: JNIEnv,

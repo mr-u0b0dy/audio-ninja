@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
+import { describeBattery, isLow } from '../battery/battery';
+import type { Battery } from '../battery/battery';
 import {
   HEIGHT_RING,
   MARK,
@@ -17,9 +19,6 @@ import { describePlace } from './seats';
 import { useReducedMotion } from './useReducedMotion';
 import './room-plan.css';
 
-/** At this charge and under, a speaker's battery shows on the plan. */
-export const LOW_BATTERY = 20;
-
 export interface Zone {
   id: string;
   name: string;
@@ -32,8 +31,8 @@ export interface RoomPlanProps {
   /** Leave out while nothing plays: the speakers are then at rest, not quiet. */
   levels?: SpeakerLevels | undefined;
   zones?: readonly Zone[] | undefined;
-  /** Percent by speaker id, only for speakers that report one. */
-  batteries?: Readonly<Record<string, number>> | undefined;
+  /** By speaker id, only for speakers that report one. The plan draws those that are low. */
+  batteries?: Readonly<Record<string, Battery>> | undefined;
   /** Where the listener sits; the main seat when left out. */
   listener?: Spot | undefined;
   /** Choosing a seat: called with the place that was pressed, or where the dot was on Enter. */
@@ -343,7 +342,7 @@ function SpeakerMark({
   mark: Mark;
   name: string;
   level: SpeakerLevel | undefined;
-  battery: number | undefined;
+  battery: Battery | undefined;
   still: boolean;
   tabStop: boolean;
   selected: boolean;
@@ -352,13 +351,12 @@ function SpeakerMark({
   onSelect: ((id: string) => void) | undefined;
 }) {
   const state = level ? (level.playing ? 'playing' : 'quiet') : 'rest';
-  const low = battery !== undefined && battery <= LOW_BATTERY;
   const spoken = [
     name,
     // As it is written beside the mark: who presses it by voice says what they see.
     ...(onSelect && label.text !== name ? [label.text] : []),
     ...(level ? [state] : []),
-    ...(battery === undefined ? [] : [`battery ${Math.round(battery)} percent`]),
+    ...(battery === undefined ? [] : [describeBattery(battery).toLowerCase()]),
   ].join(', ');
   const glow = level?.playing ? (still ? STILL_GLOW : glowOf(level.db)) : 0;
   const { w, h } = MARK[layer];
@@ -411,12 +409,12 @@ function SpeakerMark({
       >
         {label.text}
       </text>
-      {low ? (
+      {battery && isLow(battery) ? (
         <g transform={`translate(${w + 6} ${-h - 4})`}>
           <g className="speaker__battery">
             <rect x="-16" y="-9" width="32" height="18" rx="4" />
             <text y="4" textAnchor="middle">
-              {Math.round(battery)}%
+              {battery.percent}%
             </text>
           </g>
         </g>

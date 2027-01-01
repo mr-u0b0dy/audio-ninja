@@ -26,9 +26,9 @@
 
 pub mod aes67;
 #[cfg(all(target_os = "linux", feature = "audio-backends"))]
-mod alsa_speakers;
+pub(crate) mod alsa_speakers;
 #[cfg(feature = "audio-backends")]
-mod bluetooth;
+pub(crate) mod bluetooth;
 pub mod cast;
 pub mod codec;
 #[cfg(feature = "audio-backends")]
@@ -55,6 +55,8 @@ use crate::SpeakerDescriptor;
 #[cfg(all(target_os = "macos", feature = "audio-backends"))]
 pub(crate) use bluetooth::aggregate_devices;
 pub use codec::{CodecStatus, SinkCodec};
+#[cfg(feature = "audio-backends")]
+pub(crate) use cpal_sink::PREFIX as LOCAL_PREFIX;
 pub use local::{
     output_settings, set_output_settings, ChannelOrder, LocalOutput, OutputSettings, OutputUse,
     DEFAULT_BLUETOOTH_LATENCY_MS, MAX_LATENCY_MS,

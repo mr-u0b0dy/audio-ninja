@@ -73,8 +73,9 @@ const FOLLOWS: Record<ResourceName, (state: DaemonState) => unknown> = {
     speakers?.active_layout,
     config?.stored?.config?.layout,
   ],
+  // Not the batteries: to read this, the daemon looks for devices.
   sinkList: ({ sinks, speakers, config }) => [
-    sinks,
+    { ...sinks, batteries: undefined },
     speakers?.discovered,
     config?.stored?.config?.http_streams,
   ],

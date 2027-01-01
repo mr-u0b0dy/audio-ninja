@@ -1,6 +1,6 @@
-import { useDaemonState } from '../../api';
-import type { Schemas } from '../../api';
-import type { WiringSource } from '../../room/wiring';
+import { useDaemonState } from '../api';
+import type { Schemas } from '../api';
+import type { WiringSource } from './wiring';
 
 /** What `room/wiring.ts` needs; null until the daemon has sent it. */
 export function useWiringSource(layout: Pick<Schemas['SpeakerLayout'], 'speakers'>) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { BatteryNotice } from '../battery/BatteryNotice';
 import { Announcer } from './Announcer';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MiniPlayer } from './MiniPlayer';
@@ -46,6 +47,7 @@ export function Shell({ route }: { route: Route & { view: ShellViewId } }) {
       {layout === 'phone' ? null : <Rail view={view} collapsed={layout === 'tablet'} />}
       <div className="shell__column">
         <ConnectionBanner />
+        <BatteryNotice />
         {/* Settings says it in full. */}
         {view === 'settings' ? null : <UpdateNotice />}
         {/* The key starts each view scrolled to its top. */}

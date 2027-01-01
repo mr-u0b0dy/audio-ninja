@@ -1,5 +1,7 @@
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient } from '../../api';
+import { BatteryLevel } from '../../battery/BatteryLevel';
+import { useBatteries } from '../../battery/useBatteries';
 import { describeDelay, outputName, whyNotPlaying } from '../../room/wiring';
 import type { ZoneDevice } from '../../room/wiring';
 import type { Action } from './useAction';
@@ -21,6 +23,8 @@ export function Zones({ action }: { action: Action }) {
   const dlna = useRead(readRenderers, [zones, discovered]).data;
   const cast = useRead(readCast, [zones, discovered]).data;
   const streams = useRead(readStreams, [zones, streamSettings]).data;
+
+  const batteries = useBatteries();
 
   if (!sinks || !zones) return null;
   // A network speaker that asks for the mix gets it without being a zone: see `Listeners`.
@@ -83,6 +87,8 @@ export function Zones({ action }: { action: Action }) {
                   <span className="room-problem">{problem}</span>
                 </>
               ) : null}
+              {batteries[id] ? ' · ' : null}
+              <BatteryLevel battery={batteries[id]} />
             </span>
           </span>
           <input

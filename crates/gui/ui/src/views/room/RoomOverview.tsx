@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { DaemonState } from '../../api';
+import { bySpeaker } from '../../battery/battery';
+import { useBatteries } from '../../battery/useBatteries';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { View } from '../../components/View';
@@ -72,6 +74,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
   const storedRoutes = useDaemonState((s) => s.config?.stored?.config?.routes);
   const playing = useDaemonState((s) => s.transport?.transport_state === 'Playing');
   const levels = useSpeakerLevels();
+  const allBatteries = useBatteries();
   const action = useAction();
   const { run, fail, dismiss } = action;
   const [selected, setSelected] = useState<string | null>(null);
@@ -93,6 +96,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
         }
       : null;
   const wiring = source && wiringOf(source);
+  const batteries = source && wiring ? bySpeaker(source, wiring, allBatteries) : undefined;
 
   // A test tone has no end of its own; whoever leaves wouldn't know where to stop it.
   useEffect(
@@ -122,6 +126,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
       <RoomPlan
         layout={layout}
         levels={levels}
+        batteries={batteries}
         selected={selected}
         tag={speaker && describePlace(speaker)}
         onSelect={(id) => {
@@ -145,6 +150,7 @@ function Overview({ layout }: { layout: NonNullable<DaemonState['layout']> }) {
             source={source}
             wiring={wiring}
             levels={levels}
+            batteries={batteries}
             selected={selected}
             tone={tone}
             enabled={live && !action.busy}

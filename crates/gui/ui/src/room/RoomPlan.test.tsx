@@ -69,9 +69,15 @@ describe('speakers', () => {
   });
 
   it('show a battery only when it is low, and say it whenever it is known', () => {
-    render(<RoomPlan layout={layout} batteries={{ RL: 72, RR: 20 }} />);
+    const batteries = {
+      RL: { percent: 72, charging: null },
+      RR: { percent: 20, charging: false },
+      C: { percent: 12, charging: true },
+    };
+    render(<RoomPlan layout={layout} batteries={batteries} />);
     expect(mark('Rear left, battery 72 percent')).not.toHaveTextContent('%');
     expect(mark('Rear right, battery 20 percent')).toHaveTextContent('20%');
+    expect(mark('Centre, battery 12 percent, charging')).not.toHaveTextContent('%');
     expect(mark('Front left')).not.toHaveTextContent('%');
   });
 

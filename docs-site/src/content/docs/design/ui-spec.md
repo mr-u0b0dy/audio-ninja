@@ -136,8 +136,9 @@ headphone listeners) have no mockup: follow the rules above and the existing scr
 Build once, use everywhere: room plan (SVG, keyboard-navigable speakers, each with an
 accessible name like "Rear left, playing, battery 72 percent"), speaker row, zone row (dashed),
 battery glyph (hidden when unknown; ok; low at 20 % or less in `--error`; critical at 5 % or
-less; charging with a bolt), level meter, status dot, mini player, transport, slider with a
-numeric input, empty state, error banner, "Experimental" tag, warning dialog (used by C3 and N4).
+less, when a notice on every view says once that the speaker will stop soon; charging with a bolt,
+and never low), level meter, status dot, mini player, transport, slider with a numeric input, empty
+state, error banner, "Experimental" tag, warning dialog (used by C3 and N4).
 
 ## Accessibility
 
@@ -152,10 +153,10 @@ Compared with the app's code on December 29, 2026.
 
 | View or part | Missing |
 |---|---|
-| Now playing | A seat that follows you by itself (L10). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
+| Now playing | A seat that follows you by itself (L10) |
 | Room | Auto-place (L8) |
 | Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
-| Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |
+| Health | CPU per feature (N2). The CPU of the whole daemon is there |
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |

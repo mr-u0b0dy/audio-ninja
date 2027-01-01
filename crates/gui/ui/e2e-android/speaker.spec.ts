@@ -95,6 +95,25 @@ test('plays the room itself, in time, for as long as it should', async ({
     }
   });
 
+  await test.step('the room is told how full the phone is', async () => {
+    const battery = async () => {
+      const [found] = Object.values((await daemon.get('/sinks/active')).batteries ?? {});
+      return found && { percent: found.percent, charging: found.charging };
+    };
+    // An emulated phone's battery is as full as one says.
+    await phone.battery(64, true);
+    await expect.poll(battery).toEqual({ percent: 64, charging: true });
+    await phone.battery(18, false);
+    await expect.poll(battery).toEqual({ percent: 18, charging: false });
+    if (hasPage) {
+      const page = await phone.page();
+      const row = page.getByRole('region', { name: 'Headphones' });
+      await expect(row).toContainText('charge soon');
+      await phone.picture('speaker-battery');
+    }
+    await phone.battery(null);
+  });
+
   await test.step("the volume keys are for the phone, and headphones' buttons for the room", async () => {
     await music();
     const [room, own] = [await roomVolume(), await phone.ownVolume()];

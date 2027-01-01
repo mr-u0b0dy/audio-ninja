@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one speaker of the room, or a stereo mix. It starts with the phone, plays with the screen off, and comes back by itself
   after the Wi-Fi, the computer or another app was in the way. Android 15 and newer need a switch in Android's settings
   for that, or a tap after each restart. Hold a button for two seconds to end it. Tested on emulated phones only.
+- **See how full a speaker's battery is.** Android phones that play as a speaker, and Bluetooth speakers that report it to
+  Linux, Windows or macOS, show their charge in **Room** and **Health**. At 20% the app says to charge soon, on the plan
+  of your room too, and at 5% it warns on every screen that the speaker will stop. Other speakers don't report a charge,
+  and show none. Also in `audio-ninja sinks list`, `GET /api/v1/sinks` and the `sinks` event. Tested with simulated
+  speakers and emulated phones only.
 
 ## [0.2.0-rc.2] - 2027-01-01
 

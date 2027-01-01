@@ -39,10 +39,10 @@ stay in time](sync.md) explains the design, and you can [measure yours](measure-
 | [LE Audio speakers and headphones](le-audio.md) | C7 |
 | [Auracast broadcast](auracast.md) | C8 |
 | [ESP32 speaker firmware](esp32.md) | C10 |
-| [Battery levels](battery.md) | C12 |
 
 ## Look something up
 
+- [Battery levels](battery.md): which speakers show their charge, and when the app warns you
 - [Network protocols](protocols.md): what Audio Ninja supports of Snapcast, Sendspin and AES67, and how its own
   speaker protocol works
 - [Daemon options](../reference/configuration.md#daemon-options): all options that start speakers

@@ -2,6 +2,7 @@
 
 pub mod artwork;
 pub mod bass;
+pub mod battery;
 pub mod calibration;
 pub mod clock;
 pub mod codecs;

@@ -1,6 +1,9 @@
 import { Fragment, useState } from 'react';
 
 import type { Schemas } from '../../api';
+import { BatteryLevel } from '../../battery/BatteryLevel';
+import { describeBattery } from '../../battery/battery';
+import type { Battery } from '../../battery/battery';
 import { layerOf } from '../../room/geometry';
 import type { SpeakerLevel, SpeakerLevels } from '../../room/levels';
 import type { WiredSpeaker, Wiring, WiringSource } from '../../room/wiring';
@@ -18,6 +21,7 @@ export function SpeakerTable({
   source,
   wiring,
   levels,
+  batteries,
   selected,
   tone,
   enabled,
@@ -29,6 +33,7 @@ export function SpeakerTable({
   source: WiringSource;
   wiring: Wiring;
   levels: SpeakerLevels | undefined;
+  batteries: Readonly<Record<string, Battery>> | undefined;
   selected: string | null;
   /** The speaker playing the test tone. */
   tone: string | null;
@@ -80,6 +85,7 @@ export function SpeakerTable({
         {wiring.speakers.map((speaker) => {
           const { id, name, state, problem } = speaker;
           const silent = state === 'missing' || state === 'unwired';
+          const battery = batteries?.[id];
           const trim = silent ? '—' : formatDb(speaker.trimDb);
           return (
             <li key={id} data-selected={selected === id ? '' : undefined}>
@@ -87,7 +93,13 @@ export function SpeakerTable({
                 type="button"
                 className="room-list__row"
                 aria-expanded={open === id}
-                aria-label={[name, id, shortWhere(speaker), ...(silent ? [] : [trim])].join(', ')}
+                aria-label={[
+                  name,
+                  id,
+                  shortWhere(speaker),
+                  ...(battery ? [describeBattery(battery)] : []),
+                  ...(silent ? [] : [trim]),
+                ].join(', ')}
                 onClick={() => {
                   toggle(id);
                 }}
@@ -97,6 +109,7 @@ export function SpeakerTable({
                   <span className={problem ? 'room-problem' : undefined}>
                     {shortWhere(speaker)}
                   </span>
+                  <BatteryLevel battery={battery} />
                   {silent ? null : <span aria-hidden="true">{level(id)}</span>}
                 </span>{' '}
                 <span className="room-list__trim">{trim}</span>
@@ -154,6 +167,7 @@ export function SpeakerTable({
                   >
                     <Where speaker={speaker} />
                   </button>
+                  <BatteryLevel battery={batteries?.[id]} />
                 </td>
                 <td className="room-table__number">
                   {state === 'unwired' ? '—' : formatDb(speaker.trimDb)}

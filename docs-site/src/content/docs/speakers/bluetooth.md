@@ -104,7 +104,8 @@ others wait:
 Everything plays 200 ms later to stay in time with a Bluetooth speaker.
 ```
 
-**Health** in the app shows the same, and how far the speaker is from the others, as far as it reports.
+**Health** in the app shows the same, and how far the speaker is from the others, as far as it reports. If your system
+knows [how full its battery is](battery.md), you see that too.
 
 ## If something is wrong
 

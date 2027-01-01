@@ -102,6 +102,13 @@ pub(crate) fn default_output_channels() -> Option<usize> {
     pulse::default_output_channels()
 }
 
+/// The address of the Bluetooth device that our own sound goes to through the
+/// sound server; while nothing plays, of its default output (Linux).
+#[cfg(all(target_os = "linux", feature = "audio-backends"))]
+pub(crate) fn bluetooth_address() -> Option<String> {
+    pulse::bluetooth_address()
+}
+
 /// Capture one of [`monitors`], by its id or name. `None` if it is no
 /// such input.
 pub fn open_monitor(

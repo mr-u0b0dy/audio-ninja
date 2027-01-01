@@ -36,15 +36,9 @@ fn is_card(name: &str) -> bool {
 /// Ask the sound cards that are new. Has to run while cpal holds no device
 /// open: most cards open only once.
 pub(super) fn look_at_cards() {
-    let Ok(hints) = HintIter::new_str(None, "pcm") else {
-        return;
-    };
-    let names = hints
-        .filter(|h| h.direction != Some(Direction::Capture))
-        .filter_map(|h| h.name);
     let mut cards = CARDS.lock().unwrap_or_else(|e| e.into_inner());
     let cards = cards.get_or_insert_with(HashMap::new);
-    for name in names.filter(|n| is_card(n)) {
+    for name in listed().into_iter().filter(|n| is_card(n)) {
         if let Entry::Vacant(new) = cards.entry(name) {
             if let Some(speakers) = ask(new.key()) {
                 new.insert(speakers);
@@ -65,14 +59,48 @@ pub(super) fn of(name: &str) -> Speakers {
     ask(name).unwrap_or_default()
 }
 
-fn ask(name: &str) -> Option<Speakers> {
-    let pcm = PCM::new(name, Direction::Playback, true).ok()?;
-    // "ALSA <-> PulseAudio PCM I/O Plugin", also as the slave of another one.
-    // Its info has only the name it was opened by.
+/// "ALSA <-> PulseAudio PCM I/O Plugin", also as the slave of another one. Its
+/// info has only the name it was opened by.
+fn is_the_sound_server(pcm: &PCM) -> Option<bool> {
     let mut dump = alsa::Output::buffer_open().ok()?;
     pcm.dump(&mut dump).ok()?;
     let plugin = dump.to_string();
-    if plugin.contains("PulseAudio") || plugin.contains("PipeWire") {
+    Some(plugin.contains("PulseAudio") || plugin.contains("PipeWire"))
+}
+
+/// The devices that play on whatever the sound server plays on. No sound card is
+/// opened to find them.
+pub(crate) fn of_the_sound_server() -> Vec<String> {
+    let usual = |name: &String| matches!(name.as_str(), "pipewire" | "pulse");
+    let mut names = vec!["default".to_string()];
+    names.extend(listed().into_iter().filter(usual));
+    let server = |name: &String| {
+        let pcm = PCM::new(name, Direction::Playback, true).ok();
+        pcm.and_then(|p| is_the_sound_server(&p)) == Some(true)
+    };
+    names.into_iter().filter(server).collect()
+}
+
+/// BlueALSA's devices: each is a Bluetooth device, with its address in the name.
+pub(crate) fn bluealsa() -> Vec<String> {
+    let bluealsa = |name: &String| name.starts_with("bluealsa:");
+    listed().into_iter().filter(bluealsa).collect()
+}
+
+/// The names of all devices that play, as ALSA lists them.
+fn listed() -> Vec<String> {
+    let Ok(hints) = HintIter::new_str(None, "pcm") else {
+        return Vec::new();
+    };
+    hints
+        .filter(|h| h.direction != Some(Direction::Capture))
+        .filter_map(|h| h.name)
+        .collect()
+}
+
+fn ask(name: &str) -> Option<Speakers> {
+    let pcm = PCM::new(name, Direction::Playback, true).ok()?;
+    if is_the_sound_server(&pcm)? {
         return Some(Speakers {
             order: ChannelOrder::Alsa,
             count: system_audio::default_output_channels(),

@@ -3627,6 +3627,7 @@ export interface paths {
                                 underruns: number;
                                 device_errors: number;
                             })[];
+                            batteries?: components["schemas"]["Batteries"];
                         };
                     };
                 };
@@ -6768,6 +6769,33 @@ export interface components {
             }[];
             /** @description Connected network speakers that ask for what they hear; not outputs of the room */
             listeners?: components["schemas"]["Listener"][];
+            batteries?: components["schemas"]["Batteries"];
+        };
+        /**
+         * @description The batteries of speakers, by sink id. An output that isn't here has none, or doesn't report it
+         * @example {
+         *       "rtp:phone": {
+         *         "percent": 72,
+         *         "charging": false,
+         *         "updated_at": 1798786800000
+         *       }
+         *     }
+         */
+        Batteries: {
+            [key: string]: components["schemas"]["Battery"];
+        };
+        /** @description How full the battery of a speaker is, as the speaker or the system reports it */
+        Battery: {
+            /** @example 72 */
+            percent: number;
+            /** @description Null where that isn't reported, as by most Bluetooth speakers */
+            charging: boolean | null;
+            /**
+             * Format: int64
+             * @description When it was last read, in milliseconds since 1970. An event is sent only when the other two change
+             * @example 1798786800000
+             */
+            updated_at: number;
         };
         /** @description A network speaker that asks for a channel, a stereo mix or a headphone mix of the layout */
         Listener: {
@@ -7704,6 +7732,8 @@ export interface components {
             is_default: boolean;
             codec?: components["schemas"]["SinkCodecStatus"];
             local?: components["schemas"]["LocalOutput"];
+            /** @description Null where the output has none, or doesn't report it. In `GET /sinks` only */
+            battery?: components["schemas"]["Battery"] | null;
         };
         /** @description How an output of this computer is used; only on those */
         LocalOutput: {
