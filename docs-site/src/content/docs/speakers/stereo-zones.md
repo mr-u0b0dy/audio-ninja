@@ -46,6 +46,7 @@ In the app, open **Room**. Everything that can be a zone is listed under **Stere
 behind the room it plays. The kinds of speaker have their own pages:
 
 - [Bluetooth speakers](bluetooth.md), also over [LE Audio](le-audio.md)
+- [Auracast](auracast.md) speakers and earbuds, any number at once
 - [DLNA and Sonos speakers](dlna.md)
 - [Google Cast speakers](google-cast.md)
 - [Anything that opens a web address](http-stream.md)

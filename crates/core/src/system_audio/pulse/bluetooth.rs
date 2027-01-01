@@ -37,7 +37,7 @@ const CHUNK: usize = 2048;
 /// steps of its own.
 const ANSWERS: usize = 9;
 /// What PipeWire gives the broadcasts it makes itself as their address.
-const NO_ADDRESS: &str = "00:00:00:00:00:00";
+pub(super) const NO_ADDRESS: &str = "00:00:00:00:00:00";
 
 /// A Bluetooth speaker or a pair of them, as the sound server plays on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,22 +52,45 @@ pub(crate) struct BluetoothOutput {
     pub le_audio: bool,
 }
 
+impl BluetoothOutput {
+    /// What is known of one that isn't there, if `key` can be one. It can be
+    /// played to: it is heard once it is there.
+    pub fn away(key: &str) -> Option<Self> {
+        #[cfg(feature = "auracast")]
+        if key == super::broadcast::KEY {
+            return Some(super::broadcast::joined_output());
+        }
+        let hex = |set: &str| !set.is_empty() && set.chars().all(|c| c.is_ascii_hexdigit());
+        let known = address_in(key).is_some_and(|address| address == key)
+            || key.strip_prefix("set_").is_some_and(hex);
+        known.then(|| Self {
+            key: key.into(),
+            name: String::new(),
+            label: "Bluetooth speaker".into(),
+            le_audio: key.starts_with("set_"),
+        })
+    }
+}
+
 pub(crate) fn bluetooth_outputs() -> Result<Vec<BluetoothOutput>> {
     outputs_at(&server_path()?)
 }
 
-fn outputs_at(path: &Path) -> Result<Vec<BluetoothOutput>> {
+pub(super) fn outputs_at(path: &Path) -> Result<Vec<BluetoothOutput>> {
     let mut server = Server::connect(path)?;
     let outputs = server.outputs()?;
-    if !outputs.iter().any(is_bluetooth) {
-        return Ok(Vec::new());
+    let mut found = Vec::new();
+    if outputs.iter().any(is_bluetooth) {
+        let cards: Vec<pa::CardInfo> = server.ask(Command::GetCardInfoList)?;
+        found = bluetooth_in(&outputs, &cards);
     }
-    let cards: Vec<pa::CardInfo> = server.ask(Command::GetCardInfoList)?;
-    Ok(bluetooth_in(&outputs, &cards))
+    #[cfg(feature = "auracast")]
+    found.extend(super::broadcast::joined_in(&outputs));
+    Ok(found)
 }
 
 /// `None` for a property that isn't there.
-fn other_prop(props: &Props, key: &CStr) -> Option<String> {
+pub(super) fn other_prop(props: &Props, key: &CStr) -> Option<String> {
     let value = props.get_bytes(key)?;
     let value = value.strip_suffix(&[0]).unwrap_or(value);
     Some(String::from_utf8_lossy(value).into_owned())

@@ -149,7 +149,7 @@ export default defineConfig({
             { label: 'Measure sync', slug: 'speakers/measure-sync' },
             { label: 'Network protocols', slug: 'speakers/protocols' },
             { label: 'LE Audio', slug: 'speakers/le-audio' },
-            { label: 'Auracast', slug: 'speakers/auracast', badge: planned },
+            { label: 'Auracast', slug: 'speakers/auracast' },
             { label: 'Raspberry Pi image', slug: 'speakers/raspberry-pi' },
             { label: 'ESP32 firmware', slug: 'speakers/esp32', badge: planned },
             { label: 'Your phone', slug: 'speakers/phone-as-speaker' },

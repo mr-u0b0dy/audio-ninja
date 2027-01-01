@@ -167,7 +167,7 @@ flowchart LR
 
 ## What comes next
 
-More ways to install, broadcasts over Bluetooth LE Audio, and tests on real speakers. The
+More ways to install, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 

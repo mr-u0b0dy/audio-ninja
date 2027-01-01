@@ -2250,6 +2250,72 @@ paths:
         '404':
           description: No such stream, or an unknown format
 
+  /auracast:
+    get:
+      summary: The Auracast broadcast, and how it goes
+      description: >
+        Experimental. Only Linux, and only builds with the `auracast` feature,
+        can broadcast: `available` says whether this one can.
+      tags: [Streams]
+      responses:
+        '200':
+          description: The broadcast
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Auracast' }
+    post:
+      summary: Turn the Auracast broadcast on or off, or change it (saved)
+      description: >
+        What is left out stays as it is. The computer's sound system starts
+        again each time, so its own sound stops for a moment, and Bluetooth may
+        be switched off and on. While the
+        broadcast is on, its output is `bluetooth:auracast`, a stereo zone.
+      tags: [Streams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                name:
+                  type: string
+                  minLength: 4
+                  maxLength: 32
+                  description: What speakers, earbuds and phones list it as
+                  example: Living room
+                code:
+                  type: string
+                  format: password
+                  maxLength: 16
+                  description: >
+                    What listeners have to enter, 4 to 16 ASCII characters.
+                    Never shown again. Empty for none: then anyone near can
+                    listen
+                quality: { $ref: '#/components/schemas/AuracastQuality' }
+      responses:
+        '200':
+          description: The broadcast, usually still `starting`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Auracast' }
+        '400':
+          description: A name or code that cannot be used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: This build or system can't broadcast
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The code could not be saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /mqtt:
     get:
       summary: The MQTT broker for Home Assistant, and whether the daemon is connected
@@ -5428,6 +5494,28 @@ components:
         automatic_allowed: { type: boolean, description: '`false` if the daemon was started with `--no-update-check`' }
         checked_at_ms: { type: integer, format: int64, nullable: true, description: 'When GitHub last answered, in milliseconds since 1970 (UTC)' }
         error: { type: string, nullable: true, description: Why the last check didn't work }
+    AuracastQuality:
+      type: string
+      enum: [standard, high]
+      description: >
+        standard: 24 kHz, which every receiver can play. high: 48 kHz, which
+        hearing aids often can't
+    Auracast:
+      type: object
+      required: [available, unavailable, enabled, name, quality, code_set, state, problem, sink_id]
+      properties:
+        available: { type: boolean, description: This build can broadcast on this system if the Bluetooth adapter can }
+        unavailable: { type: string, nullable: true, description: Why it can't }
+        enabled: { type: boolean }
+        name: { type: string, example: Living room }
+        quality: { $ref: '#/components/schemas/AuracastQuality' }
+        code_set: { type: boolean, description: Whether listeners need a code. It is never shown }
+        state:
+          type: string
+          enum: ["off", starting, on_air, problem]
+          description: "problem: it is on, but not on the air; it keeps trying"
+        problem: { type: string, nullable: true, description: What is in the way }
+        sink_id: { type: string, example: "bluetooth:auracast" }
     Mqtt:
       type: object
       required: [state, broker, username, password_set, base_topic, discovery_prefix, last_error]

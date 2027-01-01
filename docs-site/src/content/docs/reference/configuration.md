@@ -137,9 +137,9 @@ The daemon reads the file once, at the start, and writes all of it again at the 
 doesn't know, and drops it then.
 :::
 
-Secrets aren't in it. Files next to it hold them: `api-token`, `mqtt-password` (for Home Assistant's broker), and those
-whose names start with `sendspin`, by which paired Sendspin servers and players know the daemon. Copy these too when you
-move a setup to another computer.
+Secrets aren't in it. Files next to it hold them: `api-token`, `mqtt-password` (for Home Assistant's broker),
+`auracast-code` (for listeners of the Auracast broadcast), and those whose names start with `sendspin`, by which paired
+Sendspin servers and players know the daemon. Copy these too when you move a setup to another computer.
 
 ### What is in it
 
@@ -162,6 +162,7 @@ Every part is optional. What is missing has its default.
 | `[library]` | Music folders and how uploads are kept | [Music library and uploads](../listen/music-library.md) |
 | `[receivers]` | What phones, apps and music servers can play to | [Play from your phone](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) |
 | `[mqtt]` | The broker of Home Assistant | [Home Assistant](../home-assistant.md) |
+| `[auracast]` | The Auracast broadcast | [Broadcast with Auracast](../speakers/auracast.md) |
 | `[updates]` | `automatic`: look for a newer version once a day | [Update Audio Ninja](../get-started/update.md) |
 | `[[http_streams]]` | Streams that players fetch | [HTTP audio streams](../speakers/http-stream.md) |
 | `[[dlna]]`, `[[cast]]` | Devices you have used, so that they work before they are found again | [DLNA and Sonos](../speakers/dlna.md), [Google Cast](../speakers/google-cast.md) |
@@ -340,6 +341,11 @@ format = "wav"          # wav or flac
 [[codecs]]
 sink_id = "rtp:living-left"
 codec = "opus"
+
+[auracast]
+enabled = true
+name = "Garden party"
+quality = "high"          # or standard
 
 [[outputs]]
 sink_id = "cpal:JBL Flip 5"

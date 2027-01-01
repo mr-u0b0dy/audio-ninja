@@ -424,3 +424,89 @@ describe('Saved setup and About', () => {
     }
   });
 });
+
+describe('Auracast broadcast (experimental)', () => {
+  const title = 'Auracast broadcast (experimental)';
+  let broadcast: Schemas['Auracast'];
+  let sent: unknown[];
+
+  beforeEach(() => {
+    sent = [];
+    broadcast = {
+      available: true,
+      unavailable: null,
+      enabled: false,
+      name: 'Audio Ninja',
+      quality: 'high',
+      code_set: false,
+      state: 'off',
+      problem: null,
+      sink_id: 'bluetooth:auracast',
+    };
+    daemon.on('GET /auracast', () => ({ body: broadcast }));
+    daemon.on('POST /auracast', (body) => {
+      sent.push(body);
+      const { code, ...rest } = body as Partial<Schemas['Auracast']> & { code?: string };
+      broadcast = { ...broadcast, ...rest };
+      if (code !== undefined) broadcast.code_set = code !== '';
+      if (broadcast.enabled) broadcast.state = 'on_air';
+      return { body: broadcast };
+    });
+  });
+
+  it('isn’t there when this build can’t broadcast', async () => {
+    broadcast.available = false;
+    open();
+    await waitFor(() => {
+      expect(daemon.requests).toContain('GET /auracast');
+    });
+    await section('Play from a phone');
+    expect(screen.queryByRole('region', { name: title })).not.toBeInTheDocument();
+  });
+
+  it('goes on the air, and says how to play on it', async () => {
+    open();
+    const s = await section(title);
+    expect(s.getByText(/anyone near can listen/)).toBeInTheDocument();
+    await user.click(s.getByRole('switch', { name: 'Broadcast' }));
+    expect(sent).toEqual([{ enabled: true }]);
+    expect(await s.findByText('On the air. Devices list it as “Audio Ninja”.')).toBeInTheDocument();
+    expect(s.getByRole('link', { name: 'Room' })).toBeInTheDocument();
+  });
+
+  it('says what is in the way', async () => {
+    broadcast = { ...broadcast, enabled: true, state: 'problem', problem: 'Bluetooth is off.' };
+    open();
+    const s = await section(title);
+    expect(await s.findByText('Bluetooth is off.')).toBeInTheDocument();
+    expect(s.getByRole('switch', { name: 'Broadcast' })).toBeChecked();
+  });
+
+  it('sets a code, keeps it, and removes it', async () => {
+    open();
+    const s = await section(title);
+    await user.click(s.getByText('Name, code and quality'));
+    const save = () => s.getByRole('button', { name: 'Save' });
+    expect(save()).toBeDisabled();
+    await user.click(s.getByRole('checkbox', { name: 'Listeners need a code' }));
+    await user.type(s.getByRole('textbox', { name: 'Code' }), 'abc');
+    expect(save()).toBeDisabled();
+    await user.type(s.getByRole('textbox', { name: 'Code' }), '123');
+    await user.click(save());
+    expect(sent).toEqual([{ name: 'Audio Ninja', quality: 'high', code: 'abc123' }]);
+
+    const name = await s.findByRole('textbox', { name: /^Name/ });
+    await s.findByRole('textbox', { name: /^New code/ });
+    await user.clear(name);
+    await user.type(name, 'Patio');
+    await user.click(save());
+    expect(sent.at(-1)).toEqual({ name: 'Patio', quality: 'high' });
+
+    await waitFor(() => {
+      expect(s.getByRole('textbox', { name: /^Name/ })).toHaveValue('Patio');
+    });
+    await user.click(s.getByRole('checkbox', { name: 'Listeners need a code' }));
+    await user.click(save());
+    expect(sent.at(-1)).toEqual({ name: 'Patio', quality: 'high', code: '' });
+  });
+});

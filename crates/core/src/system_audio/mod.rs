@@ -113,6 +113,13 @@ pub(crate) fn bluetooth_address() -> Option<String> {
 #[cfg(all(target_os = "linux", feature = "audio-backends"))]
 pub(crate) use pulse::bluetooth::{bluetooth_outputs, play_on, set_key, BluetoothOutput, Fill};
 
+/// The two sides of an Auracast broadcast, and joining them (Linux).
+#[cfg(all(target_os = "linux", feature = "auracast"))]
+pub(crate) use pulse::{
+    bluetooth::Playback,
+    broadcast::{join, part, sides, suspend, Sides, KEY as AURACAST},
+};
+
 /// Capture one of [`monitors`], by its id or name. `None` if it is no
 /// such input.
 pub fn open_monitor(

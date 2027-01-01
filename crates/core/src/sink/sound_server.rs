@@ -93,9 +93,9 @@ fn find(id: &str) -> Result<BluetoothOutput, SinkError> {
         id: id.to_string(),
         reason: e.to_string(),
     })?;
-    outputs
-        .into_iter()
-        .find(|o| o.key == key)
+    let found = outputs.into_iter().find(|o| o.key == key);
+    found
+        .or_else(|| BluetoothOutput::away(key))
         .ok_or_else(|| SinkError::NotFound(id.to_string()))
 }
 
@@ -187,6 +187,18 @@ mod tests {
         assert!(latest(busy(), &last).is_err());
         latest(Ok(known), &last).unwrap();
         assert_eq!(latest(Ok(Vec::new()), &last).unwrap(), [], "switched off");
+    }
+
+    /// So that saved zones come back while a speaker is off.
+    #[test]
+    fn test_one_that_is_away_can_be_used() {
+        for (key, le_audio) in [("AA:BB:CC:00:00:01", false), ("set_0123456789ab", true)] {
+            let away = BluetoothOutput::away(key).unwrap();
+            assert_eq!((&*away.key, away.le_audio), (key, le_audio));
+        }
+        for key in ["", "set_", "aa:bb:cc:00:00:01", "AA:BB", "Patio"] {
+            assert_eq!(BluetoothOutput::away(key), None, "{key}");
+        }
     }
 
     #[test]

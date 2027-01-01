@@ -6,6 +6,7 @@
 #[macro_use]
 mod output;
 
+mod auracast;
 mod bass;
 mod calibrate;
 mod cast;
@@ -117,6 +118,11 @@ enum Commands {
     /// Sendspin players that Audio Ninja plays on, and pairing them
     #[command(subcommand)]
     Sendspin(sendspin::SendspinCommands),
+
+    /// Broadcast to many Auracast speakers and earbuds at once (experimental,
+    /// on Linux, in builds that have it)
+    #[command(subcommand)]
+    Auracast(auracast::AuracastCommands),
 
     /// Show Audio Ninja in Home Assistant, through an MQTT broker
     #[command(subcommand)]
@@ -731,6 +737,7 @@ async fn main() -> Result<()> {
         Commands::Cast(cmd) => cast::cast(&client, cmd).await?,
         Commands::Receivers(cmd) => receivers::receivers(&client, cmd).await?,
         Commands::Sendspin(cmd) => sendspin::sendspin(&client, cmd).await?,
+        Commands::Auracast(cmd) => auracast::run(&client, cmd).await?,
         Commands::Mqtt(cmd) => mqtt::run(&client, cmd).await?,
 
         Commands::Updates(cmd) => updates::run(&client, cmd).await?,

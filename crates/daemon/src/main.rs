@@ -25,7 +25,7 @@ use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja::system_audio;
 
 use audio_ninja_daemon::{
-    api,
+    api, auracast,
     auth::{self, ApiAuth, TokenFile, TokenSource},
     bass, batteries, cast, dlna, events, inputs, layouts, library, mqtt, netstream, now_playing,
     origin_guard::AllowedOrigins,
@@ -806,6 +806,11 @@ async fn main() -> Result<()> {
             "/api/v1/sendspin/players/{id}/pairing",
             post(sendspin_players::pair).delete(sendspin_players::cancel),
         )
+        // Broadcasting to many Auracast devices (auracast.rs)
+        .route(
+            "/api/v1/auracast",
+            get(auracast::get_auracast).post(auracast::set_auracast),
+        )
         // Home Assistant through an MQTT broker (mqtt/)
         .route("/api/v1/mqtt", get(mqtt::get_mqtt).post(mqtt::set_mqtt))
         // Whether a newer version is out (updates.rs)
@@ -824,6 +829,7 @@ async fn main() -> Result<()> {
     // requests from other devices need the token (auth.rs). The app's own files
     // come after those checks: a browser loads them before it has the token.
     let batteries = batteries::watch(app_state.clone());
+    let broadcast = app_state.auracast.clone();
     let app = ui::serve(auth::secure(app, api_auth, &allowed_origins)).with_state(app_state);
     if !ui::is_built() {
         tracing::warn!("This daemon was built without the app: run `make ui`, then build it again");
@@ -861,6 +867,7 @@ async fn main() -> Result<()> {
             a.withdraw();
         }
         drop(announcement);
+        broadcast.shut_down();
     })
     .await;
     let _ = tokio::task::spawn_blocking(system_audio::shut_down).await;
