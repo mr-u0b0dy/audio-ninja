@@ -19,7 +19,7 @@ curl http://127.0.0.1:8080/api/v1/status
 ```
 
 ```json
-{"status":"running","version":"0.1.0","uptime_secs":2}
+{"status":"running","version":"0.2.0-rc.2","uptime_secs":2}
 ```
 
 Choose a layout, load a file and play it. The file is on the daemon's computer:
@@ -88,5 +88,5 @@ The body is the answer itself, without a wrapper around it. Some commands answer
 Most errors say why in `{"error": "…"}`. A few have no body, and those about the request's form (`415`, `422`) are plain
 text. The [reference](reference.md) has what each address can answer.
 
-Version 0.1 makes no promise yet that the API stays the same. Changes are in the
+The API can still change from one version to the next. Changes are in the
 [changelog](../../../../../CHANGELOG.md).

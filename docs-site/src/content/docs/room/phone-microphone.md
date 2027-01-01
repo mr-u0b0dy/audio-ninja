@@ -14,9 +14,9 @@ trying a real phone in a real room yet, or compared one with a measurement micro
 
 ## What you need
 
-- The app on your phone, [connected to your computer](../android/index.md#connect-it). The computer needs this version
-  too: until a release has it, take [a test build](../android/index.md#test-builds) and
-  [build the daemon](../get-started/install.md#build-it)
+- The app on your phone, [connected to your computer](../android/index.md#connect-it). Both have to be
+  [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about): until there is such a version, take
+  [a test build](../android/index.md#test-builds) and [build the daemon](../get-started/install.md#build-it)
 - Something at your seat to put the phone on, at ear height: a stand, a stack of books, the back of the sofa
 - The rest is the same as for [any calibration](calibration.md#what-you-need): a layout, a quiet room and a minute or
   two
@@ -80,5 +80,5 @@ microphone into the computer.
 - **"The phone lost a part of the recording"** → the phone was too busy → close other apps.
 - **"The phone can't record at … Hz"** → the outputs play at a rate that the phone doesn't have → set the computer's
   output to 48 kHz.
-- **"That needs a newer Audio Ninja on the computer"** → [update it](../get-started/install.md).
+- **"That needs a newer Audio Ninja on the computer"** → [update it](../get-started/update.md).
 - **Something else** → [calibration's own list](calibration.md#if-something-is-wrong) has the rest.

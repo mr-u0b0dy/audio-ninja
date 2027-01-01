@@ -21,6 +21,9 @@ delays may differ on yours.
   audio-ninja-daemon --bind 0.0.0.0
   ```
 
+  If Audio Ninja runs in the background, as after an installer or a package, [write the option in its
+  file](../get-started/background-service.md#give-it-options) instead, once. A second daemon can't start beside it.
+
   Other devices then need [the API token](../reference/configuration.md#remote-access-and-the-api-token) to control
   Audio Ninja. The renderer doesn't: it gets a link that works only from its own address
 - A firewall on that computer that lets in TCP port 8080

@@ -9,7 +9,9 @@ Tested with stand-ins for a Bluetooth service and for speakers, and on emulated 
 with a real Bluetooth speaker or phone yet.
 :::
 
-There is nothing to set up. A speaker whose charge is known shows a small battery and its percent:
+There is nothing to set up, but it needs a version
+[newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about). A speaker whose charge is known shows
+a small battery and its percent:
 
 - In **Room**, beside what the speaker plays on, and in its row under **Stereo zones** or **Headphones**
 - In **Health**, in the row of its output

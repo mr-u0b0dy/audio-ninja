@@ -1,84 +1,18 @@
-# Audio Ninja Examples
+# Examples of the core library
 
-This directory contains example applications demonstrating various features of Audio Ninja.
+| Example | What it shows |
+|---|---|
+| `binaural_rendering` | Surround channels mixed down for headphones, with loudness and compression |
+| `hrtf_binaural` | The library's older table of head responses, which the player doesn't use |
+| `loudness_processing` | Measuring loudness, bringing it to a target, compression and the limiter |
 
-## Examples
-
-### Basic VBAP Rendering
-```rust
-// examples/vbap_basic.rs
-use audio_ninja::vbap::{Vbap3D, create_5_1_layout, Vec3};
-
-fn main() {
-    // Create a 5.1 surround layout
-    let speakers = create_5_1_layout();
-    let vbap = Vbap3D::new(speakers);
-    
-    // Render a source at 45° left, 10° elevated
-    let source = Vec3::from_spherical(45.0, 10.0, 1.0);
-    let gains = vbap.render(&source);
-    
-    println!("Speaker gains: {:?}", gains);
-}
-```
-
-### HOA Decoding
-```rust
-// examples/hoa_basic.rs
-use audio_ninja::hoa::{HoaDecoder, AmbisonicOrder, DecodingMode, create_7_1_4_hoa_layout};
-
-fn main() {
-    // Create 2nd order decoder for 7.1.4 layout
-    let speakers = create_7_1_4_hoa_layout();
-    let decoder = HoaDecoder::new(
-        AmbisonicOrder::SECOND,
-        DecodingMode::MaxRE,
-        speakers
-    );
-    
-    // Decode ambisonic signal
-    let ambisonic_input = vec![1.0, 0.5, 0.3, 0.2, 0.1, 0.05, 0.08, 0.06, 0.04];
-    let speaker_output = decoder.decode(&ambisonic_input);
-    
-    println!("Decoded to {} speakers", speaker_output.len());
-}
-```
-
-### Room Calibration
-```rust
-// examples/calibration_sweep.rs
-use audio_ninja::calibration::{generate_log_sweep, extract_ir_from_sweep, compute_delay};
-
-fn main() {
-    // Generate 2-second sweep from 20Hz to 20kHz
-    let sweep = generate_log_sweep(48000, 2.0, 20.0, 20000.0);
-    println!("Generated sweep with {} samples", sweep.len());
-    
-    // In a real application, you would:
-    // 1. Play the sweep through a speaker
-    // 2. Record the response with a microphone
-    // 3. Extract the impulse response
-    // 4. Analyze and design correction filters
-}
-```
-
-## Running Examples
+They work with calculated sound and print what they do. Run one from the repository root:
 
 ```bash
-# Run a specific example
-cargo run --example vbap_basic
-
-# With release optimizations
-cargo run --release --example hoa_basic
+cargo run -p audio-ninja --example loudness_processing
 ```
 
-## Contributing Examples
+[Use the library](../../../docs-site/src/content/docs/sound/library.md) has short programs for placing channels on a
+room, headphones, panning and ambisonics.
 
-To add a new example:
-
-1. Create a new file in `examples/`
-2. Add a brief description here
-3. Include clear comments in the code
-4. Test that it compiles and runs
-
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for more details.
+To add one, put a file in this folder and a line in the table.

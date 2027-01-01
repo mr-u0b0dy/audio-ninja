@@ -41,14 +41,22 @@ systemctl --user stop audio-ninja-daemon       # until the next login
 ## Give it options
 
 Most settings are in the app or in [the setup file](../reference/configuration.md#the-setup-file). Some, such as
-[network speakers](../speakers/network-speakers.md), need an option of the daemon. Write those in
-`~/.config/audio-ninja/daemon.env`, on one line:
+[network speakers](../speakers/network-speakers.md), need an option of the daemon. When a page tells you to start
+`audio-ninja-daemon` with one, write it in the file `daemon.env` instead, and restart the daemon. All options go on one
+line, so add a new one to those that are there. This line lets other devices in, and accepts network speakers:
 
 ```bash
-DAEMON_OPTIONS='--speaker-port 4850 --timesync-port 4851'
+DAEMON_OPTIONS='--bind 0.0.0.0 --speaker-port 4850 --timesync-port 4851'
 ```
 
-Then restart the service. [All options](../reference/configuration.md#daemon-options).
+| System | The file | How to restart it |
+|---|---|---|
+| Linux | `~/.config/audio-ninja/daemon.env` | `systemctl --user restart audio-ninja-daemon` |
+| Windows | `%APPDATA%\audio-ninja\daemon.env` | Sign out and in |
+| macOS | `~/Library/Application Support/audio-ninja/daemon.env` | [With a command](#on-macos) |
+| [Raspberry Pi image](../speakers/raspberry-pi.md) | `/home/audio-ninja/.config/audio-ninja/daemon.env`, with SSH and `sudo`. The three options above are there from the start | Restart the Pi |
+
+If the file isn't there, make it. [All options](../reference/configuration.md#daemon-options).
 
 ## Let it run without a login
 
@@ -101,7 +109,7 @@ Music in your own folders is never touched.
 The daemon starts when you sign in, without a window. It keeps what you set up in the folder `audio-ninja` under
 `%APPDATA%`.
 
-- **Options**: write the same [`daemon.env`](#give-it-options) in that folder. They count from the next sign-in.
+- **Options**: in [`daemon.env`](#give-it-options), in that folder. They count from the next sign-in.
 - **What it says**: `daemon.log`, in the folder `audio-ninja` under `%LOCALAPPDATA%`. Each start begins a new one.
 - **Turn it off**: in **Settings**, **Apps**, **Startup**. An update keeps that.
 - **Stop it now**: `taskkill /F /IM audio-ninja-daemon.exe` in a terminal. To start it again, sign out and in.
@@ -114,7 +122,7 @@ The daemon starts when you sign in, without a window. It keeps what you set up i
 The daemon starts when you log in. It keeps what you set up, and music that was sent to it, in
 `~/Library/Application Support/audio-ninja`.
 
-- **Options**: write the same [`daemon.env`](#give-it-options) in that folder, then restart it.
+- **Options**: in [`daemon.env`](#give-it-options), in that folder. Then restart it.
 - **What it says**: `daemon.log`, in that folder. Each start begins a new one.
 - **The local network**: macOS asks once whether Audio Ninja may find devices there. Speakers and players on other devices
   need that. You can change it in **System Settings**, **Privacy & Security**, **Local Network**.

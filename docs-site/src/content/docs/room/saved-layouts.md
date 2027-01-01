@@ -81,7 +81,7 @@ audio-ninja layout import living-room.layout.json
 ```
 
 An import always adds a new saved layout and doesn't play on it. The file holds the speakers and their positions. It
-doesn't hold the wiring or the [bass settings](bass-management.md), which belong to your computer.
+doesn't hold the wiring, the [bass settings](bass-management.md) or your [saved seats](follow-the-listener.md).
 
 ### The file
 

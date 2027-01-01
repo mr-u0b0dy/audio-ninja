@@ -2,7 +2,7 @@
 title: "UI spec: the Daylight plan"
 ---
 
-This is the design of the app, approved on December 24, 2026: in the browser, in the desktop window and later on
+This is the design of the app, approved on December 24, 2026: in the browser, in the desktop window and on
 Android. It is the target, and most of it is built. [What isn't built yet](#what-isnt-built-yet) lists the rest.
 
 **[Mockups](../../../../public/design/mockups/index.html)** show every approved screen. Use them for layout, words and
@@ -149,14 +149,13 @@ playing changes, "Patio battery low"), never on every level change.
 
 ## What isn't built yet
 
-Compared with the app's code on December 29, 2026.
+Compared with the app's code on January 1, 2027.
 
 | View or part | Missing |
 |---|---|
 | Now playing | A seat that follows you by itself (L10) |
 | Room | Auto-place (L8) |
 | Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
-| Health | CPU per feature (N2). The CPU of the whole daemon is there |
-| Settings | Home Assistant, and the list of licences |
+| Settings | Home Assistant, and the list of licences outside the Android app |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |

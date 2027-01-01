@@ -65,12 +65,12 @@ make run-gui
 
 ### Run CLI Tool
 ```bash
-make run-cli
+make run-cli CMD=status
 ```
 
 ### Format & Lint
 ```bash
-make format
+make fmt
 cargo clippy --workspace --fix
 ```
 

@@ -27,8 +27,11 @@ audio-ninja-daemon --sendspin-port 8927
 ```
 
 Players find the daemon, or the daemon finds them. A player that can't search needs the address
-`ws://192.168.1.20:8927/sendspin`, with the address of your daemon's computer. The daemon doesn't remember this
-option, so give it each time you start it.
+`ws://192.168.1.20:8927/sendspin`, with the address of your daemon's computer.
+
+If Audio Ninja runs in the background, as after an installer or a package,
+[write the option in its file](../get-started/background-service.md#give-it-options) instead, once. A second daemon
+can't start beside it. In a terminal, give it each time.
 
 ## Pair with a player
 

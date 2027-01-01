@@ -43,7 +43,7 @@ every item.
 | Smaller streams for [Audio Ninja](../speakers/network-speakers.md) and [Snapcast](../speakers/snapcast.md) speakers on Wi-Fi | Done | C4 |
 | [Headphone and stereo mixes](../speakers/network-speakers.md#headphones-and-stereo-mixes) for speakers on the network | Done | C11 |
 | Pairing with [Sendspin players](../speakers/sendspin.md) and [servers](../listen/music-servers.md#pair-and-keep-others-out) | Done | C6 |
-| AES67 streams that show up in other makers' tools | Done | C5 |
+| [AES67 streams](../speakers/aes67.md#set-up-the-receiver) that show up in other makers' tools | Done | C5 |
 | [Bluetooth LE Audio headphones and speakers](../speakers/le-audio.md) | Done | C7 |
 | [Auracast](../speakers/auracast.md), to play to many earbuds and speakers at once (experimental) | Done | C8 |
 | Ready-made [memory cards for a Raspberry Pi](../speakers/raspberry-pi.md), as a speaker or with the daemon | Done | C9 |
@@ -86,13 +86,14 @@ every item.
 
 ## Packages to install
 
-Until these are done, you [download packages or programs](../get-started/install.md) from the releases page.
+Packages for Linux and installers for Windows and macOS are on the releases page
+([Install](../get-started/install.md)). What is planned lets your system's own tools find and update them.
 
 | What | Status | Items |
 |---|---|---|
-| Linux: `.deb` and `.rpm`, the AUR and Flatpak | Partly done | F1, F2 |
+| Linux: packages for Debian, Ubuntu, Fedora and Arch, the AUR and Flatpak | Partly done | F1, F2 |
 | macOS: Homebrew, beside the installer | Planned | F3 |
-| Windows: an installer and winget | Planned | F4 |
+| Windows: winget, beside the installer | Planned | F4 |
 
 ## Tests on real equipment
 
@@ -116,7 +117,7 @@ These need people with the equipment. If you have some, please
 | README and this page rewritten | Done | H1 |
 | Documentation site in the app's look, sorted by what you want to do | Done | H4, H5 |
 | Every page of the documentation checked and rewritten | Done | H6 |
-| The machine-readable description of the API checked, and a last look at all pages before a release | Planned | H2 |
+| The machine-readable description of the API checked, and a last look at all pages before a release | Done | H2 |
 | Documentation written along with each new feature | Ongoing | H3 |
 | One look for the logo, the site and the stores | Planned | M1 |
 

@@ -10,12 +10,6 @@ To enable these hooks, run:
 git config core.hooksPath .githooks
 ```
 
-Or use the setup script:
-
-```bash
-./scripts/dev-setup.sh
-```
-
 ## Available Hooks
 
 ### pre-commit

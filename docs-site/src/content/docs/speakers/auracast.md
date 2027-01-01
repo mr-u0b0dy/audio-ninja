@@ -12,6 +12,8 @@ has broadcast yet, and no real speaker or earbuds have played it. It isn't in th
 
 ## What you need
 
+- **The code of Audio Ninja** [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about),
+  to [build it yourself](#build-it-in)
 - **Linux with PipeWire 1.6 and WirePlumber 0.5 or newer**, such as Ubuntu 26.04. Windows and macOS have no way for
   programs to broadcast
 - **A Bluetooth adapter that can broadcast.** Few can, even among those with LE Audio. Intel's BE200 and MediaTek's MT7921

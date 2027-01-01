@@ -25,7 +25,9 @@ speakers. The clients that other projects make for the ESP32 have not been tried
 audio-ninja-daemon --snapcast-port 1704
 ```
 
-The daemon doesn't remember this option, so give it each time you start it.
+If Audio Ninja runs in the background, as after an installer or a package,
+[write the option in its file](../get-started/background-service.md#give-it-options) instead, once. A second daemon
+can't start beside it. In a terminal, give it each time.
 
 ## Connect each speaker
 

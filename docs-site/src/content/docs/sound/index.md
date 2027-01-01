@@ -20,6 +20,7 @@ The processing was checked by calculation and with test signals. Nobody has judg
 | Headphones | [Listen on headphones](headphones.md) |
 | Stereo from every speaker | [Stereo in a surround room](../room/any-mix.md#stereo-in-a-surround-room) |
 | More or less bass from the subwoofers | [Set up the bass](../room/bass-management.md) |
+| The sound centred where you sit | [Centre the sound on your seat](../room/follow-the-listener.md) |
 | To correct what the room does | [Calibrate your room](../room/calibration.md) |
 
 **Reset to defaults** in the Sound view puts everything there back, but leaves the volume. On the command line,

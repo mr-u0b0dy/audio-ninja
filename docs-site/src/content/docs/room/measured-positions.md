@@ -15,6 +15,7 @@ yet, where furniture, a slanted tape and the speakers themselves add to that.
 
 ## What you need
 
+- **Audio Ninja** [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about).
 - **A [calibration](calibration.md)** that has just finished. It counts as the measurement at your seat, so leave the
   microphone there. If that was [a phone](phone-microphone.md), go on in the app on the same phone.
 - **A tape measure.**

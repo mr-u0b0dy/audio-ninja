@@ -9,6 +9,21 @@ itself, because its packages aren't signed yet.
 Nobody has reported updating from one real release to the next yet.
 :::
 
+## Which version a page is about
+
+These pages describe the newest code, which can be ahead of the newest version to download. A page or a step that
+needs a certain version says so, such as "newer than 0.2.0-rc.2". Nearly everything without such a remark is in
+0.2.0-rc.1, the first version, too. The lists of [commands](../reference/command-line.md),
+[options](../reference/configuration.md#daemon-options) and [API calls](../api/reference.md) are those of the newest
+code: add `--help` to a command to see what yours knows.
+
+`audio-ninja --version` says which one you have, and so does **About** under **Settings** in the app. The
+[changelog](../../../../../CHANGELOG.md) has what each version brought.
+
+If you need something that no version on the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases) has yet,
+[build Audio Ninja](install.md#build-it) yourself: that has everything on these pages. For Android there are
+[test builds](../android/index.md#test-builds).
+
 ## Where you see it
 
 - **In the app**: a line at the top of every view says that a newer version is out. **How to update** leads to **Updates**

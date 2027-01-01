@@ -12,7 +12,8 @@ real microphone, speakers and a real fan yet.
 
 ## Turn it on
 
-You need a microphone on the computer that runs Audio Ninja, in the same room as the speakers. The one of a laptop or
+You need Audio Ninja [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about), and a
+microphone on the computer that runs Audio Ninja, in the same room as the speakers. The one of a laptop or
 webcam will do.
 
 1. Wait for a quiet moment. How quiet your room can be is learnt from now on, and only noise above that counts.

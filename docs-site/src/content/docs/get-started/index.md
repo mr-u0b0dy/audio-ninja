@@ -15,9 +15,9 @@ Nobody has reported trying Audio Ninja on real speakers yet. The version to down
 Then, as you need them:
 
 - [The app](the-app.md): what is on each screen
-- [Control it from your phone or another computer](phone-and-other-computers.md)
-- [Run it in the background](background-service.md), on Linux
-- [Update it](update.md): it tells you when a newer version is out
+- [Control it from your phone or another computer](phone-and-other-computers.md), or with the [Android app](../android/index.md)
+- [Run it in the background](background-service.md), and give it options there
+- [Update it](update.md): it tells you when a newer version is out. Also, which version a page is about
 - [Set it up from the command line](from-the-command-line.md), for a computer without a screen
 - [Your room](../room/index.md), to match it to your speakers, and [Listen](../listen/index.md), for everything it can
   play
@@ -34,7 +34,7 @@ the app, the command line, Home Assistant  →  the daemon  →  your speakers
   You can close it while music plays.
 - **`audio-ninja`** is the [command line](../reference/command-line.md) for the same things.
 - **`audio-ninja-speaker`** turns another computer, such as a Raspberry Pi, into a
-  [network speaker](../speakers/network-speakers.md).
+  [network speaker](../speakers/network-speakers.md). An Android phone can be one [with the app](../speakers/phone-as-speaker.md).
 
 ## Words you will meet
 

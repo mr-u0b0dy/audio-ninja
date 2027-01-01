@@ -62,6 +62,25 @@ together with you, once a fix is out.
   unpacked. They are deleted again after 30 days or when the folder is full.
 - The daemon decodes what it is sent. Send it only files you trust, as with any player.
 
+### Speakers on the network
+
+- Accepting them is off until the daemon is started with `--speaker-port`, `--snapcast-port`, `--sendspin-port` or
+  `--aes67-dest`. The first three then listen on every network interface, unless `--speaker-bind`, `--snapcast-bind` or
+  `--sendspin-bind` says otherwise.
+- Audio Ninja speakers, Android phones among them, Snapcast and AES67 have no password and no encryption: whoever is on
+  the network can connect and listen. Sendspin is encrypted, and pairing makes sure who is on the other side.
+- None of these ports takes commands of the control API. The one that describes the AES67 stream (RTSP, TCP 8554) only
+  reads.
+- The sound for DLNA, Google Cast and HTTP streams is fetched from the API's port with a link that has a token of its own.
+- An Auracast broadcast without a code can be heard by anyone near. The code is kept in `auracast-code` next to the setup
+  file.
+
+### Microphones
+
+- Calibration, room noise and live inputs open a microphone only while they run. Recordings of a calibration are thrown
+  away after it. An Android phone sends its microphone to the daemon only during a measurement that it was asked for, with
+  the app open, over the same unencrypted connection as the rest.
+
 ### Receivers
 
 - Receivers let phones, apps and music servers play to Audio Ninja (DLNA/UPnP, AirPlay 1,
@@ -113,36 +132,10 @@ See [Home Assistant](docs-site/src/content/docs/home-assistant.md).
 
 When using Audio Ninja:
 
-1. **Network Security**
-   - Use VLANs to isolate audio traffic
-   - Enable encryption for sensitive environments
-   - Validate speaker identity before pairing
-
-2. **Access Control**
-   - Use secure WiFi passwords
-   - Implement firewall rules for UDP/RTP ports
-
-3. **Updates**
-   - Keep dependencies up to date
-   - Monitor security advisories
-   - Test updates in non-production environments first
-
-4. **Configuration**
-   - Use strong authentication for control APIs
-   - Limit network exposure of management interfaces
-   - Validate user inputs
-
-### Known Security Considerations
-
-1. **Network Transport**
-   - UDP/RTP traffic is unencrypted by default
-   - Consider IPsec or VPN for sensitive audio
-   - Packet injection could affect audio quality
-
-2. **Room Calibration**
-   - Calibration sweeps can be loud
-   - Verify speaker configuration before measurement
-   - Store calibration data securely
+- Turn on remote access, network speakers and receivers only on a network you trust, and let their ports in from that
+  network only. Never forward them from the internet.
+- Keep Audio Ninja up to date. The app says when a newer version is out.
+- Calibration plays loud tones. Turn your amplifier down before the first one.
 
 ### Disclosure Policy
 

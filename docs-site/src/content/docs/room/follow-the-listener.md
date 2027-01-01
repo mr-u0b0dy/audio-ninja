@@ -14,6 +14,7 @@ Tested with calculated rooms and a calculated sound. Nobody has reported listeni
 
 ## What you need
 
+- **Audio Ninja** [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about).
 - **A [layout](saved-layouts.md) with real distances.** What changes is worked out from where the speakers stand, and the
   ready-made layouts have all of them 1 m away. Set the distances in the layout, or [measure them](measured-positions.md).
   The app reminds you if you haven't.

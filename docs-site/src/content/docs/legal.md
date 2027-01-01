@@ -34,7 +34,7 @@ Raspberry Pi is a trademark of Raspberry Pi Ltd.
 
 ## Audio formats
 
-[Audio codecs](listen/formats.md) lists what plays. All of it is decoded by open-source software.
+[Audio formats](listen/formats.md) lists what plays. All of it is decoded by open-source software.
 
 Formats that need a proprietary decoder or a licence from their owner are not supported and not
 planned. That includes Dolby Digital, Dolby TrueHD, Dolby Atmos and DTS. A layout name such as 7.1.4

@@ -31,7 +31,8 @@ A sound card starts with its next portion, up to one portion late. As soon as it
 heard, the daemon skips or adds what is missing, once.
 
 A [Bluetooth speaker that is one speaker of the room](bluetooth.md#as-one-speaker) needs about 0.2 seconds more than
-the others. Everything else then waits for it. For a [stereo zone](stereo-zones.md#why-it-is-late), nothing waits.
+the others, or 0.1 with [LE Audio](le-audio.md). Everything else then waits for it. For a
+[stereo zone](stereo-zones.md#why-it-is-late), nothing waits.
 
 ## Staying in time
 
@@ -46,10 +47,10 @@ An error of more than 250 ms on an output of the computer isn't corrected: somet
 
 ## Time sync for network speakers
 
-An Audio Ninja speaker asks the daemon for the time once a second and learns from many answers how far apart the two
-clocks are and how fast they drift. Only the fastest answers count, so a busy network doesn't spoil the result. In
-simulation, with delays of 0.2 to 5 ms each way, the speaker's idea of the time was right to within 1 ms. [Network
-protocols](protocols.md#clock-service) describes the messages.
+An Audio Ninja speaker, which can be a computer or an Android phone, asks the daemon for the time once a second and
+learns from many answers how far apart the two clocks are and how fast they drift. Only the fastest answers count, so
+a busy network doesn't spoil the result. In simulation, with delays of 0.2 to 5 ms each way, the speaker's idea of the
+time was right to within 1 ms. [Network protocols](protocols.md#clock-service) describes the messages.
 
 When a packet is lost, the speaker fills the gap: with silence, or with a guess if the sound is sent as Opus. A packet
 that comes too late is dropped.

@@ -16,29 +16,24 @@ or real headphones, so how closely one keeps in time isn't known.
 
 ## What you need
 
-- The app on your phone, [connected to your computer](../android/index.md#connect-it). 0.2.0-rc.1
-  can't do this yet. If the release page has nothing newer, take [a test build](../android/index.md#test-builds) and
-  [build the daemon](../get-started/install.md#build-it)
+- The app on your phone, [connected to your computer](../android/index.md#connect-it). Both have to be
+  [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about)
 - Speakers in the Room view, from [a preset](../room/preset-layouts.mdx) or your own
 - A firewall on the computer that lets in UDP ports 4850 and 4851
 - A network you trust. Anyone on it can connect a speaker and listen: the sound has no password and no encryption
 
 ## Let the daemon take speakers
 
-This is off until you turn it on, once, on the computer. If the daemon runs in the background, write this line in its
-file `daemon.env`:
+This is off until you turn it on, once, on the computer. If the daemon runs in the background, its file `daemon.env` has
+a line from when you [let the phone in](../get-started/phone-and-other-computers.md#let-other-devices-in). Add the two
+options for speakers to it:
 
 ```bash
-DAEMON_OPTIONS='--speaker-port 4850 --timesync-port 4851'
+DAEMON_OPTIONS='--bind 0.0.0.0 --speaker-port 4850 --timesync-port 4851'
 ```
 
-| System | The file | Then |
-|---|---|---|
-| Linux | `~/.config/audio-ninja/daemon.env` | `systemctl --user restart audio-ninja-daemon` |
-| Windows | `%APPDATA%\audio-ninja\daemon.env` | Sign out and in |
-| macOS | `~/Library/Application Support/audio-ninja/daemon.env` | [Restart it](../get-started/background-service.md#on-macos) |
-
-If you start it in a terminal, add the two options there.
+Then restart the daemon. [Where the file is, and how to restart](../get-started/background-service.md#give-it-options)
+depends on your system. If you start the daemon in a terminal, give it the options there.
 
 ## Play on the phone
 

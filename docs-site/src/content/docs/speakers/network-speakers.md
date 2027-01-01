@@ -16,7 +16,7 @@ If you already have Snapcast clients, you can [use those](snapcast.md) instead.
 
 ## What you need
 
-- The daemon on one computer, and a second computer with an audio output for each speaker
+- The daemon on one computer, and another computer with an audio output for each speaker
 - Both on the same network. A firewall on the daemon's computer must let in UDP ports 4850 and 4851, and 5353 so that
   speakers find it by themselves
 - A network you trust. Anyone on it can connect a speaker and listen: there is no password and no encryption
@@ -26,9 +26,10 @@ If you already have Snapcast clients, you can [use those](snapcast.md) instead.
 For a Raspberry Pi there is [a ready-made image](raspberry-pi.md): write it to the memory card, and it starts as a
 speaker.
 
-On Debian, Ubuntu or Fedora, download the `audio-ninja-speaker` package from the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases)
-and install it as in [Install](../get-started/install.md#download-it). For other systems, the program is in the file with
-all three programs there.
+On Debian, Ubuntu, Fedora or Arch, download the `audio-ninja-speaker` package from the
+[releases page](https://github.com/mr-u0b0dy/audio-ninja/releases) and install it as in
+[Install](../get-started/install.md#download-it). The installers for Windows and macOS bring the program along. For other
+systems, it is in the file with all three programs.
 
 Or build it. It doesn't need Node.js or the app, so after the `git clone` in
 [Install](../get-started/install.md#build-it) this is enough:
@@ -43,9 +44,12 @@ cargo install --path crates/speaker
 audio-ninja-daemon --speaker-port 4850 --timesync-port 4851
 ```
 
-It needs both: speakers say hello on the first port and keep their clocks in step on the second. The daemon doesn't
-remember these options, so give them each time you start it. If it runs
-[as a service](../get-started/background-service.md#give-it-options), write them in `daemon.env` once.
+It needs both: speakers say hello on the first port and keep their clocks in step on the second.
+
+If Audio Ninja runs in the background, as after an installer or a package,
+[write the options in its file](../get-started/background-service.md#give-it-options) instead, once. A second daemon
+can't start beside it. In a terminal, give them each time. The [Raspberry Pi image](raspberry-pi.md) of the daemon has
+them already.
 
 ## Start each speaker
 
