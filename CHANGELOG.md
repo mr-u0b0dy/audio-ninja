@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
+  A file goes back to its start
+
 ## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,

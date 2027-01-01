@@ -12,6 +12,9 @@ export interface Player {
   /** False while the daemon is away or there is nothing to play. */
   canPlay: boolean;
   toggle: () => void;
+  /** False once stopped, too: there is nothing left to do. */
+  canStop: boolean;
+  stop: () => void;
   /** Whether the queue has an item to go to. */
   canSkip: { previous: boolean; next: boolean };
   skip: (to: 'previous' | 'next') => void;
@@ -53,6 +56,10 @@ export function usePlayer(): Player {
     else void run('play', store.api.post(now ? '/transport/play' : '/queue/play'));
   }, [run, store, playing, now]);
 
+  const stop = useCallback(() => {
+    void run('stop', store.api.post('/transport/stop'));
+  }, [run, store]);
+
   const skip = useCallback(
     (to: 'previous' | 'next') => {
       if (to === 'next') void run('play the next one', store.api.post('/queue/next'));
@@ -72,10 +79,24 @@ export function usePlayer(): Player {
   }, []);
 
   const canPlay = live && (now !== null || queued);
+  const canStop = live && now !== null && transport?.transport_state !== 'Stopped';
   // With nothing current, next plays the first item; previous at the first plays it again.
   const canSkip = {
     previous: live && queued && queue?.current_index != null,
     next: live && (queue?.items.length ?? 0) > (queue?.current_index ?? -1) + 1,
   };
-  return { now, playing, canPlay, toggle, canSkip, skip, seek, volume, problem, dismiss };
+  return {
+    now,
+    playing,
+    canPlay,
+    toggle,
+    canStop,
+    stop,
+    canSkip,
+    skip,
+    seek,
+    volume,
+    problem,
+    dismiss,
+  };
 }

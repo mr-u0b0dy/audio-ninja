@@ -40,8 +40,9 @@ in your hand.
 They are in a list on the left, which shrinks to icons in a window under 1024 pixels wide. Under 600 pixels, as on a
 phone, there are tabs at the bottom instead, with the last four views under **More**.
 
-- **The player** is at the bottom of every view but Now playing: play or pause, what plays, how far along it is, and the
-  volume. On a phone it has only play and the title.
+- **The player** is at the bottom of every view but Now playing: play or pause, stop, what plays, how far along it is,
+  and the volume. A window under 1024 pixels wide has no stop there, and a phone only play and the title. **Now playing**
+  has them all.
 - **The dot** at the bottom of the list says whether the app is connected. Press it to choose another daemon. On a
   phone it is on top of **Now playing** and **More**.
 - **Keyboard**: Space plays and pauses while nothing else is selected. Tab reaches everything.
@@ -53,6 +54,8 @@ The title, artist and cover, if they are known. Below them:
 - **The format**: how many channels the music has and where it plays, such as "Stereo → your 5.1 room. 48 kHz."
 - **The place in the file**: drag it, or use the arrow keys for 5 seconds each. Radio and live inputs show "Live" instead
 - **Previous**, **Play** and **Next**
+- **Stop**: a file goes back to its start. A radio station or a live input goes on with what is on when you press
+  **Play**, as after a pause. The queue stays where it is
 - **The volume**, from silent to 0 dB, which is full. A new setup starts at −20 dB
 - **Up next**: the next three items of the queue
 

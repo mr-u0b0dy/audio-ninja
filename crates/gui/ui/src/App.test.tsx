@@ -102,6 +102,11 @@ describe('the shell at 1280 px', () => {
     await user.click(bar.getByRole('button', { name: 'Pause' }));
     expect(await bar.findByRole('button', { name: 'Play' })).toBeEnabled();
     expect(daemon.requests).toContain('POST /transport/pause');
+    await user.click(bar.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => {
+      expect(bar.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    });
+    expect(daemon.requests).toContain('POST /transport/stop');
   });
 
   it('says why play did not work', async () => {
@@ -233,7 +238,7 @@ describe('the keyboard', () => {
     play();
     await open('#/settings');
     await screen.findByRole('textbox', { name: 'Largest file' });
-    expect(await walk(23)).toEqual([
+    expect(await walk(24)).toEqual([
       'Skip to content',
       ...VIEWS,
       'This computer, connected. Choose a daemon',
@@ -251,6 +256,7 @@ describe('the keyboard', () => {
       'Check now',
       'on',
       'Pause',
+      'Stop',
       'Tidal LinesFLAC file',
       '0',
     ]);
