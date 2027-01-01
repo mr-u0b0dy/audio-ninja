@@ -133,7 +133,7 @@ describe('whose ears headphones play for', () => {
     expect(choice('Ears for headphones')).toHaveValue('measured');
     expect(screen.getByText(/Front, back and above sound different/)).toHaveTextContent('710');
     expect(screen.queryByRole('option', { name: /Your own/ })).not.toBeInTheDocument();
-    await user.selectOptions(choice('Ears for headphones'), 'None, a simple model');
+    await user.selectOptions(choice('Ears for headphones'), 'Simple model');
     await waitFor(() => {
       expect(settings().ears).toBe('model');
     });
@@ -169,7 +169,7 @@ describe('whose ears headphones play for', () => {
     await user.upload(screen.getByLabelText('SOFA file'), file('song.sofa'));
     expect(await screen.findByText(/Couldn.t use song.sofa: this isn.t an HDF5/)).toBeVisible();
     expect(choice('Ears for headphones')).toHaveValue('measured');
-    expect(screen.getByRole('button', { name: 'Load your own ears' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Load your own' })).toBeEnabled();
   });
 
   it('aren’t offered by a daemon that doesn’t have them', async () => {

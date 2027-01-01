@@ -120,8 +120,8 @@ export function describeCorrection(
 
 /** What the choices for `ears` are called. */
 export function earsLabel(ears: Processing['ears'], about: Schemas['Ears'] | undefined): string {
-  if (ears === 'model') return 'None, a simple model';
-  if (ears === 'measured') return 'Measured on a dummy head';
+  if (ears === 'model') return 'Simple model';
+  if (ears === 'measured') return 'Dummy head';
   return `Your own: ${about?.own?.name || 'without a name'}`;
 }
 

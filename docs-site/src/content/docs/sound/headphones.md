@@ -44,9 +44,9 @@ head, unless you choose others. The choice is for all headphones, also those on 
 
 In the app, open **Sound** and choose under **Ears for headphones**:
 
-- **Measured on a dummy head**: what it starts with.
-- **Your own**: from a SOFA file that you load with **Load your own ears**. The choice shows up once a file is loaded.
-- **None, a simple model**: left and right only, as in older versions. It changes the tone least.
+- **Dummy head**: measured ears, and what it starts with.
+- **Your own**: from a SOFA file that you load with **Load your own**. The choice shows up once a file is loaded.
+- **Simple model**: left and right only, as in older versions. It changes the tone least.
 
 Music plays on while you change it, so you can compare. On the command line:
 

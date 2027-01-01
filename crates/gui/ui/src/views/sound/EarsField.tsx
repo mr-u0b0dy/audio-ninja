@@ -65,7 +65,7 @@ export function EarsField({ settings, change, disabled, onProblem }: SoundContro
         disabled={disabled || busy}
         onClick={() => input.current?.click()}
       >
-        {busy ? 'Reading the file…' : 'Load your own ears'}
+        {busy ? 'Reading…' : 'Load your own'}
       </button>
       <input
         ref={input}
