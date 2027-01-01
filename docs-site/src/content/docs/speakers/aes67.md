@@ -27,12 +27,12 @@ rights. Give the daemon only that one:
 sudo setcap cap_net_bind_service=+ep "$(command -v audio-ninja-daemon)"
 ```
 
-Do this again each time you build, install or update the daemon. Starting it with `sudo` works too, but then it runs as
-another user, with a setup file of its own and often without your sound outputs.
+Do this again each time you build, install or update the daemon, before you start it again. Without this right, a daemon
+with AES67 doesn't start at all. Starting it with `sudo` works too, but then it runs as another user, with a setup file
+of its own and often without your sound outputs.
 
-The service of the Linux packages takes no rights from a program's file, so there this isn't enough: the daemon stops
-with "PTP uses ports 319 and 320". Allow it for your own service with `systemctl --user edit audio-ninja-daemon`, and
-these two lines:
+**Only with a Linux package of 0.2.0-rc.1**, this isn't enough, because its service takes no rights from a program's file.
+Allow it for your own service with `systemctl --user edit audio-ninja-daemon`, and these two lines:
 
 ```ini
 [Service]

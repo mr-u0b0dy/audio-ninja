@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The documentation was compared with the program once more**, page by page. Pages say which version they need, and how to
   give the daemon an option when it runs in the background.
 
+### Fixed
+
+- **AES67 works with the service of the Linux packages.** The service ignored the right to open the clock ports that the
+  guide has you give the daemon, so the daemon stopped as soon as AES67 was on. 0.2.0-rc.1 has this problem. Tested with
+  installed packages and a virtual sound card.
+
 ## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
