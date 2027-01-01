@@ -64,7 +64,7 @@ pub enum Topic {
     Position,
     /// Levels, at the client's `meter_hz`. Not subscribed by default.
     Meters,
-    /// Open sinks and the default sink.
+    /// Open sinks, the default sink, and the batteries of speakers.
     Sinks,
     /// Layout speakers, active saved layout, routes, test tone, discovered speakers.
     Speakers,
@@ -400,12 +400,16 @@ async fn sample(state: &AppState, sent: &mut Sent) {
             })
         })
         .collect();
-    let sinks = json!({
+    let batteries = crate::batteries::known();
+    let mut sinks = json!({
         "default_sink": snap.default_sink,
         "active": active,
         "listeners": listeners,
+        "batteries": crate::batteries::charges(&batteries),
     });
-    publish_if_changed(hub, sent, Topic::Sinks, sinks.clone(), sinks);
+    let key = sinks.clone();
+    sinks["batteries"] = json!(batteries);
+    publish_if_changed(hub, sent, Topic::Sinks, key, sinks);
 
     // Speakers.
     let discovered: Vec<Value> = crate::speakers::known(&snap)

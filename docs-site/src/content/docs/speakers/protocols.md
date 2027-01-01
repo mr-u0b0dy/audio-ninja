@@ -45,6 +45,7 @@ Version 1, over UDP. A speaker sends a `hello` every second to the speaker port:
 | `mode` | What it asks to play: `channel:<speaker id>`, `stereo_zone` or `binaural`. Without it, it plays the channel wired to it |
 | `facing` | A whole number of degrees to the right of the layout's front, for a mix |
 | `latency_ms` | What its output needs from being handed sound until it is heard, up to 350. Without it, 0 |
+| `battery` | How full its battery is: `{"percent": 72, "charging": false}`. `percent` is 0 to 100. Leave out `charging` if that isn't known, and all of it without a battery |
 
 The daemon answers with the port of the clock service and the current sample rate, and with the `mode` if it
 understood one:

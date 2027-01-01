@@ -28,6 +28,7 @@ use tracing::{debug, info};
 use super::codec::{CodecStatus, OpusStream, SinkCodec, OPUS_FRAME, OPUS_RATE};
 use super::net::{frames_to_ns, PacedOutput};
 use super::{SinkCapabilities, SinkInfo, SinkKind, SinkShared, SpeakerSink};
+use crate::battery::Battery;
 use crate::clock::Clock;
 use crate::listener::{ListenerRequest, RenderMode};
 use crate::speaker_proto::{self as proto, Control, MediaPacket, Payload};
@@ -71,6 +72,8 @@ struct Peer {
     request: Mutex<Option<ListenerRequest>>,
     /// How slow its last hello said its output is.
     latency_ms: AtomicU16,
+    /// What its last hello said of its battery.
+    battery: Mutex<Option<Battery>>,
     /// Open sinks for this speaker; it is remembered while any is open.
     opens: AtomicUsize,
 }
@@ -82,6 +85,7 @@ impl Peer {
             takes_opus: Mutex::new(None),
             request: Mutex::new(None),
             latency_ms: AtomicU16::new(0),
+            battery: Mutex::new(None),
             id: id.to_string(),
             name: Mutex::new(String::new()),
             addr: Mutex::new(None),
@@ -259,6 +263,7 @@ impl RtpServer {
                 mode,
                 facing,
                 latency_ms,
+                battery,
                 ..
             } => {
                 let request = ListenerRequest::from_hello(mode.as_deref(), facing);
@@ -271,6 +276,7 @@ impl RtpServer {
                 *lock(&peer.takes_opus) = Some(codecs.iter().any(|c| c == "opus"));
                 let understood = request.as_ref().map(|r| r.mode.to_string());
                 let changed = std::mem::replace(&mut *lock(&peer.request), request.clone());
+                *lock(&peer.battery) = battery.map(Battery::now);
                 *lock(&peer.last_seen) = Instant::now();
                 if peer.latency_ms.swap(latency_ms, Ordering::Relaxed) != latency_ms {
                     info!("network speaker {id}: its output needs {latency_ms} ms");
@@ -365,6 +371,15 @@ impl RtpServer {
             .collect();
         out.sort_by(|a, b| a.id.cmp(&b.id));
         out
+    }
+
+    /// The batteries of the speakers that are there and have said so, by sink id.
+    pub fn batteries(&self) -> Vec<(String, Battery)> {
+        let peers = lock(&self.peers);
+        let there = peers.values().filter(|p| p.target().is_some());
+        there
+            .filter_map(|p| Some((format!("{PREFIX}{}", p.id), (*lock(&p.battery))?)))
+            .collect()
     }
 
     /// Speakers that are there and ask for a mode, by id.

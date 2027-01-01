@@ -3,6 +3,8 @@
  * was measured gets a number; for the rest `null`, which the view shows as "—".
  */
 import type { Answer, ApiClient, DaemonState, Schemas } from '../../api';
+import { isLow } from '../../battery/battery';
+import type { Batteries, Battery } from '../../battery/battery';
 import { describeDelay, isMix, outputName, whyNotPlaying, wiringOf } from '../../room/wiring';
 import type { WiredSpeaker, WiringSource, ZoneDevice } from '../../room/wiring';
 import { formatNumber } from '../room/words';
@@ -15,7 +17,7 @@ export type Counters = Answer<'/sinks/active', 'get'>;
 type OpenSink = Counters['active'][number];
 
 /** What is wrong with an output, for the summary to count. */
-export type Trouble = 'missing' | 'away' | 'sync' | 'silent' | 'other';
+export type Trouble = 'missing' | 'away' | 'sync' | 'silent' | 'battery' | 'other';
 
 export interface HealthRow {
   key: string;
@@ -27,6 +29,8 @@ export interface HealthRow {
   /** How far it is from the shared clock, without a sign. */
   syncMs: number | null;
   dropouts: number | null;
+  /** Only where it reports one. */
+  battery?: Battery;
   /** It keeps time by itself and doesn't say how well. */
   unreported?: boolean;
   /** In words: "In sync", "Not found". */
@@ -49,6 +53,7 @@ export interface HealthSource {
   /** DLNA renderers and Google Cast devices. */
   renderers: readonly ZoneDevice[];
   streams: readonly Pick<Schemas['HttpStream'], 'sink_id' | 'name' | 'latency_ms'>[];
+  batteries: Batteries;
   playing: boolean;
 }
 
@@ -58,10 +63,23 @@ export interface HealthSource {
  */
 const MEASURED: readonly Schemas['SinkInfo']['kind'][] = ['local_device', 'null'];
 
+/** Before the id in the key of a speaker that asks for what it hears. */
+const LISTENER = 'listener ';
+
 /** `cpal:HDMI 1` without its prefix. */
 const plainId = (id: string) => id.replace(/^[a-z0-9]+:/, '') || id;
 
 export function healthRows(source: HealthSource): HealthRow[] {
+  return rowsOf(source).map((row) => {
+    const battery = source.batteries[row.key.replace(LISTENER, '')];
+    if (!battery) return row;
+    // What keeps it from playing now is worse than what will.
+    if (!isLow(battery) || row.trouble) return { ...row, battery };
+    return { ...row, battery, trouble: 'battery' };
+  });
+}
+
+function rowsOf(source: HealthSource): HealthRow[] {
   const { wiring, sinks, defaultSink, counters, zones, playing } = source;
   const open = (id: string) => counters.active.find((s) => s.id === id);
   const nameOf = (id: string) => {
@@ -174,7 +192,7 @@ export function healthRows(source: HealthSource): HealthRow[] {
   for (const listener of counters.listeners) {
     const { mode, problem } = listener;
     rows.push({
-      key: `listener ${listener.id}`,
+      key: LISTENER + listener.id,
       output: listener.name || plainId(listener.id),
       plays: !isMix(mode)
         ? mode.replace(/^channel:/, '')
@@ -261,6 +279,7 @@ const TROUBLES: Record<Trouble, (n: number) => string> = {
   away: (n) => (n === 1 ? 'isn’t connected' : 'aren’t connected'),
   sync: (n) => (n === 1 ? 'is out of sync' : 'are out of sync'),
   silent: (n) => (n === 1 ? 'has speakers without an output' : 'have speakers without an output'),
+  battery: (n) => (n === 1 ? 'is low on battery' : 'are low on battery'),
   other: (n) => (n === 1 ? 'reports a problem' : 'report a problem'),
 };
 

@@ -8,6 +8,7 @@ pub mod api;
 pub mod audio_engine;
 pub mod auth;
 pub mod bass;
+pub mod batteries;
 pub mod calibrate;
 pub mod cast;
 pub mod dlna;

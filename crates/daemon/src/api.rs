@@ -1162,7 +1162,7 @@ pub async fn list_sinks(
     let sinks = blocking(|| Ok(audio_ninja::sink::list_sinks())).await?;
     let snap = snapshot(&state).await;
     Ok(Json(serde_json::json!({
-        "sinks": sinks,
+        "sinks": crate::batteries::with_batteries(sinks),
         "default_sink": snap.default_sink,
         "active": snap.sinks,
         "added_delay_ms": snap.added_delay_ms,
@@ -1175,6 +1175,7 @@ pub async fn list_sinks(
 pub async fn active_sinks(State(state): State<AppState>) -> Json<serde_json::Value> {
     let snap = snapshot(&state).await;
     Json(serde_json::json!({
+        "batteries": crate::batteries::known(),
         "active": snap.sinks,
         "added_delay_ms": snap.added_delay_ms,
         "listeners": snap.listeners,

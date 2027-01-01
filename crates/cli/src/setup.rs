@@ -142,6 +142,19 @@ pub(crate) fn kind_label(sink: &Value) -> String {
     }
 }
 
+/// ", battery 18%: charge soon"; nothing for a sink that reports none.
+fn battery_text(battery: &Value) -> String {
+    let Some(percent) = battery["percent"].as_u64() else {
+        return String::new();
+    };
+    let state = match battery["charging"].as_bool() {
+        Some(true) => ", charging",
+        _ if percent <= 20 => ": charge soon",
+        _ => "",
+    };
+    format!(", battery {percent}%{state}")
+}
+
 /// The network speakers that ask for what they hear, apart from the room's
 /// outputs; nothing if there are none.
 fn listeners_text(listeners: &Value) -> String {
@@ -194,11 +207,12 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
                     _ => "  ",
                 };
                 println!(
-                    "{:<3} {:<40} {:>8}  {}",
+                    "{:<3} {:<40} {:>8}  {}{}",
                     mark,
                     id,
                     s["capabilities"]["max_channels"].as_u64().unwrap_or(0),
-                    kind_label(s)
+                    kind_label(s),
+                    battery_text(&s["battery"])
                 );
             }
             println!("\n* default sink   > open now");
@@ -853,6 +867,17 @@ pub async fn config(client: &ApiClient, json_out: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_battery_text() {
+        let text = |percent, charging| {
+            battery_text(&json!({ "percent": percent, "charging": charging, "updated_at": 1 }))
+        };
+        assert_eq!(text(72, json!(false)), ", battery 72%");
+        assert_eq!(text(20, json!(null)), ", battery 20%: charge soon");
+        assert_eq!(text(4, json!(true)), ", battery 4%, charging");
+        assert_eq!(battery_text(&Value::Null), "");
+    }
 
     #[test]
     fn test_stereo_zones_are_labelled() {

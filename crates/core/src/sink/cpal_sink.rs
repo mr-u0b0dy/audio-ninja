@@ -20,7 +20,7 @@ use super::{
 use crate::cpal_devices;
 use crate::device_names::unique;
 
-pub(super) const PREFIX: &str = "cpal:";
+pub(crate) const PREFIX: &str = "cpal:";
 
 const PROBE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 

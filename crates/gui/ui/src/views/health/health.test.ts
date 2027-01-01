@@ -35,6 +35,7 @@ function source(
     zones: [],
     renderers: [],
     streams: [],
+    batteries: {},
     playing: true,
     ...part,
   };

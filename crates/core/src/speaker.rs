@@ -31,6 +31,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle as TaskHandle;
 use tracing::{debug, info, warn};
 
+use crate::battery::Charge;
 use crate::clock::{Clock, ClockEstimator};
 use crate::listener::ListenerRequest;
 use crate::sink::{self, time_origin, SinkCodec, SinkShared, SpeakerSink};
@@ -720,6 +721,7 @@ struct Shared {
     /// Asked to open the output again.
     reopen: AtomicBool,
     latency_ms: AtomicU16,
+    battery: Mutex<Option<Charge>>,
     /// There is news for the daemon.
     hello_now: Notify,
 }
@@ -761,6 +763,7 @@ impl Speaker {
             muted: AtomicBool::new(false),
             reopen: AtomicBool::new(false),
             latency_ms: AtomicU16::new(0),
+            battery: Mutex::new(None),
             hello_now: Notify::new(),
         });
         let (tx, rx) = mpsc::channel::<MediaPacket>();
@@ -782,6 +785,7 @@ impl Speaker {
                         mode: config.request.as_ref().map(|r| r.mode.to_string()),
                         facing: config.request.as_ref().map_or(0, |r| r.facing),
                         latency_ms: shared.latency_ms.load(Ordering::Relaxed),
+                        battery: *lock(&shared.battery),
                     });
                     if let Err(e) = socket.send(&msg).await {
                         debug!("hello failed: {e}");
@@ -837,6 +841,15 @@ impl Speaker {
     /// Go on in time, but silent, as during a phone call; or be heard again.
     pub fn set_muted(&self, muted: bool) {
         self.shared.muted.store(muted, Ordering::Release);
+    }
+
+    /// What the battery that this speaker runs on says; `None` if it has none, or
+    /// that isn't known. The daemon is told at once.
+    pub fn set_battery(&self, charge: Option<Charge>) {
+        let before = std::mem::replace(&mut *lock(&self.shared.battery), charge);
+        if before != charge {
+            self.shared.hello_now.notify_one();
+        }
     }
 
     /// Open the output again: the system plays somewhere else now, or what was

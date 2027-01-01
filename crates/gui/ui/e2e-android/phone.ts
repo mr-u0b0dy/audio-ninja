@@ -227,6 +227,23 @@ export class Phone {
     );
   }
 
+  /** How full Android believes its battery to be, or `null` for how it is. */
+  async battery(percent: null): Promise<void>;
+  async battery(percent: number, charging: boolean): Promise<void>;
+  async battery(percent: number | null, charging = false): Promise<void> {
+    await this.shell(
+      percent === null
+        ? 'dumpsys battery reset'
+        : [
+            'dumpsys battery unplug',
+            ...(charging ? ['dumpsys battery set ac 1'] : []),
+            // BATTERY_STATUS_CHARGING and BATTERY_STATUS_DISCHARGING.
+            `dumpsys battery set status ${charging ? 2 : 3}`,
+            `dumpsys battery set level ${percent}`,
+          ].join('; '),
+    );
+  }
+
   async key(name: string): Promise<void> {
     await this.shell(`input keyevent KEYCODE_${name}`);
   }

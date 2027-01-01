@@ -64,7 +64,8 @@ other [network speakers](network-speakers.md#headphones-and-stereo-mixes).
   if Android doesn't know their delay: 0.2 seconds. If you hear the phone after the room, press more under
   **Bluetooth delay**, and less if you hear it before.
 - **Battery**: this takes much more than the remote control does, because the phone and its Wi-Fi stay awake. Put it on
-  a charger for a long evening.
+  a charger for a long evening. The app shows [how full it is](battery.md) in the room, on your other devices too, and
+  warns when it gets low.
 
 ## What stops it
 

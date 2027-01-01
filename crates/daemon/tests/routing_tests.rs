@@ -122,7 +122,7 @@ async fn test_active_sinks_are_those_of_the_full_list() {
     assert_eq!(code, StatusCode::OK);
     assert_eq!(
         body,
-        json!({ "active": [], "added_delay_ms": 0.0, "listeners": [] })
+        json!({ "active": [], "added_delay_ms": 0.0, "listeners": [], "batteries": {} })
     );
 
     set_51(&app).await;

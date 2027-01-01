@@ -1,0 +1,43 @@
+.battery {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--text-13);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.battery--low {
+  font-weight: var(--weight-semibold);
+  color: var(--error);
+}
+
+.battery__glyph {
+  flex: none;
+}
+
+.battery__case {
+  fill: none;
+  stroke: currentcolor;
+}
+
+.battery__tip {
+  fill: currentcolor;
+}
+
+.battery__charge {
+  fill: var(--ok);
+}
+
+.battery--low .battery__charge {
+  fill: var(--error);
+}
+
+/* Over the case and the charge alike, so it has an edge of its own. */
+.battery__bolt {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 1px;
+  paint-order: stroke;
+}

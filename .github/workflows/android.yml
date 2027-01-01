@@ -165,7 +165,10 @@ jobs:
 
       - name: The phone's log
         if: failure()
-        run: adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd" | tail -n 200
+        run: |
+          adb shell dumpsys power | grep mWakefulness= || true
+          adb shell dumpsys window | grep -E "mCurrentFocus|[sS]howing=" || true
+          adb logcat -d | grep -iE "audioninja|tauri|chromium|AndroidRuntime|RustStd|ANR in" | tail -n 200
 
       - name: Upload pictures and traces
         if: ${{ !cancelled() }}

@@ -42,6 +42,9 @@ object SpeakerCore {
     /** Android plays somewhere else now. `latencyMs` is -1 unless someone has set one. */
     external fun outputChanged(bluetooth: Boolean, latencyMs: Int)
 
+    /** How full the phone is, for the daemon to show. `percent` is -1 if it has no battery. */
+    external fun battery(percent: Int, charging: Boolean)
+
     /** How it goes, as JSON. */
     external fun status(): String
 }

@@ -1,5 +1,6 @@
 import { useDaemonState, useDaemonStore } from '../api';
-import type { Schemas } from '../api';
+import type { DaemonState, Schemas } from '../api';
+import { useSpeakerBatteries } from '../battery/useBatteries';
 import { EmptyState } from '../components/EmptyState';
 import { href } from '../shell/router';
 import { useSpeakerLevels } from './levels';
@@ -14,7 +15,9 @@ const KINDS: Partial<Record<Schemas['SinkInfo']['kind'], string>> = {
 };
 
 /** The daemon's room: its layout and stereo zones, with live levels. */
-export function LiveRoomPlan(props: Omit<RoomPlanProps, 'layout' | 'levels' | 'zones'>) {
+export function LiveRoomPlan(
+  props: Omit<RoomPlanProps, 'layout' | 'levels' | 'zones' | 'batteries'>,
+) {
   const store = useDaemonStore();
   const layout = useDaemonState((s) => s.layout);
   const problem = useDaemonState((s) => s.problems.layout);
@@ -33,7 +36,7 @@ export function LiveRoomPlan(props: Omit<RoomPlanProps, 'layout' | 'levels' | 'z
         detail: kind ? `Stereo zone · ${kind}` : 'Stereo zone',
       };
     });
-    return <RoomPlan {...props} layout={layout} levels={levels} zones={zones} />;
+    return <Plan {...props} layout={layout} levels={levels} zones={zones} />;
   }
   if (problem) {
     return (
@@ -63,4 +66,8 @@ export function LiveRoomPlan(props: Omit<RoomPlanProps, 'layout' | 'levels' | 'z
       Choose a speaker layout to see your room here.
     </EmptyState>
   );
+}
+
+function Plan(props: RoomPlanProps & { layout: NonNullable<DaemonState['layout']> }) {
+  return <RoomPlan {...props} batteries={useSpeakerBatteries(props.layout)} />;
 }

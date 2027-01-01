@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
+import { describeBattery, isLow } from '../battery/battery';
+import type { Battery } from '../battery/battery';
 import {
   HEIGHT_RING,
   MARK,
@@ -17,9 +19,6 @@ import { describePlace } from './seats';
 import { useReducedMotion } from './useReducedMotion';
 import './room-plan.css';
 
-/** At this charge and under, a speaker's battery shows on the plan. */
-export const LOW_BATTERY = 20;
-
 export interface Zone {
   id: string;
   name: string;
@@ -32,8 +31,8 @@ export interface RoomPlanProps {
   /** Leave out while nothing plays: the speakers are then at rest, not quiet. */
   levels?: SpeakerLevels | undefined;
   zones?: readonly Zone[] | undefined;
-  /** Percent by speaker id, only for speakers that report one. */
-  batteries?: Readonly<Record<string, number>> | undefined;
+  /** By speaker id, only for speakers that report one. The plan draws those that are low. */
+  batteries?: Readonly<Record<string, Battery>> | undefined;
   /** Where the listener sits; the main seat when left out. */
   listener?: Spot | undefined;
   /** Choosing a seat: called with the place that was pressed, or where the dot was on Enter. */
@@ -343,7 +342,7 @@ function SpeakerMark({
   mark: Mark;
   name: string;
   level: SpeakerLevel | undefined;
-  battery: number | undefined;
+  battery: Battery | undefined;
   still: boolean;
   tabStop: boolean;
   selected: boolean;
@@ -352,76 +351,78 @@ function SpeakerMark({
   onSelect: ((id: string) => void) | undefined;
 }) {
   const state = level ? (level.playing ? 'playing' : 'quiet') : 'rest';
-  const low = battery !== undefined && battery <= LOW_BATTERY;
   const spoken = [
     name,
     // As it is written beside the mark: who presses it by voice says what they see.
     ...(onSelect && label.text !== name ? [label.text] : []),
     ...(level ? [state] : []),
-    ...(battery === undefined ? [] : [`battery ${Math.round(battery)} percent`]),
+    ...(battery === undefined ? [] : [describeBattery(battery).toLowerCase()]),
   ].join(', ');
   const glow = level?.playing ? (still ? STILL_GLOW : glowOf(level.db)) : 0;
   const { w, h } = MARK[layer];
   return (
-    <g
-      className={`speaker speaker--${layer} speaker--${state}`}
-      transform={`translate(${x} ${y})`}
-      role={onSelect ? 'button' : 'img'}
-      aria-label={spoken}
-      aria-pressed={onSelect ? selected : undefined}
-      tabIndex={tabStop ? 0 : -1}
-      data-speaker={id}
-      data-draggable={draggable ? '' : undefined}
-      onFocus={() => {
-        onFocus(id);
-      }}
-      onClick={
-        onSelect
-          ? () => {
-              onSelect(id);
-            }
-          : undefined
-      }
-      onKeyDown={
-        onSelect
-          ? (event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return;
-              event.preventDefault();
-              onSelect(id);
-            }
-          : undefined
-      }
-    >
-      {/* The space keeps the title apart from the label below for tools that read both as one text. */}
-      <title>{name}</title>{' '}
-      {glow > 0 ? (
-        <>
-          <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />
-          <Shape layer={layer} className="speaker__glow" grow={glow / 2} />
-        </>
-      ) : null}
-      <Shape layer={layer} className="speaker__mark" />
-      {selected ? <Shape layer={layer} className="speaker__selected" grow={5} /> : null}
-      <Shape layer={layer} className="speaker__focus" grow={selected ? 9 : 5} />
-      <text
-        className="room-plan__label speaker__label"
-        x={label.dx}
-        y={label.dy}
-        textAnchor={label.anchor}
+    <>
+      <g
+        className={`speaker speaker--${layer} speaker--${state}`}
+        transform={`translate(${x} ${y})`}
+        role={onSelect ? 'button' : 'img'}
+        aria-label={spoken}
+        aria-pressed={onSelect ? selected : undefined}
+        tabIndex={tabStop ? 0 : -1}
+        data-speaker={id}
+        data-draggable={draggable ? '' : undefined}
+        onFocus={() => {
+          onFocus(id);
+        }}
+        onClick={
+          onSelect
+            ? () => {
+                onSelect(id);
+              }
+            : undefined
+        }
+        onKeyDown={
+          onSelect
+            ? (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                onSelect(id);
+              }
+            : undefined
+        }
       >
-        {label.text}
-      </text>
-      {low ? (
-        <g transform={`translate(${w + 6} ${-h - 4})`}>
+        {/* The space keeps the title apart from the label below for tools that read both as one text. */}
+        <title>{name}</title>{' '}
+        {glow > 0 ? (
+          <>
+            <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />
+            <Shape layer={layer} className="speaker__glow" grow={glow / 2} />
+          </>
+        ) : null}
+        <Shape layer={layer} className="speaker__mark" />
+        {selected ? <Shape layer={layer} className="speaker__selected" grow={5} /> : null}
+        <Shape layer={layer} className="speaker__focus" grow={selected ? 9 : 5} />
+        <text
+          className="room-plan__label speaker__label"
+          x={label.dx}
+          y={label.dy}
+          textAnchor={label.anchor}
+        >
+          {label.text}
+        </text>
+      </g>
+      {battery && isLow(battery) ? (
+        // Beside the button, not in it: the button's label is the speaker's.
+        <g aria-hidden="true" transform={`translate(${x + w + 6} ${y - h - 4})`}>
           <g className="speaker__battery">
             <rect x="-16" y="-9" width="32" height="18" rx="4" />
             <text y="4" textAnchor="middle">
-              {Math.round(battery)}%
+              {battery.percent}%
             </text>
           </g>
         </g>
       ) : null}
-    </g>
+    </>
   );
 }
 

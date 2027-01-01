@@ -11,7 +11,7 @@ import { useRead } from '../room/useRead';
 import { formatNumber } from '../room/words';
 import { PhoneWait } from './PhoneWait';
 import { usePhoneMic } from './usePhoneMic';
-import { useWiringSource } from './useWiringSource';
+import { useWiringSource } from '../../room/useWiringSource';
 
 const readInputs = (api: ApiClient) => api.get('/input/devices');
 

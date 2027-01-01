@@ -43,7 +43,7 @@ mod system {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use system::aggregate_devices;
+pub(crate) use system::{aggregate_devices, bluetooth_ids};
 
 #[cfg(target_os = "macos")]
 mod system {
@@ -68,6 +68,7 @@ mod system {
     const TRANSPORT: u32 = code(b"tran");
     /// The name cpal reads, with the scope it uses.
     const NAME: u32 = code(b"lnam");
+    const UID: u32 = code(b"uid ");
     const GLOBAL: u32 = code(b"glob");
     const OUTPUT: u32 = code(b"outp");
     const AGGREGATE: u32 = code(b"grup");
@@ -105,14 +106,22 @@ mod system {
         fn CFRelease(object: *const c_void);
     }
 
+    fn bluetooth_devices() -> impl Iterator<Item = u32> {
+        devices().into_iter().filter(|&d| {
+            let transport = read(d, TRANSPORT, GLOBAL, 0u32);
+            matches!(transport, Some(BLUETOOTH | BLUETOOTH_LE))
+        })
+    }
+
     pub fn bluetooth_outputs() -> Vec<String> {
-        devices()
-            .into_iter()
-            .filter(|&d| {
-                let transport = read(d, TRANSPORT, GLOBAL, 0u32);
-                matches!(transport, Some(BLUETOOTH | BLUETOOTH_LE))
-            })
-            .filter_map(name)
+        bluetooth_devices().filter_map(name).collect()
+    }
+
+    /// The name and the id of each, for example `AA-BB-CC-DD-EE-FF:output`. A
+    /// headset is two devices, one of them a microphone with the same name.
+    pub fn bluetooth_ids() -> Vec<(String, String)> {
+        bluetooth_devices()
+            .filter_map(|d| Some((name(d)?, text(d, UID, GLOBAL)?)))
             .collect()
     }
 
@@ -183,7 +192,11 @@ mod system {
     }
 
     fn name(device: u32) -> Option<String> {
-        let string = read(device, NAME, OUTPUT, null::<c_void>())?;
+        text(device, NAME, OUTPUT)
+    }
+
+    fn text(device: u32, selector: u32, scope: u32) -> Option<String> {
+        let string = read(device, selector, scope, null::<c_void>())?;
         if string.is_null() {
             return None;
         }
@@ -207,6 +220,9 @@ mod system {
 }
 
 #[cfg(target_os = "windows")]
+pub(crate) use system::bluetooth_ids;
+
+#[cfg(target_os = "windows")]
 mod system {
     //! `DEVPKEY_Device_EnumeratorName` of every render endpoint: `BTHENUM`,
     //! `BTHHFENUM` or another `BTH…` for Bluetooth, `HDAUDIO` or `USB` for others.
@@ -219,11 +235,16 @@ mod system {
         eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
-        STGM_READ,
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+        COINIT_APARTMENTTHREADED, STGM_READ,
     };
 
     pub fn bluetooth_outputs() -> Vec<String> {
+        bluetooth_ids().into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// The name of each endpoint, and the id that Windows has for it.
+    pub fn bluetooth_ids() -> Vec<(String, String)> {
         // SAFETY: COM is initialised on this thread for the calls between
         // (as cpal does; an apartment of another kind is fine too), and every
         // successful initialisation is undone.
@@ -239,7 +260,7 @@ mod system {
 
     /// # Safety
     /// COM must be initialised on this thread.
-    unsafe fn endpoints() -> windows::core::Result<Vec<String>> {
+    unsafe fn endpoints() -> windows::core::Result<Vec<(String, String)>> {
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let endpoints = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
@@ -248,10 +269,22 @@ mod system {
             let device = endpoints.Item(i)?;
             let bus = text(&device, &DEVPKEY_Device_EnumeratorName);
             if bus.is_ok_and(|b| b.to_ascii_uppercase().starts_with("BTH")) {
-                names.extend(text(&device, &DEVPKEY_Device_FriendlyName));
+                let Ok(name) = text(&device, &DEVPKEY_Device_FriendlyName) else {
+                    continue;
+                };
+                names.push((name, id(&device)?));
             }
         }
         Ok(names)
+    }
+
+    /// # Safety
+    /// COM must be initialised on this thread.
+    unsafe fn id(device: &IMMDevice) -> windows::core::Result<String> {
+        let id = device.GetId()?;
+        let text = id.to_string();
+        CoTaskMemFree(Some(id.as_ptr().cast()));
+        Ok(text?)
     }
 
     /// # Safety

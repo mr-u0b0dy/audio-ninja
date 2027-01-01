@@ -11,7 +11,9 @@
 //! wants to hear with `mode` (a [`RenderMode`](crate::listener::RenderMode))
 //! and `facing`; one that does not plays the channel it is wired to. With
 //! `latency_ms` it says how slow its output is, and the daemon sends that
-//! much earlier. The `welcome` repeats the `mode` the daemon understood, so a speaker can tell
+//! much earlier. With `battery` (`{"percent": 72, "charging": false}`) a speaker
+//! that runs on one says how full it is; `charging` is left out where that isn't
+//! known. The `welcome` repeats the `mode` the daemon understood, so a speaker can tell
 //! an older daemon, which sends it one channel or nothing.
 //!
 //! **Media** (UDP, daemon → speaker): RTP version 2. The payload type says
@@ -39,8 +41,10 @@
 //! The daemon clock is the one its time-sync service (see
 //! [`crate::timesync`]) answers with.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
+
+use crate::battery::Charge;
 
 pub const MAGIC: [u8; 4] = *b"ANSP";
 pub const VERSION: u8 = 1;
@@ -114,6 +118,14 @@ pub enum Control {
         /// it is heard. 0 if it is not known, or the speaker does not say.
         #[serde(default, skip_serializing_if = "is_zero")]
         latency_ms: u16,
+        /// How full the speaker's battery is, if it has one and says so. One that
+        /// makes no sense costs the battery, not the speaker.
+        #[serde(
+            default,
+            deserialize_with = "charge",
+            skip_serializing_if = "Option::is_none"
+        )]
+        battery: Option<Charge>,
     },
     Welcome {
         /// Port of the daemon's time-sync service (same host).
@@ -128,6 +140,12 @@ pub enum Control {
     Bye {
         id: String,
     },
+}
+
+fn charge<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Charge>, D::Error> {
+    let said = serde_json::Value::deserialize(d)?;
+    let said: Option<Charge> = serde_json::from_value(said).ok();
+    Ok(said.and_then(|c| Charge::new(c.percent, c.charging)))
 }
 
 fn is_zero<T: Default + PartialEq>(x: &T) -> bool {
@@ -474,12 +492,13 @@ mod tests {
             mode: None,
             facing: 0,
             latency_ms: 0,
+            battery: None,
         };
         let b = encode_control(&hello);
         assert_eq!(&b[..6], b"ANSP\x01\x00");
         assert_eq!(decode_control(&b).unwrap(), hello);
         let text = String::from_utf8(b[6..].to_vec()).unwrap();
-        for silent in ["mode", "facing", "latency"] {
+        for silent in ["mode", "facing", "latency", "battery"] {
             assert!(!text.contains(silent), "{text}");
         }
         // A speaker from before Opus lists no codecs, and asks for nothing.
@@ -522,6 +541,7 @@ mod tests {
                 mode: Some(mode.to_string()),
                 facing: -90,
                 latency_ms: 210,
+                battery: None,
             };
             let b = encode_control(&hello);
             let json: serde_json::Value = serde_json::from_slice(&b[6..]).unwrap();
@@ -541,10 +561,47 @@ mod tests {
         // A daemon from before modes ignores what it does not know, as this
         // one ignores what a later speaker adds.
         let later =
-            b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"mode\":\"ambisonic\",\"battery\":50}";
+            b"ANSP\x01\x00{\"type\":\"hello\",\"id\":\"a\",\"mode\":\"ambisonic\",\"colour\":50}";
         match decode_control(later).unwrap() {
             Control::Hello { mode, .. } => assert_eq!(mode.as_deref(), Some("ambisonic")),
             m => panic!("{m:?}"),
+        }
+    }
+
+    #[test]
+    fn test_a_hello_says_how_full_the_battery_is() {
+        let hello = |battery| Control::Hello {
+            id: "patio".into(),
+            name: "Patio".into(),
+            version: "0.2.0".into(),
+            codecs: vec![],
+            mode: None,
+            facing: 0,
+            latency_ms: 0,
+            battery,
+        };
+        for (percent, charging, text) in [
+            (72, Some(false), r#"{"percent":72,"charging":false}"#),
+            (100, Some(true), r#"{"percent":100,"charging":true}"#),
+            (5, None, r#"{"percent":5}"#),
+        ] {
+            let hello = hello(Charge::new(percent, charging));
+            let b = encode_control(&hello);
+            let json = String::from_utf8_lossy(&b[6..]).into_owned();
+            assert!(json.contains(&format!("\"battery\":{text}")), "{json}");
+            assert_eq!(decode_control(&b), Ok(hello));
+        }
+        // What can't be a charge is none. The speaker plays on.
+        for odd in [
+            "50",
+            "null",
+            "{}",
+            r#"{"percent":101}"#,
+            r#"{"percent":"full"}"#,
+        ] {
+            let said = format!("{{\"type\":\"hello\",\"id\":\"patio\",\"name\":\"Patio\",\"version\":\"0.2.0\",\"battery\":{odd}}}");
+            let b = [b"ANSP\x01\x00", said.as_bytes()].concat();
+            assert_eq!(decode_control(&b), Ok(hello(None)), "{odd}");
         }
     }
 

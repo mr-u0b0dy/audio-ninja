@@ -13,6 +13,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
+use audio_ninja::battery::Charge;
 use audio_ninja::listener::ListenerRequest;
 use audio_ninja::sink::{self, OutputSettings};
 use audio_ninja::speaker::{Speaker, SpeakerConfig, SpeakerStatus};
@@ -109,6 +110,8 @@ enum Order {
     Mute(bool),
     /// The output is another one now, or is set up differently.
     Reopen,
+    /// There is news in [`BATTERY`].
+    Battery,
     Stop,
 }
 
@@ -126,6 +129,8 @@ static CURRENT: Mutex<Current> = Mutex::new(Current {
     output: String::new(),
 });
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
+/// The phone's, as last heard from Android.
+static BATTERY: Mutex<Option<Charge>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -204,6 +209,12 @@ pub fn output_changed(bluetooth: bool, latency_ms: Option<u32>) {
     }
 }
 
+/// How full the phone is, for the daemon. `percent` is -1 if it has no battery.
+pub fn battery(percent: i32, charging: bool) {
+    *lock(&BATTERY) = Charge::new(percent, Some(charging));
+    order(Order::Battery);
+}
+
 /// [`Status`] as JSON.
 pub fn status() -> String {
     let status = lock(&STATUS).clone().unwrap_or_default();
@@ -243,12 +254,13 @@ async fn run(
                 match tokio::time::timeout(RETRY, inbox.recv()).await {
                     Ok(None | Some(Order::Stop)) => return,
                     Ok(Some(Order::Mute(on))) => muted = on,
-                    Ok(Some(Order::Reopen)) | Err(_) => {}
+                    Ok(Some(Order::Reopen | Order::Battery)) | Err(_) => {}
                 }
                 continue;
             }
         };
         speaker.set_muted(muted);
+        speaker.set_battery(*lock(&BATTERY));
         let mut answered = Instant::now();
         let mut look = tokio::time::interval(LOOK);
         loop {
@@ -259,6 +271,7 @@ async fn run(
                         speaker.set_muted(on);
                     }
                     Some(Order::Reopen) => speaker.reopen(),
+                    Some(Order::Battery) => speaker.set_battery(*lock(&BATTERY)),
                     None | Some(Order::Stop) => {
                         speaker.stop().await;
                         return;
@@ -408,6 +421,20 @@ mod tests {
             in_time(s) && s["peak"].as_f64() > Some(0.2)
         });
 
+        // The daemon hears of the battery, and of every change.
+        let charge = || {
+            let (id, battery) = server.batteries().pop()?;
+            assert_eq!(id, "rtp:phone-1");
+            Some((battery.percent, battery.charging))
+        };
+        assert_eq!(charge(), None, "Android has not said it yet");
+        for (percent, charging) in [(19, false), (20, true)] {
+            battery(percent, charging);
+            until("the battery", |_| {
+                charge() == Some((percent as u8, Some(charging)))
+            });
+        }
+
         // A call comes in, and ends.
         set_muted(true);
         until("it is silent", |s| s["muted"] == true && s["peak"] == 0.0);
@@ -432,6 +459,10 @@ mod tests {
         let all = server.listeners();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].request.mode.to_string(), "channel:FL");
+        assert_eq!(charge(), Some((20, Some(true))), "it knows the battery");
+        // A box without one.
+        battery(-1, true);
+        until("no battery", |_| charge().is_none());
 
         stop_and_wait();
         for _ in 0..200 {

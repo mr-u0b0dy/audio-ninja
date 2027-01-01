@@ -154,7 +154,7 @@ export default defineConfig({
             { label: 'ESP32 firmware', slug: 'speakers/esp32', badge: planned },
             { label: 'Your phone', slug: 'speakers/phone-as-speaker' },
             { label: 'A spare phone', slug: 'speakers/spare-phone' },
-            { label: 'Battery levels', slug: 'speakers/battery', badge: planned },
+            { label: 'Battery levels', slug: 'speakers/battery' },
           ],
         },
         {

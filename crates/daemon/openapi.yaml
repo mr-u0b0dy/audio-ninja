@@ -1832,6 +1832,7 @@ paths:
                           properties:
                             underruns: { type: integer }
                             device_errors: { type: integer }
+                  batteries: { $ref: '#/components/schemas/Batteries' }
 
   /sinks/default:
     post:
@@ -3888,6 +3889,27 @@ components:
           type: array
           description: Connected network speakers that ask for what they hear; not outputs of the room
           items: { $ref: '#/components/schemas/Listener' }
+        batteries: { $ref: '#/components/schemas/Batteries' }
+    Batteries:
+      type: object
+      description: The batteries of speakers, by sink id. An output that isn't here has none, or doesn't report it
+      additionalProperties: { $ref: '#/components/schemas/Battery' }
+      example: { 'rtp:phone': { percent: 72, charging: false, updated_at: 1798786800000 } }
+    Battery:
+      type: object
+      description: How full the battery of a speaker is, as the speaker or the system reports it
+      required: [percent, charging, updated_at]
+      properties:
+        percent: { type: integer, minimum: 0, maximum: 100, example: 72 }
+        charging:
+          type: boolean
+          nullable: true
+          description: Null where that isn't reported, as by most Bluetooth speakers
+        updated_at:
+          type: integer
+          format: int64
+          description: When it was last read, in milliseconds since 1970. An event is sent only when the other two change
+          example: 1798786800000
     Listener:
       type: object
       description: A network speaker that asks for a channel, a stereo mix or a headphone mix of the layout
@@ -5254,6 +5276,10 @@ components:
           $ref: '#/components/schemas/SinkCodecStatus'
         local:
           $ref: '#/components/schemas/LocalOutput'
+        battery:
+          nullable: true
+          description: Null where the output has none, or doesn't report it. In `GET /sinks` only
+          allOf: [{ $ref: '#/components/schemas/Battery' }]
 
     LocalOutput:
       type: object

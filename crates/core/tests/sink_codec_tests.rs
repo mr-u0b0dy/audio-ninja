@@ -85,6 +85,7 @@ impl Listener {
             mode: None,
             facing: 0,
             latency_ms: 0,
+            battery: None,
         });
         let mut buf = [0u8; 2048];
         socket.send(&hello).await.unwrap();
