@@ -48,6 +48,8 @@ pub struct Overlay {
     channels: usize,
     shared: Arc<Shared>,
     producer: Mutex<rtrb::Producer<f32>>,
+    /// Frames put into the ring since it was made.
+    pushed: AtomicU64,
     record: Option<Record>,
 }
 
@@ -86,6 +88,7 @@ fn make(rate: u32, channels: usize, record: Option<Record>) -> (Overlay, Overlay
         channels,
         shared: shared.clone(),
         producer: Mutex::new(producer),
+        pushed: AtomicU64::new(0),
         record: record.clone(),
     };
     let step = 1.0 / (rate as f32 * FADE_MS as f32 / 1000.0).max(1.0);
@@ -160,10 +163,8 @@ impl Overlay {
 
     /// The number of the frame that is pushed next.
     pub fn next_frame(&self) -> u64 {
-        // In this order: a frame that is taken in between counts twice, and
-        // not at all the other way round. The caller looks at the mark anyway.
-        let queued = self.queued() as u64;
-        self.shared.taken.load(Ordering::Acquire) + queued
+        // They are taken in the order in which they were pushed.
+        self.pushed.load(Ordering::Acquire)
     }
 
     /// The most frames that the device has asked for at once.
@@ -178,6 +179,8 @@ impl Overlay {
         let n = n - n % self.channels;
         if let Ok(chunk) = producer.write_chunk_uninit(n) {
             chunk.fill_from_iter(samples[..n].iter().copied());
+            let frames = (n / self.channels) as u64;
+            self.pushed.fetch_add(frames, Ordering::AcqRel);
         }
     }
 
