@@ -9,6 +9,12 @@
 //! sends nothing for [`STALL_TIMEOUT`] counts as dropped, so the reader
 //! reconnects.
 //!
+//! An address that a person gave may lead to a station's playlist
+//! ([`crate::playlist`]). The connector then plays the first address in it
+//! that answers, and reads the playlist again at every reconnect, because
+//! some hold addresses that run out. The stream keeps the address it was
+//! given, so that a client finds it again.
+//!
 //! Servers that answer with the old SHOUTcast v1 status line (`ICY 200 OK`)
 //! instead of HTTP are not supported; Icecast and SHOUTcast v2 answer HTTP.
 
@@ -34,7 +40,7 @@ use audio_ninja::netstream::{
 
 use audio_ninja::receiver::may_fetch;
 
-use crate::AppState;
+use crate::{playlist, AppState};
 
 /// Longest wait for a server to answer.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -48,6 +54,13 @@ const CHUNKS_IN_FLIGHT: usize = 32;
 const FILL_GRACE: Duration = Duration::from_secs(5);
 /// Redirects followed for a URL another device sent.
 const MAX_REDIRECTS: usize = 5;
+/// Longest wait for one address of a playlist while there are others.
+const NEXT_ADDRESS: Duration = Duration::from_secs(4);
+/// Longest wait for a stream that a playlist leads to, the playlist
+/// included. Below `NetStreamOptions::open_timeout`, to say what is wrong.
+const PLAYLIST_TIMEOUT: Duration = Duration::from_secs(13);
+/// Playlists that lead to one another.
+const MAX_PLAYLISTS: usize = 3;
 
 type ApiError = (StatusCode, Json<serde_json::Value>);
 
@@ -86,6 +99,8 @@ pub struct HttpConnector {
     url: reqwest::Url,
     client: reqwest::Client,
     rt: Handle,
+    /// Whether the address may be that of a playlist.
+    playlists: bool,
 }
 
 impl HttpConnector {
@@ -96,18 +111,28 @@ impl HttpConnector {
                 .connect_timeout(CONNECT_TIMEOUT)
                 .user_agent(concat!("AudioNinja/", env!("CARGO_PKG_VERSION")))
         })?;
-        Ok(Self { url, client, rt })
+        Ok(Self {
+            url,
+            client,
+            rt,
+            playlists: true,
+        })
     }
 
     /// Like [`HttpConnector::new`], for a URL that another device sent
     /// (`receivers`): nothing that `sender` may not have fetched
     /// ([`may_fetch`]) is connected to, whether the URL names it, a name
     /// resolves to it or a redirect leads to it. No proxy is used, because
-    /// the proxy would do the resolving.
+    /// the proxy would do the resolving. Playlists are refused as no audio.
     pub fn for_sender(url: reqwest::Url, rt: Handle, sender: IpAddr) -> Result<Self, String> {
         let allowed = Arc::new(move |ip| may_fetch(sender, ip));
         let client = client_for(&url, allowed, MAX_REDIRECTS)?;
-        Ok(Self { url, client, rt })
+        Ok(Self {
+            url,
+            client,
+            rt,
+            playlists: false,
+        })
     }
 }
 
@@ -206,42 +231,125 @@ struct Head {
     length: Option<u64>,
 }
 
+fn header(resp: &reqwest::Response, name: &str) -> Option<String> {
+    let value = resp.headers().get(name)?.to_str().ok()?;
+    Some(value.trim().to_string())
+}
+
+fn is_playlist(resp: &reqwest::Response) -> bool {
+    playlist::is_playlist(header(resp, "content-type").as_deref(), resp.url().path())
+}
+
+/// Ask for `url`: an answer that isn't a success is an error.
+async fn get(
+    client: &reqwest::Client,
+    url: reqwest::Url,
+    wait: Duration,
+) -> Result<reqwest::Response, String> {
+    let request = client.get(url).header("Icy-MetaData", "1").send();
+    match tokio::time::timeout(wait, request).await {
+        Ok(Ok(r)) if r.status().is_success() => Ok(r),
+        Ok(Ok(r)) => Err(format!("the server answered {}", r.status())),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("the server did not answer".into()),
+    }
+}
+
+/// The first stream that answers of the addresses in a playlist, or in the
+/// playlists it leads to. Every address has to pass [`check_url`], like one
+/// that a person typed.
+async fn open_playlist(
+    client: &reqwest::Client,
+    list: reqwest::Response,
+    stop: &AtomicBool,
+) -> Result<reqwest::Response, String> {
+    let mut waiting: Vec<reqwest::Url> = read_playlist(list).await?;
+    let mut lists = 1;
+    let mut problem = None;
+    while !waiting.is_empty() && !stop.load(Ordering::Relaxed) {
+        let wait = if waiting.len() > 1 {
+            NEXT_ADDRESS
+        } else {
+            CONNECT_TIMEOUT
+        };
+        let found = match get(client, waiting.remove(0), wait).await {
+            Ok(r) if is_playlist(&r) && lists == MAX_PLAYLISTS => {
+                Err("the playlist only leads to other playlists".into())
+            }
+            Ok(r) if is_playlist(&r) => {
+                lists += 1;
+                read_playlist(r).await.map(|inner| {
+                    waiting.splice(0..0, inner);
+                })
+            }
+            Ok(r) => return Ok(r),
+            Err(e) => Err(e),
+        };
+        // The first address is the one the station means.
+        problem = problem.or(found.err());
+    }
+    Err(problem.unwrap_or_else(|| "no address in the playlist answered".into()))
+}
+
+/// The addresses in a playlist that could be played.
+async fn read_playlist(list: reqwest::Response) -> Result<Vec<reqwest::Url>, String> {
+    let base = list.url().clone();
+    let mut text = Vec::new();
+    let mut body = list.bytes_stream();
+    while let Some(chunk) = body.next().await {
+        text.extend_from_slice(&chunk.map_err(|e| e.to_string())?);
+        if text.len() > playlist::MAX_BYTES {
+            // Its last line may be cut.
+            text.truncate(playlist::MAX_BYTES);
+            let whole = text.iter().rposition(|b| matches!(b, b'\r' | b'\n'));
+            text.truncate(whole.unwrap_or(0));
+            break;
+        }
+    }
+    let mut problem = String::new();
+    let mut urls = Vec::new();
+    for address in playlist::addresses(&text)? {
+        let url = base.join(&address).map_err(|e| e.to_string());
+        match url.and_then(|u| check_url(u.as_str())) {
+            Ok(u) => urls.push(u),
+            Err(e) => problem = e,
+        }
+    }
+    if urls.is_empty() {
+        return Err(format!("the playlist has no web address: {problem}"));
+    }
+    Ok(urls)
+}
+
 impl StreamConnector for HttpConnector {
     fn connect(&mut self, stop: &Arc<AtomicBool>) -> Result<Connection, String> {
         let (head_tx, head_rx) = std::sync::mpsc::sync_channel::<Result<Head, String>>(1);
         let (tx, rx) = mpsc::channel::<Result<bytes::Bytes, String>>(CHUNKS_IN_FLIGHT);
-        let request = self
-            .client
-            .get(self.url.clone())
-            .header("Icy-MetaData", "1");
+        let (client, url, playlists) = (self.client.clone(), self.url.clone(), self.playlists);
         let stop_fetch = stop.clone();
 
         self.rt.spawn(async move {
-            let resp = match tokio::time::timeout(CONNECT_TIMEOUT, request.send()).await {
-                Ok(Ok(r)) => r,
-                Ok(Err(e)) => {
-                    let _ = head_tx.send(Err(e.to_string()));
-                    return;
+            let started = Instant::now();
+            let opened = match get(&client, url, CONNECT_TIMEOUT).await {
+                Ok(r) if playlists && is_playlist(&r) => {
+                    let found = open_playlist(&client, r, &stop_fetch);
+                    tokio::time::timeout(PLAYLIST_TIMEOUT.saturating_sub(started.elapsed()), found)
+                        .await
+                        .unwrap_or_else(|_| Err("no address in the playlist answered".into()))
                 }
-                Err(_) => {
-                    let _ = head_tx.send(Err("the server did not answer".into()));
-                    return;
-                }
+                other => other,
             };
-            if !resp.status().is_success() {
-                let _ = head_tx.send(Err(format!("the server answered {}", resp.status())));
-                return;
-            }
-            let header = |name: &str| {
-                resp.headers()
-                    .get(name)
-                    .and_then(|v| v.to_str().ok())
-                    .map(|s| s.trim().to_string())
+            let resp = match opened {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = head_tx.send(Err(e));
+                    return;
+                }
             };
             let head = Head {
-                content_type: header("content-type"),
-                icy_metaint: header("icy-metaint").and_then(|v| v.parse().ok()),
-                icy_name: header("icy-name"),
+                content_type: header(&resp, "content-type"),
+                icy_metaint: header(&resp, "icy-metaint").and_then(|v| v.parse().ok()),
+                icy_name: header(&resp, "icy-name"),
                 length: resp.content_length(),
             };
             if head_tx.send(Ok(head)).is_err() {
@@ -279,7 +387,7 @@ impl StreamConnector for HttpConnector {
         });
 
         let head = head_rx
-            .recv_timeout(CONNECT_TIMEOUT + Duration::from_secs(1))
+            .recv_timeout(PLAYLIST_TIMEOUT + Duration::from_secs(1))
             .map_err(|_| "the server did not answer".to_string())??;
         Ok(Connection {
             reader: Box::new(ChunkReader {

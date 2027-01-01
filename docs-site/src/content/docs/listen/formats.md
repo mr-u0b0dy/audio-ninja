@@ -27,7 +27,8 @@ Audio Ninja goes by what is in the file, not by its name. A surround file plays 
 - **HE-AAC**, also called AAC+ or `aacp`, which many radio stations use. It is refused, or plays without its high
   frequencies.
 - **IAMF with AAC inside.** It is refused with an error that says so.
-- **Playlist files** such as `.m3u` and `.pls`.
+- **Playlist files** on a disk. The [web address](streams-and-queue.md#playlist-links) of an `.m3u` or `.pls` works.
+- **HLS**, the streams whose address ends in `.m3u8`.
 - **Dolby and DTS formats.** [Legal](../legal.md) says why.
 
 A file that can't be played is refused with an error when you load it.

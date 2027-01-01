@@ -93,10 +93,37 @@ fn with_icy(audio: &[u8], metaint: usize, title: &str) -> Vec<u8> {
 
 /// A test HTTP server. `/live` is Icecast-like (no length, ICY metadata)
 /// and closes the connection after half a second of audio; `/tone.mp3` and
-/// `/tone.ogg` are files with a length; anything else is a 404.
+/// `/tone.ogg` are files with a length; the playlists are in [`playlist`];
+/// anything else is a 404.
 struct TestServer {
     base: String,
     live_connections: Arc<AtomicUsize>,
+}
+
+/// The type and text of a playlist, as stations serve them.
+fn playlist(path: &str) -> Option<(&'static str, &'static str)> {
+    Some(match path {
+        // A mirror that is gone, then one that isn't, relative to the file.
+        "/listen.pls" => (
+            "audio/x-scpls",
+            "[playlist]\nNumberOfEntries=2\nFile1=/missing\nTitle1=Test FM\nFile2=live\n",
+        ),
+        // Without a type that says so, and by way of the other one.
+        "/listen.m3u" => (
+            "text/plain",
+            "#EXTM3U\r\n#EXTINF:-1,Test FM\r\nlisten.pls\r\n",
+        ),
+        "/song.m3u" => ("audio/x-mpegurl", "/tone.mp3\n"),
+        "/disk.m3u" => ("audio/x-mpegurl", "file:///etc/passwd\nC:\\Music\\a.mp3\n"),
+        "/gone.m3u" => ("audio/x-mpegurl", "/missing\n/also-missing\n"),
+        "/loop.m3u" => ("audio/x-mpegurl", "/loop.m3u\n"),
+        "/hls.m3u8" => (
+            "application/vnd.apple.mpegurl",
+            "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n1.ts\n",
+        ),
+        "/page.m3u" => ("text/html", "<!DOCTYPE html><title>Sign in</title>"),
+        _ => return None,
+    })
 }
 
 async fn test_server() -> TestServer {
@@ -159,6 +186,16 @@ async fn test_server() -> TestServer {
                                 body.len()
                             ),
                             body,
+                        )
+                    }
+                    other if playlist(other).is_some() => {
+                        let (ct, text) = playlist(other).unwrap();
+                        (
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\n\
+                                 Connection: close\r\n\r\n"
+                            ),
+                            text.into(),
                         )
                     }
                     _ => (
@@ -241,6 +278,76 @@ async fn icecast_stream_plays_with_titles_and_reconnects() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     send(&app, "POST", "/api/v1/transport/stop", None).await;
+}
+
+async fn load(app: &Router, url: &str) -> (StatusCode, Value) {
+    let body = json!({ "url": url, "buffer_ms": 200 });
+    send(app, "POST", "/api/v1/transport/load-url", Some(body)).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_playlist_plays_the_station_it_leads_to() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+    for list in ["listen.pls", "listen.m3u"] {
+        let url = format!("{}/{list}", server.base);
+        let before = server.live_connections.load(Ordering::SeqCst);
+        let (status, body) = load(&app, &url).await;
+        assert_eq!(status, StatusCode::OK, "{list}: {body}");
+        assert_eq!(body["stream"]["station"], "Test FM");
+        // Under the address it was given, and again after a lost connection.
+        assert_eq!(body["stream"]["url"], url);
+        send(&app, "POST", "/api/v1/transport/play", None).await;
+        let v = wait_for(&app, Duration::from_secs(15), |v| {
+            v["stream"]["reconnects"].as_u64().unwrap_or(0) >= 1
+                && v["position"].as_u64().unwrap_or(0) > 22_050
+        })
+        .await;
+        assert!(
+            server.live_connections.load(Ordering::SeqCst) >= before + 2,
+            "{v}"
+        );
+    }
+
+    // In the queue too, where a song in a playlist ends like any other.
+    let songs = [
+        json!({ "url": format!("{}/song.m3u", server.base) }),
+        json!({ "file": fixture("tone.mp3") }),
+    ];
+    enqueue(&app, &songs).await;
+    let (status, body) = send(&app, "POST", "/api/v1/queue/play", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    wait_for(&app, Duration::from_secs(10), |v| v["file"].is_string()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_playlist_that_leads_nowhere_says_why() {
+    let server = test_server().await;
+    let app = app(AppState::new(OutputKind::Null));
+    for (list, why) in [
+        ("disk.m3u", "only http and https"),
+        ("gone.m3u", "404"),
+        ("loop.m3u", "only leads to other playlists"),
+        ("hls.m3u8", "HLS"),
+        ("page.m3u", "web page"),
+    ] {
+        let (status, body) = load(&app, &format!("{}/{list}", server.base)).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{list}: {body}");
+        let error = body["error"].as_str().unwrap();
+        assert!(error.contains(why), "{list}: {error}");
+    }
+}
+
+/// What another device sends is fetched from nowhere but the address it sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sender_cannot_use_a_playlist() {
+    let server = test_server().await;
+    let url = format!("{}/song.m3u", server.base);
+    let rt = tokio::runtime::Handle::current();
+    let opened = tokio::task::spawn_blocking(move || {
+        netstream::open_for_sender(&url, "127.0.0.1".parse().unwrap(), true, 0, rt).map(|_| ())
+    });
+    assert!(opened.await.unwrap().is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
