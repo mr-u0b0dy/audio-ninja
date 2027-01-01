@@ -19,6 +19,7 @@ use audio_ninja::calibration::{
     SpeakerCorrection, Stage, SweepSequence,
 };
 use audio_ninja::input::{open_recorder, Recorder, MAX_RECORDING_SECONDS};
+use audio_ninja::microphone::Hearing;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -251,6 +252,35 @@ fn louder(level_db: f64, mic_peak: f32) -> Option<f64> {
     (step >= 1.0).then_some(level_db + step)
 }
 
+/// What to know about a measurement with such a microphone.
+fn cautions(hearing: &Hearing, with_sub: bool) -> Vec<String> {
+    let Hearing::Phone { curve, processed } = hearing else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    if curve.is_none() {
+        all.push(
+            "measured with a phone that doesn't say how its microphone hears: trust the delays \
+             and levels more than the EQ"
+                .to_string(),
+        );
+    }
+    if with_sub && !curve.as_ref().is_some_and(|c| c.knows_bass()) {
+        all.push(
+            "a phone hears deep bass more quietly than it is, so the subwoofer's level may come \
+             out too high: check it by ear"
+                .to_string(),
+        );
+    }
+    if *processed {
+        all.push(
+            "this phone may change the sound that it records, so the levels may be off by a few dB"
+                .to_string(),
+        );
+    }
+    all
+}
+
 fn level_dbfs(samples: &[f32]) -> f32 {
     rms_to_db(compute_rms(samples)).max(SILENCE_DB)
 }
@@ -439,6 +469,7 @@ impl CalibrationService {
                 recorder.sample_rate()
             )));
         }
+        let hearing = recorder.hearing();
         info!(
             "calibrating {} speakers at {rate} Hz ({:.1} s)",
             seq.speakers.len(),
@@ -517,9 +548,14 @@ impl CalibrationService {
             s.sweep = None;
             s.mic = None;
         });
-        let analysis = analyzer
+        let mut analysis = analyzer
             .finish(&recording)
             .map_err(|e| RunError::measuring(e, &recording))?;
+        if let Hearing::Phone { curve: Some(c), .. } = &hearing {
+            analysis.measurements.iter_mut().for_each(|m| c.correct(m));
+        }
+        let with_sub = seq.speakers.iter().any(|(_, is_lfe)| *is_lfe);
+        analysis.warnings.extend(cautions(&hearing, with_sub));
         let timing = Timing {
             one_output: playing
                 .measurement

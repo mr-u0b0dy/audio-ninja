@@ -23,6 +23,7 @@ pub mod origin_guard;
 pub mod outputs;
 pub mod pairing;
 pub mod persist;
+pub mod phone_mic;
 pub mod placement;
 pub mod processing;
 pub mod queue;
@@ -53,6 +54,8 @@ pub struct AppState {
     /// The setup file; `None` when nothing is persisted.
     pub config: Option<Arc<ConfigHandle>>,
     pub calibration: Arc<calibrate::CalibrationService>,
+    /// The phones that offer their microphone for that.
+    pub phones: Arc<phone_mic::PhoneMics>,
     /// Where the speakers stand (`/api/v1/placement`).
     pub placement: Arc<placement::PlacementService>,
     /// Live events for `GET /api/v1/events`.
@@ -109,16 +112,15 @@ impl AppState {
     /// Create the shared state with an audio engine using `output`. Nothing
     /// is read from or written to disk.
     pub fn new(output: OutputKind) -> Self {
+        let phones = Arc::<phone_mic::PhoneMics>::default();
+        let recorder = phone_mic::or_phone(phones.clone(), calibrate::system_recorder());
         Self {
+            phones,
             engine: Arc::new(RwLock::new(EngineState::with_output(output))),
             started_at: Instant::now(),
             config: None,
-            calibration: Arc::new(calibrate::CalibrationService::new(
-                calibrate::system_recorder(),
-            )),
-            placement: Arc::new(placement::PlacementService::new(
-                calibrate::system_recorder(),
-            )),
+            calibration: Arc::new(calibrate::CalibrationService::new(recorder.clone())),
+            placement: Arc::new(placement::PlacementService::new(recorder)),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
             receivers: Arc::new(receivers::ReceiverHub::new()),
