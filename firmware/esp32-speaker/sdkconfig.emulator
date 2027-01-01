@@ -1,0 +1,9 @@
+# On top of the others, for the feature `emulator`.
+CONFIG_ETH_USE_OPENETH=y
+# As many as Wi-Fi has: the daemon sends the first 150 ms all at once.
+CONFIG_ETH_OPENETH_DMA_RX_BUFFER_NUM=32
+# The emulator stands still now and then.
+CONFIG_ESP_INT_WDT=n
+CONFIG_ESP_TASK_WDT_INIT=n
+# The emulated ESP32-S3 has no USB port, and would wait for its clock for ever.
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

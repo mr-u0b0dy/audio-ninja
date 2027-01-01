@@ -1,0 +1,18 @@
+[package]
+name = "audio-ninja-board-speaker"
+description = "What a speaker on a small board does, without the board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What is here goes into the firmware (firmware/esp32-speaker/), on chips with 200 to 400 kB of memory.
+[dependencies]
+audio-ninja-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The daemon's side, to talk to.
+audio-ninja.workspace = true
+opus-pure.workspace = true
+tokio.workspace = true

@@ -116,6 +116,7 @@ Feature requests are welcome! Please:
 | Installers | PRs that change `packaging/windows/` or `packaging/macos/`, the desktop app's Rust code, a program's `Cargo.toml` or the workflow; nightly | Windows, macOS | The installers build, and can be installed, used, updated and removed: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-windows-and-macos-installers) |
 | Android | PRs that change `crates/android/`, `packaging/android/`, what only the Android app has in the UI, the code of network speakers, or the workflow; nightly | Linux | The Android app builds, and works on an emulated phone against a real daemon: see [Tests of the Android app](#tests-of-the-android-app) |
 | Raspberry Pi | PRs that change `packaging/raspberry-pi/` or its workflow. Not nightly | Linux on ARM | The two images for a memory card build, start on an emulated Raspberry Pi 3 and can be set up and used there: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-raspberry-pi-images) |
+| ESP32 speaker | PRs that change `firmware/`, `crates/proto/`, `crates/board-speaker/`, the vendored Opus or its workflow. Not nightly | Linux | The firmware builds for both chips, starts on Espressif's emulator, and can be set up and played on there: see [Release process](docs-site/src/content/docs/developers/releasing.md#the-firmware-for-esp32-boards) |
 | CI passed | Every PR | Linux | Every job above passed or wasn't needed |
 | Release Build | Nightly, by hand | Linux, macOS, Windows | The release profile builds; Clippy on macOS and Windows |
 | Coverage | Nightly, by hand | Linux | Uploads coverage to Codecov |
@@ -305,6 +306,7 @@ Audio Ninja is Apache-2.0, and everything in it must fit that.
 - `bass`, `seat`: Subwoofers, and the sound at another seat
 - `sink`: Outputs (local devices, network speakers, Snapcast, Sendspin, AES67, HTTP streams)
 - `clock`, `timesync`, `ptp`: Engine time and clock sync
+- `crates/proto`: The speaker protocol and the clock, which programs and boards share. It has to build for an ESP32 too
 - `calibration`: Room measurement and correction
 - `dsp`: Audio processing filters
 
@@ -405,8 +407,6 @@ audio-ninja/
 │   │   │   ├── hrtf.rs    # Binaural rendering
 │   │   │   ├── loudness.rs # ITU-R BS.1770
 │   │   │   ├── drc.rs     # Dynamic range control
-│   │   │   ├── speaker_proto.rs # Native speaker protocol (RTP)
-│   │   │   ├── clock.rs   # Engine time, clock-offset estimation
 │   │   │   ├── timesync.rs # Clock sync over UDP
 │   │   │   ├── sink/      # Outputs: devices and network speakers
 │   │   │   ├── calibration.rs # Room calibration
@@ -420,7 +420,9 @@ audio-ninja/
 │   │   │   ├── api.rs     # REST API handlers
 │   │   │   └── engine.rs  # State management
 │   │   └── tests/         # API tests
+│   ├── proto/             # Native speaker protocol (RTP), engine time, clock-offset estimation
 │   ├── speaker/           # audio-ninja-speaker, the network speaker program
+│   ├── board-speaker/     # What a speaker on a small board does, without the board
 │   ├── iamf/, iamf-sys/   # IAMF decoding, around AOM's libiamf
 │   ├── android/           # The app for Android (Tauri, Kotlin)
 │   ├── gui/               # The app
@@ -431,6 +433,7 @@ audio-ninja/
 │       │   └── main.rs    # CLI implementation
 │       └── README.md      # CLI documentation
 ├── docs-site/             # The documentation (Astro, Starlight)
+├── firmware/              # Firmware for ESP32 boards, with a compiler of its own
 ├── packaging/             # Packages, installers and Raspberry Pi images
 ├── scripts/               # What builds and checks them
 ├── Cargo.toml            # Workspace root

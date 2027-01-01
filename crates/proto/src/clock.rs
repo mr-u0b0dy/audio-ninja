@@ -9,6 +9,7 @@
 //! played at the right moment on a speaker's clock.
 
 use std::collections::VecDeque;
+#[cfg(target_has_atomic = "64")]
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -66,12 +67,15 @@ impl Clock for MonotonicClock {
     }
 }
 
-/// A clock moved by hand. For tests and simulations.
+/// A clock moved by hand. For tests and simulations, and not on the boards that
+/// can't count so far in one step.
+#[cfg(target_has_atomic = "64")]
 #[derive(Debug, Default)]
 pub struct ManualClock {
     now: AtomicI64,
 }
 
+#[cfg(target_has_atomic = "64")]
 impl ManualClock {
     pub fn new(start_ns: i64) -> Self {
         Self {
@@ -88,6 +92,7 @@ impl ManualClock {
     }
 }
 
+#[cfg(target_has_atomic = "64")]
 impl Clock for ManualClock {
     fn now_ns(&self) -> i64 {
         self.now.load(Ordering::SeqCst)

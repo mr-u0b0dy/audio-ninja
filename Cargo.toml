@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/daemon", "crates/gui", "crates/android", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf"]
+members = ["crates/core", "crates/daemon", "crates/gui", "crates/android", "crates/cli", "crates/speaker", "crates/iamf-sys", "crates/iamf", "crates/proto", "crates/board-speaker"]
+# Built for another processor, with a compiler of its own.
+exclude = ["firmware"]
 
 [workspace.package]
 version = "0.2.0-rc.2"
@@ -13,6 +15,7 @@ rust-version = "1.97"
 [workspace.dependencies]
 # Core library
 audio-ninja = { path = "crates/core" }
+audio-ninja-proto = { path = "crates/proto" }
 
 # Common dependencies
 serde = { version = "1.0", features = ["derive"] }
@@ -48,6 +51,7 @@ tauri-plugin-dialog = "2"
 # containers. Opus comes from opus-pure (crates/core/src/opus.rs).
 symphonia = { version = "0.6", default-features = false, features = ["wav", "flac", "pcm", "mp3", "aac", "alac", "vorbis", "ogg", "isomp4", "all-meta"] }
 rtrb = "0.4"
+opus-pure = "0.2.7"
 hound = "3.5"
 
 # Other

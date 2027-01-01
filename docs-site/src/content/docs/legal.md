@@ -33,6 +33,15 @@ texts are on the card, in `/usr/share/doc`.
 
 Raspberry Pi is a trademark of Raspberry Pi Ltd.
 
+## The firmware for ESP32 boards
+
+The [files for ESP32 boards](speakers/esp32.md) also contain Espressif's
+[ESP-IDF](https://github.com/espressif/esp-idf) with FreeRTOS, lwIP, Mbed TLS, Newlib and wpa_supplicant, under the
+Apache, MIT and BSD licences. Espressif gives its Wi-Fi code without source, under the Apache License. The texts are in
+`audio-ninja-speaker-esp32s3-licences.txt` and `audio-ninja-speaker-esp32-licences.txt`, next to the files.
+
+ESP32 is a trademark of Espressif Systems. The firmware isn't made or endorsed by Espressif.
+
 ## Audio formats
 
 [Audio formats](listen/formats.md) lists what plays. All of it is decoded by open-source software.

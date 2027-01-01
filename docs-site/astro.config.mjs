@@ -151,7 +151,7 @@ export default defineConfig({
             { label: 'LE Audio', slug: 'speakers/le-audio' },
             { label: 'Auracast', slug: 'speakers/auracast' },
             { label: 'Raspberry Pi image', slug: 'speakers/raspberry-pi' },
-            { label: 'ESP32 firmware', slug: 'speakers/esp32', badge: planned },
+            { label: 'ESP32 boards', slug: 'speakers/esp32' },
             { label: 'Your phone', slug: 'speakers/phone-as-speaker' },
             { label: 'A spare phone', slug: 'speakers/spare-phone' },
             { label: 'Battery levels', slug: 'speakers/battery' },

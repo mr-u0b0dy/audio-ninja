@@ -28,7 +28,7 @@ compare() {
   fi
 }
 
-for crate in crates/*/Cargo.toml; do
+for crate in crates/*/Cargo.toml firmware/*/Cargo.toml; do
   grep -qx 'version.workspace = true' "$crate" || compare "$crate" "$(version_in "$crate" 'version = ')"
 done
 compare crates/gui/tauri.conf.json "$(version_in crates/gui/tauri.conf.json '  "version": ')"

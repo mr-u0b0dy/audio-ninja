@@ -5,7 +5,6 @@ pub mod auracast;
 pub mod bass;
 pub mod battery;
 pub mod calibration;
-pub mod clock;
 pub mod codecs;
 #[cfg(feature = "audio-backends")]
 mod cpal_devices;
@@ -43,7 +42,6 @@ pub mod seat;
 pub mod sink;
 pub mod spatial;
 pub mod speaker;
-pub mod speaker_proto;
 pub mod system_audio;
 pub mod tags;
 pub mod timesync;
@@ -51,6 +49,7 @@ pub mod vbap;
 #[cfg(all(target_os = "windows", feature = "audio-backends"))]
 mod windows_devices;
 
+pub use audio_ninja_proto::{clock, speaker_proto};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

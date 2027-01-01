@@ -18,6 +18,7 @@ You can use every kind of speaker on this page at once. All of them play the sam
 | [An Android phone](phone-as-speaker.md) with the app | One speaker. Or a stereo or headphone mix | In time | Emulated phones |
 | [A spare Android phone](spare-phone.md) that starts by itself | One speaker. Or a stereo mix | In time | Emulated phones |
 | [A Raspberry Pi](raspberry-pi.md) with the ready-made image | One speaker. Or a stereo or headphone mix | In time | An emulated Raspberry Pi |
+| [An ESP32 board](esp32.md) with an amplifier or a DAC (experimental) | One speaker. Or a stereo mix | In time | Emulated boards |
 | [Snapcast](snapcast.md) clients | One speaker each | In time | The standard client, on one computer |
 | [Sendspin](sendspin.md) players | One speaker each | In time | The library Music Assistant uses, on one computer |
 | [AES67](aes67.md) equipment | Up to 8 speakers in one stream | In time | Receivers written for the tests |
@@ -33,12 +34,6 @@ Nobody has recorded a test of any of these with real speakers yet. "In time" is 
 tests show, not a measurement in a room. The delays of Bluetooth, DLNA and Google Cast are assumptions. [How speakers
 stay in time](sync.md) explains the design, and you can [measure yours](measure-sync.md).
 :::
-
-## Planned
-
-| What | Roadmap task |
-|---|---|
-| [ESP32 speaker firmware](esp32.md) | C10 |
 
 ## Look something up
 
