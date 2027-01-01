@@ -30,6 +30,13 @@
     <!-- To keep the Wi-Fi quick meanwhile. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
+    <!-- A spare phone as a speaker for good: it starts again with the phone, plays on in the dark,
+         and from Android 15 on opens the app for that, which an app may that can be shown on top
+         of others. It asks for both only there. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- No backup: the key for the daemons' codes stays in the phone, so a copy is no use. -->
     <application
         android:allowBackup="false"
@@ -55,5 +62,14 @@
             android:name=".PhoneSpeaker"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- Only Android itself sends these. -->
+        <receiver
+            android:name=".Restarted"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

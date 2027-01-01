@@ -155,6 +155,30 @@ class Bridge(private val activity: MainActivity) {
         if (mayNotify()) playHereNow() else askForNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    /** The same for good: Permanent.kt. */
+    @JavascriptInterface
+    fun stay(wish: String) {
+        Permanent.enter(activity, wish)
+        playHere(wish)
+        activity.runOnUiThread { activity.showForGood() }
+    }
+
+    @JavascriptInterface
+    fun leave() = activity.runOnUiThread {
+        Permanent.leave(activity)
+        activity.showForGood()
+    }
+
+    /** Whether it is one for good, and what Android allows for that, as JSON. */
+    @JavascriptInterface
+    fun staying(): String = Permanent.status(activity)
+
+    @JavascriptInterface
+    fun allowInTheDark() = activity.runOnUiThread { Permanent.allowInTheDark(activity) }
+
+    @JavascriptInterface
+    fun allowOpening() = activity.runOnUiThread { Permanent.allowOpening(activity) }
+
     @JavascriptInterface
     fun stopHere() = activity.runOnUiThread { PhoneSpeaker.stop() }
 

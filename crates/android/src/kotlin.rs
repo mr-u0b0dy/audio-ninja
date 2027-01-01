@@ -2,11 +2,60 @@
 
 //! The functions that `SpeakerCore.kt` declares.
 
-use jni::objects::{JObject, JString};
+use std::sync::Mutex;
+
+use jni::objects::{GlobalRef, JObject, JString};
 use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
 
 use crate::speaker;
+
+/// The app, if it was us who told `ndk_context`.
+static ATTACHED: Mutex<Option<GlobalRef>> = Mutex::new(None);
+
+/// Says which app this is, as cpal wants to know. Tauri does it when the app opens, and a speaker
+/// that starts with the phone has no window.
+#[no_mangle]
+extern "system" fn Java_io_github_mr_1u0b0dy_audioninja_SpeakerCore_attach(
+    env: JNIEnv,
+    _: JObject,
+    app: JObject,
+) {
+    let mut attached = ATTACHED.lock().unwrap_or_else(|e| e.into_inner());
+    if attached.is_some() {
+        return;
+    }
+    let (Ok(vm), Ok(app)) = (env.get_java_vm(), env.new_global_ref(app)) else {
+        return; // Java has no memory left
+    };
+    // SAFETY: both are valid: there is one Java machine for as long as the app runs, and `ATTACHED`
+    // keeps the app's context. Tauri has not been here: `SpeakerCore.kt` sees to that.
+    unsafe {
+        ndk_context::initialize_android_context(
+            vm.get_java_vm_pointer().cast(),
+            app.as_raw().cast(),
+        );
+    }
+    *attached = Some(app);
+}
+
+/// Before Tauri says it, which may be done once only. Nobody may ask meanwhile, so this ends the
+/// speaker. Whether there was one to end.
+#[no_mangle]
+extern "system" fn Java_io_github_mr_1u0b0dy_audioninja_SpeakerCore_detach(
+    _: JNIEnv,
+    _: JObject,
+) -> jboolean {
+    let mut attached = ATTACHED.lock().unwrap_or_else(|e| e.into_inner());
+    if attached.is_none() {
+        return 0;
+    }
+    speaker::stop_and_wait();
+    // SAFETY: `attached` says that it is there, and the speaker, which alone uses it, has ended.
+    unsafe { ndk_context::release_android_context() };
+    *attached = None;
+    1
+}
 
 /// The answer is what is wrong with `wish`, or null.
 #[no_mangle]

@@ -38,7 +38,7 @@ export interface Session {
 type Place = [x: number, y: number];
 
 export class Phone {
-  private constructor(private readonly device: AndroidDevice) {}
+  private constructor(private device: AndroidDevice) {}
 
   /** The first phone, with the app installed as on its first day. */
   static async find(): Promise<Phone> {
@@ -154,12 +154,22 @@ export class Phone {
   }
 
   /** The titles of the app's notifications. */
-  async notices(): Promise<string[]> {
+  notices(): Promise<string[]> {
+    return this.noticeParts('title');
+  }
+
+  /** What they say below. */
+  noticeTexts(): Promise<string[]> {
+    return this.noticeParts('text');
+  }
+
+  private async noticeParts(part: 'title' | 'text'): Promise<string[]> {
     const all = await this.shell('dumpsys notification --noredact');
+    const words = new RegExp(`android\\.${part}=\\S+ \\((.*)\\)`);
     return all
       .split('NotificationRecord(')
       .filter((record) => /^\w+: pkg=(\S+)/.exec(record)?.[1] === APP)
-      .flatMap((record) => /android\.title=\S+ \((.*)\)/.exec(record)?.[1] ?? []);
+      .flatMap((record) => words.exec(record)?.[1] ?? []);
   }
 
   /** Someone calls, until `hangUp`. */
@@ -174,6 +184,46 @@ export class Phone {
   /** What Android tells apps when headphones are unplugged. */
   async unplug(): Promise<void> {
     await this.shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
+  }
+
+  /** Off and on again, which takes a minute or two. The app isn't opened. */
+  async restart(): Promise<void> {
+    await this.device.close();
+    execFileSync('adb', ['reboot']);
+    execFileSync('adb', ['wait-for-disconnect'], { timeout: 60_000 });
+    const isUp =
+      'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; ' +
+      'while ! pm path android > /dev/null 2>&1; do sleep 1; done';
+    execFileSync('adb', ['wait-for-device', 'shell', isUp], { timeout: 300_000 });
+    // As packaging/android/start-emulator.sh does, for what the tests look into.
+    await expect(() => {
+      execFileSync('adb', ['root']);
+      execFileSync('adb', ['wait-for-device'], { timeout: 20_000 });
+      expect(execFileSync('adb', ['shell', 'id', '-u']).toString().trim()).toBe('0');
+    }).toPass({ timeout: 60_000 });
+    const [device] = await _android.devices();
+    if (!device) throw new Error('adb sees no phone any more');
+    this.device = device;
+  }
+
+  /** What Android has on sound that it silenced because nobody saw the app start it. */
+  async silenced(): Promise<string[]> {
+    const all = `${await this.shell('dumpsys audio')}\n${await this.shell('logcat -d')}`;
+    return all.split('\n').filter((line) => line.includes('AudioHardening') && line.includes(APP));
+  }
+
+  /** Every network off or on, as with a router that is gone. What `adb` uses stays. */
+  async flightMode(on: boolean): Promise<void> {
+    await this.shell(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`);
+  }
+
+  /** Lying still in the dark without a charger for a long time, or no longer. */
+  async doze(on: boolean): Promise<void> {
+    await this.shell(
+      on
+        ? 'dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle'
+        : 'dumpsys deviceidle unforce; dumpsys battery reset',
+    );
   }
 
   async key(name: string): Promise<void> {

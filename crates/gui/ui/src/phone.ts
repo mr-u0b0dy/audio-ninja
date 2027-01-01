@@ -35,6 +35,18 @@ export interface PhoneBridge {
    */
   playHere: (wish: string) => void;
   stopHere: () => void;
+  /**
+   * The same for good: it starts again with the phone, until `leave`. The wish has its name.
+   * `staying` says so at once.
+   */
+  stay: (wish: string) => void;
+  leave: () => void;
+  /** Whether it is one for good, and what Android allows for that: a `PhoneStay` as JSON. */
+  staying: () => string;
+  /** Let Android ask whether the app may run while the phone sleeps. `staying` has the answer. */
+  allowInTheDark: () => void;
+  /** Open the page of Android's settings that lets the app open itself. */
+  allowOpening: () => void;
   /** How the phone does as a speaker: a `PhoneSpeaker` as JSON. */
   speaker: () => string;
   /**
@@ -57,12 +69,34 @@ export interface SpeakerWish {
   speaker?: string;
   /** How late Bluetooth headphones are, if someone has set it. */
   latency_ms?: number;
+  /** What the daemon calls the phone; its name in Android's settings if there is none. */
+  name?: string;
+}
+
+/** From `Permanent.kt`: a spare phone that stays a speaker. */
+export interface PhoneStay {
+  on: boolean;
+  /** What the daemon calls it. */
+  name: string;
+  /** What it plays, as in the wish, if it is on. */
+  mode?: string;
+  speaker?: string;
+  /** Otherwise Android stops it some time after the screen is off, unless it is charging. */
+  runs_in_the_dark: boolean;
+  /** Otherwise it needs a tap after each restart of the phone. */
+  starts_by_itself: boolean;
+  /** With a PIN or the like, Android starts nothing before someone has typed it. */
+  locked: boolean;
+  charging: boolean;
 }
 
 /** From `PhoneSpeaker.kt`, and `crates/android/src/speaker.rs`. */
 export interface PhoneSpeaker {
-  /** `waiting`: the daemon is there and plays nothing. */
-  state: 'off' | 'connecting' | 'waiting' | 'playing';
+  /**
+   * `waiting`: the daemon is there and plays nothing. `away`: one that stays, while another app has
+   * the sound.
+   */
+  state: 'off' | 'connecting' | 'waiting' | 'playing' | 'away';
   /** Why it is off, if nobody turned it off. */
   why?: 'unplugged' | 'other_app' | 'quiet' | 'busy' | 'failed';
   /** How often it has ended. */

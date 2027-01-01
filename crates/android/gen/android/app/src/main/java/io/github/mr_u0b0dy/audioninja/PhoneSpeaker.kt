@@ -40,6 +40,9 @@ private const val STOP = "stop"
 private const val REST_MS = 10 * 60_000L
 private const val LOOK_MS = 1_000L
 
+/** For good, between two tries to have the sound again after another app. */
+private const val TRY_MS = 10_000L
+
 /** A daemon takes no more than a kilobyte with the name in it. */
 private const val NAME_LENGTH = 60
 
@@ -68,6 +71,9 @@ fun phoneName(context: Context): String =
  *
  * It ends when someone says so, when the headphones are unplugged, when another app plays, after
  * ten minutes without sound, and with the app. None of that touches the music in the room.
+ *
+ * For good (Permanent.kt) none of that ends it. While another app plays it is silent, and comes back
+ * afterwards. Should Android end the app, it starts this again.
  */
 class PhoneSpeaker : Service() {
     private val main = Handler(Looper.getMainLooper())
@@ -77,7 +83,17 @@ class PhoneSpeaker : Service() {
     /** What it plays, null before it does. */
     private var wish: JSONObject? = null
     private var output = Output.OTHER
-    private var isPlaying = false
+    private var isForGood = false
+    private var focus: AudioFocusRequest? = null
+
+    /** For good only: the sound is another app's, or Android doesn't give it. */
+    @Volatile
+    private var isAway = false
+    private var hasOpened = false
+    private var nextTry = 0L
+
+    /** The text of the notification. */
+    private var shown = R.string.waiting
     private var quietSince = 0L
     private var startId = 0
     private val look = Runnable { look() }
@@ -90,23 +106,35 @@ class PhoneSpeaker : Service() {
             end(null)
             return START_NOT_STICKY
         }
+        // Android has started it again if there is none.
+        val text = intent?.getStringExtra(WISH) ?: Permanent.wish(this)
         val next = try {
-            JSONObject(intent?.getStringExtra(WISH).orEmpty())
+            JSONObject(text.orEmpty())
         } catch (_: JSONException) {
             JSONObject()
         }
         val isFirst = wish == null
         wish = next
+        isForGood = Permanent.isOn(this)
         // Android wants it within seconds, whatever comes of it.
-        startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        try {
+            startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } catch (why: IllegalStateException) {
+            // Only possible if Android has started it again, with the app in the background.
+            if (!isForGood) throw why
+            Permanent.open(this)
+            stopSelf(id)
+            return START_NOT_STICKY
+        }
         if (isFirst && !begin()) return START_NOT_STICKY
-        val problem = SpeakerCore.start(complete(next).toString())
-        if (problem != null) end(Why.FAILED, problem) else Remote.of(this).playsHere(true)
-        return START_NOT_STICKY
+        if (isAway) comeBack() else play()
+        return if (isForGood) START_STICKY else START_NOT_STICKY
     }
 
-    /** Swiped away from the recent apps: Tauri ends the app then. */
-    override fun onTaskRemoved(intent: Intent?) = end(null)
+    /** Swiped away from the recent apps: Tauri ends the app then. For good, Android starts this again. */
+    override fun onTaskRemoved(intent: Intent?) {
+        if (!isForGood) end(null)
+    }
 
     override fun onDestroy() {
         if (one === this) end(null)
@@ -117,20 +145,65 @@ class PhoneSpeaker : Service() {
     private fun begin(): Boolean {
         one = this
         why = null
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(AS_MUSIC)
-            .setOnAudioFocusChangeListener(::focusChanged, main)
-            .build()
-        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            end(Why.BUSY)
-            return false
+        failure = null
+        if (!takeSound()) {
+            if (!isForGood) {
+                end(Why.BUSY)
+                return false
+            }
+            isAway = true
         }
-        locks += { audio.abandonAudioFocusRequest(focus) }
+        locks += { focus?.let(audio::abandonAudioFocusRequest) }
         stayAwake()
         watchOutputs()
         quietSince = SystemClock.elapsedRealtime()
         main.post(look)
         return true
+    }
+
+    private fun takeSound(): Boolean {
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AS_MUSIC)
+            .setOnAudioFocusChangeListener(::focusChanged, main)
+            .build()
+        focus = request
+        return audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun play() {
+        val problem = SpeakerCore.play(this, complete(wish ?: return).toString())
+        when {
+            problem == null -> {
+                failure = null
+                isAway = false
+                Permanent.playing(this)
+                Remote.of(this).playsHere(true)
+            }
+            isForGood -> {
+                failure = problem
+                giveWay()
+            }
+            else -> end(Why.FAILED, problem)
+        }
+    }
+
+    /** For good: silent, until `comeBack` has the sound again. */
+    private fun giveWay() {
+        isAway = true
+        nextTry = SystemClock.elapsedRealtime() + TRY_MS
+        SpeakerCore.stop()
+    }
+
+    private fun comeBack() {
+        nextTry = SystemClock.elapsedRealtime() + TRY_MS
+        // Taking the sound would stop who has it.
+        if (audio.isMusicActive || audio.mode != AudioManager.MODE_NORMAL) return
+        if (takeSound()) return play()
+        // Android 17 gives none to what started without a window. Once: it may be something else.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && !isInFront && !hasOpened) {
+            hasOpened = true
+            Permanent.open(this)
+        }
     }
 
     // ----- What Android does meanwhile
@@ -141,7 +214,7 @@ class PhoneSpeaker : Service() {
             AudioManager.AUDIOFOCUS_GAIN -> SpeakerCore.mute(false)
             // A call, or someone talks to the phone.
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> SpeakerCore.mute(true)
-            AudioManager.AUDIOFOCUS_LOSS -> end(Why.OTHER_APP)
+            AudioManager.AUDIOFOCUS_LOSS -> if (isForGood) giveWay() else end(Why.OTHER_APP)
         }
     }
 
@@ -160,9 +233,12 @@ class PhoneSpeaker : Service() {
     }
 
     private fun watchOutputs() {
-        // Headphones that are unplugged must not become a loud phone.
+        // Headphones that are unplugged must not become a loud phone. A speaker for good is meant to
+        // be heard, and its Bluetooth speaker may come back.
         val unplugged = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = end(Why.UNPLUGGED)
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!isForGood) end(Why.UNPLUGGED)
+            }
         }
         registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         locks += { unregisterReceiver(unplugged) }
@@ -187,9 +263,15 @@ class PhoneSpeaker : Service() {
         val state = core().optString("state")
         val now = SystemClock.elapsedRealtime()
         if (state == "playing") quietSince = now
-        if (now - quietSince >= REST_MS) return end(Why.QUIET)
-        if (isPlaying != (state == "playing")) {
-            isPlaying = !isPlaying
+        if (!isForGood && now - quietSince >= REST_MS) return end(Why.QUIET)
+        if (isAway && now >= nextTry) comeBack()
+        val text = when {
+            isAway -> R.string.away
+            state == "playing" -> R.string.in_time
+            else -> R.string.waiting
+        }
+        if (text != shown) {
+            shown = text
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         }
         main.postDelayed(look, LOOK_MS)
@@ -201,7 +283,8 @@ class PhoneSpeaker : Service() {
         ended += 1
         one = null
         wish = null
-        isPlaying = false
+        isAway = false
+        shown = R.string.waiting
         SpeakerCore.stop()
         main.removeCallbacks(look)
         locks.asReversed().forEach { it() }
@@ -217,7 +300,7 @@ class PhoneSpeaker : Service() {
     /** With what only the phone knows. */
     private fun complete(wish: JSONObject) = JSONObject(wish.toString())
         .put("id", phoneId(this))
-        .put("name", phoneName(this))
+        .put("name", wish.optString("name").ifEmpty { phoneName(this) })
         .put("bluetooth", output == Output.BLUETOOTH)
 
     private fun core() = try {
@@ -234,12 +317,16 @@ class PhoneSpeaker : Service() {
                 NotificationManager.IMPORTANCE_LOW,
             ).apply { setShowBadge(false) },
         )
-        val stop = PendingIntent.getService(
-            this,
-            0,
-            Intent(this, PhoneSpeaker::class.java).setAction(STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+        val stop = Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_stop),
+            getString(R.string.stop),
+            PendingIntent.getService(
+                this,
+                0,
+                Intent(this, PhoneSpeaker::class.java).setAction(STOP),
+                PendingIntent.FLAG_IMMUTABLE,
+            ),
+        ).build()
         val title = when (wish?.optString("mode")) {
             "binaural" -> getString(R.string.as_headphones)
             "stereo_zone" -> getString(R.string.as_stereo)
@@ -248,20 +335,15 @@ class PhoneSpeaker : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(getString(if (isPlaying) R.string.in_time else R.string.waiting))
+            .setContentText(getString(shown))
             .setContentIntent(Remote.of(this).openApp())
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setShowWhen(false)
             .setOngoing(true)
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, R.drawable.ic_stop),
-                    getString(R.string.stop),
-                    stop,
-                ).build(),
-            )
             .apply {
+                // For good, one leaves it in the app, and not by mistake.
+                if (!isForGood) addAction(stop)
                 // Not ten seconds later.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -319,6 +401,9 @@ class PhoneSpeaker : Service() {
         @Volatile
         private var failure: String? = null
 
+        /** Whether the app is to be seen. */
+        private var isInFront = false
+
         /** How often, so that the page can tell a new end from the last one. */
         @Volatile
         private var ended = 0
@@ -337,6 +422,22 @@ class PhoneSpeaker : Service() {
             one?.end(null)
         }
 
+        /** For good: what the window does for it, from where Android allows everything. */
+        fun inFront(context: Context) {
+            isInFront = true
+            val wish = Permanent.wish(context) ?: return
+            if (one?.isAway != false) start(context, wish)
+        }
+
+        fun left() {
+            isInFront = false
+        }
+
+        /** SpeakerCore had to end. */
+        fun again() {
+            one?.run { if (!isAway) play() }
+        }
+
         /** What the page shows, which asks on a thread of its own: how SpeakerCore does, and what only Android knows. */
         fun status(): String {
             val running = one ?: return JSONObject()
@@ -346,6 +447,7 @@ class PhoneSpeaker : Service() {
                 .put("ended", ended)
                 .toString()
             return running.core()
+                .apply { if (running.isAway) put("state", "away").put("error", failure) }
                 .put("mode", running.wish?.optString("mode"))
                 .put("output", running.output.name.lowercase())
                 .put("ended", ended)

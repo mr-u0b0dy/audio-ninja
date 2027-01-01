@@ -2,6 +2,7 @@
 
 package io.github.mr_u0b0dy.audioninja
 
+import android.app.ActivityManager
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
@@ -42,7 +43,10 @@ class MainActivity : TauriActivity() {
         // "Back" on the first view would end the app, and the controls with it. Tauri goes first,
         // with the page's own way back.
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
+        showForGood()
+        val playsOn = SpeakerCore.windowComes()
         super.onCreate(savedInstanceState)
+        if (playsOn) PhoneSpeaker.again()
 
         // The app ends where the bars, a camera hole or the keyboard begin.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { content: View, insets ->
@@ -68,12 +72,26 @@ class MainActivity : TauriActivity() {
     override fun onStart() {
         super.onStart()
         Remote.of(this).inFront(this)
+        PhoneSpeaker.inFront(this)
     }
 
     override fun onStop() {
         Remote.of(this).left(this)
         bridge.left()
+        PhoneSpeaker.left()
         super.onStop()
+    }
+
+    /**
+     * A speaker for good (Permanent.kt) opens by itself after a restart, also over a lock screen
+     * without a PIN and with the screen off, and isn't among the recent apps, where swiping it
+     * away would be easy.
+     */
+    fun showForGood() {
+        val isForGood = Permanent.isOn(this)
+        setShowWhenLocked(isForGood)
+        setTurnScreenOn(isForGood)
+        getSystemService(ActivityManager::class.java).appTasks.forEach { it.setExcludeFromRecents(isForGood) }
     }
 
     /** The media keys of a keyboard or a cable: a WebView keeps them to itself. */
