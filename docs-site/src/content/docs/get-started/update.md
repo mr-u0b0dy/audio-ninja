@@ -12,7 +12,7 @@ Nobody has reported updating from one real release to the next yet.
 ## Which version a page is about
 
 These pages describe the newest code, which can be ahead of the newest version to download. A page or a step that
-needs a certain version says so, such as "newer than 0.2.0-rc.2". Nearly everything without such a remark is in
+needs a certain version says so, such as "0.2.0-rc.2 or newer". Nearly everything without such a remark is in
 0.2.0-rc.1, the first version, too. The lists of [commands](../reference/command-line.md),
 [options](../reference/configuration.md#daemon-options) and [API calls](../api/reference.md) are those of the newest
 code: add `--help` to a command to see what yours knows.

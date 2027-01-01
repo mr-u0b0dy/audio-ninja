@@ -15,8 +15,7 @@ trying a real phone in a real room yet, or compared one with a measurement micro
 ## What you need
 
 - The app on your phone, [connected to your computer](../android/index.md#connect-it). Both have to be
-  [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about): until there is such a version, take
-  [a test build](../android/index.md#test-builds) and [build the daemon](../get-started/install.md#build-it)
+  [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about)
 - Something at your seat to put the phone on, at ear height: a stand, a stack of books, the back of the sofa
 - The rest is the same as for [any calibration](calibration.md#what-you-need): a layout, a quiet room and a minute or
   two

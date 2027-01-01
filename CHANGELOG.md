@@ -7,53 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Calibrate with your phone.** In the Android app, **Calibrate** now listens with the phone itself: press **Start
-  measuring**, put the phone at your seat within ten seconds, and leave the app open. Finding where the speakers stand
-  works with it too. Delays and levels are as good as with any microphone; phones hear deep bass poorly, so check a
-  subwoofer by ear. In a browser it can't work. Tested in calculated rooms and on emulated phones only.
-- **Centre the sound on your seat.** Under the plan of your room on **Now playing**, press **Change seat** and tap where
-  you sit. Closer speakers wait and play quieter, surrounds move with you, and the music plays on without a click. Save
-  places such as your armchair, and go back to them or to the main seat with one press. Your calibration stays as it is;
-  headphones and other rooms don't change. It needs the real distances of your speakers in the layout. Also
-  `audio-ninja seat` and `/api/v1/seats`. Tested in calculated rooms only.
-- **A spare phone as a permanent speaker.** In the Android app, under **Room → This phone**, make an old phone or tablet
-  one speaker of the room, or a stereo mix. It starts with the phone, plays with the screen off, and comes back by itself
-  after the Wi-Fi, the computer or another app was in the way. Android 15 and newer need a switch in Android's settings
-  for that, or a tap after each restart. Hold a button for two seconds to end it. Tested on emulated phones only.
-- **See how full a speaker's battery is.** Android phones that play as a speaker, and Bluetooth speakers that report it to
-  Linux, Windows or macOS, show their charge in **Room** and **Health**. At 20% the app says to charge soon, on the plan
-  of your room too, and at 5% it warns on every screen that the speaker will stop. Other speakers don't report a charge,
-  and show none. Also in `audio-ninja sinks list`, `GET /api/v1/sinks` and the `sinks` event. Tested with simulated
-  speakers and emulated phones only.
-- **RAVENNA equipment finds the AES67 stream.** The daemon now announces the stream over mDNS and serves its description
-  over RTSP, on TCP port 8554 (`--aes67-rtsp-port`), beside the announcement over SAP that Dante devices read.
-  `audio-ninja aes67` shows the address. Tested with a receiver written for the tests, not with real equipment.
-- **LE Audio headphones and speakers.** What Linux (PipeWire 1.6 or newer) or Windows 11 plays to over LE Audio, the newer
-  kind of Bluetooth sound, is now recognised and labelled. It counts as 0.1 seconds behind instead of 0.2, unless the
-  system reports something else. A pair of earbuds is one output. macOS has no LE Audio. Tested with an emulated device
-  on Linux and with lists of devices for Windows, not with real headphones.
-- **Broadcast to many Auracast speakers and earbuds at once** (experimental, Linux only). They play the stereo mix of the
-  room, without pairing, with a name and, if you want, a code. It needs PipeWire 1.6, a Bluetooth adapter that can
-  broadcast, and a daemon that you build with `--features auracast`: the downloads don't have it. In **Settings**,
-  `audio-ninja auracast` and `/api/v1/auracast`. Tested with an emulated adapter only, never with a real receiver.
-- **Each Bluetooth speaker on Linux is an output of its own** with PipeWire and PulseAudio, recognised and with its name,
-  as on Windows and macOS. Before, there was only the output that the system uses. A speaker that was switched off plays
-  again by itself when it is back, also if it was off when the daemon started.
-
-### Changed
-
-- The daemon takes back the announcement of its AES67 stream also when the system stops it, not only after Ctrl+C.
-- **The documentation was compared with the program once more**, page by page. Pages say which version they need, and how to
-  give the daemon an option when it runs in the background.
-
-### Fixed
-
-- **AES67 works with the service of the Linux packages.** The service ignored the right to open the clock ports that the
-  guide has you give the daemon, so the daemon stopped as soon as AES67 was on. 0.2.0-rc.1 has this problem. Tested with
-  installed packages and a virtual sound card.
-
 ## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
@@ -61,17 +14,20 @@ and the first with an app for Android and images for Raspberry Pi.
 
 **New since 0.2.0-rc.1:**
 
-- **An Android app** with the same screens as on the computer, for Android 10 and newer
-- **Connect it by QR code**, or pick your computer from the list of those it finds on your Wi-Fi
-- **Control the music from the phone's lock screen**, and with its volume keys
-- **Use the phone as a speaker**, in time with the others: as your own headphones, as one speaker of the room, or in
-  stereo for another room
+- **An Android app** with the same screens as on the computer, for Android 10 and newer. Connect it by QR code, and control
+  the music from the lock screen
+- **Android phones as speakers**, in time with the others: your own headphones, one speaker of the room, or stereo for
+  another room. A spare phone can stay a speaker for good
 - **Images for Raspberry Pi**: write one to a memory card, and the Pi is a speaker of the room, or the computer that runs
   Audio Ninja
-- **Calibration finds where your speakers stand**, from one distance that you measure and three places for the microphone
-- **It stays audible over room noise**: with a microphone in the room, it plays a little louder while a fan runs. Off
-  until you turn it on
-- **It takes background noise out of a microphone or line input.** Off until you choose it
+- **Calibration finds where your speakers stand**, and an Android phone can be its microphone
+- **Tap where you sit**, and the sound centres there
+- **Two kinds of noise handling**: it plays a little louder while a fan runs, and it takes background noise out of a
+  microphone or line input. Both are off until you turn them on
+- **How full a speaker's battery is**, for Android phones and for Bluetooth speakers that report it
+- **Bluetooth**: on Linux, each speaker is an output of its own. Linux and Windows 11 also tell LE Audio, the newer kind,
+  from the classic one
+- **AES67** works with the Linux packages, and RAVENNA equipment finds the stream
 - **A security fix for IAMF files**: a damaged or malicious one could make 0.2.0-rc.1 write past the end of its memory.
   Please update, above all if you play files from people you don't know
 
@@ -80,10 +36,11 @@ and the first with an app for Android and images for Raspberry Pi.
 - **It has only played through simulated and virtual sound.** Nobody has reported trying it on real speakers yet. Turn
   your amplifier down before the first sound.
 - **The Android app has only run on emulated phones**, whose sound goes nowhere. Nobody has reported trying a real one
-  yet, so how well a phone keeps in time as a speaker isn't known.
+  yet, so how well a phone keeps in time as a speaker, or measures as a microphone, isn't known.
 - **The Raspberry Pi images have only run on an emulated Pi.** Nobody has reported trying a real one or a sound board yet.
-- **Finding speakers and both kinds of noise handling** were only tested with calculated rooms and recordings, not with
-  a real microphone.
+- **Finding speakers, centring the sound and both kinds of noise handling** were only tested with calculated rooms and
+  recordings, not with a real microphone.
+- **Batteries, LE Audio and AES67** were only tested with simulated devices.
 - **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
   without sound.
 - **Only the Android app is signed.** Windows and macOS warn you when you open the installer, and "Start it" says what
@@ -94,7 +51,7 @@ and the first with an app for Android and images for Raspberry Pi.
 - Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
 - Uses wired outputs, other computers, Android phones, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth
   speakers together
-- Measures your room with a microphone, finds where the speakers stand and corrects each one
+- Measures your room with a microphone or an Android phone, finds where the speakers stand and corrects each one
 - You control it in a browser, from an Android phone, from the command line, or from Home Assistant
 
 **Get it for your system:**
@@ -152,6 +109,9 @@ For Linux there are two more packages: `audio-ninja-desktop` opens the app in a 
 `audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
 files for these two have only the programs for a terminal.
 
+Broadcasting to Auracast speakers and earbuds is experimental, works on Linux only, and isn't in these files:
+[Auracast](https://mr-u0b0dy.github.io/audio-ninja/speakers/auracast/) says how to build it in.
+
 Audio Ninja asks GitHub once a day whether a newer version is out, and tells you. It doesn't install it by itself. You can
 turn this off in **Settings**.
 
@@ -176,6 +136,9 @@ Everything that changed is in the
 - IAMF files with FLAC frames of more than 8 KB play. They could crash the daemon before.
 - A live input that starts again for a network speaker is sent early enough. It was about 30 ms ahead before, which was
   too late for most speakers.
+- **AES67 works with the service of the Linux packages.** The service ignored the right to open the clock ports that the
+  guide has you give the daemon, so the daemon stopped as soon as AES67 was on. 0.2.0-rc.1 has this problem. Tested with
+  installed packages and a virtual sound card.
 
 ### Added
 
@@ -217,12 +180,47 @@ Everything that changed is in the
   runs the daemon with the app. A file on the card or a page on your phone sets up the Wi-Fi, the name and the sound board.
   Without a password for anybody, with SSH off until you add a key, and with a read-only card if you like. Tested on an
   emulated Raspberry Pi only ([guide](docs-site/src/content/docs/speakers/raspberry-pi.md))
+- **Calibrate with your phone.** In the Android app, **Calibrate** now listens with the phone itself: press **Start
+  measuring**, put the phone at your seat within ten seconds, and leave the app open. Finding where the speakers stand
+  works with it too. Delays and levels are as good as with any microphone; phones hear deep bass poorly, so check a
+  subwoofer by ear. In a browser it can't work. Tested in calculated rooms and on emulated phones only.
+- **Centre the sound on your seat.** Under the plan of your room on **Now playing**, press **Change seat** and tap where
+  you sit. Closer speakers wait and play quieter, surrounds move with you, and the music plays on without a click. Save
+  places such as your armchair, and go back to them or to the main seat with one press. Your calibration stays as it is;
+  headphones and other rooms don't change. It needs the real distances of your speakers in the layout. Also
+  `audio-ninja seat` and `/api/v1/seats`. Tested in calculated rooms only.
+- **A spare phone as a permanent speaker.** In the Android app, under **Room → This phone**, make an old phone or tablet
+  one speaker of the room, or a stereo mix. It starts with the phone, plays with the screen off, and comes back by itself
+  after the Wi-Fi, the computer or another app was in the way. Android 15 and newer need a switch in Android's settings
+  for that, or a tap after each restart. Hold a button for two seconds to end it. Tested on emulated phones only.
+- **See how full a speaker's battery is.** Android phones that play as a speaker, and Bluetooth speakers that report it to
+  Linux, Windows or macOS, show their charge in **Room** and **Health**. At 20% the app says to charge soon, on the plan
+  of your room too, and at 5% it warns on every screen that the speaker will stop. Other speakers don't report a charge,
+  and show none. Also in `audio-ninja sinks list`, `GET /api/v1/sinks` and the `sinks` event. Tested with simulated
+  speakers and emulated phones only.
+- **RAVENNA equipment finds the AES67 stream.** The daemon now announces the stream over mDNS and serves its description
+  over RTSP, on TCP port 8554 (`--aes67-rtsp-port`), beside the announcement over SAP that Dante devices read.
+  `audio-ninja aes67` shows the address. Tested with a receiver written for the tests, not with real equipment.
+- **LE Audio headphones and speakers.** What Linux (PipeWire 1.6 or newer) or Windows 11 plays to over LE Audio, the newer
+  kind of Bluetooth sound, is now recognised and labelled. It counts as 0.1 seconds behind instead of 0.2, unless the
+  system reports something else. A pair of earbuds is one output. macOS has no LE Audio. Tested with an emulated device
+  on Linux and with lists of devices for Windows, not with real headphones.
+- **Broadcast to many Auracast speakers and earbuds at once** (experimental, Linux only). They play the stereo mix of the
+  room, without pairing, with a name and, if you want, a code. It needs PipeWire 1.6, a Bluetooth adapter that can
+  broadcast, and a daemon that you build with `--features auracast`: the downloads don't have it. In **Settings**,
+  `audio-ninja auracast` and `/api/v1/auracast`. Tested with an emulated adapter only, never with a real receiver.
+- **Each Bluetooth speaker on Linux is an output of its own** with PipeWire and PulseAudio, recognised and with its name,
+  as on Windows and macOS. Before, there was only the output that the system uses. A speaker that was switched off plays
+  again by itself when it is back, also if it was off when the daemon started.
 
 ### Changed
 
 - **Network speakers with a slow output get their sound earlier.** Each tells the daemon how much its output needs, up
   to 350 ms. Bluetooth headphones on another computer were always late before.
 - A network speaker whose output goes away, such as headphones that are unplugged, opens it again when it is back.
+- The daemon takes back the announcement of its AES67 stream also when the system stops it, not only after Ctrl+C.
+- **The documentation was compared with the program once more**, page by page. Pages say which version they need, and how to
+  give the daemon an option when it runs in the background.
 
 ## [0.2.0-rc.1] - 2026-12-31
 
