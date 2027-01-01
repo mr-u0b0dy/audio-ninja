@@ -44,6 +44,17 @@ jobs:
         with:
           tool: cargo-about,espup@0.19.0,ldproxy@0.3.5,espflash@4.7.0
 
+      # It links to SDL and others even without a window. Before the builds, which take long.
+      - name: Install the emulator
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            libasound2-dev libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/qemu.tar.xz" "$QEMU"
+          echo "$QEMU_SHA256  $RUNNER_TEMP/qemu.tar.xz" | sha256sum --check
+          tar xJf "$RUNNER_TEMP/qemu.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/qemu/bin/qemu-system-xtensa" --version
+
       # The compiler for these chips. Its version is fixed, because not every one can build
       # the standard library for them.
       - name: Install Espressif's Rust
@@ -66,16 +77,10 @@ jobs:
 
       - name: Build the daemon
         working-directory: .
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends libasound2-dev libslirp0
-          cargo build -p audio-ninja-daemon -p audio-ninja-cli
+        run: cargo build -p audio-ninja-daemon -p audio-ninja-cli
 
       - name: Use it on an emulated board
         run: |
-          curl -sSLf --retry 3 -o "$RUNNER_TEMP/qemu.tar.xz" "$QEMU"
-          echo "$QEMU_SHA256  $RUNNER_TEMP/qemu.tar.xz" | sha256sum --check
-          tar xJf "$RUNNER_TEMP/qemu.tar.xz" -C "$RUNNER_TEMP"
           PATH="$RUNNER_TEMP/qemu/bin:$PATH" python3 test/emulate.py ${{ matrix.chip }} \
             ../../target/debug/audio-ninja-daemon ../../target/debug/audio-ninja
 
