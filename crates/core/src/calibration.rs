@@ -826,7 +826,8 @@ fn used_up_to(is_lfe: bool) -> f64 {
     }
 }
 
-fn level_band(is_lfe: bool) -> (f64, f64) {
+/// What a speaker's level is measured in.
+pub(crate) fn level_band(is_lfe: bool) -> (f64, f64) {
     if is_lfe {
         LFE_LEVEL_BAND_HZ
     } else {

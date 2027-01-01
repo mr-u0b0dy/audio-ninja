@@ -125,13 +125,16 @@ test('plays the room itself, in time, for as long as it should', async ({
     await music();
     await phone.key('HOME');
     await expect.poll(() => phone.isInFront()).toBe(false);
-    // The progress bar of the music hides from the test what else is there.
-    await daemon.post('/transport/pause');
-    const stop = await stopInNotification(phone);
-    await daemon.post('/transport/play');
-    await expect.poll(state).toBe('playing');
-    await phone.tapAt(stop);
-    await expect.poll(state).toBe('off');
+    await expect(async () => {
+      // The progress bar of the music hides from the test what else is there. But when the music
+      // goes on, Android may sort the notifications anew, and the button is somewhere else.
+      await daemon.post('/transport/pause');
+      const stop = await stopInNotification(phone);
+      await daemon.post('/transport/play');
+      await expect.poll(state).toBe('playing');
+      await phone.tapAt(stop);
+      await expect.poll(state, { timeout: 8_000 }).toBe('off');
+    }).toPass({ timeout: 120_000 });
     await expect.poll(listeners).toEqual([]);
     expect(await phone.notices()).not.toContain('Playing as headphones');
     expect(await transport()).toBe('Playing');

@@ -18,6 +18,8 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
     connection to the daemon.
   - `PhoneSpeaker.kt` is the foreground service that the phone as a speaker lives in, with its notification: what Android
     and the person allow it. `SpeakerCore.kt` is the Rust above.
+  - `PhoneMicrophone.kt` is the phone as the microphone of a calibration, for one recording at a time and only while the
+    app is in front. `crates/daemon/src/phone_mic.rs` is its other side.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
 - **`tauri.conf.json`** has the version, which `scripts/check-version.sh` compares, and the same security policy as the
   desktop app, which a test compares. Its app ID is the desktop app's too: Android allows no hyphen, so there it is

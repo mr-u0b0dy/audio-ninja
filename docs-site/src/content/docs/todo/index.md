@@ -60,7 +60,7 @@ every item.
 | [Calibration that copes with noisy rooms](../room/calibration.md#noisy-rooms) | Done | N3 |
 | [Calibration that also finds where the speakers stand](../room/measured-positions.md) | Done | L6 |
 | [Finds their heights too, and needs no tape measure](../room/auto-place.md) | Planned | L8 |
-| [Your phone as the calibration microphone](../room/phone-microphone.md) | Planned | L7 |
+| [Your phone as the calibration microphone](../room/phone-microphone.md) | Done | L7 |
 | [Sound that follows where you sit](../room/follow-the-listener.md) | Planned | L9 |
 | [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Done | N1 |
 | [Less background noise](../sound/clean-live-input.md) from a microphone or line in | Done | N2 |

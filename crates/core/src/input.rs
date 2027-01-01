@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use thiserror::Error;
 
+use crate::microphone::Hearing;
 use crate::system_audio;
 #[cfg(feature = "audio-backends")]
 use crate::{cpal_devices, device_names::unique};
@@ -38,6 +39,10 @@ pub enum InputError {
 
     #[error("backend error: {0}")]
     BackendError(String),
+
+    /// The microphone of another device, in words for the person.
+    #[error("{0}")]
+    Remote(String),
 
     #[error("io error: {0}")]
     IoError(#[from] std::io::Error),
@@ -565,6 +570,10 @@ pub trait Recorder: Send {
     fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError>;
     /// Stop and return what was recorded (the first channel).
     fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError>;
+    /// What is known about the microphone.
+    fn hearing(&self) -> Hearing {
+        Hearing::Unknown
+    }
 }
 
 /// Start recording from an input device at `sample_rate`.

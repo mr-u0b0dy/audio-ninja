@@ -49,6 +49,18 @@ val AS_MUSIC: AudioAttributes = AudioAttributes.Builder()
     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
     .build()
 
+/** The same each time, so that a speaker keeps its wiring. It says nothing about the phone. */
+fun phoneId(context: Context): String {
+    val file = context.getSharedPreferences("speaker", Context.MODE_PRIVATE)
+    return file.getString("id", null) ?: "phone-${UUID.randomUUID().toString().take(8)}".also {
+        file.edit().putString("id", it).apply()
+    }
+}
+
+fun phoneName(context: Context): String =
+    (Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+        .take(NAME_LENGTH)
+
 /**
  * The phone as a speaker of the room: what SpeakerCore plays, for as long as Android and the person
  * let it. It is a foreground service, or Android would stop the sound in the background, and
@@ -204,21 +216,9 @@ class PhoneSpeaker : Service() {
 
     /** With what only the phone knows. */
     private fun complete(wish: JSONObject) = JSONObject(wish.toString())
-        .put("id", phoneId())
-        .put("name", phoneName())
+        .put("id", phoneId(this))
+        .put("name", phoneName(this))
         .put("bluetooth", output == Output.BLUETOOTH)
-
-    /** The same each time, so that a speaker keeps its wiring. It says nothing about the phone. */
-    private fun phoneId(): String {
-        val file = getSharedPreferences("speaker", MODE_PRIVATE)
-        return file.getString("id", null) ?: "phone-${UUID.randomUUID().toString().take(8)}".also {
-            file.edit().putString("id", it).apply()
-        }
-    }
-
-    private fun phoneName(): String =
-        (Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
-            .take(NAME_LENGTH)
 
     private fun core() = try {
         JSONObject(SpeakerCore.status())

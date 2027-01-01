@@ -1,7 +1,7 @@
 import type { Schemas } from '../../api';
 import { PLACES } from '../../calibration/placement';
 import type { MicPlace } from '../../calibration/placement';
-import { allPlayed, meterShare, turnOf } from '../../calibration/run';
+import { allPlayed, isPhone, meterShare, turnOf } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 import { formatNumber } from '../room/words';
 
@@ -16,7 +16,9 @@ export function Measuring({
   place?: MicPlace;
   speakers: readonly Schemas['LayoutSpeaker'][];
 }) {
-  const where = PLACES[place];
+  const microphone = isPhone(status.request?.input_device)
+    ? `the phone ${PLACES[place]}, with the app open`
+    : `the microphone ${PLACES[place]}, pointing up`;
   const turn = turnOf(status);
   const working = allPlayed(status);
   const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
@@ -59,8 +61,8 @@ export function Measuring({
             : turn?.again
               ? 'The first speaker plays again, to check that nothing moved. Keep the room quiet a little longer.'
               : listening
-                ? `Listening to the room first, to know its noise. Keep it quiet, and the microphone ${where}, pointing up.`
-                : `A rising tone plays from this speaker. Keep the room quiet and the microphone ${where}, pointing up.`}
+                ? `Listening to the room first, to know its noise. Keep it quiet, and ${microphone}.`
+                : `A rising tone plays from this speaker. Keep the room quiet and ${microphone}.`}
         </p>
         {status.mic ? <Microphone {...status.mic} /> : null}
         <div className="calibrate-progress">

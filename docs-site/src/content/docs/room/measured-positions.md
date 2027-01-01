@@ -16,7 +16,7 @@ yet, where furniture, a slanted tape and the speakers themselves add to that.
 ## What you need
 
 - **A [calibration](calibration.md)** that has just finished. It counts as the measurement at your seat, so leave the
-  microphone there.
+  microphone there. If that was [a phone](phone-microphone.md), go on in the app on the same phone.
 - **A tape measure.**
 - **Speakers on one wired output** of the computer that runs the daemon: two or more, three or more is better. See
   [What it can't place](#what-it-cant-place).

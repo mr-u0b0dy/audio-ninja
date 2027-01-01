@@ -12,10 +12,12 @@ import {
   placesToGo,
 } from '../../calibration/placement';
 import type { MicPlace, Placement, Use } from '../../calibration/placement';
-import { sentence } from '../../calibration/run';
+import { isPhone, sentence } from '../../calibration/run';
 import { RoomPlan } from '../../room/RoomPlan';
 import type { Action } from '../room/useAction';
 import { formatNumber } from '../room/words';
+import { PhoneWait } from './PhoneWait';
+import { usePhoneMic } from './usePhoneMic';
 
 type LayoutSpeaker = Schemas['LayoutSpeaker'];
 
@@ -26,10 +28,13 @@ type LayoutSpeaker = Schemas['LayoutSpeaker'];
 export function Stand({
   placement,
   layout,
+  input,
   disabled,
   action,
 }: {
   placement: Placement;
+  /** What the calibration listened with. The other places use it too. */
+  input?: string | null | undefined;
   layout: Pick<Schemas['SpeakerLayout'], 'name' | 'speakers'>;
   disabled: boolean;
   action: Action;
@@ -52,7 +57,7 @@ export function Stand({
         <>
           <div className="calibrate-columns">
             <Distances {...{ placement, layout, disabled, action }} />
-            <Directions {...{ placement, disabled, action }} />
+            <Directions {...{ placement, input, disabled, action }} />
           </div>
           <Found {...{ placement, layout, disabled, action }} />
         </>
@@ -145,15 +150,28 @@ function Distances({
 
 function Directions({
   placement,
+  input,
   disabled,
   action,
-}: Pick<Parameters<typeof Stand>[0], 'placement' | 'disabled' | 'action'>) {
+}: Pick<Parameters<typeof Stand>[0], 'placement' | 'input' | 'disabled' | 'action'>) {
   const id = useId();
   const store = useDaemonStore();
+  const phone = usePhoneMic();
+  /** Where the phone is being put now. */
+  const [next, setNext] = useState<MicPlace>('seat');
+  const byPhone = isPhone(input);
+  const waiting = phone !== null && phone.step !== 'off';
   const { run, place, places, compared } = placement;
   const listen = (from: MicPlace, level_db?: number) => {
     const body = level_db === undefined ? { place: from } : { place: from, level_db };
-    void action.run('start measuring', () => store.api.post('/placement/measure', { body }));
+    const begin = () =>
+      action.run('start measuring', () => store.api.post('/placement/measure', { body }));
+    if (byPhone && phone) {
+      setNext(from);
+      phone.measure(begin);
+    } else {
+      void begin();
+    }
   };
   const louder = run.louder_db;
   const level = run.request?.level_db;
@@ -163,11 +181,16 @@ function Directions({
       <h3 id={`${id}-title`}>Directions</h3>
       {compared.length < 2 ? (
         <p>These need two speakers on one output, to compare them.</p>
+      ) : byPhone && phone?.id !== input ? (
+        <p>A phone listened at the seat. Go on in the app on that phone.</p>
       ) : (
         <>
           <p>
             Move the microphone, measure, and move it to the next place. Use a tape, keep it at the
             same height, and don’t sit in its way. Left and right are as you sit there.
+            {byPhone
+              ? ' Turn the phone the same way each time: what counts is its lower edge.'
+              : null}
           </p>
           <ol className="stand-places">
             {placesToGo(placement).map((to) => {
@@ -184,7 +207,7 @@ function Directions({
                     type="button"
                     className="button button--small"
                     aria-label={`${done ? 'Measure again' : 'Measure'} ${where}`}
-                    disabled={disabled || action.busy}
+                    disabled={disabled || action.busy || waiting}
                     onClick={() => {
                       listen(to);
                     }}
@@ -195,7 +218,10 @@ function Directions({
               );
             })}
           </ol>
-          {run.state === 'failed' && run.error && place ? (
+          {phone && (waiting || phone.problem) ? (
+            <PhoneWait phone={phone}>{PLACES[next]}</PhoneWait>
+          ) : null}
+          {run.state === 'failed' && run.error && place && !waiting ? (
             <div className="calibrate-note" role="alert">
               <strong>The measurement stopped.</strong> {sentence(run.error, [])}
               {louder !== null && level !== undefined ? (

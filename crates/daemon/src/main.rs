@@ -31,7 +31,7 @@ use audio_ninja_daemon::{
     outputs,
     pairing::{self, host_name},
     persist::ConfigStore,
-    placement,
+    phone_mic, placement,
     processing::ProcessingConfig,
     queue, receivers, room_noise, sendspin_players, simulated_mic, speakers, streams, ui, updates,
     AppState, OutputKind,
@@ -399,8 +399,12 @@ async fn main() -> Result<()> {
     if args.simulated_mic {
         tracing::warn!("Calibration uses a simulated microphone: its corrections are made up");
         let audio = app_state.engine.read().await.audio();
+        let phones = app_state.phones.clone();
         app_state = app_state
-            .with_recorder(simulated_mic::recorder(audio.clone()))
+            .with_recorder(phone_mic::rehearse(
+                phones,
+                simulated_mic::recorder(audio.clone()),
+            ))
             .with_microphones(simulated_mic::microphone(audio, Default::default()));
     }
     if args.no_mdns {
@@ -636,6 +640,7 @@ async fn main() -> Result<()> {
         .route("/api/v1/calibration/apply", post(api::calibration_apply))
         .route("/api/v1/calibration/cancel", post(api::calibration_cancel))
         .route("/api/v1/calibration/export", get(api::calibration_export))
+        .route("/api/v1/calibration/microphone", get(phone_mic::connect))
         .route("/api/v1/placement", get(placement::view))
         .route("/api/v1/placement/measure", post(placement::measure))
         .route("/api/v1/placement/cancel", post(placement::cancel))

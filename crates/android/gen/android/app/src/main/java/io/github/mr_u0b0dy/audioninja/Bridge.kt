@@ -47,6 +47,13 @@ class Bridge(private val activity: MainActivity) {
     private val askForNotices =
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { playHereNow() }
 
+    private val askForMicrophone =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
+            if (isAllowed) microphone.listen() else microphone.refused()
+        }
+
+    private val microphone by lazy { PhoneMicrophone(activity) }
+
     // Android has no services for the activity before it is created.
     private val vault by lazy { Vault(activity) }
     private val finder by lazy { Finder(activity) }
@@ -154,6 +161,28 @@ class Bridge(private val activity: MainActivity) {
     /** What the phone plays itself, as JSON. */
     @JavascriptInterface
     fun speaker(): String = PhoneSpeaker.status()
+
+    /** Be the microphone of the next calibration: PhoneMicrophone.kt. How it goes is in `microphone`. */
+    @JavascriptInterface
+    fun listen() = activity.runOnUiThread {
+        val permission = Manifest.permission.RECORD_AUDIO
+        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            microphone.listen()
+        } else {
+            microphone.asking()
+            askForMicrophone.launch(permission)
+        }
+    }
+
+    @JavascriptInterface
+    fun stopListening() = activity.runOnUiThread { microphone.stop() }
+
+    /** How the phone does as a microphone, as JSON. */
+    @JavascriptInterface
+    fun microphone(): String = microphone.status()
+
+    /** The app isn't in front any more. */
+    fun left() = microphone.left()
 
     private fun playHereNow() {
         wish?.let { PhoneSpeaker.start(activity, it) }

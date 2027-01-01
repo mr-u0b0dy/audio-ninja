@@ -472,7 +472,7 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun daemonInUse(): Pair<String, String?>? = try {
+    fun daemonInUse(): Pair<String, String?>? = try {
         vault.get(DAEMON_IN_USE)?.let(::JSONObject)?.run {
             text("address")?.let { it to text("token") }
         }

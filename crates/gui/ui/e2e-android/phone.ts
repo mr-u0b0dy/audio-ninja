@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { _android, expect } from '@playwright/test';
 import type { AndroidDevice, Page } from '@playwright/test';
 
-import type { PhoneSpeaker } from '../src/phone';
+import type { PhoneMicrophone, PhoneSpeaker } from '../src/phone';
 import { announcement, qrPicture } from './pictures';
 
 export const APP = 'io.github.mr_u0b0dy.audioninja';
@@ -129,6 +129,19 @@ export class Phone {
   /** What the app says of the phone as a speaker. */
   async speaker(): Promise<PhoneSpeaker> {
     return JSON.parse(await this.evaluate('AudioNinjaAndroid.speaker()')) as PhoneSpeaker;
+  }
+
+  /** What the app says of the phone as a microphone. */
+  async microphone(): Promise<PhoneMicrophone> {
+    return JSON.parse(await this.evaluate('AudioNinjaAndroid.microphone()')) as PhoneMicrophone;
+  }
+
+  /** What Android itself has on who records now. */
+  async recorders(): Promise<string> {
+    const all = await this.shell('dumpsys audio');
+    // Android 17 has other headings. After that comes who has recorded before.
+    const now = all.split(/^(?:## RecordActivityMonitor|RecordActivityMonitor dump time)/m)[1];
+    return now?.split(/recording activity received|### Recording Activity/i)[0] ?? 'no such part';
   }
 
   /** The step of the phone's own volume for music, as it is on its loudspeaker. */

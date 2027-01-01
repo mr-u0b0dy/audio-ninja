@@ -130,7 +130,13 @@ export function Calibrate() {
                 }}
               />
               {placement && layout && !stale ? (
-                <Stand placement={placement} layout={layout} disabled={!live} action={action} />
+                <Stand
+                  placement={placement}
+                  layout={layout}
+                  input={status.request?.input_device}
+                  disabled={!live}
+                  action={action}
+                />
               ) : null}
             </>
           ) : (
