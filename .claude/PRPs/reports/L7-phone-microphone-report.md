@@ -55,6 +55,9 @@ nothing, so what was heard is from the daemon's simulated microphone there.
 
 **In Chromium**: pictures of the choice and of the countdown, and axe finds nothing serious.
 
+None of the three emulators offers the `UNPROCESSED` source or says how its microphone hears, so there only the way around
+that has run: `VOICE_RECOGNITION` and the warnings.
+
 Not tested: a real phone, microphone, speaker, room or Wi-Fi. Whether phones really leave the sound alone, how many give a
 curve, and how well times and holes behave on real sound hardware.
 
