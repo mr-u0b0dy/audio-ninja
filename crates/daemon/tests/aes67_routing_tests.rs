@@ -84,6 +84,12 @@ async fn test_speakers_on_aes67_channels_stream() {
     config.source = Some(Ipv4Addr::LOCALHOST);
     config.sap_dest = free_local();
     let stream = Aes67Stream::new(config, clock, ptp).unwrap();
+    let rtsp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let rtsp_at = rtsp.local_addr().unwrap();
+    tokio::spawn(stream.clone().serve_rtsp(rtsp));
+    while stream.rtsp_url().is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     assert!(aes67::install(stream).is_ok());
 
     let engine = state.engine.read().await.audio();
@@ -101,6 +107,7 @@ async fn test_speakers_on_aes67_channels_stream() {
     assert_eq!(status["channels"], 2);
     assert_eq!(status["source"], "127.0.0.1");
     assert_eq!(status["latency_ms"], 10.0);
+    assert_eq!(status["rtsp_url"], format!("rtsp://{rtsp_at}/by-name/Test"));
     assert_eq!(status["in_use"], false);
     assert_eq!(status["ptp"]["role"], "leading");
     assert_eq!(status["ptp"]["synced"], true);
