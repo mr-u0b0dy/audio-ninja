@@ -132,4 +132,36 @@ test.describe('in the Android app', () => {
     await expect.soft(here).toHaveScreenshot('this-phone-playing.png');
     expect(await seriousProblems(page)).toEqual([]);
   });
+
+  test('a spare phone that stays a speaker looks as before', async ({ page, daemon }) => {
+    await daemon.setUp();
+    await page.addInitScript((address) => {
+      const stay = { on: false, name: 'Old phone', locked: false, charging: false };
+      Object.assign(window, {
+        AudioNinjaAndroid: {
+          paint: () => undefined,
+          keep: () => true,
+          recall: (name: string) =>
+            name === 'audio-ninja.daemon' ? JSON.stringify({ address, token: null }) : '',
+          network: () => 'ok',
+          found: () => '[]',
+          speaker: () => JSON.stringify({ state: stay.on ? 'playing' : 'off' }),
+          staying: () =>
+            JSON.stringify({ ...stay, runs_in_the_dark: stay.on, starts_by_itself: stay.on }),
+          stay: (wish: string) => Object.assign(stay, JSON.parse(wish), { on: true }) as object,
+        },
+      });
+    }, daemon.address);
+    await page.setViewportSize({ width: WIDTHS.phone.width, height: 1260 });
+    await page.goto('/#/room/spare-phone');
+    const start = page.getByRole('button', { name: 'Make it a speaker' });
+    await expect(start).toBeEnabled();
+    await expect.soft(page).toHaveScreenshot('spare-phone.png');
+    expect(await seriousProblems(page)).toEqual([]);
+    await start.click();
+    await page.setViewportSize(WIDTHS.phone);
+    await expect(page.getByRole('status').first()).toHaveText('In time with the room.');
+    await expect.soft(page).toHaveScreenshot('spare-phone-speaker.png');
+    expect(await seriousProblems(page)).toEqual([]);
+  });
 });

@@ -26,6 +26,9 @@ const LOST: Duration = Duration::from_secs(10);
 /// Between two tries to find the daemon's address.
 const RETRY: Duration = Duration::from_secs(2);
 
+/// How long the speaker may take to end.
+const GOODBYE: Duration = Duration::from_secs(1);
+
 /// What to play and for whom, as `PhoneSpeaker.kt` writes it.
 #[derive(Clone, Debug, Deserialize)]
 struct Wish {
@@ -176,6 +179,15 @@ pub fn stop() {
         let _ = orders.send(Order::Stop);
     }
     *lock(&STATUS) = None;
+}
+
+/// The same, and not before it has ended, but for a moment at most.
+pub fn stop_and_wait() {
+    stop();
+    let task = lock(&CURRENT).task.take();
+    if let Some(task) = task {
+        let _ = runtime().block_on(async { tokio::time::timeout(GOODBYE, task).await });
+    }
 }
 
 /// Silent, but still there and in time: during a phone call.
@@ -421,7 +433,7 @@ mod tests {
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].request.mode.to_string(), "channel:FL");
 
-        stop();
+        stop_and_wait();
         for _ in 0..200 {
             if server.listeners().is_empty() {
                 break;

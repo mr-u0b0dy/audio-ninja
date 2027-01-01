@@ -2,14 +2,37 @@
 
 package io.github.mr_u0b0dy.audioninja
 
+import android.content.Context
+
 /** The speaker itself: crates/android/src/speaker.rs, the same as `audio-ninja-speaker` runs. */
 object SpeakerCore {
+    private var hasWindow = false
+
     init {
         System.loadLibrary("audio_ninja_android")
     }
 
     /** Play as `wish` (JSON) says. What is wrong with it, or null. */
-    external fun start(wish: String): String?
+    fun play(context: Context, wish: String): String? {
+        if (!hasWindow) attach(context.applicationContext)
+        return start(wish)
+    }
+
+    /**
+     * Tauri is about to tell what runs here which app this is, and fails if `play` has, for a
+     * speaker that started without a window. Then it ends first. Whether it has to play again.
+     */
+    fun windowComes(): Boolean {
+        if (hasWindow) return false
+        hasWindow = true
+        return detach()
+    }
+
+    private external fun attach(app: Context)
+
+    private external fun detach(): Boolean
+
+    private external fun start(wish: String): String?
 
     external fun stop()
 

@@ -52,7 +52,10 @@ it('centres the sound where you tap, and back at the main seat', async () => {
   expect(await screen.findByText('1.2 m left, 0.3 m ahead')).toBeVisible();
   expect(daemon.topics.seats.current).toEqual({ right_m: -1.2, front_m: 0.3, id: null });
   expect(you()).toBe('translate(-102 -25.5)');
-  expect(button('Change seat')).toHaveFocus();
+  // The daemon's event can show the seat before its answer ends the choosing.
+  await waitFor(() => {
+    expect(button('Change seat')).toHaveFocus();
+  });
 
   await user.click(button('Main seat'));
   await waitFor(() => {

@@ -464,13 +464,15 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
     fun openApp(): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        // As the launcher does, which brings back the window there is.
-        Intent(context, MainActivity::class.java)
-            .setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        appIntent(),
         PendingIntent.FLAG_IMMUTABLE,
     )
+
+    /** As the launcher does, which brings back the window there is. */
+    fun appIntent(): Intent = Intent(context, MainActivity::class.java)
+        .setAction(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun daemonInUse(): Pair<String, String?>? = try {
         vault.get(DAEMON_IN_USE)?.let(::JSONObject)?.run {

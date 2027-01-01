@@ -7,13 +7,20 @@ import { loadSeen, saveSeen } from './first-run/seen';
 import { phoneApp } from './phone';
 import { Shell } from './shell/Shell';
 import { href, navigate, useRoute } from './shell/router';
+import { SpeakerScreen } from './spare-phone/SpeakerScreen';
+import { useStay } from './spare-phone/stay';
 import { browserStorage } from './storage';
+
+/** On a spare phone that stays a speaker, only that; otherwise everything. */
+export function App() {
+  return useStay() ? <SpeakerScreen /> : <Views />;
+}
 
 /**
  * The pairing screen while the daemon wants its code or someone adds one; the first setup while
  * it helps; else the shell.
  */
-export function App() {
+function Views() {
   const locked = useDaemonState((s) => s.connection.phase === 'unauthorized');
   // Only on a phone, which has no daemon of its own.
   const { chosen } = useDaemonStore();

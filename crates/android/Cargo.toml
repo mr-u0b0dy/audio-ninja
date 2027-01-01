@@ -20,6 +20,8 @@ tracing.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 # The version that Tauri uses.
 jni = "0.21"
+# How cpal learns which app this is. Tauri tells it, but only with a window.
+ndk-context = "0.1"
 tauri.workspace = true
 tracing-subscriber.workspace = true
 

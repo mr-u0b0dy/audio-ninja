@@ -23,4 +23,9 @@
     <string name="in_time">In time with the room</string>
     <string name="waiting">Waiting for music</string>
     <string name="stop">Stop</string>
+    <!-- A spare phone as a speaker for good. -->
+    <string name="away">Silent while another app plays</string>
+    <string name="speaker_waits">Speaker needs a tap</string>
+    <string name="tap_to_play">Tap to play as a speaker again</string>
+    <string name="tap_to_play_why">Android doesn’t let Audio Ninja start by itself.</string>
 </resources>

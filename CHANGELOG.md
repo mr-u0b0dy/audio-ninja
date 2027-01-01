@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   places such as your armchair, and go back to them or to the main seat with one press. Your calibration stays as it is;
   headphones and other rooms don't change. It needs the real distances of your speakers in the layout. Also
   `audio-ninja seat` and `/api/v1/seats`. Tested in calculated rooms only.
+- **A spare phone as a permanent speaker.** In the Android app, under **Room → This phone**, make an old phone or tablet
+  one speaker of the room, or a stereo mix. It starts with the phone, plays with the screen off, and comes back by itself
+  after the Wi-Fi, the computer or another app was in the way. Android 15 and newer need a switch in Android's settings
+  for that, or a tap after each restart. Hold a button for two seconds to end it. Tested on emulated phones only.
 
 ## [0.2.0-rc.2] - 2027-01-01
 
