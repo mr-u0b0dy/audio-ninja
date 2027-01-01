@@ -6,6 +6,7 @@ import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Seek } from '../player/Seek';
 import { SkipButton } from '../player/SkipButton';
+import { StopButton } from '../player/StopButton';
 import { UpNext } from '../player/UpNext';
 import { VolumeSlider } from '../player/VolumeSlider';
 import { describeFormat } from '../player/format';
@@ -74,6 +75,7 @@ export function NowPlaying() {
                 <SkipButton player={player} to="previous" />
                 <PlayButton player={player} size="large" />
                 <SkipButton player={player} to="next" />
+                <StopButton player={player} />
               </div>
             ) : null}
             <VolumeSlider volume={volume} />

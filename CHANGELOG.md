@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
+  A file goes back to its start
 - **Radio stations that only give a playlist link play.** Paste the address of an `.m3u`, `.m3u8` or `.pls` file under
   **Internet radio**, or give it to the API. Audio Ninja plays the first address inside that answers. HLS streams, which
   also end in `.m3u8`, still can't be played, and it now says so

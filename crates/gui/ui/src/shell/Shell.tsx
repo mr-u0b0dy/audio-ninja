@@ -54,7 +54,7 @@ export function Shell({ route }: { route: Route & { view: ShellViewId } }) {
         <main key={view} ref={content} className="shell__content" tabIndex={-1}>
           <Component />
         </main>
-        {view === 'now-playing' ? null : <MiniPlayer phone={layout === 'phone'} />}
+        {view === 'now-playing' ? null : <MiniPlayer layout={layout} />}
         {layout === 'phone' ? <Tabs view={view} /> : null}
       </div>
       <Announcer />

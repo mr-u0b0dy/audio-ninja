@@ -41,4 +41,10 @@ test('plays a track from the library, pauses it and changes the volume', async (
   await page.reload();
   await expect(volume).toHaveValue('-19');
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+  const stop = page.getByRole('button', { name: 'Stop', exact: true });
+  await stop.click();
+  await expect(stop).toBeDisabled();
+  await expect(page.getByRole('slider', { name: 'Position' })).toHaveValue('0');
+  expect(await transport()).toMatchObject({ transport_state: 'Stopped', position: 0 });
 });

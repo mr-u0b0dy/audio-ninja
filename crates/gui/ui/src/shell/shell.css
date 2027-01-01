@@ -227,6 +227,12 @@
   flex-basis: 180px;
 }
 
+/* As large as play beside it. */
+.mini-player .skip-button {
+  width: var(--touch-target);
+  height: var(--touch-target);
+}
+
 /* The volume keeps to the right when there is no progress to push it there. */
 .mini-player__bar .volume {
   margin-left: auto;
