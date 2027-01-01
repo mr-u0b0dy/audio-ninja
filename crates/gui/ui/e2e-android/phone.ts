@@ -188,8 +188,9 @@ export class Phone {
 
   /** Off and on again, which takes a minute or two. The app isn't opened. */
   async restart(): Promise<void> {
+    // As the button on the screen does: `adb reboot` is quicker, and loses what Android hasn't saved.
+    await this.shell('svc power reboot').catch(() => undefined);
     await this.device.close();
-    execFileSync('adb', ['reboot']);
     execFileSync('adb', ['wait-for-disconnect'], { timeout: 60_000 });
     const isUp =
       'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; ' +

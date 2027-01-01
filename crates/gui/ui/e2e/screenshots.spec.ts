@@ -152,7 +152,7 @@ test.describe('in the Android app', () => {
         },
       });
     }, daemon.address);
-    await page.setViewportSize({ width: WIDTHS.phone.width, height: 1100 });
+    await page.setViewportSize({ width: WIDTHS.phone.width, height: 1260 });
     await page.goto('/#/room/spare-phone');
     const start = page.getByRole('button', { name: 'Make it a speaker' });
     await expect(start).toBeEnabled();

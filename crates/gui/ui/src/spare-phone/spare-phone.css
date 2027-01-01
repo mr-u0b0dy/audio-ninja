@@ -54,7 +54,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  justify-content: space-between;
   box-sizing: border-box;
   max-width: 560px;
   min-height: 100dvh;
@@ -84,6 +83,10 @@
 .speaker-screen__name {
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.speaker-screen .hold {
+  margin-top: auto;
 }
 
 .hold {

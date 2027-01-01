@@ -138,14 +138,9 @@ test('stays a speaker, whatever happens', async ({ phone, daemon }) => {
     await phone.shell(`kill -9 ${before}`);
     await expect.poll(async () => (await phone.shell(`pidof ${APP}`)).trim(), STARTED).not.toBe('');
     expect((await phone.shell(`pidof ${APP}`)).trim()).not.toBe(before);
-    // From Android 17 on that takes a tap as well.
-    if (api < 37) await plays(STARTED);
-    else {
-      await expect.poll(() => phone.notices(), STARTED).toContain(TAP);
-      await phone.launch();
-      await plays(STARTED);
-      expect(await phone.notices()).not.toContain(TAP);
-    }
+    await plays(STARTED);
+    expect(await phone.notices()).not.toContain(TAP);
+    expect(await phone.silenced()).toEqual([]);
   });
 
   if (opens) {
@@ -159,12 +154,16 @@ test('stays a speaker, whatever happens', async ({ phone, daemon }) => {
       expect(await phone.silenced()).toEqual([]);
       // What someone would press on the page that the app opens.
       await phone.shell(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`);
+      // Android itself does that some seconds later.
+      await phone.shell('cmd appops write-settings');
       await expect.poll(async () => (await staying()).starts_by_itself).toBe(true);
     });
   }
 
   await test.step('after a restart it plays with nobody near it', async () => {
     await phone.restart();
+    const may = (await phone.shell(`appops get ${APP} SYSTEM_ALERT_WINDOW`)).trim();
+    process.stdout.write(`Android ${api}, after a restart: ${may}\n`);
     await plays(STARTED);
     expect(await phone.notices()).not.toContain(TAP);
     expect(await phone.silenced()).toEqual([]);
