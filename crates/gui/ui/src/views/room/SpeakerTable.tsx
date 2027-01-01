@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 
 import type { Schemas } from '../../api';
 import { BatteryLevel } from '../../battery/BatteryLevel';
-import { describeBattery } from '../../battery/battery';
+import { describeBattery, writeBattery } from '../../battery/battery';
 import type { Battery } from '../../battery/battery';
 import { layerOf } from '../../room/geometry';
 import type { SpeakerLevel, SpeakerLevels } from '../../room/levels';
@@ -93,12 +93,14 @@ export function SpeakerTable({
                 type="button"
                 className="room-list__row"
                 aria-expanded={open === id}
+                // With what is written in the row, in that order, for who presses it by voice.
                 aria-label={[
                   name,
                   id,
                   shortWhere(speaker),
-                  ...(battery ? [describeBattery(battery)] : []),
+                  ...(battery ? [writeBattery(battery)] : []),
                   ...(silent ? [] : [trim]),
+                  ...(battery ? [describeBattery(battery).toLowerCase()] : []),
                 ].join(', ')}
                 onClick={() => {
                   toggle(id);
@@ -108,7 +110,7 @@ export function SpeakerTable({
                 <span className="room-list__where">
                   <span className={problem ? 'room-problem' : undefined}>
                     {shortWhere(speaker)}
-                  </span>
+                  </span>{' '}
                   <BatteryLevel battery={battery} />
                   {silent ? null : <span aria-hidden="true">{level(id)}</span>}
                 </span>{' '}

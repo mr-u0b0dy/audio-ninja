@@ -106,7 +106,7 @@ describe('Room', () => {
     expect(within(await row(/Front left/)).queryByRole('img')).toBeNull();
 
     const zone = screen.getByText('Patio').closest('label') as HTMLElement;
-    expect(zone).toHaveTextContent('Bluetooth · 0.2 s behind · 18%charge soon');
+    expect(zone).toHaveTextContent('Bluetooth · 0.2 s behind · 18% charge soon');
     expect(screen.getByRole('button', { name: /^Front right.*battery 72 percent/ })).toBeVisible();
   });
 
@@ -115,7 +115,7 @@ describe('Room', () => {
     charge({ [PHONE]: full(9, true) });
     await open('room');
     const phone = await screen.findByRole('button', {
-      name: /^Front right, FR, .*Battery 9 percent, charging/,
+      name: /^Front right, FR, .*, 9%, .*, battery 9 percent, charging$/,
     });
     expect(phone).toHaveTextContent('9%');
     expect(phone).not.toHaveTextContent('charge soon');
@@ -147,7 +147,7 @@ describe('Health', () => {
     charge({ [PHONE]: full(72), [PATIO]: full(18) });
     await open('health');
     const patio = await row(/Patio/);
-    expect(patio).toHaveTextContent('18%charge soon');
+    expect(patio).toHaveTextContent('18% charge soon');
     expect(patio).toHaveAttribute('data-attention');
     expect(await row(/Pixel 9/)).toHaveTextContent('72%');
     expect(await row(/Pixel 9/)).not.toHaveAttribute('data-attention');

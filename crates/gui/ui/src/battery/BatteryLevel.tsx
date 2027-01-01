@@ -10,7 +10,7 @@ export function BatteryLevel({ battery }: { battery: Battery | undefined }) {
     <span className={`battery${low ? ' battery--low' : ''}`}>
       <BatteryGlyph battery={battery} />
       <span aria-hidden="true">{battery.percent}%</span>
-      {low ? <span>charge soon</span> : null}
+      {low ? <span> charge soon</span> : null}
     </span>
   );
 }
