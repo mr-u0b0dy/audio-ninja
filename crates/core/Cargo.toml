@@ -52,6 +52,8 @@ serde_json.workspace = true
 toml = "1"
 tracing.workspace = true
 rustfft = "6.4"
+# I1: what is packed in SOFA files. In the tree already, through axum and tauri.
+flate2 = "1.1"
 snow = "0.10.3"
 tokio-tungstenite = "0.30.0"
 base64 = "0.23"

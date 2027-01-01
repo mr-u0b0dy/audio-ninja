@@ -57,7 +57,7 @@ your own computer, without an account.
 - [Bass management](https://mr-u0b0dy.github.io/audio-ninja/room/bass-management/) for up to four subwoofers
 - Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/sound/loudness/),
   [compression](https://mr-u0b0dy.github.io/audio-ninja/sound/drc/) for quiet listening, and a limiter
-- [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from a calculated head model
+- [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from measured ears: a dummy head's, or your own
 - [Louder while the room is noisy](https://mr-u0b0dy.github.io/audio-ninja/sound/room-noise/), and
   [less noise](https://mr-u0b0dy.github.io/audio-ninja/sound/clean-live-input/) from a microphone or line in
 

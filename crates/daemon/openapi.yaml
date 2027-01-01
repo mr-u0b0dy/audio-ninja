@@ -3086,11 +3086,71 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProcessingConfig'
         '400':
-          description: A value is out of range
+          description: A value is out of range, or `ears` is `own` and none were loaded
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /processing/ears:
+    get:
+      summary: The ears that headphones can play for
+      description: Which of them are used is `ears` in the processing settings.
+      tags: [Processing]
+      responses:
+        '200':
+          description: The ears that are included, and the ones that were loaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ears' }
+    post:
+      summary: Load ears of your own from a SOFA file, and use them
+      description: >-
+        The body is the file itself, not a form, and at most 64 MB. It needs impulse responses
+        (`DataType` `FIR`) for two ears from at least 8 directions, such as the convention
+        `SimpleFreeFieldHRIR` has. They take the place of ones that were loaded before, and `ears`
+        in the processing settings becomes `own`. A large file takes some seconds.
+      tags: [Processing]
+      parameters:
+        - name: name
+          in: query
+          required: false
+          description: The file's name, to show for a file that doesn't say what it is
+          schema: { type: string }
+          example: my-ears.sofa
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Loaded, and in use
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ears' }
+        '413':
+          description: The file is larger than 64 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Not a SOFA file, or one without usable ears; `error` says why
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Forget the ears that were loaded
+      description: If they are in use, the included ones are used from then on.
+      tags: [Processing]
+      responses:
+        '200':
+          description: Forgotten, or there were none
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ears' }
 
   /seats:
     get:
@@ -4038,6 +4098,7 @@ components:
       required: [processing, stored]
       properties:
         processing: { $ref: '#/components/schemas/ProcessingConfig' }
+        ears: { $ref: '#/components/schemas/Ears' }
         bass: { $ref: '#/components/schemas/BassStatus' }
         stored:
           description: The stored setup, or null with `--no-config`
@@ -6164,6 +6225,14 @@ components:
         binaural:
           type: boolean
           default: false
+        ears:
+          type: string
+          enum: [measured, own, model]
+          default: measured
+          description: >-
+            Whose ears headphones play for, also on network speakers that ask for a headphone mix:
+            the measured ones that are included, your own from a SOFA file, or none (a formula for a
+            head like a ball).
         volume_db:
           type: number
           minimum: -80
@@ -6175,6 +6244,41 @@ components:
           enum: [front, fill]
           default: front
           description: Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy.
+
+    Ears:
+      type: object
+      required: [measured, own]
+      properties:
+        measured: { $ref: '#/components/schemas/EarsAbout' }
+        own:
+          nullable: true
+          description: The ears that were loaded, or null
+          allOf:
+            - $ref: '#/components/schemas/EarsAbout'
+
+    EarsAbout:
+      type: object
+      required: [name, license, directions, lowest, highest]
+      properties:
+        name:
+          type: string
+          description: What the measurement calls itself, or the name of the file
+          example: KEMAR dummy head (MIT, 1994)
+        license:
+          type: string
+          description: The terms it came with, as it says itself
+        directions:
+          type: integer
+          description: Directions that are used
+          example: 710
+        lowest:
+          type: number
+          description: The lowest of them, in degrees
+          example: -40
+        highest:
+          type: number
+          description: The highest of them, in degrees
+          example: 90
 
     SetTransportModeRequest:
       type: object

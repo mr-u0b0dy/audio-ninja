@@ -1076,6 +1076,7 @@ Get processing chain settings.
   "drc": null,
   "headroom_db": 3.0,
   "binaural": false,
+  "ears": "measured",
   "volume_db": 0.0,
   "spread": "front"
 }
@@ -1096,13 +1097,14 @@ Replace processing settings (omitted fields take defaults).
 | `drc` | `speech`, `music`, `cinema` or `null` |  |
 | `headroom_db` | number, 0.1 to 20, default 3 |  |
 | `binaural` | `true` or `false`, default `false` |  |
+| `ears` | `measured`, `own` or `model`, default `measured` | Whose ears headphones play for, also on network speakers that ask for a headphone mix: the measured ones that are included, your own from a SOFA file, or none (a formula for a head like a ball). |
 | `volume_db` | number, −80 to 0, default 0 | Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration. |
 | `spread` | `front` or `fill`, default `front` | Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy. |
 
 | Answer | Meaning |
 | --- | --- |
 | `200` | Settings applied |
-| `400` | A value is out of range |
+| `400` | A value is out of range, or `ears` is `own` and none were loaded |
 
 <!-- By hand from here -->
 
@@ -1117,6 +1119,70 @@ hold at once.
   `film_home`. Your own target, −40 to 0, is `{ "custom": { "lufs": -16.0 } }`.
 - `binaural` is for headphones, and `spread` is explained in
   [Any mix on any room](../room/any-mix.md#stereo-in-a-surround-room).
+
+`ears` is whose ears headphones play for, here and on network speakers that ask for a headphone mix. `own` is refused
+with `400` until [ears are loaded](#post-processingears).
+
+### `GET /processing/ears`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The ears that headphones can play for. Which of them are used is `ears` in the processing settings.
+
+<!-- By hand from here -->
+
+```json
+{
+  "measured": {
+    "name": "KEMAR dummy head (MIT, 1994)",
+    "license": "Copyright 1994 by the MIT Media Laboratory. Free with no restrictions on use, provided the authors are cited.",
+    "directions": 710,
+    "lowest": -40.0,
+    "highest": 90.0
+  },
+  "own": null
+}
+```
+
+`own` looks the same once ears are loaded. `license` is what the file says about itself.
+
+### `POST /processing/ears`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Load ears of your own from a SOFA file, and use them. The body is the file itself, not a form, and at most 64 MB. It
+needs impulse responses (`DataType` `FIR`) for two ears from at least 8 directions, such as the convention
+`SimpleFreeFieldHRIR` has. They take the place of ones that were loaded before, and `ears` in the processing settings
+becomes `own`. A large file takes some seconds.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?name` | text | The file's name, to show for a file that doesn't say what it is |
+| the body | `application/octet-stream` |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Loaded, and in use |
+| `413` | The file is larger than 64 MB |
+| `422` | Not a SOFA file, or one without usable ears; `error` says why |
+
+<!-- By hand from here -->
+
+```bash
+curl --data-binary @my-ears.sofa -H "Content-Type: application/octet-stream" \
+  "http://localhost:8080/api/v1/processing/ears?name=my-ears.sofa"
+```
+
+It answers like `GET`. Only what playing needs is kept of the file: see
+[how the headphone sound is made](../sound/headphone-model.md).
+
+### `DELETE /processing/ears`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Forget the ears that were loaded. If they are in use, the included ones are used from then on.
+
+<!-- By hand from here -->
 
 ## Bass management
 

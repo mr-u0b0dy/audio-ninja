@@ -92,7 +92,7 @@ fn parse_on_off(text: &str) -> Result<bool, String> {
 }
 
 /// Percent-encode `text` for one part of a URL.
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
@@ -197,7 +197,12 @@ fn print_settings(s: &Value) {
 
 impl ApiClient {
     /// POST a file as the body, read from disk as it is sent.
-    async fn send_file(&self, path: &str, file: tokio::fs::File, len: u64) -> Result<Value> {
+    pub(crate) async fn send_file(
+        &self,
+        path: &str,
+        file: tokio::fs::File,
+        len: u64,
+    ) -> Result<Value> {
         let url = format!("{}/api/v1{}", self.base_url, path);
         let response = self
             .authorized(self.client.post(&url))

@@ -359,8 +359,12 @@ Volume, loudness, DRC, headroom and binaural settings.
   - `--drc <DRC>`: speech, music, cinema or off
   - `--headroom <HEADROOM>`: Limiter headroom below full scale, in dB
   - `--binaural <BINAURAL>`: Binaural downmix for headphones. One of `true`, `false`
+  - `--ears <EARS>`: Whose ears headphones play for: measured (the ones included), own (from `processing ears`) or model (a formula, without ears). One of `measured`, `own`, `model`
   - `--volume <VOLUME>`: Playback volume in dB, -80 (silent) to 0 (full)
   - `--spread <SPREAD>`: Where stereo and mono play: front (front speakers only) or fill (every speaker). One of `front`, `fill`
+- **`processing ears [FILE]`**: Show the ears that headphones can play for, or load your own. Your own come from a SOFA file, and are used from then on.
+  - `[FILE]`: A SOFA file with measured ears
+  - `--forget`: Forget the ears that you loaded
 - **`processing off`**: Turn loudness, DRC and binaural off
 
 ### bass

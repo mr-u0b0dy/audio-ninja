@@ -1,392 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use audio_ninja::hrtf::*;
-
-#[test]
-fn test_hrtf_position_creation() {
-    let pos = HrtfPosition::new(45.0, 15.0, 1.0);
-    assert_eq!(pos.azimuth, 45.0);
-    assert_eq!(pos.elevation, 15.0);
-    assert_eq!(pos.distance, 1.0);
-}
-
-#[test]
-fn test_hrtf_position_azimuth_normalization() {
-    let pos_positive = HrtfPosition::new(200.0, 0.0, 1.0);
-    assert!(pos_positive.azimuth >= -180.0 && pos_positive.azimuth <= 180.0);
-
-    let pos_negative = HrtfPosition::new(-200.0, 0.0, 1.0);
-    assert!(pos_negative.azimuth >= -180.0 && pos_negative.azimuth <= 180.0);
-}
-
-#[test]
-fn test_hrtf_position_elevation_clamping() {
-    let pos_high = HrtfPosition::new(0.0, 100.0, 1.0);
-    assert_eq!(pos_high.elevation, 90.0);
-
-    let pos_low = HrtfPosition::new(0.0, -100.0, 1.0);
-    assert_eq!(pos_low.elevation, -90.0);
-}
-
-#[test]
-fn test_hrtf_position_distance_clamping() {
-    let pos_close = HrtfPosition::new(0.0, 0.0, 0.01);
-    assert_eq!(pos_close.distance, 0.1);
-
-    let pos_far = HrtfPosition::new(0.0, 0.0, 100.0);
-    assert_eq!(pos_far.distance, 10.0);
-}
-
-#[test]
-fn test_hrtf_position_to_key() {
-    let pos = HrtfPosition::new(45.5, 15.3, 1.05);
-    let key = pos.to_key();
-    assert_eq!(key.0, 46); // azimuth rounded
-    assert_eq!(key.1, 15); // elevation rounded
-    assert_eq!(key.2, 11); // distance * 10 rounded
-}
-
-#[test]
-fn test_hrtf_impulse_response_creation() {
-    let left = vec![0.5; 256];
-    let right = vec![0.4; 256];
-    let ir = HrtfImpulseResponse::new(left, right);
-
-    assert_eq!(ir.left.len(), 256);
-    assert_eq!(ir.right.len(), 256);
-    assert_eq!(ir.max_length(), 256);
-}
-
-#[test]
-fn test_hrtf_impulse_response_with_delays() {
-    let left = vec![0.5; 256];
-    let right = vec![0.4; 256];
-    let ir = HrtfImpulseResponse::with_delays(left, right, 10, 5);
-
-    assert_eq!(ir.delay_left, 10);
-    assert_eq!(ir.delay_right, 5);
-    assert_eq!(ir.max_length(), 266); // 256 + max(10, 5)
-}
-
-#[test]
-fn test_hrtf_impulse_response_different_lengths() {
-    let left = vec![0.5; 256];
-    let right = vec![0.4; 128];
-    let ir = HrtfImpulseResponse::with_delays(left, right, 5, 10);
-
-    assert_eq!(ir.max_length(), 266); // max(256, 128) + max(5, 10)
-}
-
-#[test]
-fn test_hrtf_dataset_variants() {
-    let datasets = [
-        HrtfDataset::Kemar,
-        HrtfDataset::Cipic,
-        HrtfDataset::MitKemar,
-    ];
-    assert_eq!(datasets.len(), 3);
-}
-
-#[test]
-fn test_headphone_profile_variants() {
-    let profiles = [
-        HeadphoneProfile::Flat,
-        HeadphoneProfile::ClosedBack,
-        HeadphoneProfile::OpenBack,
-        HeadphoneProfile::IEM,
-    ];
-    assert_eq!(profiles.len(), 4);
-}
-
-#[test]
-fn test_hrtf_database_creation() {
-    let db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    assert_eq!(db.dataset(), HrtfDataset::Kemar);
-    assert_eq!(db.sample_rate(), 48000);
-}
-
-#[test]
-fn test_hrtf_database_add_response() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Cipic, 44100);
-    let pos = HrtfPosition::new(0.0, 0.0, 1.0);
-    let ir = HrtfImpulseResponse::new(vec![0.5; 256], vec![0.4; 256]);
-
-    db.add_response(&pos, ir);
-    let retrieved = db.get_response(&pos).unwrap();
-    assert_eq!(retrieved.left.len(), 256);
-    assert_eq!(retrieved.right.len(), 256);
-}
-
-#[test]
-fn test_hrtf_database_load_default_kemar() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-
-    let pos = HrtfPosition::new(0.0, 0.0, 1.0);
-    let ir = db.get_response(&pos).unwrap();
-    assert!(!ir.left.is_empty());
-    assert!(!ir.right.is_empty());
-}
-
-#[test]
-fn test_hrtf_database_nearest_neighbor() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-
-    // Try a position that's not exactly in the database
-    let pos = HrtfPosition::new(7.5, 8.5, 1.0);
-    let ir = db.get_response(&pos).unwrap();
-    assert!(!ir.left.is_empty());
-}
-
-#[test]
-fn test_hrtf_database_multiple_distances() {
-    let mut db = HrtfDatabase::new(HrtfDataset::MitKemar, 48000);
-
-    // Add responses for different distances
-    for distance in [0.5, 1.0, 1.5, 2.0] {
-        let pos = HrtfPosition::new(0.0, 0.0, distance);
-        let ir = HrtfImpulseResponse::new(vec![0.5; 256], vec![0.4; 256]);
-        db.add_response(&pos, ir);
-    }
-
-    // All should be retrievable
-    for distance in [0.5, 1.0, 1.5, 2.0] {
-        let pos = HrtfPosition::new(0.0, 0.0, distance);
-        let ir = db.get_response(&pos).unwrap();
-        assert_eq!(ir.left.len(), 256);
-    }
-}
-
-#[test]
-fn test_binaural_renderer_flat_profile() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    assert_eq!(renderer.headphone_profile(), HeadphoneProfile::Flat);
-}
-
-#[test]
-fn test_binaural_renderer_closed_back_profile() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::ClosedBack);
-
-    assert_eq!(renderer.headphone_profile(), HeadphoneProfile::ClosedBack);
-}
-
-#[test]
-fn test_binaural_render_front_source() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![0.5; 512];
-    let pos = HrtfPosition::new(0.0, 0.0, 1.0);
-    let (left, right) = renderer.render(&input, &pos).unwrap();
-
-    assert!(!left.is_empty());
-    assert!(!right.is_empty());
-    // Front source should produce somewhat similar L/R
-    let left_energy: f32 = left.iter().map(|x| x * x).sum();
-    let right_energy: f32 = right.iter().map(|x| x * x).sum();
-    assert!(left_energy > 0.0);
-    assert!(right_energy > 0.0);
-}
-
-#[test]
-fn test_binaural_render_left_source() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![0.5; 512];
-    let pos = HrtfPosition::new(90.0, 0.0, 1.0);
-    let (left, right) = renderer.render(&input, &pos).unwrap();
-
-    assert!(!left.is_empty());
-    assert!(!right.is_empty());
-}
-
-#[test]
-fn test_binaural_render_elevated_source() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::OpenBack);
-
-    let input = vec![0.5; 512];
-    let pos = HrtfPosition::new(0.0, 30.0, 1.0);
-    let (left, right) = renderer.render(&input, &pos).unwrap();
-
-    assert!(!left.is_empty());
-    assert!(!right.is_empty());
-}
-
-#[test]
-fn test_binaural_render_different_positions() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::ClosedBack);
-
-    let input = vec![0.5; 512];
-
-    let pos_front = HrtfPosition::new(0.0, 0.0, 1.0);
-    let (left_f, _right_f) = renderer.render(&input, &pos_front).unwrap();
-
-    let pos_right = HrtfPosition::new(-90.0, 0.0, 1.0);
-    let (left_r, _right_r) = renderer.render(&input, &pos_right).unwrap();
-
-    // Different positions should produce different results
-    let _diff: f32 = left_f
-        .iter()
-        .zip(left_r.iter())
-        .map(|(a, b)| (a - b).abs())
-        .sum();
-}
-
-#[test]
-fn test_binaural_render_headphone_profiles() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-
-    let profiles = vec![
-        HeadphoneProfile::Flat,
-        HeadphoneProfile::ClosedBack,
-        HeadphoneProfile::OpenBack,
-        HeadphoneProfile::IEM,
-    ];
-
-    let input = vec![0.5; 512];
-    let pos = HrtfPosition::new(45.0, 15.0, 1.0);
-
-    for profile in profiles {
-        let renderer = BinauralRenderer::new(db.clone(), profile);
-        let (left, right) = renderer.render(&input, &pos).unwrap();
-        assert!(!left.is_empty());
-        assert!(!right.is_empty());
-    }
-}
-
-#[test]
-fn test_binaural_render_buffer_single_channel() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![vec![0.5; 512]];
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-
-    let output = renderer
-        .render_buffer(input.as_slice(), positions.as_slice())
-        .unwrap();
-    assert_eq!(output.len(), 2); // Stereo output
-    assert!(!output[0].is_empty());
-    assert!(!output[1].is_empty());
-}
-
-#[test]
-fn test_binaural_render_buffer_multi_channel() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::ClosedBack);
-
-    let input = vec![vec![0.3; 512], vec![0.2; 512], vec![0.1; 512]];
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-
-    let output = renderer
-        .render_buffer(input.as_slice(), positions.as_slice())
-        .unwrap();
-    assert_eq!(output.len(), 2); // Stereo output
-}
-
-#[test]
-fn test_binaural_render_buffer_empty() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![];
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-
-    let output = renderer.render_buffer(&input, &positions).unwrap();
-    assert_eq!(output.len(), 2);
-    assert!(output[0].is_empty());
-}
-
-#[test]
-#[should_panic(expected = "All input channels must have same length")]
-fn test_binaural_render_buffer_mismatched_channels() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![vec![0.5; 512], vec![0.5; 256]]; // Different lengths
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-
-    renderer.render_buffer(&input, &positions).unwrap();
-}
-
-#[test]
-fn test_binaural_eq_application() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    let input = vec![vec![0.5; 256]];
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-    let output = renderer
-        .render_buffer(input.as_slice(), positions.as_slice())
-        .unwrap();
-
-    assert_eq!(output.len(), 2); // Stereo output
-}
-
-#[test]
-fn test_hrtf_clone() {
-    let db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    let _db_clone = db.clone();
-}
-
-#[test]
-fn test_binaural_render_normalization() {
-    let mut db = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db.load_default_kemar().unwrap();
-    let renderer = BinauralRenderer::new(db, HeadphoneProfile::Flat);
-
-    // Create large input that might exceed 1.0
-    let input = vec![vec![1.0; 2048]];
-    let positions = vec![HrtfPosition::new(0.0, 0.0, 1.0)];
-
-    let output = renderer
-        .render_buffer(input.as_slice(), positions.as_slice())
-        .unwrap();
-
-    // Check that output is normalized
-    let max_val: f32 = output
-        .iter()
-        .flat_map(|ch| ch.iter())
-        .fold(0.0, |a: f32, &b| a.max(b.abs()));
-
-    assert!(max_val <= 1.5); // Some headroom allowed
-}
-
-#[test]
-fn test_multiple_renderer_instances() {
-    let mut db1 = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db1.load_default_kemar().unwrap();
-    let renderer1 = BinauralRenderer::new(db1, HeadphoneProfile::Flat);
-
-    let mut db2 = HrtfDatabase::new(HrtfDataset::Kemar, 48000);
-    db2.load_default_kemar().unwrap();
-    let renderer2 = BinauralRenderer::new(db2, HeadphoneProfile::ClosedBack);
-
-    let input = vec![0.5; 256];
-    let pos = HrtfPosition::new(0.0, 0.0, 1.0);
-
-    let (_left1, _right1) = renderer1.render(&input, &pos).unwrap();
-    let (_left2, _right2) = renderer2.render(&input, &pos).unwrap();
-}
+//! Headphone sound: the formula for a ball, and measured ears.
 
 mod spherical_head {
     use audio_ninja::hrtf::{virtual_speakers, SphericalHeadVirtualizer};
@@ -510,5 +124,355 @@ mod spherical_head {
         let (l, _) = v.process(&vec![full; 6]);
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak < 2.0, "peak {peak}");
+    }
+}
+
+mod measured {
+    use std::f32::consts::TAU;
+    use std::sync::Arc;
+
+    use audio_ninja::hrtf::{Ears, Head, MeasuredVirtualizer, Response, Virtualizer};
+    use audio_ninja::SpeakerLayout;
+    use rustfft::num_complex::Complex32;
+    use rustfft::FftPlanner;
+
+    const RATE: u32 = 48_000;
+
+    /// Level in dB at each of `hz` of an impulse response.
+    fn levels(impulse: &[f32], rate: u32, hz: &[f32]) -> Vec<f32> {
+        hz.iter()
+            .map(|hz| {
+                let sum: Complex32 = impulse
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| Complex32::from_polar(*x, -TAU * hz * i as f32 / rate as f32))
+                    .sum();
+                20.0 * sum.norm().max(1e-9).log10()
+            })
+            .collect()
+    }
+
+    /// The impulse responses that a virtualizer has for one channel.
+    fn impulses(head: &Head, channels: usize, channel: usize) -> [Vec<f32>; 2] {
+        let mut input = vec![vec![0.0; 2048]; channels];
+        input[channel][0] = 1.0;
+        let (l, r) = Virtualizer::new(head, RATE).process(&input);
+        [l, r]
+    }
+
+    /// From 1 to 16 kHz, a third of an octave apart.
+    fn bands() -> Vec<f32> {
+        (0..=12)
+            .map(|i| 1000.0 * 2f32.powf(i as f32 / 3.0))
+            .collect()
+    }
+
+    fn difference(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum::<f32>() / a.len() as f32
+    }
+
+    fn noise(n: usize, seed: u32) -> Vec<f32> {
+        let mut x = seed;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as f32 / u32::MAX as f32 - 0.5
+        };
+        (0..n).map(|_| next()).collect()
+    }
+
+    #[test]
+    fn test_the_included_ears_are_as_measured() {
+        let ears = Ears::standard();
+        let about = ears.about();
+        assert_eq!(about.directions, 710);
+        assert_eq!((about.lowest, about.highest), (-40.0, 90.0));
+        assert!(about.name.contains("KEMAR") && about.license.contains("MIT"));
+        // From the measurement itself, with another program: 30° to the left
+        // reaches the right ear 249 µs later, and 7 dB (1 kHz) to 11 dB
+        // (4 kHz) quieter. Straight ahead both ears hear the same.
+        let side = ears.towards(30.0, 0.0);
+        assert!((side.itd_us - 249.0).abs() < 20.0, "{}", side.itd_us);
+        let gap = |r: &Response, hz: f32| {
+            let k = (hz / 187.5) as usize;
+            r.level_db[0][k] - r.level_db[1][k]
+        };
+        assert!((gap(&side, 1_000.0) - 6.9).abs() < 1.0);
+        assert!((gap(&side, 4_000.0) - 11.5).abs() < 2.0);
+        let front = ears.towards(0.0, 0.0);
+        assert!(front.itd_us.abs() < 5.0 && gap(&front, 4_000.0).abs() < 0.1);
+        // The head is symmetrical.
+        let other = ears.towards(-30.0, 0.0);
+        assert!((other.itd_us + side.itd_us).abs() < 5.0);
+        assert!(difference(&other.level_db[1], &side.level_db[0]) < 0.1);
+    }
+
+    #[test]
+    fn test_going_around_the_head_has_no_jumps() {
+        let ears = Ears::standard();
+        for elevation in [0.0f32, 17.0, 45.0, -25.0] {
+            let mut last = ears.towards(-1.0, elevation);
+            for azimuth in 0..360 {
+                let now = ears.towards(azimuth as f32, elevation);
+                let what = format!("{azimuth}°, {elevation}° up");
+                assert!((now.itd_us - last.itd_us).abs() < 30.0, "{what}: delay");
+                for ear in 0..2 {
+                    let step = difference(&now.level_db[ear], &last.level_db[ear]);
+                    assert!(step < 2.0, "{what}: {step} dB on average");
+                }
+                last = now;
+            }
+        }
+    }
+
+    #[test]
+    fn test_filters_have_the_level_and_the_delay() {
+        let hz: Vec<f32> = (2..80).map(|k| k as f32 * 187.5).collect();
+        for (azimuth, elevation) in [(0.0, 0.0), (30.0, 0.0), (-110.0, 0.0), (45.0, 45.0)] {
+            let response = Ears::standard().towards(azimuth, elevation);
+            for rate in [44_100, 48_000, 96_000, 192_000] {
+                let [left, right] = response.impulses(rate, &mut FftPlanner::new());
+                for (impulse, wanted) in [&left, &right].into_iter().zip(&response.level_db) {
+                    let got = levels(impulse, rate, &hz);
+                    // In the deepest notches a short filter is less exact.
+                    let off = difference(&got, &wanted[2..80]);
+                    assert!(off < 0.5, "{azimuth}° at {rate} Hz: {off} dB");
+                }
+            }
+        }
+        // Flat ears leave the delay alone: exactly so much later.
+        let flat = Response {
+            itd_us: 300.0,
+            level_db: [vec![0.0; 129], vec![0.0; 129]],
+        };
+        let [left, right] = flat.impulses(RATE, &mut FftPlanner::new());
+        let centre = |h: &[f32]| {
+            let w = TAU * 1_000.0 / RATE as f32;
+            let sum: Complex32 = h
+                .iter()
+                .enumerate()
+                .map(|(i, x)| Complex32::from_polar(*x, w * (i as f32 - 36.0)))
+                .sum();
+            sum.arg() / w
+        };
+        let later = (centre(&right) - centre(&left)) / RATE as f32 * 1e6;
+        assert!((later - 300.0).abs() < 1.0, "{later}");
+    }
+
+    /// What the formula can't do: front and back differ, and so does above.
+    #[test]
+    fn test_measured_ears_tell_front_from_back_and_up() {
+        let (ball, ears) = (Head::Sphere, Head::standard());
+        // 6.1 has one channel in front and one behind.
+        let front_back = |head| {
+            let [front, _] = impulses(head, 7, 2);
+            let [back, _] = impulses(head, 7, 4);
+            let of = |h: &[f32]| levels(h, RATE, &bands());
+            difference(&of(&front), &of(&back))
+        };
+        assert!(front_back(&ball) < 0.01, "{}", front_back(&ball));
+        assert!(front_back(&ears) > 3.0, "{}", front_back(&ears));
+
+        // A speaker at 30° left, and one 45° above it.
+        let mut room = SpeakerLayout::from_preset("stereo").unwrap().speakers;
+        let mut above = |head| {
+            let mut of = |elevation| {
+                room[0].elevation = elevation;
+                let mut input = vec![vec![0.0; 2048]; 2];
+                input[0][0] = 1.0;
+                let (l, _) = Virtualizer::for_speakers(head, RATE, &room).process(&input);
+                levels(&l, RATE, &bands())
+            };
+            difference(&of(0.0), &of(45.0))
+        };
+        let (with_ball, with_ears) = (above(&ball), above(&ears));
+        assert!(
+            with_ears > 3.0 && with_ears > 2.0 * with_ball,
+            "{with_ears} {with_ball}"
+        );
+    }
+
+    #[test]
+    fn test_as_loud_as_the_formula() {
+        // So that changing the ears doesn't change the volume: 1.5 dB at
+        // most, for noise from any channel with as much bass as music has.
+        for channel in 0..8 {
+            let loud = |head| {
+                let mut input = vec![vec![0.0; 24_000]; 8];
+                let mut low = 0.0;
+                input[channel] = noise(24_000, 7)
+                    .into_iter()
+                    .map(|x| {
+                        low += 0.1 * (x - low);
+                        low
+                    })
+                    .collect();
+                let (l, r) = Virtualizer::new(head, RATE).process(&input);
+                let sum: f32 = l.iter().chain(&r).map(|x| x * x).sum();
+                10.0 * sum.log10()
+            };
+            let gap = loud(&Head::standard()) - loud(&Head::Sphere);
+            assert!(gap.abs() < 1.5, "channel {channel}: {gap} dB");
+        }
+    }
+
+    #[test]
+    fn test_blocks_of_any_size_join_seamlessly() {
+        let input: Vec<Vec<f32>> = (0..5).map(|c| noise(9_000, 10 + c)).collect();
+        let (wl, wr) = MeasuredVirtualizer::new(Ears::standard(), RATE).process(&input);
+        let mut split = MeasuredVirtualizer::new(Ears::standard(), RATE);
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        for range in [0..1, 1..1, 1..1025, 1025..1100, 1100..6000, 6000..9000] {
+            let part: Vec<Vec<f32>> = input.iter().map(|c| c[range.clone()].to_vec()).collect();
+            let (a, b) = split.process(&part);
+            assert_eq!((a.len(), b.len()), (range.len(), range.len()));
+            l.extend(a);
+            r.extend(b);
+        }
+        for (whole, split) in [(wl, l), (wr, r)] {
+            let off = whole.iter().zip(&split).map(|(a, b)| (a - b).abs());
+            assert!(off.fold(0.0, f32::max) < 1e-5);
+        }
+    }
+
+    #[test]
+    fn test_turning_the_room_doesnt_click() {
+        let n = 1024;
+        let tone = |from: usize| -> Vec<Vec<f32>> {
+            let at = |i: usize| 0.5 * (TAU * 300.0 * (from + i) as f32 / RATE as f32).sin();
+            vec![(0..n).map(at).collect()]
+        };
+        let mut v = MeasuredVirtualizer::new(Ears::standard(), RATE);
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        for block in 0..8 {
+            if block == 4 {
+                v.set_rotation(90.0);
+            }
+            let (a, b) = v.process(&tone(block * n));
+            l.extend(a);
+            r.extend(b);
+        }
+        // A step would bend the tone far more than it bends itself.
+        let bend = |x: &[f32]| {
+            let bends = x.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs());
+            bends.fold(0.0, f32::max)
+        };
+        for ear in [&l, &r] {
+            assert!(bend(&ear[3 * n..6 * n]) < 1.5 * bend(&ear[n..3 * n]).max(bend(&ear[6 * n..])));
+        }
+        let energy = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>();
+        assert!(
+            energy(&l[6 * n..]) > 1.2 * energy(&r[6 * n..]),
+            "it turned to the left"
+        );
+    }
+
+    #[test]
+    fn test_lfe_is_centred_and_in_time_with_the_rest() {
+        let [l, r] = impulses(&Head::standard(), 6, 3);
+        let off = l.iter().zip(&r).map(|(l, r)| (l - r).abs());
+        assert!(
+            off.fold(0.0, f32::max) < 1e-5,
+            "the LFE reaches both ears alike"
+        );
+        let peak = |x: &[f32]| (0..x.len()).max_by(|a, b| x[*a].total_cmp(&x[*b])).unwrap();
+        let [centre, _] = impulses(&Head::standard(), 6, 2);
+        assert!(peak(&l).abs_diff(peak(&centre)) <= 12);
+        // Every channel at full scale, in phase: a bounded sum.
+        let full = (0..4800).map(|i| (TAU * 200.0 * i as f32 / RATE as f32).sin());
+        let input = vec![full.collect::<Vec<f32>>(); 6];
+        let (l, _) = Virtualizer::new(&Head::standard(), RATE).process(&input);
+        assert!(l.iter().all(|x| x.abs() < 2.0));
+    }
+
+    #[test]
+    fn test_heads_are_the_same_if_read_once() {
+        assert_eq!(Head::standard(), Head::standard());
+        assert_ne!(Head::standard(), Head::Sphere);
+        let again = Ears::from_bytes(&Ears::standard().to_bytes()).unwrap();
+        assert_ne!(Head::Measured(Arc::new(again)), Head::standard());
+    }
+
+    #[test]
+    fn test_the_file_of_ears_is_read_whole_or_not_at_all() {
+        let file = Ears::standard().to_bytes();
+        assert_eq!(Ears::from_bytes(&file).unwrap().to_bytes(), file);
+        assert!(Ears::from_bytes(&file[..file.len() - 1]).is_none());
+        assert!(Ears::from_bytes(&file[..20]).is_none());
+        assert!(Ears::from_bytes(b"").is_none());
+        // A level far out of range, and a length that isn't there.
+        let mut bad = file.clone();
+        let end = bad.len();
+        bad[end - 2..].copy_from_slice(&i16::MAX.to_le_bytes());
+        assert!(Ears::from_bytes(&bad).is_none());
+        let mut bad = file;
+        bad[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Ears::from_bytes(&bad).is_none());
+    }
+}
+
+mod sofa {
+    use audio_ninja::hrtf::{Ears, SofaError};
+
+    fn file(name: &str) -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/tests/fixtures/sofa/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    /// The same ears, written in the ways that programs write SOFA files: by
+    /// the netCDF-4 library, as an older and as the newest kind of HDF5. The
+    /// second and third have the head somewhere else, looking elsewhere, the
+    /// ears in the other order, and a part of the delay as a number.
+    #[test]
+    fn test_all_ways_to_write_a_file_give_the_same_ears() {
+        let real = Ears::standard();
+        for name in ["netcdf.sofa", "old-group.sofa", "newest.sofa"] {
+            let ears = Ears::from_sofa(&file(name)).unwrap();
+            let about = ears.about();
+            assert_eq!(about.directions, 28, "{name}");
+            assert_eq!((about.lowest, about.highest), (-30.0, 90.0), "{name}");
+            assert_eq!(about.name, "MIT, KEMAR", "{name}");
+            assert!(about.license.starts_with("Free"), "{name}");
+            for azimuth in (0..360).step_by(30) {
+                let (got, wanted) = (
+                    ears.towards(azimuth as f32, 0.0),
+                    real.towards(azimuth as f32, 0.0),
+                );
+                let what = format!("{name}, {azimuth}°");
+                assert!((got.itd_us - wanted.itd_us).abs() < 12.0, "{what}");
+                // The average of 28 directions is another one than that of 710.
+                for (got, wanted) in got.level_db.iter().zip(&wanted.level_db) {
+                    let off = got.iter().zip(wanted).map(|(a, b)| (a - b).abs());
+                    let off = off.sum::<f32>() / got.len() as f32;
+                    assert!(off < 2.0, "{what}: {off} dB");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_what_isnt_ears_is_refused_in_words() {
+        let why = |file: &[u8]| Ears::from_sofa(file).unwrap_err().to_string();
+        assert!(why(b"").contains("isn't an HDF5 file"));
+        assert!(why(b"RIFF....WAVEfmt ").contains("isn't an HDF5 file"));
+        let whole = file("old-group.sofa");
+        assert!(why(&whole[..whole.len() / 3]).contains("damaged or cut off"));
+        // The same file, saying that it has something else in it.
+        let change = |from: &[u8], to: &[u8]| {
+            let mut file = whole.clone();
+            let places = (0..file.len() - from.len()).filter(|i| file[*i..].starts_with(from));
+            for at in places.collect::<Vec<_>>() {
+                file[at..at + to.len()].copy_from_slice(to);
+            }
+            file
+        };
+        let other = Ears::from_sofa(&change(b"SOFA", b"NOPE"));
+        assert!(matches!(other, Err(SofaError::NotSofa(_))));
+        assert!(why(&change(b"FIR", b"SOS")).contains("only impulse responses"));
+        assert!(why(&change(b"Data.IR", b"Data.XX")).contains("no impulse responses"));
     }
 }

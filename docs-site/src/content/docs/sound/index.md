@@ -39,4 +39,3 @@ headphone mix off.
 | What | Roadmap task |
 |---|---|
 | [Cancel hum at your seat](anti-noise.md) | N4 |
-| Headphone sound from measured ears (SOFA files) | I1 |

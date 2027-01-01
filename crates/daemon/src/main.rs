@@ -27,7 +27,8 @@ use audio_ninja::system_audio;
 use audio_ninja_daemon::{
     api, auracast,
     auth::{self, ApiAuth, TokenFile, TokenSource},
-    bass, batteries, cast, dlna, events, inputs, layouts, library, mqtt, netstream, now_playing,
+    bass, batteries, cast, dlna, ears, events, inputs, layouts, library, mqtt, netstream,
+    now_playing,
     origin_guard::AllowedOrigins,
     outputs,
     pairing::{self, host_name},
@@ -667,6 +668,7 @@ async fn main() -> Result<()> {
             "/api/v1/processing",
             get(api::get_processing).post(api::set_processing),
         )
+        .route("/api/v1/processing/ears", ears::route())
         // Input/Output management
         .route("/api/v1/input/devices", get(api::list_input_devices))
         .route("/api/v1/input/select", post(api::select_input_source))

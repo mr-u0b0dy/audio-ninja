@@ -74,5 +74,6 @@ don't take part, and films in surround don't change.
 
 - **It goes by angle, not by distance.** That a speaker is nearer or louder than the others is corrected by
   [calibration](calibration.md), and for another place than the main seat by [the seat you tap](follow-the-listener.md).
-- **On headphones, a height isn't heard as above you**: the [model of the head](../sound/headphones.md) has no ears.
+- **On headphones, a height is only heard as above you** if the [ears it plays for](../sound/headphones.md#use-other-ears)
+  are like yours.
 - **Stereo zones** get the finished room folded into two channels, with the centre, sides and heights 3 dB lower.

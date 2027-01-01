@@ -153,8 +153,8 @@ audio-ninja-speaker --id my-headphones --mode binaural
 
 Nothing about this is saved in the daemon, so start the speaker with the same `--mode` each time. The app shows these
 speakers under **Room**, in the lists **Headphones** and **Speakers that choose for themselves**. The headphone mix
-uses the same [simple model of a head](../sound/headphones.md) as the rest of Audio Ninja: left and right are clear,
-and front, back and height are weak.
+is for the same [ears](../sound/headphones.md#use-other-ears) as the rest of Audio Ninja, which you choose in the app
+under **Sound**.
 
 ## Save bandwidth: Opus
 

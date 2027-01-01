@@ -4,6 +4,7 @@
 
 use audio_ninja::{
     bass::{BassPlan, BassSettings, BassStage, BedSpeaker, SpeakerBass, SpeakerSize},
+    hrtf::Head,
     listener::{ListenerMix, ListenerRequest, RenderMode},
     loudness::LoudnessMeter,
     vbap::{Speaker3D, Vbap3D, Vec3},
@@ -64,7 +65,7 @@ fn bench_vbap_elevation_sweep(c: &mut Criterion) {
     group.finish();
 }
 
-// HRTF Processing Benchmarks - Vec3 operations (HRTF requires HrtfDatabase setup)
+// Vec3 operations
 fn bench_vec3_operations(c: &mut Criterion) {
     let mut group = c.benchmark_group("vec3_operations");
 
@@ -209,9 +210,12 @@ fn bench_listener_mixes(c: &mut Criterion) {
             .collect(),
     };
     let mut group = c.benchmark_group("listener_7.1.4_block");
-    for mode in [RenderMode::StereoZone, RenderMode::Binaural] {
-        let name = mode.to_string();
-        let mut mix = ListenerMix::new(&ListenerRequest::new(mode), &room, false, 48_000);
+    for (name, mode, head) in [
+        ("stereo_zone", RenderMode::StereoZone, Head::Sphere),
+        ("binaural", RenderMode::Binaural, Head::Sphere),
+        ("binaural_measured", RenderMode::Binaural, Head::standard()),
+    ] {
+        let mut mix = ListenerMix::new(&ListenerRequest::new(mode), &room, false, &head, 48_000);
         let mut out = AudioBlock::silence(0, 0, 48_000);
         group.bench_function(name, |b| b.iter(|| mix.process(black_box(&bed), &mut out)));
     }

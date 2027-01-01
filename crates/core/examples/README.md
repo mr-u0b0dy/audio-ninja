@@ -3,10 +3,10 @@
 | Example | What it shows |
 |---|---|
 | `binaural_rendering` | Surround channels mixed down for headphones, with loudness and compression |
-| `hrtf_binaural` | The library's older table of head responses, which the player doesn't use |
 | `loudness_processing` | Measuring loudness, bringing it to a target, compression and the limiter |
+| `make_ears` | What is in a SOFA file of measured ears, and the file Audio Ninja makes of it |
 
-They work with calculated sound and print what they do. Run one from the repository root:
+They print what they do, and work with calculated sound, but for `make_ears`, which needs the name of a file. Run one from the repository root:
 
 ```bash
 cargo run -p audio-ninja --example loudness_processing

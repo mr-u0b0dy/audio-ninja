@@ -5,6 +5,7 @@
 //! valid messages. Seeded, so a failure reproduces.
 
 use audio_ninja::clock::{ClockEstimator, SyncSample};
+use audio_ninja::hrtf::Ears;
 use audio_ninja::ptp::Message as PtpMessage;
 use audio_ninja::sink::sendspin::proto as sendspin;
 use audio_ninja::sink::snapcast::proto as snapcast;
@@ -281,4 +282,40 @@ fn test_synced_player_parsers_never_panic() {
     ];
     let messages = messages.map(|m| m.as_bytes().to_vec());
     run("sendspin player", &messages, 200, sendspin::fuzz);
+}
+
+/// SOFA files, which people download: whole ones with a few bytes changed,
+/// most of them where the file says what is where.
+#[test]
+fn test_sofa_files_never_panic() {
+    let valid: Vec<Vec<u8>> = ["netcdf", "old-group", "newest"]
+        .iter()
+        .map(|name| {
+            let dir = env!("CARGO_MANIFEST_DIR");
+            std::fs::read(format!("{dir}/tests/fixtures/sofa/{name}.sofa")).unwrap()
+        })
+        .collect();
+    let rounds = if cfg!(debug_assertions) { 600 } else { 20_000 };
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    for round in 0..rounds {
+        let mut file = valid[round % valid.len()].clone();
+        for _ in 0..1 + rng.next() % 6 {
+            let n = file.len() as u64;
+            // Addresses and sizes stand in a few places, close together.
+            let within = [512, 4096, 16_384, n][(rng.next() % 4) as usize].min(n);
+            let from = [0, n - within][(rng.next() % 2) as usize];
+            let at = (from + rng.next() % within) as usize;
+            file[at] = match rng.next() % 4 {
+                0 => 0,
+                1 => 0xff,
+                2 => file[at] ^ (1 << (rng.next() % 8)),
+                _ => rng.next() as u8,
+            };
+        }
+        let result = std::panic::catch_unwind(|| Ears::from_sofa(&file).map(|e| e.to_bytes()));
+        assert!(result.is_ok(), "round {round} panicked");
+        if let Ok(Ok(ears)) = result {
+            assert!(Ears::from_bytes(&ears).is_some(), "round {round}");
+        }
+    }
 }

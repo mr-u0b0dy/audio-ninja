@@ -57,6 +57,9 @@ fonts=crates/gui/ui/src/assets/fonts
   heading "DeepFilterNet 3 (the strong noise reduction)"
   cat crates/core/licenses/deepfilternet.txt
 
+  heading "HRTF measurements of a KEMAR dummy head (the ears that headphones play for)"
+  cat crates/core/licenses/mit-kemar.txt
+
   heading "The app: npm packages"
   node crates/gui/ui/scripts/check-licenses.mjs --print
 

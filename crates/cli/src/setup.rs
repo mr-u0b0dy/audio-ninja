@@ -106,6 +106,10 @@ pub enum ProcessingCommands {
         /// Binaural downmix for headphones
         #[arg(long)]
         binaural: Option<bool>,
+        /// Whose ears headphones play for: measured (the ones included), own
+        /// (from `processing ears`) or model (a formula, without ears)
+        #[arg(long, value_parser = ["measured", "own", "model"])]
+        ears: Option<String>,
         /// Playback volume in dB, -80 (silent) to 0 (full)
         #[arg(long, allow_hyphen_values = true)]
         volume: Option<f32>,
@@ -113,6 +117,16 @@ pub enum ProcessingCommands {
         /// (every speaker)
         #[arg(long, value_parser = ["front", "fill"])]
         spread: Option<String>,
+    },
+    /// Show the ears that headphones can play for, or load your own
+    ///
+    /// Your own come from a SOFA file, and are used from then on.
+    Ears {
+        /// A SOFA file with measured ears
+        file: Option<std::path::PathBuf>,
+        /// Forget the ears that you loaded
+        #[arg(long, conflicts_with = "file")]
+        forget: bool,
     },
     /// Turn loudness, DRC and binaural off
     Off,
@@ -506,6 +520,7 @@ pub async fn volume(client: &ApiClient, arg: Option<&str>) -> Result<()> {
 
 pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<()> {
     let cfg = match cmd {
+        ProcessingCommands::Ears { file, forget } => return ears(client, file, forget).await,
         ProcessingCommands::Show => client.get("/processing").await?,
         ProcessingCommands::Off => {
             let mut cfg = client.get("/processing").await?;
@@ -519,6 +534,7 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
             drc,
             headroom,
             binaural,
+            ears,
             volume,
             spread,
         } => {
@@ -534,6 +550,9 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
             }
             if let Some(b) = binaural {
                 cfg["binaural"] = json!(b);
+            }
+            if let Some(e) = ears {
+                cfg["ears"] = json!(e);
             }
             if let Some(v) = volume {
                 cfg["volume_db"] = json!(v);
@@ -571,7 +590,49 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
             "off"
         }
     );
+    if let Some(e) = cfg["ears"].as_str() {
+        println!("Ears:      {e}");
+    }
     Ok(())
+}
+
+async fn ears(client: &ApiClient, file: Option<std::path::PathBuf>, forget: bool) -> Result<()> {
+    let view = match file {
+        Some(path) => {
+            let reading = || format!("reading {}", path.display());
+            let file = tokio::fs::File::open(&path).await.with_context(reading)?;
+            let len = file.metadata().await.with_context(reading)?.len();
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let to = format!("/processing/ears?name={}", crate::library::encode(&name));
+            let view = client.send_file(&to, file, len).await?;
+            println!("Headphones play for your own ears now.");
+            view
+        }
+        None => {
+            if forget {
+                client.delete("/processing/ears").await?;
+            }
+            client.get("/processing/ears").await?
+        }
+    };
+    for which in ["measured", "own"] {
+        println!("{which:<9} {}", describe_ears(&view[which]));
+    }
+    Ok(())
+}
+
+/// "KEMAR dummy head (MIT, 1994): 710 directions, from -40° to 90° up"
+fn describe_ears(about: &Value) -> String {
+    match about["name"].as_str() {
+        Some(name) => format!(
+            "{}: {} directions, from {}° to {}° up",
+            if name.is_empty() { "unnamed" } else { name },
+            about["directions"],
+            about["lowest"].as_f64().unwrap_or(0.0),
+            about["highest"].as_f64().unwrap_or(0.0),
+        ),
+        None => "none; load a SOFA file with `audio-ninja processing ears <FILE>`".into(),
+    }
 }
 
 pub fn parse_loudness(s: &str) -> Result<Value> {
@@ -1045,6 +1106,17 @@ mod tests {
         assert_eq!(parse_drc("music").unwrap(), json!("music"));
         assert_eq!(parse_drc("off").unwrap(), Value::Null);
         assert!(parse_drc("max").is_err());
+    }
+
+    #[test]
+    fn test_ears_in_words() {
+        let about =
+            json!({"name": "ARI, nh2", "directions": 1550, "lowest": -30.0, "highest": 80.0});
+        assert_eq!(
+            describe_ears(&about),
+            "ARI, nh2: 1550 directions, from -30° to 80° up"
+        );
+        assert!(describe_ears(&Value::Null).starts_with("none"));
     }
 
     #[test]

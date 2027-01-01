@@ -177,7 +177,7 @@ Then come the steps, in the order the sound goes through them:
 | Mix | For an [IAMF](../processing/iamf.md) file with several mixes, which one plays. The file goes on from the same place. If it came from the queue, press **Next** when you want the queue to go on |
 | Loudness | [Compression](../sound/drc.md), and [the same loudness](../sound/loudness.md) for every title |
 | Spread | Whether stereo and mono play on the front speakers or [fill the room](../room/any-mix.md#stereo-in-a-surround-room) |
-| Output | The headroom the limiter keeps, and **Headphones mode**, which turns everything the daemon plays into a [headphone mix](../sound/headphones.md) |
+| Output | The headroom the limiter keeps, and **Headphones mode**, which turns everything the daemon plays into a [headphone mix](../sound/headphones.md), and [whose ears](../sound/headphones.md#use-other-ears) that is for |
 | Room correction | Nothing here: it says what the [calibration](../room/calibration.md), or your own trims and delays, do now |
 
 **Room noise** below them plays a little louder [while the room is noisy](../sound/room-noise.md). It is off until you turn
