@@ -12,12 +12,12 @@ of their own. To set speakers up, see the pages of each kind in [Speakers](index
 | Audio Ninja speakers | UDP 4850 (`--speaker-port`), and UDP 4851 for the clock (`--timesync-port`) | `_audio-ninja._udp` |
 | Snapcast | TCP 1704 (`--snapcast-port`) | `_snapcast._tcp` |
 | Sendspin | TCP 8927 (`--sendspin-port`) | `_sendspin-server._tcp` |
-| AES67 | UDP 319 and 320 for PTP | SAP, not mDNS |
+| AES67 | UDP 319 and 320 for PTP, TCP 8554 for RTSP (`--aes67-rtsp-port`) | `_ravenna_session._sub._rtsp._tcp`, and over SAP |
 | Streams for DLNA, Google Cast and other players | TCP 8080, the port of the API | Not announced |
 
 The first three are off until you give their option, and the numbers are the usual ones, not fixed. `--no-mdns` stops
-the announcements. They listen on every network interface; `--speaker-bind`, `--snapcast-bind` and `--sendspin-bind`
-limit that.
+the announcements. AES67 listens on the address it sends from. The others listen on every network interface;
+`--speaker-bind`, `--snapcast-bind` and `--sendspin-bind` limit that.
 
 ## How early sound is sent
 
@@ -133,7 +133,9 @@ file](../reference/configuration.md#the-setup-file). Only you can read them on L
 | Audio | One stream of 1 to 8 channels, 24-bit PCM (L24), packets of 1 ms, at 48 or 96 kHz. Files at other rates are converted to 48 |
 | Transport | RTP over UDP and IPv4, multicast or to one address, TTL 32 (`--aes67-ttl`) |
 | Clock | PTP version 2 (two-step, end-to-end delay), stamps on the PTP media clock (`mediaclk:direct=0`) |
-| Announcement | SAP with SDP to 239.255.255.255 every 30 seconds, withdrawn when you stop the daemon with Ctrl+C. `--no-sap` turns it off |
-| Not supported | RAVENNA's RTSP and mDNS, NMOS |
+| Announcement over SAP | SDP to 239.255.255.255 every 30 seconds and at every change. `--no-sap` turns it off |
+| Announcement for RAVENNA | mDNS, with the stream's name as the instance. RTSP 1.0 answers `OPTIONS` and `DESCRIBE` at `/by-name/<name>` and `/by-id/<session id>`, and sends `ANNOUNCE` with a new SDP to receivers that stay connected. `--no-mdns` stops the announcement, `--aes67-rtsp-port 0` both |
+| When you stop the daemon | It takes both announcements back |
+| Not supported | RTSP `SETUP` and `PLAY` (receivers join the multicast group by themselves), NMOS, receiving streams |
 
 When the daemon's clock and the network's drift apart, one sample is skipped or repeated now and then to keep in step.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! One AES67 stream: a multichannel sink, `aes67`, sent as RTP (L24, 1 ms
-//! packets) to a multicast group, announced with SAP, and timed by PTP.
+//! packets) to a multicast group, announced with SAP and to RAVENNA
+//! equipment ([`ravenna`]), and timed by PTP.
 //!
 //! Written from public RFCs (RTP 3550, L24 3190, SDP 4566, clock signalling
 //! 7273, SAP 2974); the AES67 standard text itself was not used.
@@ -15,6 +16,8 @@
 //! The daemon clock and PTP time can drift apart (when following another
 //! grandmaster). The stream stays contiguous: when the stamps would drift by
 //! a sample, one sample is repeated or skipped.
+
+pub mod ravenna;
 
 use std::collections::VecDeque;
 use std::io;
@@ -158,6 +161,8 @@ pub fn sdp(
         line(format!("a=ts-refclk:ptp=IEEE1588-2008:{gm}:{domain}"));
     }
     line("a=mediaclk:direct=0".into());
+    // The same as RAVENNA says it: RTP time 0 is PTP's epoch.
+    line("a=sync-time:0".into());
     s
 }
 
@@ -170,8 +175,12 @@ pub struct Aes67Stream {
     socket: Arc<UdpSocket>,
     sap: UdpSocket,
     session_id: u64,
-    /// SDP version and the SDP last announced.
-    announced: Mutex<(u64, String)>,
+    /// The SDP's version and the SDP itself, as last asked for.
+    description: Mutex<(u64, String)>,
+    /// The version last announced with SAP; 0 before the first.
+    announced: AtomicU64,
+    /// Where RTSP serves the SDP, once it does.
+    rtsp: OnceLock<SocketAddr>,
     rate: AtomicU32,
     opens: AtomicUsize,
     problem: Mutex<Option<String>>,
@@ -206,7 +215,9 @@ impl Aes67Stream {
             socket: Arc::new(socket),
             sap,
             session_id,
-            announced: Mutex::new((0, String::new())),
+            description: Mutex::new((0, String::new())),
+            announced: AtomicU64::new(0),
+            rtsp: OnceLock::new(),
             rate: AtomicU32::new(SAMPLE_RATES[0]),
             opens: AtomicUsize::new(0),
             problem: Mutex::new(None),
@@ -234,8 +245,37 @@ impl Aes67Stream {
 
     /// The SDP describing the stream now.
     pub fn current_sdp(&self) -> String {
-        let version = lock(&self.announced).0.max(1);
-        self.sdp_with_version(version)
+        self.described().1
+    }
+
+    /// The SDP's version, which goes up with every change, and the SDP.
+    fn described(&self) -> (u64, String) {
+        let mut d = lock(&self.description);
+        if d.0 == 0 || self.sdp_with_version(d.0) != d.1 {
+            d.0 += 1;
+            d.1 = self.sdp_with_version(d.0);
+        }
+        d.clone()
+    }
+
+    /// The session's id in the SDP.
+    fn session_id(&self) -> u64 {
+        self.session_id
+    }
+
+    /// Serve the SDP over RTSP on `listener`, for receivers that find the
+    /// stream through [`ravenna::announce`]. Until the task is dropped.
+    pub async fn serve_rtsp(self: Arc<Self>, listener: tokio::net::TcpListener) {
+        if let Ok(addr) = listener.local_addr() {
+            let _ = self.rtsp.set(addr);
+        }
+        ravenna::serve(listener, self).await;
+    }
+
+    /// The address of the SDP over RTSP, while it is served.
+    pub fn rtsp_url(&self) -> Option<String> {
+        let addr = self.rtsp.get()?;
+        Some(ravenna::url(*addr, &self.config.name))
     }
 
     fn sdp_with_version(&self, version: u64) -> String {
@@ -257,40 +297,27 @@ impl Aes67Stream {
 
     /// Announce now if the SDP changed or an interval passed (`force`).
     fn announce(&self, force: bool) {
-        let mut a = lock(&self.announced);
-        let probe = self.sdp_with_version(a.0.max(1));
-        let changed = probe != a.1;
-        if !changed && !force {
+        let (version, sdp) = self.described();
+        if self.announced.swap(version, Ordering::AcqRel) == version && !force {
             return;
         }
-        if changed {
-            a.0 += 1;
-            a.1 = self.sdp_with_version(a.0);
-        }
-        let pkt = sap_packet(
-            self.source,
-            Self::msg_id_hash(a.0, self.session_id),
-            &a.1,
-            false,
-        );
-        if let Err(e) = self.sap.send_to(&pkt, self.config.sap_dest) {
-            debug!("SAP announcement failed: {e}");
-        }
+        self.send_sap(version, &sdp, false);
     }
 
     /// Withdraw the announcement (SAP deletion).
     pub fn withdraw(&self) {
-        let a = lock(&self.announced);
-        if a.0 == 0 {
-            return;
+        let version = self.announced.load(Ordering::Acquire);
+        if version > 0 {
+            self.send_sap(version, &self.sdp_with_version(version), true);
         }
-        let pkt = sap_packet(
-            self.source,
-            Self::msg_id_hash(a.0, self.session_id),
-            &a.1,
-            true,
-        );
-        let _ = self.sap.send_to(&pkt, self.config.sap_dest);
+    }
+
+    fn send_sap(&self, version: u64, sdp: &str, delete: bool) {
+        let hash = Self::msg_id_hash(version, self.session_id);
+        let pkt = sap_packet(self.source, hash, sdp, delete);
+        if let Err(e) = self.sap.send_to(&pkt, self.config.sap_dest) {
+            debug!("SAP announcement failed: {e}");
+        }
     }
 
     /// Announce the stream until the task is dropped: at once, on every

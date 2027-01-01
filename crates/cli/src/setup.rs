@@ -815,6 +815,9 @@ pub fn describe_aes67(v: &Value) -> String {
             ""
         }
     );
+    if let Some(url) = v["rtsp_url"].as_str() {
+        out += &format!("Description for RAVENNA equipment: {url}\n");
+    }
     let role = p["role"].as_str().unwrap_or("?");
     out += &format!(
         "PTP domain {}: {}{}\n",
@@ -986,8 +989,11 @@ mod tests {
         );
         v["ptp"] = json!({ "role": "listening", "domain": 3 });
         v["in_use"] = json!(false);
+        v["rtsp_url"] = json!("rtsp://10.0.0.5:8554/by-name/Den");
         assert!(describe_aes67(&v).ends_with(
-            "10 ms latency\nPTP domain 3: listening (no time yet, so nothing is sent)\n"
+            "10 ms latency\n\
+             Description for RAVENNA equipment: rtsp://10.0.0.5:8554/by-name/Den\n\
+             PTP domain 3: listening (no time yet, so nothing is sent)\n"
         ));
     }
 

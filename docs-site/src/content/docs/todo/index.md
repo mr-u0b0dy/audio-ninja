@@ -43,7 +43,7 @@ every item.
 | Smaller streams for [Audio Ninja](../speakers/network-speakers.md) and [Snapcast](../speakers/snapcast.md) speakers on Wi-Fi | Done | C4 |
 | [Headphone and stereo mixes](../speakers/network-speakers.md#headphones-and-stereo-mixes) for speakers on the network | Done | C11 |
 | Pairing with [Sendspin players](../speakers/sendspin.md) and [servers](../listen/music-servers.md#pair-and-keep-others-out) | Done | C6 |
-| AES67 streams that show up in other makers' tools | Planned | C5 |
+| AES67 streams that show up in other makers' tools | Done | C5 |
 | [Bluetooth LE Audio headphones and speakers](../speakers/le-audio.md) | Planned | C7 |
 | [Auracast](../speakers/auracast.md), to play to many earbuds and speakers at once (experimental) | Planned | C8 |
 | Ready-made [memory cards for a Raspberry Pi](../speakers/raspberry-pi.md), as a speaker or with the daemon | Done | C9 |

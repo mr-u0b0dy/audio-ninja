@@ -39,14 +39,19 @@ audio-ninja-daemon --aes67-dest 239.69.1.10:5004 --aes67-channels 8
 - `--aes67-channels` is the number of channels, 1 to 8. Without it, the stream has 2.
 - `--aes67-name` is what receivers show, "Audio Ninja" unless you change it.
 - `--aes67-source` is this computer's address on the audio network. Give it if the computer is on several networks.
+- `--aes67-rtsp-port` is the TCP port where RAVENNA equipment reads what the stream holds, 8554 unless you change it.
 
 The daemon doesn't remember these options, so give them each time you start it.
 
 ## Set up the receiver
 
-1. Find the stream in the receiver's list, by its name. Receivers that list streams by SAP show it within half a
-   minute, such as Dante Controller for devices with AES67 turned on. For a receiver that takes a description (SDP)
-   instead, print it:
+1. Find the stream in the receiver's list, by its name. Audio Ninja announces it in both usual ways:
+
+   - **SAP**, for Dante Controller with devices that have AES67 turned on. The stream shows within half a minute.
+   - **RAVENNA's way** (mDNS and RTSP), for RAVENNA equipment and its tools. The stream shows within seconds.
+
+   Some receivers take an address instead. `audio-ninja aes67` shows it, such as
+   `rtsp://192.168.1.20:8554/by-name/Audio%20Ninja`. Others take the description itself (SDP). Print it:
 
    ```bash
    audio-ninja aes67 --sdp
@@ -77,6 +82,7 @@ audio-ninja aes67
 
 ```text
 Audio Ninja → 239.69.1.10:5004 from 192.168.1.20, 8 channels, 10 ms latency, in use
+Description for RAVENNA equipment: rtsp://192.168.1.20:8554/by-name/Audio%20Ninja
 PTP domain 0: leading (this daemon is the grandmaster)
 ```
 
@@ -105,5 +111,9 @@ made for it. That is enough for speakers, but not for mixing the stream with oth
   seconds, or use `--aes67-ptp auto`.
 - **The receiver doesn't list the stream** → multicast is blocked, or the daemon uses the wrong network → give
   `--aes67-source`, or load the SDP by hand.
+- **RAVENNA equipment lists the stream but can't open it** → a firewall on the daemon's computer blocks TCP port 8554 →
+  allow it.
+- **"RAVENNA equipment can't find the AES67 stream"** when the daemon starts → another program has the port → give
+  another one with `--aes67-rtsp-port`. Receivers learn it by themselves.
 
 [Network protocols](protocols.md#aes67) has the details of what is supported.

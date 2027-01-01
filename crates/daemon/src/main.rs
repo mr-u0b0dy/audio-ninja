@@ -20,6 +20,7 @@ use std::sync::Arc;
 use tracing::info;
 
 use audio_ninja::ptp::{PtpClock, PtpConfig, PtpMode};
+use audio_ninja::receiver::announce::Announcement;
 use audio_ninja::sink::{aes67, rtp, sendspin, snapcast};
 use audio_ninja::system_audio;
 
@@ -142,12 +143,18 @@ struct Args {
     #[arg(long, value_name = "N", default_value_t = 32)]
     aes67_ttl: u32,
 
+    /// TCP port on which RAVENNA equipment reads the description of the AES67
+    /// stream (RTSP). 0 turns it off.
+    #[arg(long, value_name = "PORT", default_value_t = aes67::ravenna::DEFAULT_RTSP_PORT)]
+    aes67_rtsp_port: u16,
+
     /// Don't announce the AES67 stream with SAP
     #[arg(long)]
     no_sap: bool,
 
     /// Don't use mDNS: no announcements (this daemon for the Android app,
-    /// Snapcast, speaker port, Sendspin, the AirPlay and Sendspin receivers)
+    /// Snapcast, speaker port, Sendspin, the AES67 stream for RAVENNA, the
+    /// AirPlay and Sendspin receivers)
     /// and no search for Sendspin players or a Snapcast server to play from
     #[arg(long)]
     no_mdns: bool,
@@ -309,12 +316,28 @@ async fn start_sendspin(
     }
 }
 
-/// Start PTP and the AES67 stream, and announce it with SAP unless told not to.
-fn start_aes67(
+/// The announcements of the AES67 stream.
+struct Aes67Announced {
+    stream: Arc<aes67::Aes67Stream>,
+    /// Over mDNS, for RAVENNA; says goodbye when dropped.
+    mdns: Option<Announcement>,
+}
+
+impl Aes67Announced {
+    /// Take them back, so that receivers drop the stream.
+    fn withdraw(self) {
+        self.stream.withdraw();
+        drop(self.mdns);
+    }
+}
+
+/// Start PTP and the AES67 stream, and announce it with SAP and to RAVENNA
+/// equipment unless told not to.
+async fn start_aes67(
     clock: Arc<dyn audio_ninja::clock::Clock>,
     args: &Args,
     dest: SocketAddr,
-) -> Result<()> {
+) -> Result<Aes67Announced> {
     let source = match args.aes67_source {
         Some(ip) => ip,
         None => aes67::route_source(dest).map_err(|e| {
@@ -338,15 +361,39 @@ fn start_aes67(
     }
     if !args.no_sap {
         tokio::spawn(stream.clone().announce_forever());
-        // Withdraw the announcement on Ctrl-C, so receivers drop the stream.
-        tokio::spawn(async move {
-            if tokio::signal::ctrl_c().await.is_ok() {
-                stream.withdraw();
-                std::process::exit(130);
-            }
-        });
     }
-    Ok(())
+    let mdns = start_ravenna(&stream, args).await.unwrap_or_else(|e| {
+        tracing::warn!("RAVENNA equipment can't find the AES67 stream: {e}");
+        None
+    });
+    Ok(Aes67Announced { stream, mdns })
+}
+
+/// Serve the stream's description over RTSP and, unless mDNS is off,
+/// announce where.
+async fn start_ravenna(
+    stream: &Arc<aes67::Aes67Stream>,
+    args: &Args,
+) -> Result<Option<Announcement>> {
+    let port = args.aes67_rtsp_port;
+    if port == 0 {
+        return Ok(None);
+    }
+    let source = stream.source();
+    let listener = tokio::net::TcpListener::bind((source, port))
+        .await
+        .map_err(|e| {
+            anyhow::anyhow!("can't listen on {source}:{port} ({e}); give another --aes67-rtsp-port")
+        })?;
+    tokio::spawn(stream.clone().serve_rtsp(listener));
+    info!("AES67 description on rtsp://{source}:{port}");
+    if args.no_mdns {
+        return Ok(None);
+    }
+    let name = &stream.config().name;
+    let announced = aes67::ravenna::announce(name, source, port)
+        .map_err(|e| anyhow::anyhow!("can't announce it over mDNS: {e}"))?;
+    Ok(Some(announced))
 }
 
 #[tokio::main]
@@ -453,10 +500,13 @@ async fn main() -> Result<()> {
         }
         None => None,
     };
-    if let Some(dest) = args.aes67_dest {
-        let clock = app_state.engine.read().await.audio().clock();
-        start_aes67(clock, &args, dest)?;
-    }
+    let aes67_announced = match args.aes67_dest {
+        Some(dest) => {
+            let clock = app_state.engine.read().await.audio().clock();
+            Some(start_aes67(clock, &args, dest).await?)
+        }
+        None => None,
+    };
     // Before restoring, so saved zones on HTTP streams are valid.
     let hub = streams::hub(&app_state).await;
     hub.set_port(port);
@@ -806,7 +856,13 @@ async fn main() -> Result<()> {
         ended = server => ended?,
         () = told_to_stop() => info!("Stopping"),
     }
-    let _ = tokio::task::spawn_blocking(move || drop(announcement)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Some(a) = aes67_announced {
+            a.withdraw();
+        }
+        drop(announcement);
+    })
+    .await;
     let _ = tokio::task::spawn_blocking(system_audio::shut_down).await;
     // Without waiting for connections, or for threads that never end.
     std::process::exit(0)
