@@ -9,7 +9,7 @@ import { phoneApp } from '../phone';
 import { href } from '../shell/router';
 import { useRead } from '../views/room/useRead';
 import { Needs } from './Needs';
-import { needs } from './needs';
+import { needs } from './missing';
 import { stay, useStayDetails } from './stay';
 import './spare-phone.css';
 
