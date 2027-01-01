@@ -25,6 +25,9 @@ Audio Ninja is a Rust workspace with one web app in it.
 | `crates/android` | The Android app (Tauri) |
 | `crates/cli` | `audio-ninja`, the command line and its terminal screens |
 | `crates/speaker` | `audio-ninja-speaker`, the network speaker program |
+| `crates/proto` | What speakers and the daemon say to each other, and the clock |
+| `crates/board-speaker` | What a speaker on a small board does, without the board |
+| `firmware/esp32-speaker` | The firmware for ESP32 boards, outside the workspace: it has a compiler of its own |
 | `crates/iamf`, `crates/iamf-sys` | IAMF decoding, around AOM's libiamf |
 | `docs-site` | This site |
 

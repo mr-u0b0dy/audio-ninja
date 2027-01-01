@@ -1,0 +1,6 @@
+# The settings are behind the program, so that a newer one can be written over it without them.
+# espflash writes this table right before the first line's address, and the chip looks for it at 0x8000.
+# Name,   Type, SubType, Offset,   Size
+phy_init, data, phy,     0x9000,   0x1000
+factory,  app,  factory, 0x10000,  0x300000
+nvs,      data, nvs,     0x310000, 0x6000

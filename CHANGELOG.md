@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Firmware that makes an ESP32 board a speaker** (experimental): an ESP32-S3 or a first ESP32 with an amplifier such as
+  the MAX98357A, or a DAC such as the PCM5102A. Write it from the browser, and set it up with your phone. It plays one
+  speaker of the room or a stereo mix, in PCM or Opus. Tested on emulated boards only, which have neither Wi-Fi nor sound
 - **3D sound on headphones from measured ears.** Headphones mode, and the headphone mix on phones and other computers, now
   play as the ears of a dummy head hear it, so front, back and above sound different. Load a SOFA file to use your own
   ears, or go back to the simple model: **Sound → Ears for headphones**, or `audio-ninja processing ears`. It also takes

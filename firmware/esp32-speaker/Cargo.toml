@@ -1,0 +1,39 @@
+[package]
+name = "audio-ninja-esp32-speaker"
+description = "Firmware that makes an ESP32 board an Audio Ninja speaker"
+version = "0.2.0-rc.2"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# A workspace of its own: another compiler, another processor.
+[workspace]
+
+[[bin]]
+name = "audio-ninja-esp32-speaker"
+path = "src/main.rs"
+harness = false
+
+[features]
+# For the tests: the network card of Espressif's emulator instead of Wi-Fi, and an output that plays to nowhere at the
+# right speed instead of I2S. See test/emulate.py.
+emulator = []
+
+[dependencies]
+audio-ninja-board-speaker = { path = "../../crates/board-speaker" }
+# These three belong together, and change what they need from one version to the next.
+esp-idf-svc = "=0.54.3"
+log = "0.4"
+anyhow = "1"
+
+[build-dependencies]
+embuild = { version = "=0.33.8", features = ["espidf"] }
+
+[package.metadata.esp-idf-sys]
+esp_idf_sdkconfig_defaults = ["sdkconfig.defaults"]
+
+[[package.metadata.esp-idf-sys.extra_components]]
+component_dirs = ["components"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(esp32)", "cfg(esp32s3)"] }

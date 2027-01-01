@@ -10,7 +10,9 @@ file, together with those of the Rust crates and npm packages, which are not
 listed here.
 
 libiamf, oar, Opus and libFLAC are built from source and linked into the
-audio-ninja-iamf-sys crate.
+audio-ninja-iamf-sys crate. The firmware for ESP32 boards has Opus too, and
+Espressif's ESP-IDF with its parts: firmware/esp32-speaker/licences.py writes
+their licences into a file that goes with it.
 
 --------------------------------------------------------------------------------
 libiamf (AOM IAMF reference decoder), v2.0.1

@@ -24,7 +24,9 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+
+pub use audio_ninja_proto::battery::Charge;
 
 use crate::sink::rtp;
 
@@ -37,24 +39,6 @@ mod system;
 #[cfg(all(target_os = "windows", feature = "audio-backends"))]
 #[path = "windows.rs"]
 mod system;
-
-/// What a battery says about itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Charge {
-    /// 0 to 100.
-    pub percent: u8,
-    /// `None` where that isn't reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub charging: Option<bool>,
-}
-
-impl Charge {
-    /// `None` for what can't be a percentage: some devices send 255 for "unknown".
-    pub fn new(percent: impl TryInto<u8>, charging: Option<bool>) -> Option<Self> {
-        let percent = percent.try_into().ok().filter(|p| *p <= 100)?;
-        Some(Self { percent, charging })
-    }
-}
 
 /// The battery of a speaker that has several, such as one in each earbud: the
 /// one that is empty first.

@@ -45,3 +45,9 @@ tarpaulin-report.html
 
 # Python
 __pycache__/
+
+# Firmware
+/firmware/*/target/
+/firmware/*/.embuild/
+# The firmware is built with the very versions it was tried with.
+!/firmware/*/Cargo.lock

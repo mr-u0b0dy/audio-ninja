@@ -108,6 +108,12 @@ jobs:
     with:
       release: true
 
+  # The firmware for ESP32 boards, used on emulated ones.
+  esp32:
+    name: ESP32 speaker
+    needs: [licences, android-key]
+    uses: ./.github/workflows/esp32.yml
+
   # Nothing is built here: the code of others, which building runs, never gets near the key.
   android-sign:
     name: Sign the Android app
@@ -156,7 +162,7 @@ jobs:
   # everything above has passed, so a release never misses a system.
   collect:
     name: Collect the files
-    needs: [licences, installers, packages, android-try]
+    needs: [licences, installers, packages, android-try, esp32]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

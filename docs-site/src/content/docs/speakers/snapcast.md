@@ -9,7 +9,8 @@ To play what *another* Snapcast server sends, see [Play from Music Assistant or 
 
 :::caution[Status: tested in simulation only]
 Tested with the standard `snapclient` 0.27.0 (all formats) and 0.35.0 (PCM) on one Linux computer, without real
-speakers. The clients that other projects make for the ESP32 have not been tried.
+speakers. The clients that other projects make for the ESP32 have not been tried. Audio Ninja has
+[firmware of its own](esp32.md) for those boards.
 :::
 
 ## What you need

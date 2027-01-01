@@ -1,0 +1,3 @@
+# Rust for the processors of the ESP32 and ESP32-S3, from Espressif: `espup install` brings it.
+[toolchain]
+channel = "esp"

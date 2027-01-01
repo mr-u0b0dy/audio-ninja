@@ -69,6 +69,7 @@ your own computer, without an account.
 | [Another computer](https://mr-u0b0dy.github.io/audio-ninja/speakers/network-speakers/) running `audio-ninja-speaker` | One speaker, a stereo mix, or a mix for headphones | The program itself, on one computer |
 | [A Raspberry Pi](https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/) with the ready-made image | One speaker, a stereo mix, or a mix for headphones | An emulated Raspberry Pi |
 | [An Android phone](https://mr-u0b0dy.github.io/audio-ninja/speakers/phone-as-speaker/) with the app, or [a spare one](https://mr-u0b0dy.github.io/audio-ninja/speakers/spare-phone/) for good | One speaker, a stereo mix, or a mix for headphones | Emulated phones |
+| [An ESP32 board](https://mr-u0b0dy.github.io/audio-ninja/speakers/esp32/) with an amplifier or a DAC (experimental) | One speaker, or a stereo mix | Emulated boards |
 | [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
 | [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
 | [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
@@ -169,6 +170,7 @@ flowchart LR
 | [`crates/android`](crates/android) | The app for Android |
 | [`crates/cli`](crates/cli) | `audio-ninja`, the command line |
 | [`crates/speaker`](crates/speaker) | `audio-ninja-speaker`, which makes another computer a speaker |
+| [`crates/proto`](crates/proto), [`crates/board-speaker`](crates/board-speaker), [`firmware`](firmware) | What speakers and the daemon say to each other, and the firmware for ESP32 boards |
 | [`crates/iamf`](crates/iamf), [`crates/iamf-sys`](crates/iamf-sys) | IAMF decoding |
 | [`docs-site`](docs-site) | The documentation |
 

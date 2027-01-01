@@ -46,7 +46,8 @@ if-addrs = "0.16"
 cpal = { version = "0.18", optional = true }
 audio-ninja-iamf = { path = "../iamf", optional = true }
 symphonia.workspace = true
-opus-pure = "0.2.7"
+audio-ninja-proto.workspace = true
+opus-pure.workspace = true
 rtrb = "0.4"
 serde_json.workspace = true
 toml = "1"

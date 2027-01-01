@@ -38,7 +38,7 @@ No battery in the app means that the speaker has none or that nothing reports it
 | [Another computer](network-speakers.md) or a [Raspberry Pi](raspberry-pi.md) with the speaker program | No. Its protocol has room for it, but the program doesn't send it |
 | [Snapcast](snapcast.md), [Sendspin](sendspin.md), [AES67](aes67.md), [Google Cast](google-cast.md), [DLNA and Sonos](dlna.md) | No: they have no standard message for it |
 | [LE Audio](le-audio.md) headphones and speakers | As other Bluetooth speakers on the same system |
-| [ESP32](esp32.md) boards | Not yet: Audio Ninja doesn't support them yet |
+| [ESP32](esp32.md) boards | No: the firmware doesn't measure one |
 
 Earbuds have a battery each. The app shows the emptier one, and leaves out the case.
 

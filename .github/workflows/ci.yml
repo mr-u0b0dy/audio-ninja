@@ -9,14 +9,15 @@ name: CI
 #   the app's colours or font, which it uses, changed, Licences when a dependency, vendored code or a
 #   licence rule changed, Linux packages and Installers when what goes into
 #   them changed, Android when what only the Android app has changed, Raspberry Pi
-#   images when their own files changed.
+#   images when their own files changed, ESP32 speaker when the firmware or what it shares with the
+#   rest changed.
 #   "CI passed" sums them up and is the one required check.
 # - Push to main: nothing is tested twice. A merged pull request was tested up
 #   to date with main, so only a direct push, or a change that makes the caches
 #   stale, runs Lint and Test. The docs site is deployed when it changed.
 # - Nightly, and by hand: everything, plus the slow jobs that rarely find
 #   anything new (release builds, Clippy off Linux, coverage). Nightly runs leave out the
-#   Raspberry Pi images, which take long and rarely change.
+#   Raspberry Pi images and the ESP32 firmware, which take long and rarely change.
 
 on:
   pull_request:
@@ -63,6 +64,7 @@ jobs:
       installers: ${{ steps.pick.outputs.installers }}
       android: ${{ steps.pick.outputs.android }}
       raspberry_pi: ${{ steps.pick.outputs.raspberry_pi }}
+      esp32: ${{ steps.pick.outputs.esp32 }}
     steps:
       # Uses the API instead of a checkout. Anything it can't work out counts
       # as "run it".
@@ -77,20 +79,20 @@ jobs:
           names='(.previous_filename // empty), .filename'
 
           pick() {
-            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\npackages=%s\ninstallers=%s\nandroid=%s\nraspberry_pi=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
+            printf 'lint=%s\ntest=%s\nsite=%s\nnightly=%s\nui=%s\ne2e=%s\nlicences=%s\npackages=%s\ninstallers=%s\nandroid=%s\nraspberry_pi=%s\nesp32=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"
             exit 0
           }
 
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) pick true true true true true true true true true true true ;;
+            workflow_dispatch) pick true true true true true true true true true true true true ;;
             schedule)
               last=$(gh api "$repo/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
                 --jq '.workflow_runs[0].head_sha') || last=
               if [ "$last" = "$GITHUB_SHA" ]; then
                 echo "main hasn't changed since the last nightly run that passed"
-                pick false false false false false false false false false false false
+                pick false false false false false false false false false false false false
               fi
-              pick true true false true true true true true true true false
+              pick true true false true true true true true true true false false
               ;;
             pull_request)
               files=$(gh api --paginate "$repo/pulls/$PR/files?per_page=100" --jq ".[] | $names") || files=
@@ -103,7 +105,7 @@ jobs:
 
           # Unknown, or as many files as the compare API lists at most.
           if [ -z "$files" ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$(wc -l <<<"$files")" -ge 300 ]; }; then
-            pick true true true false true true true true true true true
+            pick true true true false true true true true true true true true
           fi
 
           any() { grep -qE "$1" <<<"$files" && echo true || echo false; }
@@ -111,7 +113,8 @@ jobs:
 
           # No crate embeds a Markdown file (include_str!). If one ever does,
           # its file has to count as code here.
-          docs='\.md$|^(docs-site|\.claude|assets|packaging)/|^(LICENSE|NOTICE)$'
+          # The firmware for boards has its own job, and nothing else builds it.
+          docs='\.md$|^(docs-site|\.claude|assets|packaging|firmware)/|^(LICENSE|NOTICE)$'
           # Only Linux packages and Installers build the desktop app, and no other crate depends on
           # it, so the tests have nothing to say about it. Lint formats it.
           # The daemon serves ui/dist, which only the nightly jobs, Linux packages and Installers build.
@@ -125,29 +128,30 @@ jobs:
           # made from the API description.
           site=$(any '^docs-site/|^crates/daemon/openapi\.yaml$|^crates/gui/ui/src/(styles/(tokens|fonts)\.css$|assets/fonts/)|^\.markdownlint\.json$|^\.github/workflows/ci\.yml$')
           ui=$(any "$ui_dir|^crates/daemon/openapi\.yaml$|^\.github/workflows/ci\.yml$")
-          e2e=$(any "$ui_dir|^crates/(core|daemon)/(src|presets)/|^(crates/(core|daemon)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
+          e2e=$(any "$ui_dir|^crates/(core|daemon|proto)/(src|presets)/|^(crates/(core|daemon|proto)/)?(Cargo\.toml|build\.rs)$|^\.github/workflows/ci\.yml$")
           licences=$(any '(^|/)Cargo\.toml$|^(deny|about)\.|^scripts/third-party|^crates/gui/ui/(package-lock\.json|scripts/check-licenses\.mjs)$|^crates/iamf-sys/vendor/|^crates/core/licenses/|^\.github/workflows/ci\.yml$')
           desktop='^scripts/pack-programs|^crates/(daemon|cli|speaker|gui)/Cargo\.toml$|^crates/gui/(src|icons)/|^crates/gui/tauri\.conf\.json$|^\.github/workflows/ci\.yml$'
           packages=$(any "$desktop|^packaging/linux/|^scripts/(build-packages|build-arch-packages)|^\.github/workflows/packages\.yml$")
           installers=$(any "$desktop|^packaging/(windows|macos)/|^scripts/build-(windows|macos)-installer|^\.github/workflows/installers\.yml$")
           # The app itself has its tests in UI and App End to End; this is what only Android has. The
           # phone as a speaker is the core's, and as a microphone it talks to the daemon.
-          android=$(any "^crates/android/|^crates/core/src/(speaker(_proto)?|cpal_devices|sink/(cpal_sink|rtp))\.rs$|^crates/daemon/src/phone_mic\.rs$|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/(daemons/|spare-phone/|views/(room/(ThisPhone|phoneSpeaker)|calibrate/(Phone|usePhone))))|^\.github/workflows/(android|ci)\.yml$")
+          android=$(any "^crates/android/|^crates/proto/|^crates/core/src/(speaker|cpal_devices|sink/(cpal_sink|rtp))\.rs$|^crates/daemon/src/phone_mic\.rs$|^packaging/android/|^scripts/build-android|^crates/gui/ui/(e2e-android/|playwright\.android|src/(phone|storage)\.ts$|src/(daemons/|spare-phone/|views/(room/(ThisPhone|phoneSpeaker)|calibrate/(Phone|usePhone))))|^\.github/workflows/(android|ci)\.yml$")
           raspberry_pi=$(any '^packaging/raspberry-pi/|^\.github/workflows/raspberry-pi\.yml$')
+          esp32=$(any '^firmware/|^crates/(proto|board-speaker)/|^crates/iamf-sys/vendor/opus/|^\.github/workflows/esp32\.yml$')
           lint=$(any_other_than "$docs|$ui_dir")
           test=$(any_other_than "$docs|$gui")
 
-          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ] || [ "$packages" = true ] || [ "$installers" = true ] || [ "$android" = true ] || [ "$raspberry_pi" = true ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$test" = true ] || [ "$ui" = true ] || [ "$e2e" = true ] || [ "$licences" = true ] || [ "$packages" = true ] || [ "$installers" = true ] || [ "$android" = true ] || [ "$raspberry_pi" = true ] || [ "$esp32" = true ]; }; then
             merged=$(gh api "$repo/commits/$GITHUB_SHA/pulls" \
               --jq 'any(.[]; .merged_at != null and .base.ref == "main")') || merged=false
             # Only caches saved on main can be read by every pull request.
             stale=$(any '(^|/)Cargo\.toml$|^\.cargo/|^rust-toolchain|^\.github/workflows/ci\.yml$')
             if [ "$merged" = true ] && [ "$stale" = false ]; then
               echo "Merged from a pull request that passed: not testing it again"
-              lint=false test=false ui=false e2e=false licences=false packages=false installers=false android=false raspberry_pi=false
+              lint=false test=false ui=false e2e=false licences=false packages=false installers=false android=false raspberry_pi=false esp32=false
             fi
           fi
-          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences" "$packages" "$installers" "$android" "$raspberry_pi"
+          pick "$lint" "$test" "$site" false "$ui" "$e2e" "$licences" "$packages" "$installers" "$android" "$raspberry_pi" "$esp32"
 
   # One Linux job, so the three checks share one setup and one build. Each step
   # runs even if an earlier one failed, to show every problem in one go.
@@ -388,7 +392,9 @@ jobs:
           cache-dependency-path: crates/gui/ui/package-lock.json
 
       - name: Crates
-        run: cargo deny check licenses bans sources
+        run: |
+          cargo deny check licenses bans sources
+          cargo deny --manifest-path firmware/esp32-speaker/Cargo.toml --target xtensa-esp32-espidf check licenses bans sources
 
       # Not for a pull request: a problem found today isn't its fault. Dependabot can't
       # do this without a Cargo.lock.
@@ -439,6 +445,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.raspberry_pi == 'true'
     uses: ./.github/workflows/raspberry-pi.yml
+
+  # The firmware for ESP32 boards, used on emulated ones (roadmap C10).
+  esp32:
+    name: ESP32 speaker
+    needs: changes
+    if: needs.changes.outputs.esp32 == 'true'
+    uses: ./.github/workflows/esp32.yml
 
   # Builds the site (docs-site/README.md) and checks it: links, Markdown, and the
   # pages in a browser. A push to main publishes what this job built.
@@ -512,7 +525,7 @@ jobs:
   # GitHub counts a skipped check as passed.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, test, ui, e2e, licences, packages, installers, android, raspberry-pi, docs-site]
+    needs: [changes, lint, test, ui, e2e, licences, packages, installers, android, raspberry-pi, esp32, docs-site]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -534,6 +547,7 @@ jobs:
               and (.installers.result == "success" or ($c.outputs.installers == "false" and .installers.result == "skipped"))
               and (.android.result == "success" or ($c.outputs.android == "false" and .android.result == "skipped"))
               and (."raspberry-pi".result == "success" or ($c.outputs.raspberry_pi == "false" and ."raspberry-pi".result == "skipped"))
+              and (.esp32.result == "success" or ($c.outputs.esp32 == "false" and .esp32.result == "skipped"))
               and (."docs-site".result == "success" or ($c.outputs.site == "false" and ."docs-site".result == "skipped"))
           ' <<<"$NEEDS"
 

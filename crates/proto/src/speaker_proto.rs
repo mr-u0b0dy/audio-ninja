@@ -8,7 +8,7 @@
 //! hellos come from. A speaker that stays silent for a few seconds is
 //! forgotten; `bye` forgets it at once. A `hello` lists the `codecs` the
 //! speaker decodes; one that lists none takes PCM. It may ask for what it
-//! wants to hear with `mode` (a [`RenderMode`](crate::listener::RenderMode))
+//! wants to hear with `mode` (a `RenderMode` of `audio_ninja::listener`)
 //! and `facing`; one that does not plays the channel it is wired to. With
 //! `latency_ms` it says how slow its output is, and the daemon sends that
 //! much earlier. With `battery` (`{"percent": 72, "charging": false}`) a speaker
@@ -105,7 +105,7 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         codecs: Vec<String>,
         /// What the speaker asks to hear, as
-        /// [`RenderMode`](crate::listener::RenderMode) writes it. Text here,
+        /// `RenderMode` of `audio_ninja::listener` writes it. Text here,
         /// so a mode this version does not know costs the mode, not the
         /// speaker.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -527,18 +527,13 @@ mod tests {
 
     #[test]
     fn test_a_hello_asks_for_each_mode() {
-        use crate::listener::RenderMode;
-        for (mode, text) in [
-            (RenderMode::Channel("SL".into()), "channel:SL"),
-            (RenderMode::StereoZone, "stereo_zone"),
-            (RenderMode::Binaural, "binaural"),
-        ] {
+        for text in ["channel:SL", "stereo_zone", "binaural"] {
             let hello = Control::Hello {
                 id: "phone".into(),
                 name: "Phone".into(),
                 version: "0.2.0".into(),
                 codecs: vec![],
-                mode: Some(mode.to_string()),
+                mode: Some(text.into()),
                 facing: -90,
                 latency_ms: 210,
                 battery: None,
@@ -549,7 +544,6 @@ mod tests {
             assert_eq!(json["facing"], -90);
             assert_eq!(json["latency_ms"], 210);
             assert_eq!(decode_control(&b).unwrap(), hello);
-            assert_eq!(text.parse(), Ok(mode));
 
             let welcome = Control::Welcome {
                 timesync_port: 1,

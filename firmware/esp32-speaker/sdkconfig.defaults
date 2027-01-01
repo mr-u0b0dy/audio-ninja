@@ -1,0 +1,15 @@
+# All boards. sdkconfig.defaults.esp32 and .esp32s3 add what only one chip has.
+
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=10240
+# Sleep to the millisecond.
+CONFIG_FREERTOS_HZ=1000
+
+# Packets come in bursts when somebody else was using the air.
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=32
+CONFIG_LWIP_MAX_SOCKETS=10
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=32
+
+# A program that has crashed starts again.
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y

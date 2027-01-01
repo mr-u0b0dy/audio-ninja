@@ -30,6 +30,7 @@ Audio Ninja uses [semantic versioning](https://semver.org/). Write the new versi
 | `crates/gui/tauri.conf.json` | The installers of the desktop window |
 | `crates/android/tauri.conf.json` | The Android app |
 | `crates/daemon/openapi.yaml`, under `info` | The description of the API |
+| `firmware/esp32-speaker/Cargo.toml` | The firmware for ESP32 boards |
 
 Then run `scripts/check-version.sh`, which says if they differ. A pull request fails while they do, and a release stops
 before it builds anything if the tag has another version.
@@ -69,7 +70,8 @@ Without a computer, **Draft a new release** on GitHub makes the tag too. Paste t
 ## 4. Check the release
 
 `.github/workflows/release.yml` starts by itself. It checks the licences and builds for each system below. It also
-installs, uses, updates and removes the Linux packages on fresh systems, and opens the Android app on an emulated phone.
+installs, uses, updates and removes the Linux packages on fresh systems, opens the Android app on an emulated phone,
+and plays on emulated ESP32 boards.
 When all of that has passed, it puts the
 files on a draft release, and makes the draft public once they are all there. If anything fails, nothing is published:
 use **Re-run failed jobs** on the run's page, or fix the fault and release a new version.
@@ -81,6 +83,7 @@ The page should then have:
 | Windows, Intel and AMD | `audio-ninja-windows-x86_64-setup.exe` |
 | macOS, Apple silicon and Intel | `audio-ninja-macos.pkg` |
 | Android 10 or newer | `audio-ninja-android.apk` |
+| Boards with an ESP32-S3 or the first ESP32 | `audio-ninja-speaker-esp32s3.bin`, `audio-ninja-speaker-esp32.bin` |
 
 | System | File with the three programs |
 |---|---|
@@ -96,6 +99,7 @@ The page should then have:
 - **The Linux packages** are there as `.deb` and `.rpm` for both processors: `audio-ninja`, `audio-ninja-desktop` and
   `audio-ninja-speaker`. For Arch Linux the same three are there as `.pkg.tar.zst`, for Intel and AMD only. They name
   "Audio Ninja Contributors" as the maintainer, without an address.
+- **The firmware for ESP32 boards** has a list of licences of its own beside each file: `…-licences.txt`.
 - **Once for all systems**: the three licence files, and `checksums.txt`, which covers every other file.
 
 Everything for Linux is built on Debian 12, so it needs glibc 2.36 or newer. Only the Android app is signed.
@@ -180,6 +184,20 @@ whether a board plays has to be tried on a real one.
 
 **For a newer Raspberry Pi OS**, change the name and the checksum at the top of `build.sh`. The images also take every
 update there is on the day they are built.
+
+## The firmware for ESP32 boards
+
+`.github/workflows/esp32.yml` builds [the firmware](../speakers/esp32.md) for both chips, a second time for Espressif's
+emulator, and uses that with a real daemon: `firmware/esp32-speaker/test/emulate.py` sets it up over its page and plays
+both formats. The emulator has no Wi-Fi and no I2S, so the radio, the sound and the speed of a real chip have to be
+tried on a board.
+
+- **When it runs**: for every release, and for a pull request that changes `firmware/`, `crates/proto/` or
+  `crates/board-speaker/`. **To try one before a release**, run **ESP32 speaker** by hand under **Actions**. The files
+  are at the bottom of the run's page for a week.
+- **Fixed versions**: Espressif's Rust, ESP-IDF, QEMU and every library, in the workflow, in
+  `firmware/esp32-speaker/.cargo/config.toml` and in its `Cargo.lock`. A new one can stop the build or need more memory
+  than the board has, so change one at a time and look at the free memory that the test prints.
 
 ## The key of the Android app
 
