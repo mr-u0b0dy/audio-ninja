@@ -125,6 +125,16 @@ pub(super) fn open(
     let fill: Fill = {
         let shared = shared.clone();
         Box::new(move |out, heard_at| {
+            if out.is_empty() {
+                // Not connected yet: the engine has to know that nothing is queued.
+                if shared.flush.swap(false, Ordering::AcqRel) {
+                    let queued = consumer.slots();
+                    if let Ok(chunk) = consumer.read_chunk(queued) {
+                        chunk.commit_all();
+                    }
+                }
+                return;
+            }
             if let Some(at) = heard_at {
                 let latency = at.saturating_duration_since(Instant::now());
                 let latency = latency.as_nanos() as u64;
@@ -133,15 +143,16 @@ pub(super) fn open(
             consume_into(&mut consumer, &shared, out, CHANNELS, heard_at);
         })
     };
-    let ended = {
+    let lost = {
         let shared = shared.clone();
-        Box::new(move |error| {
-            tracing::warn!("the Bluetooth output stopped: {error}");
+        let label = output.label.clone();
+        Box::new(move |why| {
+            tracing::warn!("{label} (Bluetooth) is gone, and plays again when it is back: {why}");
             shared.device_errors.fetch_add(1, Ordering::Relaxed);
         })
     };
-    let name = output.name.clone();
-    let playback = play_on(name, sample_rate, CHANNELS, fill, ended).map_err(failed)?;
+    let playback =
+        play_on(output.key.clone(), sample_rate, CHANNELS, fill, lost).map_err(failed)?;
     let sink = RingSink {
         info,
         sample_rate,

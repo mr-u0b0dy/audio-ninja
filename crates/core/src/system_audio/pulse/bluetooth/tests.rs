@@ -167,8 +167,8 @@ fn counting() -> (Fill, Arc<Mutex<Option<Instant>>>) {
     let last = heard.clone();
     let mut frame = 0u32;
     let fill = move |out: &mut [f32], at: Option<Instant>| {
-        for f in out.chunks_exact_mut(2) {
-            f.fill(frame as f32);
+        for f in out.as_chunks_mut::<2>().0 {
+            *f = [frame as f32; 2];
             frame += 1;
         }
         *last.lock().unwrap() = at;
@@ -176,30 +176,51 @@ fn counting() -> (Fill, Arc<Mutex<Option<Instant>>>) {
     (Box::new(fill), heard)
 }
 
-#[test]
-fn test_plays_on_the_one_it_is_told() {
+/// A server with a Bluetooth output called Patio, and its number there.
+fn with_patio() -> (FakeServer, u32) {
     let server = FakeServer::start();
-    let patio = server.world().add_output("patio", pa::SinkFlags::HARDWARE);
-    let (fill, heard) = counting();
-    let ended = Arc::new(AtomicUsize::new(0));
-    let count = ended.clone();
-    let ended_fn = Box::new(move |_| {
+    let index = add_patio(&server);
+    (server, index)
+}
+
+fn add_patio(server: &FakeServer) -> u32 {
+    let mut world = server.world();
+    let index = world.add_output("bluez_output.patio", pa::SinkFlags::HARDWARE);
+    let output = world.outputs.iter_mut().find(|o| o.index == index);
+    let props = [BLUEZ5, (c"api.bluez5.address", PATIO)];
+    set(&mut output.unwrap().props, &props);
+    index
+}
+
+/// Plays on Patio, and counts how often it is lost.
+fn play(server: &FakeServer, fill: Fill) -> (Playback, Arc<AtomicUsize>) {
+    let lost = Arc::new(AtomicUsize::new(0));
+    let count = lost.clone();
+    let on_loss = Box::new(move |_| {
         count.fetch_add(1, Ordering::Relaxed);
     });
-    let playing = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
+    let path = server.path.clone();
+    let playing = play_at(path, PATIO.into(), RATE, 2, fill, on_loss).unwrap();
+    (playing, lost)
+}
 
-    let played = || {
-        server
-            .world()
-            .played
-            .get(&patio)
-            .cloned()
-            .unwrap_or_default()
-    };
-    eventually("nothing was played", || played().len() > 2 * 4_800);
-    let all = played();
-    let in_order = all.chunks_exact(2).enumerate();
-    let mut in_order = in_order.map(|(i, f)| f == [i as f32; 2]);
+fn played_on(server: &FakeServer, output: u32) -> Vec<f32> {
+    let world = server.world();
+    world.played.get(&output).cloned().unwrap_or_default()
+}
+
+#[test]
+fn test_plays_on_the_one_it_is_told() {
+    let (server, patio) = with_patio();
+    let (fill, heard) = counting();
+    let (playing, lost) = play(&server, fill);
+
+    eventually("nothing was played", || {
+        played_on(&server, patio).len() > 2 * 4_800
+    });
+    let all = played_on(&server, patio);
+    let in_order = all.as_chunks().0.iter().enumerate();
+    let mut in_order = in_order.map(|(i, f)| *f == [i as f32; 2]);
     assert!(in_order.all(|ok| ok), "a frame is missing");
 
     // The fake server says that what it takes is heard 150 ms later. What is
@@ -210,35 +231,31 @@ fn test_plays_on_the_one_it_is_told() {
     assert!((60..400).contains(&latency), "{latency} ms");
 
     drop(playing);
-    assert_eq!(ended.load(Ordering::Relaxed), 0, "we ended it ourselves");
+    assert_eq!(lost.load(Ordering::Relaxed), 0, "we ended it ourselves");
 }
 
-/// The sound doesn't go to other speakers when this one is switched off.
+/// The sound doesn't go to other speakers when this one is switched off, and
+/// goes on where it would be when it is back.
 #[test]
-fn test_ends_with_its_output() {
-    let server = FakeServer::start();
-    let patio = server.world().add_output("patio", pa::SinkFlags::HARDWARE);
+fn test_waits_for_its_output_to_come_back() {
+    let (server, patio) = with_patio();
     let (fill, _) = counting();
-    let ended = Arc::new(AtomicUsize::new(0));
-    let count = ended.clone();
-    let ended_fn = Box::new(move |_| {
-        count.fetch_add(1, Ordering::Relaxed);
-    });
-    let _playing = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
+    let started = Instant::now();
+    let (_playing, lost) = play(&server, fill);
     eventually("nothing was played", || {
-        server.world().played.contains_key(&patio)
+        !played_on(&server, patio).is_empty()
     });
     server.world().outputs.retain(|o| o.index != patio);
-    eventually("it goes on", || ended.load(Ordering::Relaxed) == 1);
+    eventually("it goes on", || lost.load(Ordering::Relaxed) == 1);
+    assert_eq!(server.world().played.len(), 1, "on no other output");
 
-    // Nor is there anywhere else to start.
-    let (fill, _) = counting();
-    let count = ended.clone();
-    let ended_fn = Box::new(move |_| {
-        count.fetch_add(1, Ordering::Relaxed);
-    });
-    let _gone = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
-    eventually("it plays", || ended.load(Ordering::Relaxed) == 2);
+    let again = add_patio(&server);
+    eventually("it stays away", || !played_on(&server, again).is_empty());
+    let position = played_on(&server, again)[0] as f64 / f64::from(RATE);
+    let elapsed = started.elapsed().as_secs_f64();
+    let late = elapsed - position;
+    assert!((-0.1..0.5).contains(&late), "{late} s late");
+    assert_eq!(lost.load(Ordering::Relaxed), 1);
 }
 
 #[test]
@@ -283,8 +300,8 @@ fn test_real_bluetooth_outputs() {
             out.fill(0.0);
             *heard.lock().unwrap() = at.map(|at| at.saturating_duration_since(Instant::now()));
         };
-        let ended = Box::new(|e| panic!("{e}"));
-        let playing = play_on(output.name, RATE, 2, Box::new(fill), ended).unwrap();
+        let lost = Box::new(|e| panic!("{e}"));
+        let playing = play_on(output.key, RATE, 2, Box::new(fill), lost).unwrap();
         std::thread::sleep(Duration::from_secs(1));
         println!("{}: heard {:?} later", output.label, last.lock().unwrap());
         assert!(last.lock().unwrap().is_some());

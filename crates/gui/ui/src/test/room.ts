@@ -83,6 +83,13 @@ export function bluetooth(id: string, name: string, oneSpeaker = false): Sink {
   };
 }
 
+/** LE Audio headphones or speakers, found by the daemon. */
+export function leAudio(id: string, name: string): Sink {
+  const it = bluetooth(id, name);
+  if (it.local) it.local = { ...it.local, le_audio: true, expected_latency_ms: 100 };
+  return it;
+}
+
 /** A surround output on Linux: stereo until more is asked for, in ALSA's order. */
 export function alsa(speakerChannels: number): Sink {
   const plain = sink('cpal:default', 'local_device', 'default', 2);

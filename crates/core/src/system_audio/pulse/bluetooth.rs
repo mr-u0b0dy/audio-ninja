@@ -4,10 +4,14 @@
 //! them. cpal only sees ALSA's devices, which all end at whatever output the
 //! user has chosen for the computer.
 //!
-//! A stream here stays where it is: if the speaker goes, the stream ends, and
-//! the sound doesn't move to another output of the computer.
+//! A stream here stays where it is: if the speaker goes, the sound doesn't move
+//! to another output of the computer, and it plays again when the speaker is back.
 
 use std::collections::VecDeque;
+use std::io::{BufRead, ErrorKind};
+use std::sync::mpsc::RecvTimeoutError;
+
+use tracing::debug;
 
 use super::*;
 use crate::sink::time_origin;
@@ -20,6 +24,13 @@ const HELD_MS: u32 = 80;
 const ASKED_MS: u32 = 20;
 /// How long the radio link to a device may take to come up.
 const LINK_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long those who play it together with others may wait for that.
+const WAKES_IN: Duration = Duration::from_secs(3);
+/// An output that wants nothing for this long is gone. PipeWire doesn't always
+/// say so.
+const SILENT_FOR: Duration = Duration::from_secs(2);
+/// When to look again for an output that is gone.
+const RETRY_AFTER: Duration = Duration::from_secs(2);
 /// Frames written at once.
 const CHUNK: usize = 2048;
 /// How many of the server's answers the time is the middle of: it counts in
@@ -144,65 +155,157 @@ pub(crate) fn set_key(path: &str) -> Option<String> {
 // ===== Playing =====
 
 /// What fills the buffer it is given, whose first frame is heard at the time
-/// it is given, if that is known.
+/// it is given, if that is known. With no buffer, it has only to throw away
+/// what it was told to.
 pub(crate) type Fill = Box<dyn FnMut(&mut [f32], Option<Instant>) + Send>;
 
 /// Plays until it is dropped.
 pub(crate) struct Playback {
-    _stream: Capture,
+    stop: Arc<Stop>,
+    thread: Option<JoinHandle<()>>,
 }
 
-/// Play on the output called `name`, and nowhere else. `fill` is asked for
-/// audio from another thread, once the output is ready; `ended` is called there
-/// with the reason when it is gone, or can't be played on.
+/// Ends the playing thread, whatever it waits for.
+#[derive(Default)]
+struct Stop {
+    now: AtomicBool,
+    socket: Mutex<Option<UnixStream>>,
+}
+
+impl Stop {
+    fn asked(&self) -> bool {
+        self.now.load(Ordering::Acquire)
+    }
+
+    fn socket(&self) -> MutexGuard<'_, Option<UnixStream>> {
+        self.socket.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The server sees a connection end only once this is closed too.
+    fn hang_up(&self) {
+        if let Some(socket) = self.socket().take() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+impl Drop for Playback {
+    fn drop(&mut self) {
+        self.stop.now.store(true, Ordering::Release);
+        self.stop.hang_up();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Play on the output with this [`BluetoothOutput::key`], and nowhere else. If
+/// it goes away, it is played on again when it comes back. Another thread asks
+/// `fill` for audio: when the output wants some, and to throw it away while
+/// there is no output. `lost` is called there with the reason.
 pub(crate) fn play_on(
-    name: String,
+    key: String,
     rate: u32,
     channels: usize,
     fill: Fill,
-    ended: Box<dyn FnOnce(String) + Send>,
+    lost: Box<dyn FnMut(String) + Send>,
 ) -> Result<Playback> {
-    play_at(&server_path()?, name, rate, channels, fill, ended)
+    play_at(server_path()?, key, rate, channels, fill, lost)
 }
 
 fn play_at(
-    path: &Path,
-    name: String,
+    path: PathBuf,
+    key: String,
     rate: u32,
     channels: usize,
     fill: Fill,
-    ended: Box<dyn FnOnce(String) + Send>,
+    mut lost: Box<dyn FnMut(String) + Send>,
 ) -> Result<Playback> {
-    let socket = Server::socket(path)?;
-    let stopping = Arc::new(AtomicBool::new(false));
-    let player = Player {
-        server: Server::over(socket.try_clone()?),
-        channel: 0,
+    let stop = Arc::new(Stop::default());
+    let mut player = Player {
+        path,
+        key,
+        rate,
         buffer: vec![0.0; CHUNK * channels],
         bytes: Vec::with_capacity(CHUNK * channels * size_of::<f32>()),
         channels,
-        written: 0,
-        clock: Clock::new(rate, channels * size_of::<f32>()),
+        passed: Instant::now(),
         fill,
+        stop: stop.clone(),
     };
-    let thread = {
-        let stopping = stopping.clone();
-        std::thread::Builder::new()
-            .name("bluetooth-output".into())
-            .spawn(move || {
-                let error = player.run(&name, rate);
-                if !stopping.load(Ordering::Acquire) {
-                    ended(error.to_string());
+    let thread = std::thread::Builder::new()
+        .name("bluetooth-output".into())
+        .spawn(move || {
+            let mut asleep = true;
+            while let Some(connected) = player.connect(asleep) {
+                asleep = false;
+                match connected {
+                    Ok(stream) => {
+                        let why = player.play(stream);
+                        player.stop.hang_up();
+                        if !player.stop.asked() {
+                            lost(why.to_string());
+                        }
+                    }
+                    Err(e) => debug!("no Bluetooth output {}: {e}", player.key),
                 }
-            })?
-    };
+                player.wait(RETRY_AFTER);
+            }
+        })?;
     Ok(Playback {
-        _stream: Capture {
-            socket,
-            stopping,
-            thread: Some(thread),
-        },
+        stop,
+        thread: Some(thread),
     })
+}
+
+/// A stream that the server takes audio for.
+struct Stream {
+    server: Server,
+    channel: u32,
+    /// Bytes it wants first.
+    wanted: usize,
+    /// Bytes sent so far.
+    written: i64,
+    clock: Clock,
+}
+
+impl Stream {
+    /// The server answers when the radio link is up, which can take seconds.
+    fn open(path: &Path, key: &str, rate: u32, channels: usize, stop: &Stop) -> Result<Self> {
+        let outputs = outputs_at(path)?.into_iter();
+        let output = outputs.into_iter().find(|o| o.key == key);
+        let name = output
+            .ok_or_else(|| InputError::DeviceNotFound(key.into()))?
+            .name;
+
+        let socket = Server::socket(path)?;
+        *stop.socket() = Some(socket.try_clone()?);
+        if stop.asked() {
+            return Err(failed("stopped"));
+        }
+        socket.set_read_timeout(Some(LINK_TIMEOUT))?;
+        let mut server = Server::over(socket);
+        server.introduce()?;
+        let wanted = stream_to(&name, rate, channels);
+        let format = wanted.sample_spec;
+        let stream: pa::CreatePlaybackStreamReply =
+            server.ask(Command::CreatePlaybackStream(wanted))?;
+        if stream.sample_spec != format {
+            return Err(InputError::InvalidFormat(format!(
+                "the sound server offers {:?}",
+                stream.sample_spec
+            )));
+        }
+        let socket = server.socket.get_ref();
+        socket.set_read_timeout(Some(Duration::from_millis(HELD_MS.into())))?;
+        Ok(Self {
+            server,
+            channel: stream.channel,
+            wanted: stream.requested_bytes as usize,
+            written: 0,
+            clock: Clock::new(rate, channels * size_of::<f32>()),
+        })
+    }
 }
 
 /// What to ask the server for.
@@ -240,68 +343,111 @@ fn stream_to(name: &str, rate: u32, channels: usize) -> pa::PlaybackStreamParams
 }
 
 struct Player {
-    server: Server,
-    channel: u32,
+    path: PathBuf,
+    key: String,
+    rate: u32,
     buffer: Vec<f32>,
     bytes: Vec<u8>,
     channels: usize,
-    /// Bytes sent so far.
-    written: i64,
-    clock: Clock,
+    /// When all that was given to the output is played. What comes after that
+    /// is thrown away while the output takes nothing, so that the rest is
+    /// heard on time when it does again.
+    passed: Instant,
     fill: Fill,
+    stop: Arc<Stop>,
 }
 
 impl Player {
+    /// Look for the output and connect to it. Meanwhile the audio passes unheard;
+    /// not if it is `asleep`, which those wait for who play it together with
+    /// others. `None` when it is time to stop.
+    fn connect(&mut self, asleep: bool) -> Option<Result<Stream>> {
+        let (done, answer) = std::sync::mpsc::channel();
+        let (path, key, stop) = (self.path.clone(), self.key.clone(), self.stop.clone());
+        let (rate, channels) = (self.rate, self.channels);
+        let connecting = std::thread::Builder::new()
+            .name("bluetooth-connect".into())
+            .spawn(move || {
+                let _ = done.send(Stream::open(&path, &key, rate, channels, &stop));
+            });
+        if let Err(e) = connecting {
+            return Some(Err(e.into()));
+        }
+        let wake_by = Instant::now() + WAKES_IN;
+        loop {
+            let connected = answer.recv_timeout(Duration::from_millis(ASKED_MS.into()));
+            if self.stop.asked() {
+                return None;
+            }
+            match connected {
+                Ok(stream) => return Some(stream),
+                Err(RecvTimeoutError::Disconnected) => return Some(Err(failed("no answer"))),
+                Err(RecvTimeoutError::Timeout) if asleep && Instant::now() < wake_by => {
+                    (self.fill)(&mut [], None);
+                    self.passed = Instant::now();
+                }
+                Err(RecvTimeoutError::Timeout) => self.pass(),
+            }
+        }
+    }
+
+    fn wait(&mut self, time: Duration) {
+        let until = Instant::now() + time;
+        while !self.stop.asked() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(ASKED_MS.into()));
+            self.pass();
+        }
+    }
+
+    /// Throw away what would have been heard since the last time.
+    fn pass(&mut self) {
+        // Zero if that is still to come.
+        let late = self.passed.elapsed().as_micros() as u64;
+        let frames = late * u64::from(self.rate) / 1_000_000;
+        self.passed += Duration::from_micros(frames * 1_000_000 / u64::from(self.rate));
+        let mut left = frames as usize;
+        while left > 0 {
+            let part = left.min(CHUNK);
+            (self.fill)(&mut self.buffer[..part * self.channels], None);
+            left -= part;
+        }
+    }
+
     /// Play until something ends it.
-    fn run(mut self, name: &str, rate: u32) -> InputError {
-        let mut next = self.start(name, rate);
+    fn play(&mut self, mut stream: Stream) -> InputError {
+        let mut next = Ok(stream.wanted);
         loop {
             match next {
-                Ok(asked) => next = self.step(asked),
+                Ok(wanted) => next = self.step(&mut stream, wanted),
                 Err(e) => return e,
             }
         }
     }
 
-    /// The server answers when the radio link is up, which can take seconds.
-    fn start(&mut self, name: &str, rate: u32) -> Result<usize> {
-        let server = &mut self.server;
-        server
-            .socket
-            .get_ref()
-            .set_read_timeout(Some(LINK_TIMEOUT))?;
-        server.introduce()?;
-        let wanted = stream_to(name, rate, self.channels);
-        let format = wanted.sample_spec;
-        let stream: pa::CreatePlaybackStreamReply =
-            server.ask(Command::CreatePlaybackStream(wanted))?;
-        if stream.sample_spec != format {
-            return Err(InputError::InvalidFormat(format!(
-                "the sound server offers {:?}",
-                stream.sample_spec
-            )));
-        }
-        self.channel = stream.channel;
-        // From here on the server asks when it likes.
-        server.socket.get_ref().set_read_timeout(None)?;
-        Ok(stream.requested_bytes as usize)
-    }
-
-    /// Send `asked` bytes, and wait until more are wanted.
-    fn step(&mut self, asked: usize) -> Result<usize> {
-        self.write(asked)?;
-        let question = self
-            .server
-            .send(&Command::GetPlaybackLatency(pa::LatencyParams {
-                channel: self.channel,
-                now: std::time::SystemTime::now(),
-            }))?;
+    /// Send `wanted` bytes, and wait until it wants more.
+    fn step(&mut self, stream: &mut Stream, wanted: usize) -> Result<usize> {
+        self.write(stream, wanted)?;
+        let server = &mut stream.server;
+        let question = server.send(&Command::GetPlaybackLatency(pa::LatencyParams {
+            channel: stream.channel,
+            now: std::time::SystemTime::now(),
+        }))?;
+        let mut silent = Instant::now();
         loop {
-            match self.server.receive()? {
+            // It waits for a message, and takes nothing from it yet.
+            if let Err(e) = server.socket.fill_buf() {
+                let waits = matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
+                if !waits || silent.elapsed() > SILENT_FOR {
+                    return Err(e.into());
+                }
+                self.pass();
+                continue;
+            }
+            silent = Instant::now();
+            match server.receive()? {
                 Message::Wanted(bytes) => return Ok(bytes as usize),
                 Message::Reply(seq) if seq == question => {
-                    let answer = self.server.answer()?;
-                    self.clock.hear(&answer, now_ns());
+                    stream.clock.hear(&server.answer()?, now_ns());
                 }
                 Message::Killed => {
                     return Err(InputError::CaptureFailed("the output is gone".into()))
@@ -311,21 +457,21 @@ impl Player {
         }
     }
 
-    fn write(&mut self, asked: usize) -> Result<()> {
-        let frame = self.channels * size_of::<f32>();
-        let mut left = asked / frame;
+    fn write(&mut self, stream: &mut Stream, wanted: usize) -> Result<()> {
+        let mut left = wanted / (self.channels * size_of::<f32>());
         while left > 0 {
             let frames = left.min(CHUNK);
             let samples = &mut self.buffer[..frames * self.channels];
-            (self.fill)(samples, self.clock.heard(self.written));
+            (self.fill)(samples, stream.clock.heard(stream.written));
             self.bytes.clear();
             self.bytes
                 .extend(samples.iter().flat_map(|s| s.to_le_bytes()));
-            let socket = self.server.socket.get_mut();
-            pa::write_memblock(socket, self.channel, &self.bytes, 0).map_err(failed)?;
-            self.written += self.bytes.len() as i64;
+            let socket = stream.server.socket.get_mut();
+            pa::write_memblock(socket, stream.channel, &self.bytes, 0).map_err(failed)?;
+            stream.written += self.bytes.len() as i64;
             left -= frames;
         }
+        self.passed = Instant::now() + Duration::from_millis(HELD_MS.into());
         Ok(())
     }
 }

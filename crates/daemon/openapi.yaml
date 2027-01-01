@@ -5247,6 +5247,7 @@ components:
       properties:
         id:
           type: string
+          description: What it is, and its name or address. On Linux, a Bluetooth speaker of the sound server is `bluetooth:` and its address
           example: cpal:hdmi:CARD=PCH,DEV=0
         name:
           type: string
@@ -5293,6 +5294,10 @@ components:
       properties:
         bluetooth:
           type: boolean
+          description: It is a Bluetooth output, classic or LE Audio
+        le_audio:
+          type: boolean
+          description: It is played over LE Audio, where the system tells. Windows and Linux with PipeWire do; macOS has no LE Audio
         use_as:
           type: string
           enum: [speakers, stereo_zone, one_speaker]
@@ -5301,7 +5306,7 @@ components:
           description: The latency that was set, if any
         expected_latency_ms:
           type: integer
-          description: The latency assumed until the device reports a plausible one; 0 for a wired output
+          description: The latency assumed until the device reports a plausible one; 0 for a wired output. Classic Bluetooth 200, LE Audio 100
           example: 200
         speaker_channels:
           type: integer
