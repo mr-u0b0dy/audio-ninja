@@ -21,7 +21,7 @@ yours. It isn't in the downloads: you build it yourself.
 
 ## What you need
 
-- **The source code of Audio Ninja** [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about), to
+- **The source code of Audio Ninja**, [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about), to
   [build it yourself](#build-it-in)
 - **A microphone on the computer that runs Audio Ninja**, placed where your head is. The one of a phone can't be used
 - **Wired speakers that play low notes**, best a subwoofer. It uses up to four subwoofers, or the nearest speakers when

@@ -7,27 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Firmware that makes an ESP32 board a speaker** (experimental): an ESP32-S3 or a first ESP32 with an amplifier such as
-  the MAX98357A, or a DAC such as the PCM5102A. Write it from the browser, and set it up with your phone. It plays one
-  speaker of the room or a stereo mix, in PCM or Opus. Tested on emulated boards only, which have neither Wi-Fi nor sound
-- **Less of a steady low hum at your seat** (experimental): with a microphone there, the speakers on the computer's own
-  outputs play the opposite of a fridge's or a fan's hum while no music plays. It works on notes from 30 to 200 Hz, about a
-  head's width around the microphone, and stops by itself when the hum gets louder. It isn't in the downloads: build the
-  daemon with `--features anc`. Then it is under **Sound → Hum at your seat**, or `audio-ninja anti-noise`. Tested in
-  simulation only
-- **3D sound on headphones from measured ears.** Headphones mode, and the headphone mix on phones and other computers, now
-  play as the ears of a dummy head hear it, so front, back and above sound different. Load a SOFA file to use your own
-  ears, or go back to the simple model: **Sound → Ears for headphones**, or `audio-ninja processing ears`. It also takes
-  less of the processor than before. Tested in simulation only
-- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
-  A file goes back to its start
-- **Radio stations that only give a playlist link play.** Paste the address of an `.m3u`, `.m3u8` or `.pls` file under
-  **Internet radio**, or give it to the API. Audio Ninja plays the first address inside that answers. HLS streams, which
-  also end in `.m3u8`, still can't be played, and it now says so
-
-## [0.2.0-rc.2] - 2027-01-01
+## [0.2.0-rc.2] - 2027-01-02
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
 and the first with an app for Android and images for Raspberry Pi.
@@ -40,10 +20,13 @@ and the first with an app for Android and images for Raspberry Pi.
   another room. A spare phone can stay a speaker for good
 - **Images for Raspberry Pi**: write one to a memory card, and the Pi is a speaker of the room, or the computer that runs
   Audio Ninja
+- **ESP32 boards as speakers** (experimental): a small board with an amplifier plays one speaker of the room, or stereo
 - **Calibration finds where your speakers stand**, and an Android phone can be its microphone
 - **Tap where you sit**, and the sound centres there
 - **Two kinds of noise handling**: it plays a little louder while a fan runs, and it takes background noise out of a
   microphone or line input. Both are off until you turn them on
+- **3D sound on headphones from measured ears**, a dummy head's or your own, so front, back and above sound different
+- **A Stop button**, and radio stations that only give a playlist link play
 - **How full a speaker's battery is**, for Android phones and for Bluetooth speakers that report it
 - **Bluetooth**: on Linux, each speaker is an output of its own. Linux and Windows 11 also tell LE Audio, the newer kind,
   from the classic one
@@ -58,8 +41,9 @@ and the first with an app for Android and images for Raspberry Pi.
 - **The Android app has only run on emulated phones**, whose sound goes nowhere. Nobody has reported trying a real one
   yet, so how well a phone keeps in time as a speaker, or measures as a microphone, isn't known.
 - **The Raspberry Pi images have only run on an emulated Pi.** Nobody has reported trying a real one or a sound board yet.
+- **The firmware for ESP32 boards has only run on emulated ones**, which have neither Wi-Fi nor sound. Expect surprises.
 - **Finding speakers, centring the sound and both kinds of noise handling** were only tested with calculated rooms and
-  recordings, not with a real microphone.
+  recordings, not with a real microphone. Nobody has listened to the measured ears yet.
 - **Batteries, LE Audio and AES67** were only tested with simulated devices.
 - **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
   without sound.
@@ -69,8 +53,8 @@ and the first with an app for Android and images for Raspberry Pi.
 **What it does:**
 
 - Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
-- Uses wired outputs, other computers, Android phones, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth
-  speakers together
+- Uses wired outputs, other computers, Android phones, ESP32 boards, Snapcast, Sendspin, AES67, Google Cast, DLNA
+  and Bluetooth speakers together
 - Measures your room with a microphone or an Android phone, finds where the speakers stand and corrects each one
 - You control it in a browser, from an Android phone, from the command line, or from Home Assistant
 
@@ -87,6 +71,7 @@ and the first with an app for Android and images for Raspberry Pi.
 | Raspberry Pi 3B, 3B+, 4, 5 or Zero 2 W that does nothing else | `audio-ninja-for-raspberry-pi.img.xz` |
 | Android 10 or newer, together with one of these | `audio-ninja-android.apk` |
 | The same Raspberry Pis as a speaker, together with one of these | `audio-ninja-speaker-for-raspberry-pi.img.xz` |
+| A board with an ESP32-S3 or the first ESP32 as a speaker, together with one of these | `audio-ninja-speaker-esp32s3.bin` or `audio-ninja-speaker-esp32.bin` |
 
 The Raspberry Pi files are added about an hour after the others. If they aren't under **Assets** yet, look again later.
 
@@ -102,10 +87,12 @@ The Raspberry Pi files are added about an hour after the others. If they aren't 
 - **Other Linux:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
 - **Raspberry Pi:** write the file to a memory card, which erases the card, and set up the Wi-Fi as in
   [Raspberry Pi image](https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/)
+- **ESP32 board:** wire it, write the file to it from your browser, and set it up with your phone, as in
+  [ESP32 speaker](https://mr-u0b0dy.github.io/audio-ninja/speakers/esp32/)
 
 Then open **Audio Ninja** on Windows or macOS, or `http://localhost:8080` in a browser on the same computer. For a
-Raspberry Pi, open `http://audio-ninja.local:8080` on another device in your network. That asks for a code, and the
-page above says where to find it. Audio Ninja runs in the background and starts at each login, except from an unpacked
+Raspberry Pi, open `http://audio-ninja.local:8080` on another device in your network. That asks for a code, and its
+page says where to find it. Audio Ninja runs in the background and starts at each login, except from an unpacked
 file. The [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
 
 **If you have 0.2.0-rc.1:** install the new file over it in the same way. Your setup stays.
@@ -129,14 +116,16 @@ For Linux there are two more packages: `audio-ninja-desktop` opens the app in a 
 `audio-ninja-speaker` turns another computer into a speaker. On Windows and macOS both are in the installer. The other
 files for these two have only the programs for a terminal.
 
-Broadcasting to Auracast speakers and earbuds is experimental, works on Linux only, and isn't in these files:
-[Auracast](https://mr-u0b0dy.github.io/audio-ninja/speakers/auracast/) says how to build it in.
+Two more experiments aren't in these files, and their pages say how to build them in:
+[broadcasting to Auracast speakers and earbuds](https://mr-u0b0dy.github.io/audio-ninja/speakers/auracast/), on Linux only,
+and [less of a steady low hum at your seat](https://mr-u0b0dy.github.io/audio-ninja/sound/anti-noise/).
 
 Audio Ninja asks GitHub once a day whether a newer version is out, and tells you. It doesn't install it by itself. You can
 turn this off in **Settings**.
 
 `checksums-raspberry-pi.txt` has the SHA-256 of the Raspberry Pi files, and `checksums.txt` of all others.
-Raspberry Pi is a trademark of Raspberry Pi Ltd, which hasn't made or endorsed them. Please
+Raspberry Pi is a trademark of Raspberry Pi Ltd, and ESP32 one of Espressif Systems. Neither has made or endorsed these
+files. Please
 [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
 [privately](https://github.com/mr-u0b0dy/audio-ninja/security/advisories/new).
 
@@ -232,6 +221,23 @@ Everything that changed is in the
 - **Each Bluetooth speaker on Linux is an output of its own** with PipeWire and PulseAudio, recognised and with its name,
   as on Windows and macOS. Before, there was only the output that the system uses. A speaker that was switched off plays
   again by itself when it is back, also if it was off when the daemon started.
+- **Firmware that makes an ESP32 board a speaker** (experimental): an ESP32-S3 or a first ESP32 with an amplifier such as
+  the MAX98357A, or a DAC such as the PCM5102A. Write it from the browser, and set it up with your phone. It plays one
+  speaker of the room or a stereo mix, in PCM or Opus. Tested on emulated boards only, which have neither Wi-Fi nor sound
+- **Less of a steady low hum at your seat** (experimental): with a microphone there, the speakers on the computer's own
+  outputs play the opposite of a fridge's or a fan's hum while no music plays. It works on notes from 30 to 200 Hz, about a
+  head's width around the microphone, and stops by itself when the hum gets louder. It isn't in the downloads: build the
+  daemon with `--features anc`. Then it is under **Sound → Hum at your seat**, or `audio-ninja anti-noise`. Tested in
+  simulation only
+- **3D sound on headphones from measured ears.** Headphones mode, and the headphone mix on phones and other computers, now
+  play as the ears of a dummy head hear it, so front, back and above sound different. Load a SOFA file to use your own
+  ears, or go back to the simple model: **Sound → Ears for headphones**, or `audio-ninja processing ears`. It also takes
+  less of the processor than before. Tested in simulation only
+- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
+  A file goes back to its start
+- **Radio stations that only give a playlist link play.** Paste the address of an `.m3u`, `.m3u8` or `.pls` file under
+  **Internet radio**, or give it to the API. Audio Ninja plays the first address inside that answers. HLS streams, which
+  also end in `.m3u8`, still can't be played, and it now says so
 
 ### Changed
 
