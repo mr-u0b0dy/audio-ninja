@@ -540,6 +540,131 @@ Save the layout in an exported file. Always adds a saved layout; what plays does
 
 Send the exported file as the body. The layout gets a new id if its own is taken.
 
+## Seats
+
+What it does and what it can't is in [Centre the sound on your seat](../room/follow-the-listener.md).
+
+### `GET /seats`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Where the listener sits, and the saved seats. Places are in metres from the main seat, which is where the layout's
+distances and the calibration start. Saved seats are those of the layout in use. `speakers` has what the seat in use
+adds to each speaker's own delay and level.
+
+<!-- By hand from here -->
+
+```json
+{
+  "available": true,
+  "distances_set": true,
+  "current": { "right_m": -1.2, "front_m": 0.3, "id": "armchair" },
+  "saved": [{ "id": "armchair", "name": "Armchair", "right_m": -1.2, "front_m": 0.3 }],
+  "speakers": [
+    { "speaker_id": "FL", "distance_m": 1.87, "delay_ms": 3.54, "gain_db": -4.35 },
+    { "speaker_id": "FR", "distance_m": 3.08, "delay_ms": 0.0, "gain_db": 0.0 }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `available` | `false` without a layout: then there are no seats |
+| `distances_set` | `false` while every speaker is 1 m away, as in the ready-made layouts. What changes goes by the distances |
+| `current` | Where the sound is centred. `id` is `main`, a saved seat's, or `null` for a place that isn't saved |
+| `saved` | The seats saved in this layout |
+| `speakers` | For each speaker that plays: how far it is from the seat, and what comes on top of its own delay and level. Empty at the main seat |
+
+### `POST /seats/current`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Centre the sound on a seat (saved). Give the `id` of a saved seat or `main`, or a place. The room's speakers get other
+delays and levels, and surrounds and heights are panned anew. The wiring and a calibration stay as they are, and
+headphones, stereo zones and test tones don't change. While audio plays, the change fades in within 50 ms or so,
+without a click. Another layout starts at its main seat.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `id` | text |  |
+| `right_m` | number | Metres to the right of the main seat; negative to the left |
+| `front_m` | number | Metres from the main seat towards the front; negative to the back |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The seats now |
+| `400` | Neither or both of an id and a place, half a place, or more than 10 m away |
+| `404` | The layout in use has no such seat |
+| `409` | No layout is set |
+
+<!-- By hand from here -->
+
+The answer is that of `GET /seats`.
+
+### `POST /seats`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Save a seat. Without a place it saves the one in use. It belongs to the saved layout in use, or to the layout in use
+while that is not saved. Nothing that plays changes.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `name` (required) | text, at most 40 characters |  |
+| `right_m` | number | Metres to the right of the main seat; negative to the left |
+| `front_m` | number | Metres from the main seat towards the front; negative to the back |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Saved |
+| `400` | No name or one that is too long, half a place, more than 10 m away, or the main seat |
+| `409` | No layout is set, the name is taken, or 64 seats are saved already |
+
+<!-- By hand from here -->
+
+```json
+{ "name": "Armchair", "right_m": -1.2, "front_m": 0.3 }
+```
+
+### `PUT /seats/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Rename or move a saved seat. What is left out stays. If it is the seat in use, the sound moves with it.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text |  |
+| `name` | text, at most 40 characters |  |
+| `right_m` | number | Metres to the right of the main seat; negative to the left |
+| `front_m` | number | Metres from the main seat towards the front; negative to the back |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The seats now |
+| `400` | A name or a place that is not allowed |
+| `404` | The layout in use has no such seat |
+| `409` | Another seat has that name |
+
+<!-- By hand from here -->
+
+### `DELETE /seats/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Remove a saved seat. The sound stays centred where it is.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Removed. No body. |
+| `404` | The layout in use has no such seat |
+
+<!-- By hand from here -->
+
 ## Transport control
 
 ### `POST /transport/load-file`
@@ -1968,10 +2093,10 @@ What `POST /output/select` chose since the daemon started. It says nothing about
 Live events over a WebSocket. Upgrades to a WebSocket (send the usual `Upgrade: websocket` headers). The daemon sends
 JSON events (see `Event`): first `hello`, then the current state of each subscribed topic, then changes. Topics:
 `transport` (same data as `/transport/playback-status`), `position` (at most 4 Hz while playing), `meters` (same data
-as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `calibration` (same data as
-`/calibration/status`), `placement` (same data as `/placement`), `config`, `now_playing` (same data as `/now-playing`)
-and `updates` (same data as `/updates`). Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s), `lagged`,
-`error`. At most 64 clients; client messages up to 4 KB.
+as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `seats` (same data as `/seats`), `calibration`
+(same data as `/calibration/status`), `placement` (same data as `/placement`), `config`, `now_playing` (same data as
+`/now-playing`) and `updates` (same data as `/updates`). Control messages: `hello`, `subscribed`, `heartbeat` (every
+15 s), `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
 
 Change topics by sending `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`. OpenAPI 3.0 cannot describe
 WebSocket messages; see the Live Events page in the docs for every event.

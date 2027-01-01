@@ -156,6 +156,7 @@ Every part is optional. What is missing has its default.
 | `[layout]` | The speakers in use | [`POST /layout`](../api/reference.md#post-layout) |
 | `[[routes]]` | Which channel of which output each speaker plays on, with `trim_db`, `delay_ms` and `peq` | [`POST /routing`](../api/reference.md#post-routing) |
 | `[[saved_layouts]]` | The layouts to switch between, each with its wiring | [Saved layouts](../room/saved-layouts.md) |
+| `[seats]` | Where you sit, if not at the main seat, and the saved seats | [Centre the sound on your seat](../room/follow-the-listener.md) |
 | `[queue]` | The play queue | [Play several things in a row](../listen/queue.md) |
 | `[library]` | Music folders and how uploads are kept | [Music library and uploads](../listen/music-library.md) |
 | `[receivers]` | What phones, apps and music servers can play to | [Play from your phone](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) |

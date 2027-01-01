@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measuring**, put the phone at your seat within ten seconds, and leave the app open. Finding where the speakers stand
   works with it too. Delays and levels are as good as with any microphone; phones hear deep bass poorly, so check a
   subwoofer by ear. In a browser it can't work. Tested in calculated rooms and on emulated phones only.
+- **Centre the sound on your seat.** Under the plan of your room on **Now playing**, press **Change seat** and tap where
+  you sit. Closer speakers wait and play quieter, surrounds move with you, and the music plays on without a click. Save
+  places such as your armchair, and go back to them or to the main seat with one press. Your calibration stays as it is;
+  headphones and other rooms don't change. It needs the real distances of your speakers in the layout. Also
+  `audio-ninja seat` and `/api/v1/seats`. Tested in calculated rooms only.
 
 ## [0.2.0-rc.2] - 2027-01-01
 

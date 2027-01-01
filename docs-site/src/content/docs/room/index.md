@@ -19,6 +19,7 @@ Do these in order. The first one is enough to start.
    speaker is heard, how loud it is, and the peaks that the room adds.
 5. **[Measure where the speakers stand](measured-positions.md)**: the same microphone, at two more places, finds their
    distances and directions.
+6. **[Centre the sound on your seat](follow-the-listener.md)**: tap where you sit when it isn't the main seat.
 
 ## How it works
 
@@ -32,4 +33,4 @@ Do these in order. The first one is enough to start.
 | What | Roadmap task |
 |---|---|
 | [Place speakers automatically](auto-place.md) | L8 |
-| [Follow where you sit](follow-the-listener.md) | L9 |
+| [Follow you by itself](follow-the-listener.md#what-it-cant-do), with a phone that has ultra-wideband | L10 |
