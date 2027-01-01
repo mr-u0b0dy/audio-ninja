@@ -2,6 +2,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Progress } from '../player/Progress';
+import { StopButton } from '../player/StopButton';
 import { VolumeSlider } from '../player/VolumeSlider';
 import { usePlayKey } from '../player/usePlayKey';
 import { usePlayer } from '../player/usePlayer';
@@ -17,6 +18,7 @@ export function MiniPlayer({ phone }: { phone: boolean }) {
       {problem ? <ErrorBanner onDismiss={dismiss}>{problem}</ErrorBanner> : null}
       <div className="mini-player__bar">
         <PlayButton player={player} />
+        {phone ? null : <StopButton player={player} />}
         <a className="mini-player__now" href={href('now-playing')}>
           <Cover artwork={now?.artwork} size="mini" />
           <span className="mini-player__words">

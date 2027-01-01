@@ -167,6 +167,40 @@ describe('the transport', () => {
     expect(daemon.topics.transport.transport_state).toBe('Playing');
   });
 
+  it('stops at the start, also while paused', async () => {
+    load('Paused');
+    daemon.on('POST /transport/stop', () => {
+      daemon.change('transport', { transport_state: 'Stopped' });
+      daemon.change('position', { transport_state: 'Stopped', position: 0 });
+      return {};
+    });
+    await open();
+    await user.click(button('Stop'));
+    await waitFor(() => {
+      expect(button('Stop')).toBeDisabled();
+    });
+    expect(screen.getByRole('slider', { name: 'Position' })).toHaveAttribute(
+      'aria-valuetext',
+      '0:00 of 4:05',
+    );
+    expect(button('Play')).toBeEnabled();
+  });
+
+  it('says why stop did not work', async () => {
+    load();
+    daemon.on('POST /transport/stop', () => ({ status: 500, body: { error: 'no engine' } }));
+    await open();
+    await user.click(button('Stop'));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't stop: no engine");
+  });
+
+  it('has nothing to stop when only the queue waits', async () => {
+    queue(2, null);
+    await open();
+    expect(button('Play')).toBeEnabled();
+    expect(button('Stop')).toBeDisabled();
+  });
+
   it('skips through the queue as far as it goes', async () => {
     load();
     queue(3, 1);
