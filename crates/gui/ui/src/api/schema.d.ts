@@ -2457,6 +2457,10 @@ export interface paths {
          * @description Returns once the buffer has filled. A dropped connection is retried
          *     (0.5 s doubling to 8 s, five attempts in a row); a stream with a
          *     Content-Length ends at its end. Then call /transport/play.
+         *
+         *     The address may be that of a playlist (.m3u, .m3u8 or .pls). The
+         *     first address in it that answers is played, and the stream keeps the
+         *     address you gave. HLS isn't supported.
          */
         post: {
             parameters: {

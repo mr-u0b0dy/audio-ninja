@@ -194,7 +194,7 @@ export class Daemon {
 }
 
 /** A WAV file: 440 Hz, stereo, 16 bits. */
-function tone(seconds: number): Buffer {
+export function tone(seconds: number): Buffer {
   const rate = 48_000;
   const samples = Buffer.alloc(seconds * rate * 4);
   for (let frame = 0; frame < seconds * rate; frame++) {

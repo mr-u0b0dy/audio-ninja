@@ -99,8 +99,8 @@ export function Radio({ act }: { act: Action }) {
         </ul>
       ) : (
         <p className="sources__hint">
-          No stations yet. A station’s website often has the address of its stream. MP3 and AAC
-          work; AAC+ doesn’t.
+          No stations yet. A station’s website often has the address of its stream, or a link that
+          ends in .m3u or .pls. MP3 and AAC work; AAC+ doesn’t.
         </p>
       )}
       <form className="sources__field" noValidate onSubmit={add}>

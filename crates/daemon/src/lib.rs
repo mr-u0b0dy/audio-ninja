@@ -27,6 +27,7 @@ pub mod pairing;
 pub mod persist;
 pub mod phone_mic;
 pub mod placement;
+pub mod playlist;
 pub mod processing;
 pub mod queue;
 pub mod receivers;

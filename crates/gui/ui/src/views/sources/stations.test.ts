@@ -23,11 +23,9 @@ it('takes the address of a stream, and says what else it can’t take', () => {
   });
   expect(readStationUrl('ftp://radio.example/a')).toHaveProperty('problem');
   for (const list of ['https://radio.example/listen.m3u', 'https://radio.example/a.PLS?x=1']) {
-    expect(readStationUrl(list)).toEqual({
-      problem:
-        'That is a playlist file. Open it in a text editor and paste the address inside it here.',
-    });
+    expect(readStationUrl(list)).toEqual({ url: list });
   }
+  expect(readStationUrl('https://radio.example/a.xspf')).toHaveProperty('problem');
 });
 
 it('keeps stations on this device, without double or damaged ones', () => {

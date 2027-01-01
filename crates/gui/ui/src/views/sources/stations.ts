@@ -43,11 +43,11 @@ export function readStationUrl(typed: string): { url: string } | { problem: stri
       problem: 'That isn’t an address. It should look like https://radio.example/stream.mp3',
     };
   }
-  // An `.m3u8` is another kind of stream (HLS), which the daemon can't play either.
-  if (/\.(m3u8?|pls|xspf)$/i.test(url.pathname)) {
+  // The daemon reads the other playlists, `.m3u` and `.pls`, itself.
+  if (/\.xspf$/i.test(url.pathname)) {
     return {
       problem:
-        'That is a playlist file. Open it in a text editor and paste the address inside it here.',
+        'That kind of playlist can’t be read. Open it in a text editor and paste the address inside it here.',
     };
   }
   return { url: url.href };

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Radio stations that only give a playlist link play.** Paste the address of an `.m3u`, `.m3u8` or `.pls` file under
+  **Internet radio**, or give it to the API. Audio Ninja plays the first address inside that answers. HLS streams, which
+  also end in `.m3u8`, still can't be played, and it now says so
+
 ## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,

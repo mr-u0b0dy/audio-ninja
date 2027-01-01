@@ -85,7 +85,7 @@ Seats that you save have a button there.
 | **Open file**, at the top right | Plays files of the device in your hand. If you pick several, the first plays now and the others follow |
 | **Phones and apps** | A switch for each [receiver](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) included, and who plays through it. All are off at first |
 | **This computer** | Plays [everything the daemon's computer plays](../listen/live-input.md#what-the-computer-plays), or one of its inputs, such as a line in or a microphone. **Reduce background noise** [cleans up](../sound/clean-live-input.md) an input |
-| **Internet radio** | Your stations: paste a stream's address and press **Add**. A station's name shows once it has played |
+| **Internet radio** | Your stations: paste a stream's address, or a [playlist link](../listen/streams-and-queue.md#playlist-links), and press **Add**. A station's name shows once it has played |
 | **Music library** | The [music folders](../listen/music-library.md) on the daemon's computer, and the files you sent it. Press a track to play it now, or **+** to add it to the end of the queue. An open folder has **Play all**, and **+** for everything in it |
 | **Queue** | What plays and what comes next. Press an item to play it. Drag its handle to move it, or press the up and down arrow keys on the handle |
 
