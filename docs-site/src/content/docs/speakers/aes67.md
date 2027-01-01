@@ -49,7 +49,7 @@ audio-ninja-daemon --aes67-dest 239.69.1.10:5004 --aes67-channels 8
 - `--aes67-name` is what receivers show, "Audio Ninja" unless you change it.
 - `--aes67-source` is this computer's address on the audio network. Give it if the computer is on several networks.
 - `--aes67-rtsp-port` is the TCP port where RAVENNA equipment reads what the stream holds, 8554 unless you change it. It
-  needs a version [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about), as does everything about
+  needs version [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about), as does everything about
   RAVENNA on this page.
 
 If Audio Ninja runs in the background, as after an installer or a package,

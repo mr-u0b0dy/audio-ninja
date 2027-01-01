@@ -27,7 +27,7 @@ Ninja only sees the phone.
 
 ## What you need
 
-- Audio Ninja [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about). An older one
+- Audio Ninja [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about). An older one
   takes them for classic Bluetooth
 - Headphones or a speaker with **LE Audio**. "Bluetooth 5.3" on the box isn't enough. Many need a switch in their maker's
   app first

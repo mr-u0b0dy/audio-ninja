@@ -17,8 +17,8 @@ expect to adjust the delay by ear.
 
 - A Bluetooth speaker, paired and connected in your system's own Bluetooth settings. Audio Ninja has no Bluetooth of
   its own: it plays to the output your system offers
-- The daemon on that computer. On Linux, each speaker is an output of its own only in a version
-  [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about)
+- The daemon on that computer. On Linux, each speaker is an output of its own only in version
+  [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about)
 
 ## Make sure it is recognised
 
