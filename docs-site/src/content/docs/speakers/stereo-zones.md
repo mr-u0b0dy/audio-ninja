@@ -45,7 +45,7 @@ joins by itself and isn't in the list of zones.
 In the app, open **Room**. Everything that can be a zone is listed under **Stereo zones**, with a switch and how far
 behind the room it plays. The kinds of speaker have their own pages:
 
-- [Bluetooth speakers](bluetooth.md)
+- [Bluetooth speakers](bluetooth.md), also over [LE Audio](le-audio.md)
 - [DLNA and Sonos speakers](dlna.md)
 - [Google Cast speakers](google-cast.md)
 - [Anything that opens a web address](http-stream.md)

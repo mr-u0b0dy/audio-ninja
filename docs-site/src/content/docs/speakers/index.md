@@ -22,6 +22,7 @@ You can use every kind of speaker on this page at once. All of them play the sam
 | [Sendspin](sendspin.md) players | One speaker each | In time | The library Music Assistant uses, on one computer |
 | [AES67](aes67.md) equipment | Up to 8 speakers in one stream | In time | Receivers written for the tests |
 | [Bluetooth](bluetooth.md) speakers | A stereo zone, or one speaker if you choose | About 0.2&nbsp;s | Simulated outputs |
+| [LE Audio](le-audio.md) speakers and headphones | A stereo zone, or one speaker if you choose | About 0.1&nbsp;s | An emulated device on Linux |
 | [DLNA and Sonos](dlna.md) speakers | A stereo zone | Often 1 to a few seconds | A simulated device |
 | [Google Cast](google-cast.md) devices | A stereo zone | A few seconds | A simulated device |
 | [Anything that opens a web address](http-stream.md), such as VLC | A stereo zone | About a second | Players on one computer |
@@ -36,7 +37,6 @@ stay in time](sync.md) explains the design, and you can [measure yours](measure-
 
 | What | Roadmap task |
 |---|---|
-| [LE Audio speakers and headphones](le-audio.md) | C7 |
 | [Auracast broadcast](auracast.md) | C8 |
 | [ESP32 speaker firmware](esp32.md) | C10 |
 

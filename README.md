@@ -65,7 +65,7 @@ your own computer, without an account.
 | [Snapcast clients](https://mr-u0b0dy.github.io/audio-ninja/speakers/snapcast/) | One speaker | The standard client, on one computer |
 | [Sendspin players](https://mr-u0b0dy.github.io/audio-ninja/speakers/sendspin/) | One speaker | The library Music Assistant uses, on one computer |
 | [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
-| [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/speakers/bluetooth/) | A stereo mix of the whole room, or one speaker | Simulated outputs |
+| [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/speakers/bluetooth/) | A stereo mix of the whole room, or one speaker. Also over [LE Audio](https://mr-u0b0dy.github.io/audio-ninja/speakers/le-audio/) on Linux and Windows 11 | Simulated outputs |
 | [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/speakers/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/speakers/dlna/) | A stereo mix of the whole room | Simulated devices |
 
 ### You control it
@@ -167,7 +167,7 @@ flowchart LR
 
 ## What comes next
 
-More ways to install, more of Bluetooth LE Audio, and tests on real speakers. The
+More ways to install, broadcasts over Bluetooth LE Audio, and tests on real speakers. The
 [roadmap](https://mr-u0b0dy.github.io/audio-ninja/todo/) lists what is done and what is planned, and
 [the plan behind it](.claude/PRPs/prds/v0.2-platform-roadmap.prd.md) has the details of every item.
 
