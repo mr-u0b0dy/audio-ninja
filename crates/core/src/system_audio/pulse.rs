@@ -45,6 +45,7 @@ const FRAGMENT_MS: u32 = 10;
 /// Stereo: programs with more channels are mixed down by the server, and
 /// ones with fewer spread over both.
 const CHANNELS: usize = 2;
+const COOKIE_LENGTH: usize = 256;
 /// The largest message taken from the server: the most it sends at once.
 const MAX_MESSAGE: usize = pa::MAX_MEMBLOCKQ_LENGTH;
 /// Moves of our own streams in a row before giving up: something moves them
@@ -102,33 +103,48 @@ enum Message {
 
 impl Server {
     fn connect(path: &Path) -> Result<Self> {
+        let mut server = Self::over(Self::socket(path)?);
+        server.introduce()?;
+        Ok(server)
+    }
+
+    fn socket(path: &Path) -> Result<UnixStream> {
         let socket = UnixStream::connect(path)
             .map_err(|e| InputError::BackendError(format!("no answer from it: {e}")))?;
         socket.set_read_timeout(Some(REPLY_TIMEOUT))?;
         socket.set_write_timeout(Some(REPLY_TIMEOUT))?;
-        let mut server = Self {
+        Ok(socket)
+    }
+
+    fn over(socket: UnixStream) -> Self {
+        Self {
             socket: BufReader::new(socket),
             version: pa::MAX_VERSION,
             seq: 0,
             payload: Vec::new(),
-        };
-        let auth: pa::AuthReply = server.ask(Command::Auth(pa::AuthParams {
+        }
+    }
+
+    /// Say who we are. Comes before everything else.
+    fn introduce(&mut self) -> Result<()> {
+        let auth: pa::AuthReply = self.ask(Command::Auth(pa::AuthParams {
             version: pa::MAX_VERSION,
             supports_shm: false,
             supports_memfd: false,
+            // PipeWire looks at nothing but its length.
             cookie: pulseaudio::cookie_path_from_env()
                 .and_then(|p| std::fs::read(p).ok())
-                .unwrap_or_default(),
+                .unwrap_or_else(|| vec![0; COOKIE_LENGTH]),
         }))?;
-        server.version = server.version.min(auth.version);
+        self.version = self.version.min(auth.version);
         let mut props = Props::new();
         props.set(Prop::ApplicationName, c_string(OUTPUT_LABEL));
         props.set(
             Prop::ApplicationProcessId,
             c_string(&std::process::id().to_string()),
         );
-        let _: pa::SetClientNameReply = server.ask(Command::SetClientName(props))?;
-        Ok(server)
+        let _: pa::SetClientNameReply = self.ask(Command::SetClientName(props))?;
+        Ok(())
     }
 
     fn send(&mut self, command: &Command) -> Result<u32> {

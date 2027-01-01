@@ -5,7 +5,7 @@
 //! that are a device each.
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use super::local::{as_used, fit, Link};
@@ -13,6 +13,7 @@ use super::{
     consume_into, ring_capacity, too_few_channels, ChannelOrder, LocalOutput, RingSink,
     SinkCapabilities, SinkError, SinkInfo, SinkKind, SinkShared, SpeakerSink, BLUETOOTH_PREFIX,
 };
+use crate::input::InputError;
 use crate::system_audio::{bluetooth_outputs, play_on, BluetoothOutput, Fill};
 
 /// It is given stereo, and the server makes of it what the device takes.
@@ -48,16 +49,52 @@ fn link(output: &BluetoothOutput) -> Link {
     }
 }
 
+/// What the server said last. PipeWire can answer nothing for a second or more
+/// while it connects to a Bluetooth device, as it does when it starts to play.
+static LAST: Mutex<Vec<BluetoothOutput>> = Mutex::new(Vec::new());
+
+fn outputs() -> Result<Vec<BluetoothOutput>, InputError> {
+    latest(bluetooth_outputs(), &LAST)
+}
+
+fn latest(
+    answer: Result<Vec<BluetoothOutput>, InputError>,
+    last: &Mutex<Vec<BluetoothOutput>>,
+) -> Result<Vec<BluetoothOutput>, InputError> {
+    let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+    match answer {
+        Ok(outputs) => {
+            last.clone_from(&outputs);
+            Ok(outputs)
+        }
+        Err(e) => {
+            // It isn't running.
+            if matches!(e, InputError::BackendError(_)) {
+                last.clear();
+            }
+            if last.is_empty() {
+                return Err(e);
+            }
+            Ok(last.clone())
+        }
+    }
+}
+
 pub(super) fn list() -> Vec<SinkInfo> {
-    let outputs = bluetooth_outputs();
+    // Without a sound server there are none.
+    let outputs = outputs().unwrap_or_default();
     let used = outputs.iter().map(|o| as_used(describe(o), link(o)));
     used.collect()
 }
 
 fn find(id: &str) -> Result<BluetoothOutput, SinkError> {
     let key = id.strip_prefix(BLUETOOTH_PREFIX).unwrap_or_default();
-    let mut outputs = bluetooth_outputs().into_iter();
+    let outputs = outputs().map_err(|e| SinkError::Open {
+        id: id.to_string(),
+        reason: e.to_string(),
+    })?;
     outputs
+        .into_iter()
         .find(|o| o.key == key)
         .ok_or_else(|| SinkError::NotFound(id.to_string()))
 }
@@ -73,6 +110,10 @@ pub(super) fn open(
     sample_rate: u32,
     min_channels: usize,
 ) -> Result<Box<dyn SpeakerSink>, SinkError> {
+    let failed = |e: InputError| SinkError::Open {
+        id: id.to_string(),
+        reason: e.to_string(),
+    };
     let output = find(id)?;
     let info = describe(&output);
     let used = as_used(info.clone(), link(&output));
@@ -99,11 +140,8 @@ pub(super) fn open(
             shared.device_errors.fetch_add(1, Ordering::Relaxed);
         })
     };
-    let playback =
-        play_on(&output.name, sample_rate, CHANNELS, fill, ended).map_err(|e| SinkError::Open {
-            id: id.to_string(),
-            reason: e.to_string(),
-        })?;
+    let name = output.name.clone();
+    let playback = play_on(name, sample_rate, CHANNELS, fill, ended).map_err(failed)?;
     let sink = RingSink {
         info,
         sample_rate,
@@ -112,4 +150,49 @@ pub(super) fn open(
         _backend: Box::new(playback),
     };
     Ok(fit(sink, used))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_a_busy_server_keeps_its_outputs() {
+        let last = Mutex::new(Vec::new());
+        let busy = || Err(InputError::CaptureFailed("no answer in time".into()));
+        let gone = || Err(InputError::BackendError("none is running".into()));
+        assert!(latest(busy(), &last).is_err(), "nothing is known yet");
+
+        let patio = BluetoothOutput {
+            key: "AA:BB:CC:00:00:01".into(),
+            name: "bluez_output.AA_BB_CC_00_00_01.1".into(),
+            label: "Patio".into(),
+            le_audio: true,
+        };
+        let known = vec![patio];
+        assert_eq!(latest(Ok(known.clone()), &last).unwrap(), known);
+        assert_eq!(latest(busy(), &last).unwrap(), known);
+        assert!(latest(gone(), &last).is_err());
+        assert!(latest(busy(), &last).is_err());
+        latest(Ok(known), &last).unwrap();
+        assert_eq!(latest(Ok(Vec::new()), &last).unwrap(), [], "switched off");
+    }
+
+    #[test]
+    fn test_how_an_output_is_described() {
+        let output = |le_audio| BluetoothOutput {
+            key: "set_0123456789ab".into(),
+            name: "bluez_output.AA_BB_CC_00_00_01.9".into(),
+            label: "Earbuds".into(),
+            le_audio,
+        };
+        let info = as_used(describe(&output(true)), link(&output(true)));
+        assert_eq!(info.id, "bluetooth:set_0123456789ab");
+        assert_eq!(info.name, "Earbuds");
+        assert!(super::super::is_local(&info.id));
+        assert!(info.capabilities.stereo_zone);
+        assert!(info.local.unwrap().le_audio);
+        let info = as_used(describe(&output(false)), link(&output(false)));
+        assert!(info.local.is_some_and(|l| l.bluetooth && !l.le_audio));
+    }
 }

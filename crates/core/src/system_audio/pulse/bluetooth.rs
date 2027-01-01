@@ -18,6 +18,8 @@ const ONE_OUTPUT: &CStr = c"audio_ninja.one_output";
 /// What the server holds of our audio, and how much it asks for at a time.
 const HELD_MS: u32 = 80;
 const ASKED_MS: u32 = 20;
+/// How long the radio link to a device may take to come up.
+const LINK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Frames written at once.
 const CHUNK: usize = 2048;
 /// How many of the server's answers the time is the middle of: it counts in
@@ -39,9 +41,8 @@ pub(crate) struct BluetoothOutput {
     pub le_audio: bool,
 }
 
-pub fn bluetooth_outputs() -> Vec<BluetoothOutput> {
-    let found = server_path().and_then(|path| outputs_at(&path));
-    found.unwrap_or_default()
+pub(crate) fn bluetooth_outputs() -> Result<Vec<BluetoothOutput>> {
+    outputs_at(&server_path()?)
 }
 
 fn outputs_at(path: &Path) -> Result<Vec<BluetoothOutput>> {
@@ -152,9 +153,10 @@ pub(crate) struct Playback {
 }
 
 /// Play on the output called `name`, and nowhere else. `fill` is asked for
-/// audio from another thread; `ended` is called there when the output is gone.
+/// audio from another thread, once the output is ready; `ended` is called there
+/// with the reason when it is gone, or can't be played on.
 pub(crate) fn play_on(
-    name: &str,
+    name: String,
     rate: u32,
     channels: usize,
     fill: Fill,
@@ -165,70 +167,22 @@ pub(crate) fn play_on(
 
 fn play_at(
     path: &Path,
-    name: &str,
+    name: String,
     rate: u32,
     channels: usize,
     fill: Fill,
     ended: Box<dyn FnOnce(String) + Send>,
 ) -> Result<Playback> {
-    let mut server = Server::connect(path)?;
-    let frame = channels * size_of::<f32>();
-    let bytes = |ms: u32| rate / 1000 * ms * frame as u32;
-    let map = if channels == 1 {
-        pa::ChannelMap::mono()
-    } else {
-        pa::ChannelMap::stereo()
-    };
-    let format = pa::SampleSpec {
-        format: pa::SampleFormat::Float32Le,
-        channels: channels as u8,
-        sample_rate: rate,
-    };
-    let mut props = Props::new();
-    props.set(Prop::MediaName, c_string("Audio Ninja"));
-    props.set_bytes(ONE_OUTPUT, c"1".to_bytes_with_nul());
-    // WirePlumber's: don't go where this program played last time.
-    props.set_bytes(c"state.restore-target", c"false".to_bytes_with_nul());
-    let stream: pa::CreatePlaybackStreamReply =
-        server.ask(Command::CreatePlaybackStream(pa::PlaybackStreamParams {
-            sample_spec: format,
-            channel_map: map,
-            sink_name: Some(c_string(name)),
-            cvolume: Some(pa::ChannelVolume::norm(channels as u8)),
-            buffer_attr: pa::stream::BufferAttr {
-                max_length: u32::MAX,
-                target_length: bytes(HELD_MS),
-                // It plays on when we are late, and doesn't stop.
-                pre_buffering: 0,
-                minimum_request_length: bytes(ASKED_MS),
-                ..Default::default()
-            },
-            flags: pa::stream::StreamFlags {
-                no_move: true,
-                ..Default::default()
-            },
-            props,
-            ..Default::default()
-        }))?;
-    if stream.sample_spec != format {
-        return Err(InputError::InvalidFormat(format!(
-            "the sound server offers {:?}",
-            stream.sample_spec
-        )));
-    }
-
-    // From here on the server asks when it likes.
-    server.socket.get_ref().set_read_timeout(None)?;
-    let socket = server.socket.get_ref().try_clone()?;
+    let socket = Server::socket(path)?;
     let stopping = Arc::new(AtomicBool::new(false));
     let player = Player {
-        server,
-        channel: stream.channel,
+        server: Server::over(socket.try_clone()?),
+        channel: 0,
         buffer: vec![0.0; CHUNK * channels],
-        bytes: Vec::with_capacity(CHUNK * frame),
+        bytes: Vec::with_capacity(CHUNK * channels * size_of::<f32>()),
         channels,
         written: 0,
-        clock: Clock::new(rate, frame),
+        clock: Clock::new(rate, channels * size_of::<f32>()),
         fill,
     };
     let thread = {
@@ -236,7 +190,7 @@ fn play_at(
         std::thread::Builder::new()
             .name("bluetooth-output".into())
             .spawn(move || {
-                let error = player.run(stream.requested_bytes as usize);
+                let error = player.run(&name, rate);
                 if !stopping.load(Ordering::Acquire) {
                     ended(error.to_string());
                 }
@@ -249,6 +203,40 @@ fn play_at(
             thread: Some(thread),
         },
     })
+}
+
+/// What to ask the server for.
+fn stream_to(name: &str, rate: u32, channels: usize) -> pa::PlaybackStreamParams {
+    let bytes = |ms: u32| rate / 1000 * ms * (channels * size_of::<f32>()) as u32;
+    let mut props = Props::new();
+    props.set(Prop::MediaName, c_string("Audio Ninja"));
+    props.set_bytes(ONE_OUTPUT, c"1".to_bytes_with_nul());
+    // WirePlumber's: don't go where this program played last time.
+    props.set_bytes(c"state.restore-target", c"false".to_bytes_with_nul());
+    pa::PlaybackStreamParams {
+        sample_spec: pa::SampleSpec {
+            format: pa::SampleFormat::Float32Le,
+            channels: channels as u8,
+            sample_rate: rate,
+        },
+        channel_map: pa::ChannelMap::stereo(),
+        sink_name: Some(c_string(name)),
+        cvolume: Some(pa::ChannelVolume::norm(channels as u8)),
+        buffer_attr: pa::stream::BufferAttr {
+            max_length: u32::MAX,
+            target_length: bytes(HELD_MS),
+            // It plays on when we are late, and doesn't stop.
+            pre_buffering: 0,
+            minimum_request_length: bytes(ASKED_MS),
+            ..Default::default()
+        },
+        flags: pa::stream::StreamFlags {
+            no_move: true,
+            ..Default::default()
+        },
+        props,
+        ..Default::default()
+    }
 }
 
 struct Player {
@@ -265,14 +253,38 @@ struct Player {
 
 impl Player {
     /// Play until something ends it.
-    fn run(mut self, first: usize) -> InputError {
-        let mut asked = first;
+    fn run(mut self, name: &str, rate: u32) -> InputError {
+        let mut next = self.start(name, rate);
         loop {
-            match self.step(asked) {
-                Ok(next) => asked = next,
+            match next {
+                Ok(asked) => next = self.step(asked),
                 Err(e) => return e,
             }
         }
+    }
+
+    /// The server answers when the radio link is up, which can take seconds.
+    fn start(&mut self, name: &str, rate: u32) -> Result<usize> {
+        let server = &mut self.server;
+        server
+            .socket
+            .get_ref()
+            .set_read_timeout(Some(LINK_TIMEOUT))?;
+        server.introduce()?;
+        let wanted = stream_to(name, rate, self.channels);
+        let format = wanted.sample_spec;
+        let stream: pa::CreatePlaybackStreamReply =
+            server.ask(Command::CreatePlaybackStream(wanted))?;
+        if stream.sample_spec != format {
+            return Err(InputError::InvalidFormat(format!(
+                "the sound server offers {:?}",
+                stream.sample_spec
+            )));
+        }
+        self.channel = stream.channel;
+        // From here on the server asks when it likes.
+        server.socket.get_ref().set_read_timeout(None)?;
+        Ok(stream.requested_bytes as usize)
     }
 
     /// Send `asked` bytes, and wait until more are wanted.

@@ -186,7 +186,7 @@ fn test_plays_on_the_one_it_is_told() {
     let ended_fn = Box::new(move |_| {
         count.fetch_add(1, Ordering::Relaxed);
     });
-    let playing = play_at(&server.path, "patio", RATE, 2, fill, ended_fn).unwrap();
+    let playing = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
 
     let played = || {
         server
@@ -224,16 +224,21 @@ fn test_ends_with_its_output() {
     let ended_fn = Box::new(move |_| {
         count.fetch_add(1, Ordering::Relaxed);
     });
-    let _playing = play_at(&server.path, "patio", RATE, 2, fill, ended_fn).unwrap();
+    let _playing = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
     eventually("nothing was played", || {
         server.world().played.contains_key(&patio)
     });
     server.world().outputs.retain(|o| o.index != patio);
     eventually("it goes on", || ended.load(Ordering::Relaxed) == 1);
 
+    // Nor is there anywhere else to start.
     let (fill, _) = counting();
-    let gone = play_at(&server.path, "patio", RATE, 2, fill, Box::new(|_| {}));
-    assert!(gone.is_err());
+    let count = ended.clone();
+    let ended_fn = Box::new(move |_| {
+        count.fetch_add(1, Ordering::Relaxed);
+    });
+    let _gone = play_at(&server.path, "patio".into(), RATE, 2, fill, ended_fn).unwrap();
+    eventually("it plays", || ended.load(Ordering::Relaxed) == 2);
 }
 
 #[test]
@@ -268,7 +273,7 @@ fn test_the_clock_takes_the_middle() {
 #[test]
 #[ignore = "needs a Bluetooth output of PipeWire or PulseAudio"]
 fn test_real_bluetooth_outputs() {
-    let outputs = bluetooth_outputs();
+    let outputs = bluetooth_outputs().unwrap();
     println!("{outputs:#?}");
     assert!(!outputs.is_empty());
     for output in outputs {
@@ -279,7 +284,7 @@ fn test_real_bluetooth_outputs() {
             *heard.lock().unwrap() = at.map(|at| at.saturating_duration_since(Instant::now()));
         };
         let ended = Box::new(|e| panic!("{e}"));
-        let playing = play_on(&output.name, RATE, 2, Box::new(fill), ended).unwrap();
+        let playing = play_on(output.name, RATE, 2, Box::new(fill), ended).unwrap();
         std::thread::sleep(Duration::from_secs(1));
         println!("{}: heard {:?} later", output.label, last.lock().unwrap());
         assert!(last.lock().unwrap().is_some());

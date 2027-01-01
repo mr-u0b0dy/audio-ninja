@@ -35,8 +35,8 @@ pub(super) fn charges() -> BTreeMap<String, Charge> {
     let server = alsa_speakers::of_the_sound_server();
     let plays_on = system_audio::bluetooth_address();
     let mut charges = outputs_of(&found, &devices, &server, plays_on.as_deref());
-    let keys = system_audio::bluetooth_outputs().into_iter().map(|o| o.key);
-    charges.extend(one_by_one(&found, keys));
+    let one = system_audio::bluetooth_outputs().unwrap_or_default();
+    charges.extend(one_by_one(&found, one.into_iter().map(|o| o.key)));
     charges
 }
 
