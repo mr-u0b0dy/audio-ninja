@@ -38,7 +38,7 @@ the program it ships prints what it knows, which is mostly Apple's and Beats' ow
 | G2 records a real reading per system | Open |
 
 CI runs all of these on every change: the Rust tests on Linux, Windows and macOS, the app in Chromium, and the phone's
-part (`e2e-android/speaker.spec.ts`) on emulated phones with Android 10, 16 and 17, whose battery the test sets to 64 %
+part (`e2e-android/speaker.spec.ts`) on emulated phones with Android 16 and 17, whose battery the test sets to 64 %
 on the charger and then to 18 % off it. The browser test found two places where the charge had become part of a button's
 label without being in its spoken name; both are fixed.
 
