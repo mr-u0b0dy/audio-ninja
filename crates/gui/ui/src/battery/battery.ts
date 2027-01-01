@@ -21,7 +21,11 @@ export const isLow = ({ percent, charging }: Battery): boolean =>
 export const isCritical = (battery: Battery): boolean =>
   battery.percent <= CRITICAL_PERCENT && isLow(battery);
 
-/** "Battery 72 percent", "Battery 9 percent, charging". */
+/** As it stands beside the glyph: "72%", "18% charge soon". */
+export const writeBattery = (battery: Battery): string =>
+  `${battery.percent}%${isLow(battery) ? ' charge soon' : ''}`;
+
+/** What the glyph says, in words: "Battery 72 percent", "Battery 9 percent, charging". */
 export const describeBattery = ({ percent, charging }: Battery): string =>
   `Battery ${percent} percent${charging ? ', charging' : ''}`;
 
