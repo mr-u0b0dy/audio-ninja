@@ -17,14 +17,14 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "$image" in
   fedora:*)
-    setup='dnf install -yq systemd procps-ng util-linux curl python3 file desktop-file-utils
+    setup='dnf install -yq systemd libcap procps-ng util-linux curl python3 file desktop-file-utils
       pipewire pipewire-alsa pipewire-pulseaudio wireplumber pulseaudio-utils
       xorg-x11-server-Xvfb xorg-x11-xauth xdotool xprop dbus-daemon'
     ;;
   archlinux:*)
     # Without what sets the Docker image apart: it leaves out documentation.
     setup="sed -i '/^NoExtract/d' /etc/pacman.conf; pacman -Syu --noconfirm --needed systemd
-      systemd-sysvcompat procps-ng util-linux curl python file diffutils desktop-file-utils
+      systemd-sysvcompat libcap procps-ng util-linux curl python file diffutils desktop-file-utils
       pipewire pipewire-alsa pipewire-pulse wireplumber libpulse
       xorg-server-xvfb xorg-xauth xdotool xorg-xprop dbus"
     ;;
@@ -33,7 +33,7 @@ case "$image" in
     # documentation, which our licences are, and never start a service.
     setup='rm -f /etc/dpkg/dpkg.cfg.d/excludes /usr/sbin/policy-rc.d; apt-get update -q &&
       DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends
-      systemd systemd-sysv dbus dbus-user-session libpam-systemd procps curl python3 file
+      systemd systemd-sysv dbus dbus-user-session libpam-systemd libcap2-bin procps curl python3 file
       desktop-file-utils pipewire pipewire-alsa pipewire-pulse wireplumber pulseaudio-utils
       xvfb xauth xdotool x11-utils'
     ;;

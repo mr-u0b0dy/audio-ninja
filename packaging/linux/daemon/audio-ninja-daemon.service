@@ -17,7 +17,8 @@ EnvironmentFile=-%E/audio-ninja/daemon.env
 ExecStart=/usr/bin/audio-ninja-daemon $DAEMON_OPTIONS
 Restart=on-failure
 RestartSec=5
-NoNewPrivileges=yes
+# No NoNewPrivileges=yes: it would also take away the right to open the clock ports of AES67,
+# which people give the program with setcap (docs: speakers/aes67).
 
 [Install]
 WantedBy=default.target

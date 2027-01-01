@@ -37,12 +37,13 @@ All 84 pages of the site and the 5 templates, README, CONTRIBUTING, SECURITY, an
 | CONTRIBUTING, examples of the library, Git hooks | A `docs/` folder, a setup script and three examples that don't exist, one of which didn't compile | What is there |
 | `openapi.yaml`, `GET /config` | Seats, DLNA, Cast, room noise and Auracast missing | There |
 
-## A fault of the program, not changed here
+## A fault of the program, not changed in this task
 
 - **AES67 can't be used with the service of the Linux packages.** Its file has `NoNewPrivileges=yes`
   (`packaging/linux/daemon/audio-ninja-daemon.service`), so what `setcap` gives the program doesn't count. With
   `--aes67-dest` in `daemon.env` the whole daemon ends with an error, not only the stream. The page has a way
   around it.
+  *Fixed on 2027-01-01: the restriction is gone from the service, and the test of the packages turns AES67 on.*
 
 ## Not checked
 

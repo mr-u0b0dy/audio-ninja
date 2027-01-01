@@ -157,6 +157,28 @@ cmp /tmp/before.toml /home/listener/.config/audio-ninja/daemon.toml || fail "the
 wait_for "the speaker after the update" speaker_there
 grep -q 'In the kitchen' /etc/default/audio-ninja-speaker || fail "the speaker's options are gone"
 
+step "AES67, with the right to its clock ports"
+options=/home/listener/.config/audio-ninja/daemon.env
+cp "$options" /tmp/daemon.env
+echo "DAEMON_OPTIONS='--aes67-dest 239.69.1.10:5004'" > "$options"
+# Docker lets everybody open these ports, which no usual system does.
+sysctl -qw net.ipv4.ip_unprivileged_port_start=1024
+as_listener systemctl --user restart audio-ninja-daemon
+sleep 3
+if api /api/v1/status 2> /dev/null; then fail "the clock ports open without a right, so this tests nothing"; fi
+setcap cap_net_bind_service=+ep /usr/bin/audio-ninja-daemon
+as_listener systemctl --user reset-failed audio-ninja-daemon
+as_listener systemctl --user restart audio-ninja-daemon
+wait_for "the service doesn't start with AES67" api /api/v1/status
+as_listener audio-ninja aes67 | tee /tmp/aes67
+grep -q '239.69.1.10:5004' /tmp/aes67 || fail "no AES67 stream"
+# The right changes how the system treats the program: the sound card has to work all the same.
+hear
+setcap -r /usr/bin/audio-ninja-daemon
+cp /tmp/daemon.env "$options"
+as_listener systemctl --user restart audio-ninja-daemon
+wait_for "the service without AES67" api /api/v1/status
+
 step "What the app says about the next update"
 mkdir -p /tmp/releases
 # As the release page has them, which knows no ~.
