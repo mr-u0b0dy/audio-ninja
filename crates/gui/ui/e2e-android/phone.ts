@@ -139,9 +139,9 @@ export class Phone {
   /** What Android itself has on who records now. */
   async recorders(): Promise<string> {
     const all = await this.shell('dumpsys audio');
-    const now = all.split('RecordActivityMonitor dump time')[1] ?? '';
-    // After that comes who has recorded before.
-    return now.split(/recording activity received/i)[0] ?? '';
+    // Android 17 has other headings. After that comes who has recorded before.
+    const now = all.split(/^(?:## RecordActivityMonitor|RecordActivityMonitor dump time)/m)[1];
+    return now?.split(/recording activity received|### Recording Activity/i)[0] ?? 'no such part';
   }
 
   /** The step of the phone's own volume for music, as it is on its loudspeaker. */
