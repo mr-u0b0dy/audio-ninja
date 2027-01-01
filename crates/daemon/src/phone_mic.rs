@@ -373,9 +373,12 @@ impl Recorder for Rehearsal {
     fn finish(self: Box<Self>) -> Result<Vec<f32>, InputError> {
         let heard = self.hears.finish()?;
         let recorded = self.phone.finish()?;
-        let s = heard.len() as f64 / recorded.len().max(1) as f64;
-        info!("the phone recorded {} samples ({s:.3})", recorded.len());
-        // Short of a second, or 3 %.
+        info!(
+            "the phone recorded {} samples of {}",
+            recorded.len(),
+            heard.len()
+        );
+        // An emulator is not always quick to begin and to end.
         if recorded.len() * 100 < heard.len() * 97 {
             return Err(InputError::Remote(format!(
                 "the phone recorded {} samples of {}",
