@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Bass management runs in the audio thread: once it has seen a block, it
-//! allocates nothing. Alone in its own test binary, because it counts every
+//! Bass management and the seat run in the audio thread: once they have seen
+//! a block, they allocate nothing. Alone in its own test binary, because it counts every
 //! allocation of the process.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use audio_ninja::bass::{BassPlan, BassSettings, BassStage, BedSpeaker, SpeakerBass, SpeakerSize};
+use audio_ninja::seat::{Seat, SeatPlan, SeatStage};
 use audio_ninja::{AudioBlock, SpeakerLayout};
 
 thread_local! {
@@ -70,6 +71,25 @@ fn test_processing_does_not_allocate() {
     let before = COUNT.with(Cell::get);
     for _ in 0..10 {
         stage.process(&bed, &mut out);
+    }
+    assert_eq!(COUNT.with(Cell::get) - before, 0);
+
+    // The same room heard from another seat, and the way there.
+    let plan = |right_m| {
+        let seat = Seat {
+            right_m,
+            front_m: 0.0,
+        };
+        Some(SeatPlan::new(seat, &speakers, room.len(), 48_000))
+    };
+    let mut seat = SeatStage::default();
+    seat.set(plan(-0.5), false);
+    seat.place(&bed);
+    seat.set(plan(0.6), true);
+    let before = COUNT.with(Cell::get);
+    for _ in 0..10 {
+        seat.place(&bed);
+        seat.align(&mut out);
     }
     assert_eq!(COUNT.with(Cell::get) - before, 0);
 }

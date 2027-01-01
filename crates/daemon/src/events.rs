@@ -68,6 +68,8 @@ pub enum Topic {
     Sinks,
     /// Layout speakers, active saved layout, routes, test tone, discovered speakers.
     Speakers,
+    /// Where the listener sits, and the saved seats.
+    Seats,
     /// Calibration progress and results.
     Calibration,
     /// Where the speakers stand: progress and suggestions.
@@ -85,12 +87,13 @@ pub enum Topic {
 }
 
 impl Topic {
-    pub const ALL: [Topic; 12] = [
+    pub const ALL: [Topic; 13] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
         Topic::Sinks,
         Topic::Speakers,
+        Topic::Seats,
         Topic::Calibration,
         Topic::Placement,
         Topic::Config,
@@ -107,6 +110,7 @@ impl Topic {
             Topic::Meters => "meters",
             Topic::Sinks => "sinks",
             Topic::Speakers => "speakers",
+            Topic::Seats => "seats",
             Topic::Calibration => "calibration",
             Topic::Placement => "placement",
             Topic::Config => "config",
@@ -417,6 +421,9 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         "discovered": discovered,
     });
     publish_if_changed(hub, sent, Topic::Speakers, speakers.clone(), speakers);
+
+    let seats = serde_json::to_value(crate::seats::view(state).await).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::Seats, seats.clone(), seats);
 
     // Calibration and placement: progress in 1 % steps, the microphone in
     // 1 dB steps.

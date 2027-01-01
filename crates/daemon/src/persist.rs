@@ -27,6 +27,7 @@ use crate::processing::ProcessingConfig;
 pub use crate::queue::QueueConfig;
 pub use crate::receivers::ReceiversConfig;
 use crate::room_noise::RoomNoiseConfig;
+pub use crate::seats::SeatsConfig;
 pub use crate::updates::UpdatesConfig;
 
 /// Version of the file format. History:
@@ -127,6 +128,10 @@ pub struct DaemonConfig {
     /// Named layouts to switch between; files without them load as none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved_layouts: Vec<SavedLayout>,
+    /// Where the listener sits, and named seats; files without it load at the
+    /// main seat.
+    #[serde(skip_serializing_if = "SeatsConfig::is_default")]
+    pub seats: SeatsConfig,
     /// Music folders and upload limits; files without it load with no
     /// folders and the default limits.
     #[serde(skip_serializing_if = "LibraryConfig::is_default")]
@@ -307,6 +312,7 @@ impl Default for DaemonConfig {
             room_noise: RoomNoiseConfig::default(),
             active_layout: None,
             saved_layouts: Vec::new(),
+            seats: SeatsConfig::default(),
             library: LibraryConfig::default(),
             mqtt: MqttConfig::default(),
             updates: UpdatesConfig::default(),

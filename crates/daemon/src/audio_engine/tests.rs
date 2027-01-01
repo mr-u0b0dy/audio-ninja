@@ -1675,6 +1675,178 @@ fn test_changing_the_crossover_while_playing_does_not_click() {
     }
 }
 
+// ===== Another seat =====
+
+fn to_the_left() -> Seat {
+    Seat {
+        right_m: -1.0,
+        front_m: 0.0,
+    }
+}
+
+/// 5.1 with the speakers at real distances.
+fn living_room() -> SpeakerLayout {
+    let mut layout = SpeakerLayout::surround_5_1();
+    for (i, s) in layout.speakers.iter_mut().enumerate() {
+        s.distance = 2.2 + 0.1 * i as f32;
+    }
+    layout
+}
+
+/// When the first sound of each channel comes, and how loud it gets.
+fn onsets(channels: &[Vec<f32>]) -> Vec<(usize, f32)> {
+    channels
+        .iter()
+        .map(|c| {
+            let first = c.iter().position(|x| x.abs() > 1e-6).unwrap_or(usize::MAX);
+            (first, *c.last().unwrap())
+        })
+        .collect()
+}
+
+/// The seat comes on top of what each speaker's wiring, and so a calibration,
+/// gives it.
+#[test]
+fn test_a_seat_adds_to_the_calibrated_delays_and_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dc.wav");
+    write_signal(&path, 2, 48_000, |_| LEVEL);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&living_room()).unwrap();
+    let mut routes = wires(&[("FL", 0), ("FR", 1)]);
+    (routes[0].delay_ms, routes[0].trim_db) = (2.0, -3.0);
+    (routes[1].delay_ms, routes[1].trim_db) = (0.5, 0.0);
+    h.set_routing(routes.clone()).unwrap();
+    h.load(path).unwrap();
+    let main = onsets(&first_samples(&h, 9_600)[..2]);
+    h.stop();
+
+    h.set_seat(to_the_left()).unwrap();
+    let changes = h.snapshot().seat.changes;
+    let ids: Vec<&str> = changes.iter().map(|c| c.speaker_id.as_str()).collect();
+    assert_eq!(ids, ["FL", "FR"], "only the speakers that play count");
+    assert!(changes[0].delay_ms > 2.0 && changes[1].delay_ms == 0.0);
+    let there = onsets(&first_samples(&h, 9_600)[..2]);
+    for ((m, t), c) in main.iter().zip(&there).zip(&changes) {
+        let later = (t.0 - m.0) as f32 / 48.0;
+        assert!((later - c.delay_ms).abs() < 0.03, "{later} ms, {c:?}");
+        let level = 20.0 * (t.1 / m.1).log10();
+        assert!((level - c.gain_db).abs() < 0.05, "{level} dB, {c:?}");
+    }
+    assert_eq!(h.snapshot().routes, routes, "the wiring stays as it is");
+
+    h.stop();
+    h.set_seat(Seat::MAIN).unwrap();
+    assert!(h.snapshot().seat.changes.is_empty());
+    assert_eq!(onsets(&first_samples(&h, 9_600)[..2]), main);
+}
+
+#[test]
+fn test_changing_the_seat_while_playing_does_not_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tone.wav");
+    write_sine(&path, 2, 3.0, 0.3);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.apply_layout(&living_room()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.load(path).unwrap();
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    h.play().unwrap();
+    let seat = |right_m, front_m| Seat { right_m, front_m };
+    for (wait, to) in [
+        (150, to_the_left()),
+        (150, seat(1.2, -0.6)),
+        (10, seat(0.0, -1.5)),
+        (150, Seat::MAIN),
+    ] {
+        std::thread::sleep(Duration::from_millis(wait));
+        h.set_seat(to).unwrap();
+    }
+    // A speaker that is moved while somebody sits elsewhere.
+    h.set_seat(to_the_left()).unwrap();
+    let mut moved = living_room();
+    moved.speakers[0].distance += 0.7;
+    h.switch_layout(&moved, Vec::new()).unwrap();
+    assert!((h.snapshot().seat.changes[0].distance_m - 2.55).abs() < 0.01);
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(h.snapshot().state, PlayState::Playing);
+    h.stop();
+    let step = 0.3 * std::f32::consts::TAU * 1000.0 / 48_000.0;
+    // Past the start, which the file begins with a sine from zero.
+    for (i, ch) in tapped(&tap, "null:6")[..2].iter().enumerate() {
+        let got = largest_step(ch);
+        assert!(got > 0.5 * step && got < 1.02 * step, "{i}: {got}, {step}");
+        // Nor a hole: every 5 ms have sound in them.
+        let quiet = ch[960..ch.len() - 960]
+            .chunks(240)
+            .position(|c| c.iter().all(|x| x.abs() < 0.02));
+        assert_eq!(quiet, None, "channel {i}");
+    }
+    assert_eq!(h.snapshot().underruns, 0);
+}
+
+/// Other rooms, headphones and a tone for the bare speaker don't move with
+/// whoever sits down in this one.
+#[test]
+fn test_a_seat_is_for_the_rooms_speakers_only() {
+    use audio_ninja::sink::http_stream;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dc.wav");
+    write_signal(&path, 2, 48_000, |_| LEVEL);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hub = http_stream::StreamHub::new(h.clock());
+    let _ = http_stream::install(hub);
+    let zone = "http:seat-zone".to_string();
+    let streams = http_stream::installed().unwrap();
+    streams.add_stream("seat-zone", 200).unwrap();
+    h.apply_layout(&living_room()).unwrap();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.set_zones(vec![zone.clone()]).unwrap();
+    h.load(path.clone()).unwrap();
+    let play = || {
+        let tap: OutputTap = Default::default();
+        h.set_tap(Some(tap.clone()));
+        h.play().unwrap();
+        let long = |sink: &str| tapped(&tap, sink).first().map_or(0, Vec::len) > 9_600;
+        assert!(wait_for(Duration::from_secs(3), || long("null:6") && long(&zone)));
+        h.stop();
+        h.set_tap(None);
+        let cut = |sink: &str| -> Vec<Vec<f32>> {
+            tapped(&tap, sink)
+                .iter()
+                .map(|c| c[..9_600].to_vec())
+                .collect()
+        };
+        (cut("null:6"), cut(&zone))
+    };
+    let (room, elsewhere) = play();
+    h.set_seat(to_the_left()).unwrap();
+    let (moved, same) = play();
+    assert!(room != moved);
+    let largest = |a: &[Vec<f32>], b: &[Vec<f32>]| {
+        let pairs = a.iter().flatten().zip(b.iter().flatten());
+        pairs.map(|(a, b)| (a - b).abs()).fold(0f32, f32::max)
+    };
+    assert_eq!(largest(&elsewhere, &same), 0.0, "the zone");
+
+    // Headphones on the room's own output.
+    h.set_zones(Vec::new()).unwrap();
+    h.set_processing(crate::processing::ProcessingConfig {
+        binaural: true,
+        ..Default::default()
+    });
+    h.load(path.clone()).unwrap();
+    let there = first_samples(&h, 9_600);
+    h.set_seat(Seat::MAIN).unwrap();
+    h.load(path).unwrap();
+    assert_eq!(largest(&first_samples(&h, 9_600), &there), 0.0);
+    h.stop();
+}
+
 #[path = "../../../iamf/tests/common/iamf_writer.rs"]
 mod iamf_writer;
 

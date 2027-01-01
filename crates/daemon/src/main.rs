@@ -11,7 +11,7 @@ mod docs;
 
 use anyhow::Result;
 use axum::{
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Router,
 };
 use clap::Parser;
@@ -33,8 +33,8 @@ use audio_ninja_daemon::{
     persist::ConfigStore,
     phone_mic, placement,
     processing::ProcessingConfig,
-    queue, receivers, room_noise, sendspin_players, simulated_mic, speakers, streams, ui, updates,
-    AppState, OutputKind,
+    queue, receivers, room_noise, seats, sendspin_players, simulated_mic, speakers, streams, ui,
+    updates, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -580,6 +580,13 @@ async fn main() -> Result<()> {
         )
         .route("/api/v1/layouts/{id}/activate", post(layouts::activate))
         .route("/api/v1/layouts/{id}/export", get(layouts::export))
+        // Where the listener sits (seats.rs)
+        .route("/api/v1/seats", get(seats::get_seats).post(seats::create))
+        .route("/api/v1/seats/current", post(seats::sit))
+        .route(
+            "/api/v1/seats/{id}",
+            put(seats::update).delete(seats::remove),
+        )
         // Transport control
         .route("/api/v1/bass", get(bass::get_bass).post(bass::set_bass))
         .route(

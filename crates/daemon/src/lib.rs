@@ -29,6 +29,7 @@ pub mod processing;
 pub mod queue;
 pub mod receivers;
 pub mod room_noise;
+pub mod seats;
 pub mod sendspin_players;
 pub mod simulated_mic;
 pub mod speakers;
@@ -68,6 +69,8 @@ pub struct AppState {
     pub room_noise: Arc<room_noise::RoomNoiseService>,
     /// The saved layouts (`/api/v1/layouts`).
     pub layouts: Arc<layouts::LayoutService>,
+    /// Where the listener sits (`/api/v1/seats`).
+    pub seats: Arc<seats::SeatService>,
     /// Music folders and uploads (`/api/v1/library`).
     pub library: Arc<library::Library>,
     /// Home Assistant through an MQTT broker (`/api/v1/mqtt`).
@@ -128,6 +131,7 @@ impl AppState {
                 room_noise::system_microphone(),
             )),
             layouts: Arc::new(layouts::LayoutService::default()),
+            seats: Arc::default(),
             library: Arc::new(library::Library::new(None)),
             mqtt: Arc::default(),
             updates: Arc::default(),
@@ -220,6 +224,10 @@ impl AppState {
             if let Err(e) = run_blocking(move || a.apply_layout(&layout)).await {
                 handle.warn(format!("stored layout not applied to the engine: {e}"));
             }
+        }
+
+        for w in seats::restore(self, &cfg.seats).await {
+            handle.warn(w);
         }
 
         // Before anything opens an output.

@@ -15,7 +15,9 @@
 //!
 //! Bass management ([`audio_ninja::bass`]) needs a layout and works on the
 //! room's copy of the bed (below), after the volume. Stereo zones and
-//! listeners' mixes are made from the bed as it was before.
+//! listeners' mixes are made from the bed as it was before. So is the seat
+//! ([`audio_ninja::seat`]): on either side of bass management, for the room's
+//! speakers only.
 //!
 //! The renderer places the content's channels by position onto the *bed*: one
 //! channel per layout speaker, or per channel of the sink when there is no
@@ -51,6 +53,7 @@ use audio_ninja::room_noise::{Lifter, Played};
 use audio_ninja::router::{
     stereo_zone_gains_for, validate_routes, ChannelRouter, Route, SinkSlot, ZoneDownmix,
 };
+use audio_ninja::seat::{changes, Seat, SeatPlan, SeatStage};
 use audio_ninja::sink::{
     default_sink_id, open_sink_for_speakers, open_sink_with_channels, probe_sink, probe_wired, rtp,
     OutputUse, SinkError, SinkInfo, SinkKind, SpeakerSink,
@@ -64,7 +67,7 @@ use tracing::{info, warn};
 pub use handle::{
     AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, LatencyStageMs,
     ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, Playing,
-    SignalPlan, SinkStatus, SpeakerLevel, TapData,
+    SeatStatus, SignalPlan, SinkStatus, SpeakerLevel, TapData,
 };
 use handle::{Command, Reply};
 use listeners::{Bed, Listeners};
@@ -304,6 +307,8 @@ struct EngineThread {
     /// The bed is in the auto sink's channel order, not the layout's.
     bed_for_sink: bool,
     bass: BassStage,
+    /// The sound of the room centred on `snap.seat`.
+    seat: SeatStage,
     /// The bed after bass management: what the room's speakers play.
     managed: AudioBlock,
     outputs: Option<Outputs>,
@@ -364,6 +369,7 @@ impl EngineThread {
             folded: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             bed_for_sink: false,
             bass: BassStage::default(),
+            seat: SeatStage::default(),
             managed: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             outputs: None,
             session: None,
@@ -490,6 +496,11 @@ impl EngineThread {
             }
             Command::SetBass(settings, reply) => {
                 self.snap.bass.settings = settings;
+                self.place_session();
+                self.answer(reply, Ok(()));
+            }
+            Command::SetSeat(seat, reply) => {
+                self.snap.seat.seat = seat;
                 self.place_session();
                 self.answer(reply, Ok(()));
             }
@@ -964,6 +975,7 @@ impl EngineThread {
             .filter(|s| !self.has_output(s))
             .map(|s| s.id.clone())
             .collect();
+        self.update_seat_changes();
         let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
             return;
         };
@@ -1083,6 +1095,7 @@ impl EngineThread {
         );
         let ears = labels_for_count(2).unwrap_or_default();
         let headphones = place(&ears, 2, Spread::Front);
+        let channels = content.outputs();
         s.renderer.set_placement(content, headphones);
         // Glide only while playing, not under a layout switch's own fade, and
         // only between beds that mean the same.
@@ -1117,6 +1130,34 @@ impl EngineThread {
             self.snap.bass.crossed_over = ids(&mut plan.crossed_channels());
         }
         self.bass.set(plan, glide);
+        // Headphones on that output move with the listener.
+        let seat = if managed {
+            self.snap.seat.seat
+        } else {
+            Seat::MAIN
+        };
+        let heard = !self.room.is_empty();
+        self.seat.set(
+            heard.then(|| SeatPlan::new(seat, &bass_speakers, channels, o.rate)),
+            glide,
+        );
+        // What is played next starts at that seat, and doesn't move there.
+        if self.snap.state == PlayState::Stopped {
+            self.seat.reset();
+        }
+    }
+
+    /// Say what the seat changes, for the speakers that play now, or for all
+    /// while no output is open.
+    fn update_seat_changes(&mut self) {
+        let seat = self.snap.seat.seat;
+        let heard: Vec<SpeakerDescriptor> = self
+            .room
+            .iter()
+            .filter(|s| !seat.is_main() && (self.outputs.is_none() || self.has_output(s)))
+            .cloned()
+            .collect();
+        self.snap.seat.changes = changes(seat, &heard);
     }
 
     /// Whether something plays `speaker`'s channel of the bed: its route, the
@@ -1250,6 +1291,7 @@ impl EngineThread {
         self.layout = speakers;
         self.room = room;
         self.zone_gains = zone_gains;
+        self.update_seat_changes();
         self.snap.layout_speakers = self.layout.clone();
         self.snap.routes = self.routes.clone();
         self.snap.speaker_levels.clear();
@@ -1272,6 +1314,10 @@ impl EngineThread {
             && gains == self.zone_gains
             && routes == self.routes
         {
+            // How far away they are matters to another seat, which needs no
+            // mute for it.
+            self.room = layout.speakers.clone();
+            self.place_session();
             return Ok(());
         }
         self.refuse_while_measuring()?;
@@ -1311,6 +1357,7 @@ impl EngineThread {
                 self.seek(pos);
             }
         }
+        self.update_seat_changes();
         self.snap.layout_speakers = self.layout.clone();
         self.snap.routes = self.routes.clone();
         self.snap.speaker_levels.clear();
@@ -1540,6 +1587,7 @@ impl EngineThread {
         });
         self.place_session();
         self.bass.reset();
+        self.seat.reset();
         Ok(self.session.as_ref().map_or(media, |s| s.media.clone()))
     }
 
@@ -1633,6 +1681,7 @@ impl EngineThread {
         }
         self.match_session_rate();
         self.bass.reset();
+        self.seat.reset();
         let s = self.session.as_mut().unwrap();
         s.played_base = played;
         s.seek_base = actual;
@@ -1970,7 +2019,8 @@ impl EngineThread {
                 }
                 None => rendered,
             };
-            self.bass.process(bed, &mut self.managed);
+            self.bass.process(self.seat.place(bed), &mut self.managed);
+            self.seat.align(&mut self.managed);
             &self.managed
         };
 
