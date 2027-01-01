@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom on a computer or tablet. A file
-  goes back to its start
+- **Stop**, next to the other buttons of **Now playing**, and in the player at the bottom when the window is wide enough.
+  A file goes back to its start
 
 ## [0.2.0-rc.2] - 2027-01-01
 

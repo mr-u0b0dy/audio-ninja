@@ -41,7 +41,8 @@ They are in a list on the left, which shrinks to icons in a window under 1024 pi
 phone, there are tabs at the bottom instead, with the last four views under **More**.
 
 - **The player** is at the bottom of every view but Now playing: play or pause, stop, what plays, how far along it is,
-  and the volume. On a phone it has only play and the title.
+  and the volume. A window under 1024 pixels wide has no stop there, and a phone only play and the title. **Now playing**
+  has them all.
 - **The dot** at the bottom of the list says whether the app is connected. Press it to choose another daemon. On a
   phone it is on top of **Now playing** and **More**.
 - **Keyboard**: Space plays and pauses while nothing else is selected. Tab reaches everything.
