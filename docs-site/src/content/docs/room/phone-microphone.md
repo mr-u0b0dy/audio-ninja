@@ -23,7 +23,7 @@ trying a real phone in a real room yet, or compared one with a measurement micro
 
 ## Measure
 
-1. Open **Calibrate** in the app on the phone. **This phone** is already chosen.
+1. Open the app on the phone, and in it **More → Calibrate**. **This phone** is already chosen.
 2. Turn on *Do not disturb*, and pause the music.
 3. Press **Start measuring**. The first time, Android asks whether the app may record: allow it while you use the app.
 4. You have ten seconds to put the phone at your seat and step back. Most phones have the microphone at the lower edge,

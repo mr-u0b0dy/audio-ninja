@@ -31,16 +31,19 @@ test('listens to a calibration, and to nothing else', async ({ phone, daemon }) 
   const state = async () => (await phone.microphone()).state;
   const why = async () => (await phone.microphone()).why;
   const run = () => daemon.get('/calibration/status');
-  const begin = async () => {
+  const begin = async (again = false) => {
     if (!hasPage) {
       await phone.evaluate('String(AudioNinjaAndroid.listen())');
       return;
     }
     const page = await phone.page();
+    const views = page.getByRole('navigation', { name: 'Views' });
+    await views.getByRole('link', { name: 'More', exact: true }).click();
     await page
-      .getByRole('navigation', { name: 'Views' })
-      .getByRole('link', { name: 'Calibrate', exact: true })
+      .getByRole('main')
+      .getByRole('link', { name: /^Calibrate/ })
       .click();
+    if (again) await page.getByRole('button', { name: 'Measure again', exact: true }).click();
     await page.getByRole('button', { name: 'Start measuring' }).click();
   };
   /** After the countdown, which only the page has. */
