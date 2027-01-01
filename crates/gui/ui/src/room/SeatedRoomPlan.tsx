@@ -83,7 +83,7 @@ export function SeatedRoomPlan() {
       >
         {pick ? (
           <div className="seats__row">
-            <p className="seats__ask" role="status">
+            <p className="seats__ask seats__ask--short" role="status">
               Tap where you sit
               <span className="seats__keys">
                 , or move the dot with the arrow keys and press Enter
