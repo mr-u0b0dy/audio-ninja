@@ -361,56 +361,59 @@ function SpeakerMark({
   const glow = level?.playing ? (still ? STILL_GLOW : glowOf(level.db)) : 0;
   const { w, h } = MARK[layer];
   return (
-    <g
-      className={`speaker speaker--${layer} speaker--${state}`}
-      transform={`translate(${x} ${y})`}
-      role={onSelect ? 'button' : 'img'}
-      aria-label={spoken}
-      aria-pressed={onSelect ? selected : undefined}
-      tabIndex={tabStop ? 0 : -1}
-      data-speaker={id}
-      data-draggable={draggable ? '' : undefined}
-      onFocus={() => {
-        onFocus(id);
-      }}
-      onClick={
-        onSelect
-          ? () => {
-              onSelect(id);
-            }
-          : undefined
-      }
-      onKeyDown={
-        onSelect
-          ? (event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return;
-              event.preventDefault();
-              onSelect(id);
-            }
-          : undefined
-      }
-    >
-      {/* The space keeps the title apart from the label below for tools that read both as one text. */}
-      <title>{name}</title>{' '}
-      {glow > 0 ? (
-        <>
-          <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />
-          <Shape layer={layer} className="speaker__glow" grow={glow / 2} />
-        </>
-      ) : null}
-      <Shape layer={layer} className="speaker__mark" />
-      {selected ? <Shape layer={layer} className="speaker__selected" grow={5} /> : null}
-      <Shape layer={layer} className="speaker__focus" grow={selected ? 9 : 5} />
-      <text
-        className="room-plan__label speaker__label"
-        x={label.dx}
-        y={label.dy}
-        textAnchor={label.anchor}
+    <>
+      <g
+        className={`speaker speaker--${layer} speaker--${state}`}
+        transform={`translate(${x} ${y})`}
+        role={onSelect ? 'button' : 'img'}
+        aria-label={spoken}
+        aria-pressed={onSelect ? selected : undefined}
+        tabIndex={tabStop ? 0 : -1}
+        data-speaker={id}
+        data-draggable={draggable ? '' : undefined}
+        onFocus={() => {
+          onFocus(id);
+        }}
+        onClick={
+          onSelect
+            ? () => {
+                onSelect(id);
+              }
+            : undefined
+        }
+        onKeyDown={
+          onSelect
+            ? (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                onSelect(id);
+              }
+            : undefined
+        }
       >
-        {label.text}
-      </text>
+        {/* The space keeps the title apart from the label below for tools that read both as one text. */}
+        <title>{name}</title>{' '}
+        {glow > 0 ? (
+          <>
+            <Shape layer={layer} className="speaker__glow speaker__glow--far" grow={glow} />
+            <Shape layer={layer} className="speaker__glow" grow={glow / 2} />
+          </>
+        ) : null}
+        <Shape layer={layer} className="speaker__mark" />
+        {selected ? <Shape layer={layer} className="speaker__selected" grow={5} /> : null}
+        <Shape layer={layer} className="speaker__focus" grow={selected ? 9 : 5} />
+        <text
+          className="room-plan__label speaker__label"
+          x={label.dx}
+          y={label.dy}
+          textAnchor={label.anchor}
+        >
+          {label.text}
+        </text>
+      </g>
       {battery && isLow(battery) ? (
-        <g transform={`translate(${w + 6} ${-h - 4})`}>
+        // Beside the button, not in it: the button's label is the speaker's.
+        <g aria-hidden="true" transform={`translate(${x + w + 6} ${y - h - 4})`}>
           <g className="speaker__battery">
             <rect x="-16" y="-9" width="32" height="18" rx="4" />
             <text y="4" textAnchor="middle">
@@ -419,7 +422,7 @@ function SpeakerMark({
           </g>
         </g>
       ) : null}
-    </g>
+    </>
   );
 }
 

@@ -75,10 +75,16 @@ describe('speakers', () => {
       C: { percent: 12, charging: true },
     };
     render(<RoomPlan layout={layout} batteries={batteries} />);
-    expect(mark('Rear left, battery 72 percent')).not.toHaveTextContent('%');
-    expect(mark('Rear right, battery 20 percent')).toHaveTextContent('20%');
-    expect(mark('Centre, battery 12 percent, charging')).not.toHaveTextContent('%');
-    expect(mark('Front left')).not.toHaveTextContent('%');
+    for (const name of [
+      'Front left',
+      'Rear left, battery 72 percent',
+      'Rear right, battery 20 percent',
+      'Centre, battery 12 percent, charging',
+    ]) {
+      // Who presses a speaker by voice says its label, and the charge is no part of that.
+      expect(mark(name)).not.toHaveTextContent('%');
+    }
+    expect(screen.getAllByText(/%/).map((text) => text.textContent)).toEqual(['20%']);
   });
 
   it('are one stop for the keyboard, with arrow keys between them', async () => {

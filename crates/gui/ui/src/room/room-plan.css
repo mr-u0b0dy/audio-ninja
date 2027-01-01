@@ -166,6 +166,10 @@
   fill: var(--ink);
 }
 
+.speaker__battery {
+  pointer-events: none;
+}
+
 .speaker__battery rect {
   fill: var(--panel);
   stroke: var(--error);

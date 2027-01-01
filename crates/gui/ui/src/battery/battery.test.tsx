@@ -160,12 +160,11 @@ describe('Now playing', () => {
   it('has a badge on a speaker that is low', async () => {
     charge({ [PHONE]: full(20) });
     await open('now');
-    const mark = await screen.findByRole('img', { name: /Front right.*battery 20 percent/ });
-    expect(mark).toHaveTextContent('20%');
+    await screen.findByRole('img', { name: /Front right.*battery 20 percent/ });
+    expect(screen.getByText('20%')).toBeVisible();
     change({ [PHONE]: full(64) });
-    await waitFor(() => {
-      expect(mark).not.toHaveTextContent('%');
-    });
+    await screen.findByRole('img', { name: /Front right.*battery 64 percent/ });
+    expect(screen.queryByText(/\d%/)).toBeNull();
   });
 });
 
