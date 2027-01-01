@@ -21,8 +21,6 @@ pub(crate) struct Sides {
     right: String,
     /// They are broadcast now.
     pub on_air: bool,
-    /// Neither plays, and both gave the radio back.
-    pub asleep: bool,
 }
 
 /// The sides that the adapter at BlueZ's path `adapter` has, if it has any.
@@ -97,7 +95,6 @@ fn sides_in(outputs: &[pa::SinkInfo], adapter: &str) -> Option<Sides> {
         left: text(&left.name),
         right: text(&right.name),
         on_air: both(pa::SinkState::Running),
-        asleep: both(pa::SinkState::Suspended),
     })
 }
 
@@ -221,12 +218,12 @@ mod tests {
         let outputs = on_every_adapter(pa::SinkState::Running);
         let sides = sides_in(&outputs, ADAPTER).unwrap();
         assert_eq!((&*sides.left, &*sides.right), ("l", "r"));
-        assert!(sides.on_air && !sides.asleep);
+        assert!(sides.on_air);
         assert_eq!(sides_in(&outputs, "/org/bluez/hci10"), None, "one side");
         assert_eq!(sides_in(&outputs[..3], ADAPTER), None, "no left one yet");
 
         let sides = sides_in(&on_every_adapter(pa::SinkState::Suspended), ADAPTER);
-        assert!(sides.is_some_and(|s| s.asleep && !s.on_air));
+        assert!(sides.is_some_and(|s| !s.on_air));
     }
 
     /// A broadcast has no address, so its sides aren't listed as speakers.
@@ -250,7 +247,6 @@ mod tests {
             left: left.into(),
             right: "r".into(),
             on_air: false,
-            asleep: true,
         };
         let told = || -> Vec<String> {
             let world = server.world();

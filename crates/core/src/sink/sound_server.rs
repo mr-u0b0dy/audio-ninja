@@ -189,6 +189,18 @@ mod tests {
         assert_eq!(latest(Ok(Vec::new()), &last).unwrap(), [], "switched off");
     }
 
+    /// So that saved zones come back while a speaker is off.
+    #[test]
+    fn test_one_that_is_away_can_be_used() {
+        for (key, le_audio) in [("AA:BB:CC:00:00:01", false), ("set_0123456789ab", true)] {
+            let away = BluetoothOutput::away(key).unwrap();
+            assert_eq!((&*away.key, away.le_audio), (key, le_audio));
+        }
+        for key in ["", "set_", "aa:bb:cc:00:00:01", "AA:BB", "Patio"] {
+            assert_eq!(BluetoothOutput::away(key), None, "{key}");
+        }
+    }
+
     #[test]
     fn test_how_an_output_is_described() {
         let output = |le_audio| BluetoothOutput {
