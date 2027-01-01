@@ -1,28 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which audio devices are Bluetooth ones.
+//! Which of cpal's devices are Bluetooth ones, and which of those are LE Audio.
 //!
 //! macOS (transport type) and Windows (device enumerator) say so for each
-//! device, matched to cpal's devices by name. On Linux cpal sees ALSA's
-//! devices: BlueALSA names its own, but behind PipeWire and PulseAudio a
-//! Bluetooth speaker is only ever `default`, `pipewire` or `pulse`, whatever
-//! those play on at the moment. That is not something to go by, so the user
-//! has to say it ([`super::OutputSettings::bluetooth`]).
+//! device, matched to cpal's devices by name. Windows also lets LE Audio be
+//! told from classic Bluetooth; macOS has no LE Audio. On Linux cpal sees ALSA's
+//! devices: BlueALSA names its own, which are classic. Behind PipeWire and
+//! PulseAudio a Bluetooth speaker is only ever `default`, `pipewire` or
+//! `pulse`, whatever those play on at the moment. That is not something to go
+//! by: the server's Bluetooth outputs are sinks of their own
+//! (`super::sound_server`), and for the others the user has to say it
+//! ([`super::OutputSettings::bluetooth`]).
+
+use super::local::Link;
 
 /// Looks at the system's devices once.
 pub(super) struct Detector {
-    names: Vec<String>,
+    found: Vec<(String, Link)>,
 }
 
 impl Detector {
     pub fn new() -> Self {
         Self {
-            names: system::bluetooth_outputs(),
+            found: system::bluetooth_outputs(),
         }
     }
 
-    pub fn is_bluetooth(&self, device_name: &str) -> bool {
-        self.names.iter().any(|n| n == device_name) || says_bluetooth(device_name)
+    pub fn link(&self, device_name: &str) -> Link {
+        // Two with one name can't be told apart: then it is the one that is
+        // later, rather than to promise too much.
+        let of_it = self.found.iter().filter(|(n, _)| n == device_name);
+        let links: Vec<Link> = of_it.map(|(_, link)| *link).collect();
+        match links.as_slice() {
+            [] if says_bluetooth(device_name) => Link::Classic,
+            [] => Link::Wired,
+            all if all.iter().all(|l| *l == Link::LeAudio) => Link::LeAudio,
+            _ => Link::Classic,
+        }
     }
 }
 
@@ -35,9 +49,34 @@ fn says_bluetooth(name: &str) -> bool {
         .any(|word| name.contains(word))
 }
 
+/// How Windows' endpoint on `bus` is connected. `has_le_audio`: the device that it
+/// is part of has the services of LE Audio.
+#[cfg(any(test, target_os = "windows"))]
+fn windows_link(bus: &str, has_le_audio: impl FnOnce() -> bool) -> Link {
+    let bus = bus.to_ascii_uppercase();
+    if bus.starts_with("BTHLE") {
+        Link::LeAudio
+    } else if bus.starts_with("BTH") {
+        // Also what a device that can do both plays over classic Bluetooth.
+        Link::Classic
+    } else if has_le_audio() {
+        Link::LeAudio
+    } else {
+        Link::Wired
+    }
+}
+
+/// Windows has a device node for each service of an LE device. This one is the
+/// Audio Stream Control Service, which everything that plays LE Audio has.
+#[cfg(any(test, target_os = "windows"))]
+fn is_le_audio_service(node: &str) -> bool {
+    let node = node.to_ascii_uppercase();
+    node.starts_with("BTHLE") && node.contains(r"\{0000184E-0000-1000-8000-00805F9B34FB}")
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod system {
-    pub fn bluetooth_outputs() -> Vec<String> {
+    pub fn bluetooth_outputs() -> Vec<(String, super::Link)> {
         Vec::new()
     }
 }
@@ -73,6 +112,8 @@ mod system {
     const OUTPUT: u32 = code(b"outp");
     const AGGREGATE: u32 = code(b"grup");
     const BLUETOOTH: u32 = code(b"blue");
+    /// Hearing aids made for Apple's devices, for one. Not LE Audio, which macOS
+    /// doesn't have (as of macOS 26).
     const BLUETOOTH_LE: u32 = code(b"blea");
     const UTF8: u32 = 0x0800_0100;
 
@@ -113,8 +154,9 @@ mod system {
         })
     }
 
-    pub fn bluetooth_outputs() -> Vec<String> {
-        bluetooth_devices().filter_map(name).collect()
+    pub fn bluetooth_outputs() -> Vec<(String, super::Link)> {
+        let names = bluetooth_devices().filter_map(name);
+        names.map(|n| (n, super::Link::Classic)).collect()
     }
 
     /// The name and the id of each, for example `AA-BB-CC-DD-EE-FF:output`. A
@@ -226,7 +268,11 @@ pub(crate) use system::bluetooth_ids;
 mod system {
     //! `DEVPKEY_Device_EnumeratorName` of every render endpoint: `BTHENUM`,
     //! `BTHHFENUM` or another `BTH…` for Bluetooth, `HDAUDIO` or `USB` for others.
+    //! The endpoint of an LE Audio device can come from the driver of the
+    //! computer's own sound chip, which carries the audio to the radio. What it
+    //! belongs to ([`container`]) tells then.
 
+    use crate::windows_devices::{container, nodes, THE_COMPUTER};
     use windows::Win32::Devices::Properties::{
         DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_FriendlyName,
     };
@@ -239,12 +285,40 @@ mod system {
         COINIT_APARTMENTTHREADED, STGM_READ,
     };
 
-    pub fn bluetooth_outputs() -> Vec<String> {
-        bluetooth_ids().into_iter().map(|(name, _)| name).collect()
+    pub fn bluetooth_outputs() -> Vec<(String, super::Link)> {
+        let found = bluetooth_endpoints().into_iter();
+        found.map(|(name, _, link)| (name, link)).collect()
     }
 
-    /// The name of each endpoint, and the id that Windows has for it.
+    /// The name of each Bluetooth endpoint, and the id that Windows has for it.
     pub fn bluetooth_ids() -> Vec<(String, String)> {
+        let found = bluetooth_endpoints().into_iter();
+        found.map(|(name, id, _)| (name, id)).collect()
+    }
+
+    fn bluetooth_endpoints() -> Vec<(String, String, super::Link)> {
+        let all = all_endpoints();
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let le_audio: Vec<u128> = nodes()
+            .iter()
+            .filter(|node| super::is_le_audio_service(node))
+            .filter_map(|node| container(node))
+            .filter(|c| *c != THE_COMPUTER)
+            .collect();
+        all.into_iter()
+            .filter_map(|(name, id, bus)| {
+                let part_of = || container(&format!(r"SWD\MMDEVAPI\{id}"));
+                let has_le_audio = || part_of().is_some_and(|c| le_audio.contains(&c));
+                let link = super::windows_link(&bus, has_le_audio);
+                (link != super::Link::Wired).then_some((name, id, link))
+            })
+            .collect()
+    }
+
+    /// The name, the id and the bus of each.
+    fn all_endpoints() -> Vec<(String, String, String)> {
         // SAFETY: COM is initialised on this thread for the calls between
         // (as cpal does; an apartment of another kind is fine too), and every
         // successful initialisation is undone.
@@ -260,20 +334,18 @@ mod system {
 
     /// # Safety
     /// COM must be initialised on this thread.
-    unsafe fn endpoints() -> windows::core::Result<Vec<(String, String)>> {
+    unsafe fn endpoints() -> windows::core::Result<Vec<(String, String, String)>> {
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let endpoints = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
         let mut names = Vec::new();
         for i in 0..endpoints.GetCount()? {
             let device = endpoints.Item(i)?;
-            let bus = text(&device, &DEVPKEY_Device_EnumeratorName);
-            if bus.is_ok_and(|b| b.to_ascii_uppercase().starts_with("BTH")) {
-                let Ok(name) = text(&device, &DEVPKEY_Device_FriendlyName) else {
-                    continue;
-                };
-                names.push((name, id(&device)?));
-            }
+            let bus = text(&device, &DEVPKEY_Device_EnumeratorName).unwrap_or_default();
+            let Ok(name) = text(&device, &DEVPKEY_Device_FriendlyName) else {
+                continue;
+            };
+            names.push((name, id(&device)?, bus));
         }
         Ok(names)
     }
@@ -322,11 +394,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_le_audio_on_windows() {
+        let link = |bus, has_le_audio| windows_link(bus, || has_le_audio);
+        assert_eq!(link("HDAUDIO", false), Link::Wired);
+        assert_eq!(link("BTHENUM", false), Link::Classic);
+        assert_eq!(link("BTHLEDevice", true), Link::LeAudio);
+        // The sound chip's driver plays for the headphones.
+        assert_eq!(link("INTELAUDIO", true), Link::LeAudio);
+        // They can do both, and play over classic Bluetooth now.
+        assert_eq!(link("BTHENUM", true), Link::Classic);
+
+        let node = |service| format!(r"BTHLEDEVICE\{{{service}}}_AABBCCDDEEFF\8&1&0&0016");
+        for (node, expected) in [
+            (node("0000184e-0000-1000-8000-00805f9b34fb"), true),
+            (node("0000180f-0000-1000-8000-00805f9b34fb"), false),
+            (r"BTHLE\DEV_AABBCCDDEEFF\8&1&0".to_string(), false),
+            (r"SWD\MMDEVAPI\{0.0.0.00000000}".to_string(), false),
+        ] {
+            assert_eq!(is_le_audio_service(&node), expected, "{node}");
+        }
+    }
+
+    #[test]
+    fn test_devices_by_their_names() {
+        let found = [
+            ("Patio", Link::LeAudio),
+            ("Den", Link::Classic),
+            ("Twin", Link::LeAudio),
+            ("Twin", Link::Classic),
+        ];
+        let found = Detector {
+            found: found.map(|(name, link)| (name.to_string(), link)).to_vec(),
+        };
+        assert_eq!(found.link("Patio"), Link::LeAudio);
+        assert_eq!(found.link("Den"), Link::Classic);
+        assert_eq!(found.link("Twin"), Link::Classic);
+        assert_eq!(found.link("default"), Link::Wired);
+        assert_eq!(found.link("Bluetooth Speaker"), Link::Classic);
+    }
+
     /// Runs the system calls; build machines have no Bluetooth speaker.
     #[test]
     fn test_asking_the_system_does_not_fail() {
-        let found = Detector::new();
-        assert!(!found.is_bluetooth("no such device"));
-        assert!(found.names.iter().all(|n| !n.is_empty()));
+        let detector = Detector::new();
+        assert_eq!(detector.link("no such device"), Link::Wired);
+        assert!(detector.found.iter().all(|(n, _)| !n.is_empty()));
     }
 }

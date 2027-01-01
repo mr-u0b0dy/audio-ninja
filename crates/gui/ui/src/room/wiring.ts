@@ -37,6 +37,7 @@ export function outputName({
   name,
   local,
 }: Pick<Sink, 'kind' | 'name' | 'local'>): OutputName {
+  if (local?.le_audio) return { text: `LE Audio · ${name}`, trouble: null };
   if (local?.bluetooth) return { text: `Bluetooth · ${name}`, trouble: null };
   if (kind === 'null') return { text: `${KINDS.null}, no sound`, trouble: null };
   // These two put the name in quotes: AES67 stream "amp" (8 ch).

@@ -35,7 +35,8 @@ No battery in the app means that the speaker has none or that nothing reports it
 | Bluetooth speaker on a Mac | If macOS lists it under **System Information → Bluetooth**. Those are mostly Apple's and Beats' own |
 | [Another computer](network-speakers.md) or a [Raspberry Pi](raspberry-pi.md) with the speaker program | No. Its protocol has room for it, but the program doesn't send it |
 | [Snapcast](snapcast.md), [Sendspin](sendspin.md), [AES67](aes67.md), [Google Cast](google-cast.md), [DLNA and Sonos](dlna.md) | No: they have no standard message for it |
-| [LE Audio](le-audio.md) devices, [ESP32](esp32.md) boards | Not yet: Audio Ninja doesn't support them yet |
+| [LE Audio](le-audio.md) headphones and speakers | As other Bluetooth speakers on the same system |
+| [ESP32](esp32.md) boards | Not yet: Audio Ninja doesn't support them yet |
 
 Earbuds have a battery each. The app shows the emptier one, and leaves out the case.
 
@@ -44,8 +45,9 @@ Earbuds have a battery each. The app shows the emptier one, and leaves out the c
 - **Your computer has to ask the speaker.** Many speakers only report their charge over the profile for phone calls,
   which PipeWire and PulseAudio pass on to BlueZ. In older versions, and with some speakers, nothing arrives.
   `bluetoothctl info` shows a line **Battery Percentage** if it does.
-- **With PipeWire or PulseAudio**, the output `default`, `pipewire` or `pulse` shows the battery of the Bluetooth speaker
-  that Audio Ninja's sound goes to. While nothing plays, that is your system's default output.
+- **With PipeWire or PulseAudio**, each speaker has an output and a battery of its own. Also, the output `default`,
+  `pipewire` or `pulse` shows the battery of the Bluetooth speaker that Audio Ninja's sound goes to. While nothing
+  plays, that is your system's default output.
 - **With BlueALSA**, each speaker has an output and a battery of its own.
 
 ## How new it is

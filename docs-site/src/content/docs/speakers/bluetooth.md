@@ -9,7 +9,8 @@ A Bluetooth speaker that is paired with the daemon's computer can play in two wa
 - **As one speaker** of your layout, such as the rear left. Everything else then waits for it.
 
 :::caution[Status: tested in simulation only]
-Tested with simulated outputs. No real Bluetooth speaker has been tried yet, so expect to adjust the delay by ear.
+Tested with simulated outputs and, on Linux, with an emulated speaker. No real Bluetooth speaker has been tried yet, so
+expect to adjust the delay by ear.
 :::
 
 ## What you need
@@ -28,11 +29,14 @@ A recognised speaker has the kind `bluetooth (Stereo zone)`. What you see depend
 
 | System | What Audio Ninja sees |
 |---|---|
-| macOS, Windows | Each Bluetooth speaker by its name, recognised |
-| Linux with BlueALSA | Outputs whose names have `bluealsa` in them, recognised |
-| Linux with PipeWire or PulseAudio | Only `default`, `pipewire` or `pulse`. They play on the output that the system uses, and aren't recognised |
+| macOS, Windows | Each Bluetooth speaker by its name |
+| Linux with PipeWire or PulseAudio | Each Bluetooth speaker by its name, as `bluetooth:` and its address |
+| Linux with BlueALSA | Outputs whose names have `bluealsa` in them |
 
-In the last case, choose the speaker as your system's output, and then say what it is:
+If it says `bluetooth LE Audio`, the system uses the [newer kind of Bluetooth sound](le-audio.md).
+
+On Linux there are also the outputs `default`, `pipewire` and `pulse`. They play on whatever output the system uses,
+which can be a Bluetooth speaker too. If you use one of them for that, say so:
 
 ```bash
 audio-ninja sinks use "cpal:pipewire" --bluetooth yes
@@ -84,8 +88,8 @@ It can then be a stereo zone again. Turn that on under **Stereo zones**.
 ## Set the delay
 
 Few systems say how late a Bluetooth speaker really is. Audio Ninja believes the device if it reports 100 ms or more,
-and assumes 200 ms otherwise. If the speaker is ahead of the others or behind them, change **Bluetooth delay** in its
-wiring, or:
+and assumes 200 ms otherwise. For [LE Audio](le-audio.md#the-delay) it is 50 ms or more, and 100 ms otherwise. If the
+speaker is ahead of the others or behind them, change **Bluetooth delay** in its wiring, or:
 
 ```bash
 audio-ninja sinks use "cpal:JBL Flip 5" --latency 240
@@ -107,8 +111,15 @@ Everything plays 200 ms later to stay in time with a Bluetooth speaker.
 **Health** in the app shows the same, and how far the speaker is from the others, as far as it reports. If your system
 knows [how full its battery is](battery.md), you see that too.
 
+## When it is switched off
+
+On Linux with PipeWire or PulseAudio, a speaker that is switched off or out of reach falls silent, and the others play
+on. It plays again by itself when it is connected again. Its sound never moves to another output.
+
 ## If something is wrong
 
+- **It isn't in the list on Linux** → the daemon can't reach PipeWire or PulseAudio → it has to run as the user who is
+  logged in, not as a [system service](../get-started/background-service.md).
 - **"it cannot be both SL and SR"** → one Bluetooth speaker is wired to two speakers of the layout → wire one of them
   to something else.
 - **"… is a Bluetooth output and plays a stereo mix of everything"** → it isn't used as one speaker yet → run the

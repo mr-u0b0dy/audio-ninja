@@ -47,6 +47,8 @@ pub mod system_audio;
 pub mod tags;
 pub mod timesync;
 pub mod vbap;
+#[cfg(all(target_os = "windows", feature = "audio-backends"))]
+mod windows_devices;
 
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **RAVENNA equipment finds the AES67 stream.** The daemon now announces the stream over mDNS and serves its description
   over RTSP, on TCP port 8554 (`--aes67-rtsp-port`), beside the announcement over SAP that Dante devices read.
   `audio-ninja aes67` shows the address. Tested with a receiver written for the tests, not with real equipment.
+- **LE Audio headphones and speakers.** What Linux (PipeWire 1.6 or newer) or Windows 11 plays to over LE Audio, the newer
+  kind of Bluetooth sound, is now recognised and labelled. It counts as 0.1 seconds behind instead of 0.2, unless the
+  system reports something else. A pair of earbuds is one output. macOS has no LE Audio. Tested with an emulated device
+  on Linux and with lists of devices for Windows, not with real headphones.
+- **Each Bluetooth speaker on Linux is an output of its own** with PipeWire and PulseAudio, recognised and with its name,
+  as on Windows and macOS. Before, there was only the output that the system uses. A speaker that was switched off plays
+  again by itself when it is back.
 
 ### Changed
 

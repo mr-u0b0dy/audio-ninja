@@ -7715,7 +7715,10 @@ export interface components {
             clipped: boolean;
         };
         SinkInfo: {
-            /** @example cpal:hdmi:CARD=PCH,DEV=0 */
+            /**
+             * @description What it is, and its name or address. On Linux, a Bluetooth speaker of the sound server is `bluetooth:` and its address
+             * @example cpal:hdmi:CARD=PCH,DEV=0
+             */
             id: string;
             name: string;
             /** @enum {string} */
@@ -7742,13 +7745,16 @@ export interface components {
         };
         /** @description How an output of this computer is used; only on those */
         LocalOutput: {
+            /** @description It is a Bluetooth output, classic or LE Audio */
             bluetooth: boolean;
+            /** @description It is played over LE Audio, where the system tells. Windows and Linux with PipeWire do; macOS has no LE Audio */
+            le_audio?: boolean;
             /** @enum {string} */
             use_as: "speakers" | "stereo_zone" | "one_speaker";
             /** @description The latency that was set, if any */
             latency_ms?: number;
             /**
-             * @description The latency assumed until the device reports a plausible one; 0 for a wired output
+             * @description The latency assumed until the device reports a plausible one; 0 for a wired output. Classic Bluetooth 200, LE Audio 100
              * @example 200
              */
             expected_latency_ms: number;

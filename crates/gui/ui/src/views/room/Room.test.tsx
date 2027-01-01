@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DaemonProvider } from '../../api';
 import type { Schemas } from '../../api';
 import { MockDaemon } from '../../test/mockDaemon';
-import { MockRoom, bluetooth, hdmi, sink, speakers } from '../../test/room';
+import { MockRoom, bluetooth, hdmi, leAudio, sink, speakers } from '../../test/room';
 import { setWidth } from '../../test/viewport';
 import { Room } from '../Room';
 
@@ -204,6 +204,13 @@ describe('Bluetooth outputs', () => {
     await open();
     const zone = screen.getByRole('checkbox', { name: 'JBL Flip on' });
     expect(zone.closest('label')).toHaveTextContent('Bluetooth · 0.2 s behind');
+  });
+
+  it('say when they are LE Audio', async () => {
+    room.sinks = [hdmi, leAudio('bluetooth:AA:BB:CC:00:00:01', 'Patio')];
+    await open();
+    const zone = screen.getByRole('checkbox', { name: 'Patio on' });
+    expect(zone.closest('label')).toHaveTextContent('LE Audio · 0.1 s behind');
   });
 
   it('become one speaker only after agreeing to the delay', async () => {

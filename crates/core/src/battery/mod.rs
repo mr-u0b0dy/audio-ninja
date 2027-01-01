@@ -9,6 +9,7 @@
 //! |---|---|
 //! | `rtp:` | the speaker's own hello ([`crate::speaker_proto`]) |
 //! | `cpal:` on Linux | BlueZ, for BlueALSA's devices and for what the sound server plays on |
+//! | `bluetooth:` (Linux) | BlueZ |
 //! | `cpal:` on Windows | the battery that Windows keeps for the Bluetooth device |
 //! | `cpal:` on macOS | `system_profiler`, which lists what the Mac knows |
 //!
@@ -16,9 +17,8 @@
 //! container), not by its name. Snapcast, Sendspin, AES67, DLNA and Google Cast
 //! have no message for a battery.
 //!
-//! LE Audio devices come through the same three readers once they are outputs
-//! (roadmap C7). A pair of earbuds is then two devices with an address each:
-//! [`lowest`] is for those.
+//! LE Audio devices come through the same three readers. A pair of earbuds is
+//! two devices with an address each there: [`lowest`] is for those.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};

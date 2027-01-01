@@ -109,6 +109,10 @@ pub(crate) fn bluetooth_address() -> Option<String> {
     pulse::bluetooth_address()
 }
 
+/// The Bluetooth outputs of the sound server, and playing on one (Linux).
+#[cfg(all(target_os = "linux", feature = "audio-backends"))]
+pub(crate) use pulse::bluetooth::{bluetooth_outputs, play_on, set_key, BluetoothOutput, Fill};
+
 /// Capture one of [`monitors`], by its id or name. `None` if it is no
 /// such input.
 pub fn open_monitor(

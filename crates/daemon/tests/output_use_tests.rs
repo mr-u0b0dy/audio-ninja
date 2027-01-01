@@ -77,7 +77,7 @@ async fn test_a_bluetooth_output_from_zone_to_one_speaker_and_back() {
         v["sink"]["local"],
         json!({
             "bluetooth": true, "use_as": "stereo_zone", "expected_latency_ms": 200,
-            "speaker_channels": 2, "channel_order": "wave",
+            "speaker_channels": 2, "channel_order": "wave", "le_audio": false,
         })
     );
     assert_eq!(v.get("warning"), None);

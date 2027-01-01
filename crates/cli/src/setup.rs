@@ -123,6 +123,7 @@ pub enum ProcessingCommands {
 pub(crate) fn kind_label(sink: &Value) -> String {
     let local = &sink["local"];
     let kind = match local["bluetooth"].as_bool() {
+        Some(true) if local["le_audio"] == true => "bluetooth LE Audio".to_string(),
         Some(true) => "bluetooth".to_string(),
         _ => sink["kind"].as_str().unwrap_or("").to_string(),
     };
@@ -275,9 +276,10 @@ pub async fn sinks(client: &ApiClient, cmd: SinkCommands) -> Result<()> {
             if v["sink"]["local"]["bluetooth"] == true {
                 let local = &v["sink"]["local"];
                 let ms = &local["expected_latency_ms"];
+                let plausible = if local["le_audio"] == true { 50 } else { 100 };
                 let guess = match local["latency_ms"].is_null() {
-                    true => ", unless it reports 100 ms or more itself",
-                    false => "",
+                    true => format!(", unless it reports {plausible} ms or more itself"),
+                    false => String::new(),
                 };
                 println!("Bluetooth delay: {ms} ms{guess}");
             }
@@ -900,6 +902,9 @@ mod tests {
             "local": { "bluetooth": true, "use_as": "stereo_zone" },
         });
         assert_eq!(kind_label(&sink), "bluetooth (Stereo zone)");
+        sink["local"]["le_audio"] = json!(true);
+        assert_eq!(kind_label(&sink), "bluetooth LE Audio (Stereo zone)");
+        sink["local"]["le_audio"] = json!(false);
         sink["local"]["use_as"] = json!("one_speaker");
         sink["capabilities"]["stereo_zone"] = json!(false);
         assert_eq!(kind_label(&sink), "bluetooth (One speaker)");

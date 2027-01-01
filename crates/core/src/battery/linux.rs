@@ -12,7 +12,7 @@ use zbus::names::OwnedInterfaceName;
 use zbus::{Connection, OwnedObjectPath, OwnedVariant};
 
 use super::{lowest, Charge};
-use crate::sink::{alsa_speakers, LOCAL_PREFIX};
+use crate::sink::{alsa_speakers, BLUETOOTH_PREFIX, LOCAL_PREFIX};
 use crate::system_audio;
 
 const BLUEZ: &str = "org.bluez";
@@ -20,6 +20,9 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 
 /// `GetManagedObjects`: path, interface, property.
 type Objects = HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, HashMap<String, OwnedVariant>>>;
+
+/// `Device1.Sets`: the sets a device is in, and its place in each.
+type Sets = HashMap<OwnedObjectPath, HashMap<String, OwnedVariant>>;
 
 /// By sink id.
 pub(super) fn charges() -> BTreeMap<String, Charge> {
@@ -31,7 +34,19 @@ pub(super) fn charges() -> BTreeMap<String, Charge> {
     let devices = alsa_speakers::bluealsa();
     let server = alsa_speakers::of_the_sound_server();
     let plays_on = system_audio::bluetooth_address();
-    outputs_of(&found, &devices, &server, plays_on.as_deref())
+    let mut charges = outputs_of(&found, &devices, &server, plays_on.as_deref());
+    let one = system_audio::bluetooth_outputs().unwrap_or_default();
+    charges.extend(one_by_one(&found, one.into_iter().map(|o| o.key)));
+    charges
+}
+
+/// The sound server's Bluetooth outputs, which are called by what `found` has.
+fn one_by_one(
+    found: &BTreeMap<String, Charge>,
+    keys: impl Iterator<Item = String>,
+) -> BTreeMap<String, Charge> {
+    keys.filter_map(|key| Some((format!("{BLUETOOTH_PREFIX}{key}"), *found.get(&key)?)))
+        .collect()
 }
 
 /// `devices` are BlueALSA's, each with its address in its name. `server` are the
@@ -99,8 +114,33 @@ async fn ask(bus: &Connection) -> zbus::Result<BTreeMap<String, Charge>> {
     Ok(in_objects(&answer.body().deserialize::<Objects>()?))
 }
 
-/// The charge of each connected device, by its address in capitals.
+/// The charge of each connected device, by its address in capitals, and of each
+/// set of them, such as a pair of earbuds, by the name of the set.
 fn in_objects(objects: &Objects) -> BTreeMap<String, Charge> {
+    let mut charges = of_devices(objects);
+    let mut sets: BTreeMap<String, Vec<Charge>> = BTreeMap::new();
+    for device in objects.values().filter_map(|i| i.get("org.bluez.Device1")) {
+        let address = device.get("Address").and_then(text);
+        let Some(charge) = address.and_then(|a| charges.get(&a.to_uppercase())) else {
+            continue;
+        };
+        let member_of: Option<Sets> = device.get("Sets").and_then(|s| {
+            let sets = s.try_clone().ok()?;
+            sets.try_into().ok()
+        });
+        let member_of = member_of.unwrap_or_default();
+        for set in member_of.keys().filter_map(|s| system_audio::set_key(s)) {
+            sets.entry(set).or_default().push(*charge);
+        }
+    }
+    charges.extend(
+        sets.into_iter()
+            .filter_map(|(set, parts)| Some((set, lowest(parts)?))),
+    );
+    charges
+}
+
+fn of_devices(objects: &Objects) -> BTreeMap<String, Charge> {
     let connected = objects.iter().filter_map(|(path, interfaces)| {
         let device = interfaces.get("org.bluez.Device1")?;
         if !flag(device.get("Connected")?)? {
@@ -264,6 +304,33 @@ mod tests {
             part(PATIO, "case", 10, true),
         ]);
         assert_eq!(found[PATIO], Charge::new(30, Some(false)).unwrap());
+    }
+
+    /// Each is a device of its own here, and together they are one output.
+    #[test]
+    fn test_a_pair_of_le_audio_earbuds() {
+        const SET: &str = "/org/bluez/hci0/set_0123456789abcdef";
+        let other = "AA:BB:CC:00:00:02";
+        let member = |address: &str, rank: u8| {
+            let rank = HashMap::from([("Rank".to_string(), Variant::from(rank))]);
+            let set = zbus::ObjectPath::try_from(SET).unwrap();
+            let mut device = device(address, true);
+            let sets = HashMap::from([(set, rank)]);
+            device.properties.push(("Sets", Variant::from(sets)));
+            device
+        };
+        let found = read(vec![
+            member(PATIO, 1),
+            battery(path(PATIO), 64),
+            member(other, 2),
+            battery(path(other), 40),
+        ]);
+        let of = |key: &str| one_by_one(&found, [key.to_string()].into_iter());
+        let pair = BTreeMap::from([("bluetooth:set_0123456789ab".to_string(), charge(40))]);
+        assert_eq!(of("set_0123456789ab"), pair);
+        let one = BTreeMap::from([(format!("bluetooth:{PATIO}"), charge(64))]);
+        assert_eq!(of(PATIO), one);
+        assert_eq!(of("AA:BB:CC:00:00:03"), BTreeMap::new());
     }
 
     #[test]
