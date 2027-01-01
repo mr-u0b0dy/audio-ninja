@@ -7,32 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Stays audible over room noise.** With a microphone in the room, everything plays a little louder while a fan or a
-  dishwasher runs, by at most 6 dB unless you change it, and goes back slowly after. Or only voices do. What the speakers
-  play is taken out of what the microphone hears, so the music doesn't raise itself, and talking or a knock doesn't count.
-  Off until you turn it on under **Sound → Room noise**; the microphone is open only while something plays, and no sound is
-  kept. Not with Google Cast, DLNA or HTTP streams. Also `audio-ninja room-noise` and `/api/v1/room-noise`. Tested in
-  calculated rooms only.
-- **Takes background noise out of a microphone or line input.** Under the input, choose Light for steady noise such as a
-  fan, or Strong to leave only voices; off until you choose it, and kept for each input. Light adds 20 ms of delay, Strong
-  40 ms and about 8 MB to the daemon. Strong takes music out as well. Also `audio-ninja input noise` and
-  `/api/v1/input/noise-reduction`. Tested with recordings only, not with a real microphone.
-- **Calibration finds where your speakers stand.** Type the distance of one speaker, measure again with the microphone
-  50 cm to the right of your seat and 50 cm in front of it, and the app shows how far away and in which direction each
-  one is. Your layout changes only when you press **Move the speakers**, and **Put them back** undoes it. It works for
-  speakers on one wired output; heights come from your layout. Also `audio-ninja positions` and `/api/v1/placement`.
-  Tested in calculated rooms only.
-- Images for the memory card of a Raspberry Pi (3B, 3B+, 4, 5, Zero 2 W): one makes it a speaker of the room, the other
-  runs the daemon with the app. A file on the card or a page on your phone sets up the Wi-Fi, the name and the sound board.
-  Without a password for anybody, with SSH off until you add a key, and with a read-only card if you like. Tested on an
-  emulated Raspberry Pi only ([guide](docs-site/src/content/docs/speakers/raspberry-pi.md))
-
-## [0.2.0-rc.2] - 2026-12-31
+## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,
-and the first with an app for Android.
+and the first with an app for Android and images for Raspberry Pi.
 
 **New since 0.2.0-rc.1:**
 
@@ -41,6 +19,12 @@ and the first with an app for Android.
 - **Control the music from the phone's lock screen**, and with its volume keys
 - **Use the phone as a speaker**, in time with the others: as your own headphones, as one speaker of the room, or in
   stereo for another room
+- **Images for Raspberry Pi**: write one to a memory card, and the Pi is a speaker of the room, or the computer that runs
+  Audio Ninja
+- **Calibration finds where your speakers stand**, from one distance that you measure and three places for the microphone
+- **It stays audible over room noise**: with a microphone in the room, it plays a little louder while a fan runs. Off
+  until you turn it on
+- **It takes background noise out of a microphone or line input.** Off until you choose it
 - **A security fix for IAMF files**: a damaged or malicious one could make 0.2.0-rc.1 write past the end of its memory.
   Please update, above all if you play files from people you don't know
 
@@ -50,6 +34,9 @@ and the first with an app for Android.
   your amplifier down before the first sound.
 - **The Android app has only run on emulated phones**, whose sound goes nowhere. Nobody has reported trying a real one
   yet, so how well a phone keeps in time as a speaker isn't known.
+- **The Raspberry Pi images have only run on an emulated Pi.** Nobody has reported trying a real one or a sound board yet.
+- **Finding speakers and both kinds of noise handling** were only tested with calculated rooms and recordings, not with
+  a real microphone.
 - **Nobody has tried the Windows and macOS versions by hand yet.** Installing and using them is tested automatically,
   without sound.
 - **Only the Android app is signed.** Windows and macOS warn you when you open the installer, and "Start it" says what
@@ -60,7 +47,7 @@ and the first with an app for Android.
 - Plays music files, IAMF 3D audio, internet radio and your music folders on 27 speaker layouts, or one you draw
 - Uses wired outputs, other computers, Android phones, Snapcast, Sendspin, AES67, Google Cast, DLNA and Bluetooth
   speakers together
-- Measures your room with a microphone and corrects each speaker
+- Measures your room with a microphone, finds where the speakers stand and corrects each one
 - You control it in a browser, from an Android phone, from the command line, or from Home Assistant
 
 **Get it for your system:**
@@ -73,7 +60,11 @@ and the first with an app for Android.
 | Fedora 44 or newer | `audio-ninja-0.2.0-rc.2-1.x86_64.rpm`, or `.aarch64.rpm` for ARM |
 | Arch Linux | `audio-ninja-0.2.0rc.2-1-x86_64.pkg.tar.zst` |
 | Other Linux with glibc 2.36 or newer | `audio-ninja-linux-x86_64.tar.gz`, or `-aarch64` for ARM |
+| Raspberry Pi 3B, 3B+, 4, 5 or Zero 2 W that does nothing else | `audio-ninja-for-raspberry-pi.img.xz` |
 | Android 10 or newer, together with one of these | `audio-ninja-android.apk` |
+| The same Raspberry Pis as a speaker, together with one of these | `audio-ninja-speaker-for-raspberry-pi.img.xz` |
+
+The Raspberry Pi files are added about an hour after the others. If they aren't under **Assets** yet, look again later.
 
 **Start it:**
 
@@ -85,10 +76,13 @@ and the first with an app for Android.
 - **Arch:** `sudo pacman -U ./audio-ninja-0.2.0rc.2-1-x86_64.pkg.tar.zst`, then
   `systemctl --user enable --now audio-ninja-daemon`
 - **Other Linux:** unpack the file and run `./audio-ninja-daemon` in that folder in a terminal
+- **Raspberry Pi:** write the file to a memory card, which erases the card, and set up the Wi-Fi as in
+  [Raspberry Pi image](https://mr-u0b0dy.github.io/audio-ninja/speakers/raspberry-pi/)
 
-Then open **Audio Ninja** on Windows or macOS, or `http://localhost:8080` in a browser on the same computer. It runs in
-the background and starts at each login, except from an unpacked file. The
-[quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
+Then open **Audio Ninja** on Windows or macOS, or `http://localhost:8080` in a browser on the same computer. For a
+Raspberry Pi, open `http://audio-ninja.local:8080` on another device in your network. That asks for a code, and the
+page above says where to find it. Audio Ninja runs in the background and starts at each login, except from an unpacked
+file. The [quick start](https://mr-u0b0dy.github.io/audio-ninja/get-started/quick-start/) goes on from there.
 
 **If you have 0.2.0-rc.1:** install the new file over it in the same way. Your setup stays.
 [Update](https://mr-u0b0dy.github.io/audio-ninja/get-started/update/) has the steps for each system.
@@ -114,7 +108,8 @@ files for these two have only the programs for a terminal.
 Audio Ninja asks GitHub once a day whether a newer version is out, and tells you. It doesn't install it by itself. You can
 turn this off in **Settings**.
 
-`checksums.txt` has the SHA-256 of every file. Please
+`checksums-raspberry-pi.txt` has the SHA-256 of the Raspberry Pi files, and `checksums.txt` of all others.
+Raspberry Pi is a trademark of Raspberry Pi Ltd, which hasn't made or endorsed them. Please
 [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues), and report a security problem
 [privately](https://github.com/mr-u0b0dy/audio-ninja/security/advisories/new).
 
@@ -156,6 +151,25 @@ Everything that changed is in the
   off, and its notification has a button to stop. The daemon needs `--speaker-port` and `--timesync-port` for it. Tested
   on emulated phones only.
 - `GET /api/v1/info` has `speaker_port`, the port for network speakers.
+- **Stays audible over room noise.** With a microphone in the room, everything plays a little louder while a fan or a
+  dishwasher runs, by at most 6 dB unless you change it, and goes back slowly after. Or only voices do. What the speakers
+  play is taken out of what the microphone hears, so the music doesn't raise itself, and talking or a knock doesn't count.
+  Off until you turn it on under **Sound → Room noise**; the microphone is open only while something plays, and no sound is
+  kept. Not with Google Cast, DLNA or HTTP streams. Also `audio-ninja room-noise` and `/api/v1/room-noise`. Tested in
+  calculated rooms only.
+- **Takes background noise out of a microphone or line input.** Under the input, choose Light for steady noise such as a
+  fan, or Strong to leave only voices; off until you choose it, and kept for each input. Light adds 20 ms of delay, Strong
+  40 ms and about 8 MB to the daemon. Strong takes music out as well. Also `audio-ninja input noise` and
+  `/api/v1/input/noise-reduction`. Tested with recordings only, not with a real microphone.
+- **Calibration finds where your speakers stand.** Type the distance of one speaker, measure again with the microphone
+  50 cm to the right of your seat and 50 cm in front of it, and the app shows how far away and in which direction each
+  one is. Your layout changes only when you press **Move the speakers**, and **Put them back** undoes it. It works for
+  speakers on one wired output; heights come from your layout. Also `audio-ninja positions` and `/api/v1/placement`.
+  Tested in calculated rooms only.
+- **Images for the memory card of a Raspberry Pi** (3B, 3B+, 4, 5, Zero 2 W): one makes it a speaker of the room, the other
+  runs the daemon with the app. A file on the card or a page on your phone sets up the Wi-Fi, the name and the sound board.
+  Without a password for anybody, with SSH off until you add a key, and with a read-only card if you like. Tested on an
+  emulated Raspberry Pi only ([guide](docs-site/src/content/docs/speakers/raspberry-pi.md))
 
 ### Changed
 

@@ -28,10 +28,11 @@ Nobody has reported trying a real Raspberry Pi, a sound board or a real Wi-Fi ye
 | A speaker of the room | `audio-ninja-speaker-for-raspberry-pi.img.xz` |
 | The computer with the daemon and the app | `audio-ninja-for-raspberry-pi.img.xz` |
 
-They are on the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases), from the first version after
-0.2.0-rc.2 on.
+They are on the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases), under **Assets** of the newest
+version. They come about an hour after its other files.
 
-**Until then**, take a test build. GitHub asks for an account when you download one:
+**If that is still 0.2.0-rc.1**, it has no such files: take a test build instead. GitHub asks for an account when you
+download one:
 
 1. Sign in to [GitHub](https://github.com/login).
 2. Open the [test
