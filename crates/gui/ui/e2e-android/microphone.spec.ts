@@ -9,6 +9,8 @@ import { test } from './test';
 
 /** Two speakers with three tones each, and a slow emulator. */
 const MEASURED = { timeout: 90_000 };
+/** In Android's list of who records. */
+const RECORDS = `pack:${APP}`;
 
 test('listens to a calibration, and to nothing else', async ({ phone, daemon }) => {
   test.setTimeout(420_000);
@@ -79,9 +81,8 @@ test('listens to a calibration, and to nothing else', async ({ phone, daemon }) 
       await phone.picture('microphone-wait');
     }
     await measuring();
-    const recorders = await phone.recorders();
-    process.stdout.write(`Android ${api} records: ${recorders}\n`);
-    expect(recorders).toContain(APP);
+    await expect.poll(() => phone.recorders()).toContain(RECORDS);
+    process.stdout.write(`Android ${api}: ${await phone.recorders()}\n`);
     if (hasPage) await phone.picture('microphone-measuring');
     await expect.poll(async () => (await run()).state, MEASURED).not.toBe('measuring');
     await expect.poll(async () => (await run()).running).toBe(false);
@@ -92,7 +93,7 @@ test('listens to a calibration, and to nothing else', async ({ phone, daemon }) 
     expect(results).toHaveLength(2);
     await expect.poll(why).toBe('done');
     expect(await state()).toBe('off');
-    await expect.poll(() => phone.recorders()).toBe('');
+    await expect.poll(() => phone.recorders()).not.toContain(RECORDS);
     if (hasPage) await phone.picture('microphone-review');
   });
 
@@ -102,7 +103,7 @@ test('listens to a calibration, and to nothing else', async ({ phone, daemon }) 
     await phone.key('HOME');
     await expect.poll(async () => (await run()).state).toBe('failed');
     expect((await run()).error).toContain('has stopped listening');
-    await expect.poll(() => phone.recorders()).toBe('');
+    await expect.poll(() => phone.recorders()).not.toContain(RECORDS);
     await phone.launch();
     await expect.poll(why).toBe('left');
   });

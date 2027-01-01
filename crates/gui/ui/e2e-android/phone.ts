@@ -136,14 +136,12 @@ export class Phone {
     return JSON.parse(await this.evaluate('AudioNinjaAndroid.microphone()')) as PhoneMicrophone;
   }
 
-  /** What Android itself says of who records now: nothing, if nobody does. */
+  /** What Android itself has on who records now. */
   async recorders(): Promise<string> {
     const all = await this.shell('dumpsys audio');
-    const now = all.split(/RecordActivityMonitor dump time/)[1]?.split(/\n\s*\n/)[0] ?? '';
-    return now
-      .split('\n')
-      .filter((line) => line.includes(APP))
-      .join('\n');
+    const now = all.split('RecordActivityMonitor dump time')[1] ?? '';
+    // After that comes who has recorded before.
+    return now.split(/recording activity received/i)[0] ?? '';
   }
 
   /** The step of the phone's own volume for music, as it is on its loudspeaker. */
