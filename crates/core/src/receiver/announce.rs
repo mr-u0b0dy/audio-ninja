@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Announcing a receiver over mDNS, at the IPv4 addresses it listens on.
+//! Announcing a receiver or a stream over mDNS, at the IPv4 addresses it
+//! listens on.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
@@ -23,7 +24,7 @@ fn addresses(bind: Ipv4Addr) -> Vec<IpAddr> {
 }
 
 /// What to announce.
-pub(super) struct Service {
+pub(crate) struct Service {
     /// The service type, such as `_raop._tcp.local.`.
     pub kind: &'static str,
     pub instance: String,
@@ -33,7 +34,7 @@ pub(super) struct Service {
     pub properties: HashMap<String, String>,
 }
 
-/// Announces a receiver until dropped.
+/// Announces a service until dropped.
 pub struct Announcement {
     daemon: mdns_sd::ServiceDaemon,
     service: Service,
@@ -45,7 +46,7 @@ pub struct Announcement {
 }
 
 impl Announcement {
-    pub(super) fn start(
+    pub(crate) fn start(
         service: Service,
         bind: Ipv4Addr,
         port: u16,

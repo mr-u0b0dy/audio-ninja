@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of your room too, and at 5% it warns on every screen that the speaker will stop. Other speakers don't report a charge,
   and show none. Also in `audio-ninja sinks list`, `GET /api/v1/sinks` and the `sinks` event. Tested with simulated
   speakers and emulated phones only.
+- **RAVENNA equipment finds the AES67 stream.** The daemon now announces the stream over mDNS and serves its description
+  over RTSP, on TCP port 8554 (`--aes67-rtsp-port`), beside the announcement over SAP that Dante devices read.
+  `audio-ninja aes67` shows the address. Tested with a receiver written for the tests, not with real equipment.
+
+### Changed
+
+- The daemon takes back the announcement of its AES67 stream also when the system stops it, not only after Ctrl+C.
 
 ## [0.2.0-rc.2] - 2027-01-01
 

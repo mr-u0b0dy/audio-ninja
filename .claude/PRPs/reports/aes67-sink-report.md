@@ -82,7 +82,7 @@ AES67 equipment.**
 - Never run with real AES67 receivers or a real grandmaster.
 - Software timestamps only (tens of µs). No hardware timestamping, peer-to-peer delay,
   transparent clocks, management messages, IPv6, or unicast negotiation.
-- One stream; no receiving; no RAVENNA RTSP/mDNS or NMOS discovery.
+- One stream; no receiving; no NMOS discovery. (RAVENNA's mDNS and RTSP came with C5.)
 - The stream flows only while playing, so receivers lose lock between tracks.
 - Needs root or `CAP_NET_BIND_SERVICE` for ports 319/320, and conflicts with `ptp4l`
   on the same host.

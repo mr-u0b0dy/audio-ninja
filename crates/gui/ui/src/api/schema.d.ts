@@ -3529,6 +3529,11 @@ export interface paths {
                                 offset_ms?: number | null;
                                 path_delay_us?: number | null;
                             };
+                            /**
+                             * @description Where RAVENNA equipment reads the SDP; null with `--aes67-rtsp-port 0`, or if the port was taken
+                             * @example rtsp://192.168.1.20:8554/by-name/Audio%20Ninja
+                             */
+                            rtsp_url?: string | null;
                             /** @description The SDP receivers are given (also announced with SAP) */
                             sdp?: string;
                         };

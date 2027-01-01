@@ -307,3 +307,268 @@ async fn test_stamps_track_ptp_time_under_drift() {
     gm.stop();
     follower.stop();
 }
+
+/// Reads one RTSP message: its first line, its headers in lower case, and
+/// its body.
+async fn rtsp_message(
+    r: &mut tokio::io::BufReader<tokio::net::TcpStream>,
+) -> (String, std::collections::HashMap<String, String>, String) {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+    let read = async {
+        let mut first = String::new();
+        r.read_line(&mut first).await.unwrap();
+        let mut headers = std::collections::HashMap::new();
+        loop {
+            let mut line = String::new();
+            r.read_line(&mut line).await.unwrap();
+            let Some((k, v)) = line.split_once(':') else {
+                break;
+            };
+            headers.insert(k.to_ascii_lowercase(), v.trim().to_string());
+        }
+        let length = headers
+            .get("content-length")
+            .map_or(0, |l| l.parse().unwrap());
+        let mut body = vec![0u8; length];
+        r.read_exact(&mut body).await.unwrap();
+        let body = String::from_utf8(body).unwrap();
+        (first.trim_end().to_string(), headers, body)
+    };
+    tokio::time::timeout(Duration::from_secs(5), read)
+        .await
+        .expect("an RTSP message within 5 s")
+}
+
+/// What a receiver takes from the SDP: where to listen, and for what.
+#[derive(Debug, PartialEq)]
+struct Described {
+    name: String,
+    version: u64,
+    dest: SocketAddr,
+    payload_type: u8,
+    rate: u32,
+    channels: usize,
+}
+
+fn parse_sdp(sdp: &str) -> Described {
+    assert!(sdp.ends_with("\r\n"), "every line ends: {sdp:?}");
+    let value = |prefix: &str| {
+        let mut found = sdp.split("\r\n").filter_map(|l| l.strip_prefix(prefix));
+        let value = found
+            .next()
+            .unwrap_or_else(|| panic!("no {prefix} in\n{sdp}"));
+        assert_eq!(found.next(), None, "one {prefix} in\n{sdp}");
+        value
+    };
+    assert_eq!(value("v="), "0");
+    assert_eq!(value("t="), "0 0");
+    assert_eq!(value("a=mediaclk:"), "direct=0");
+    assert_eq!(value("a=sync-time:"), "0");
+    assert_eq!(value("a=clock-domain:"), "PTPv2 0");
+    let group = value("c=IN IP4 ").split('/').next().unwrap();
+    let media: Vec<&str> = value("m=audio ").split(' ').collect();
+    assert_eq!(media[1], "RTP/AVP");
+    let map = value("a=rtpmap:");
+    let (pt, format) = map.split_once(' ').unwrap();
+    assert_eq!(pt, media[2]);
+    let format: Vec<&str> = format.split('/').collect();
+    assert_eq!(format[0], "L24");
+    Described {
+        name: value("s=").to_string(),
+        version: value("o=").split(' ').nth(2).unwrap().parse().unwrap(),
+        dest: format!("{group}:{}", media[0]).parse().unwrap(),
+        payload_type: pt.parse().unwrap(),
+        rate: format[1].parse().unwrap(),
+        channels: format[2].parse().unwrap(),
+    }
+}
+
+/// A RAVENNA receiver: asks for the SDP over RTSP, plays what it describes,
+/// and is told when the description changes.
+#[tokio::test]
+async fn test_rtsp_describes_the_stream_and_its_changes() {
+    use tokio::io::AsyncWriteExt;
+
+    let clock = Arc::new(MonotonicClock::new());
+    let ptp = ptp(PtpMode::Lead, clock.clone());
+    let (rx, dest) = receiver();
+    let (_sap_rx, sap) = receiver();
+    let s = stream(clock.clone(), ptp.clone(), dest, sap);
+    assert_eq!(s.rtsp_url(), None, "not served yet");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(s.clone().serve_rtsp(listener));
+
+    let socket = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let mut rtsp = tokio::io::BufReader::new(socket);
+    let url = format!("rtsp://{addr}/by-name/Test%20stream");
+
+    rtsp.write_all(b"OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n")
+        .await
+        .unwrap();
+    let (first, headers, _) = rtsp_message(&mut rtsp).await;
+    assert_eq!(first, "RTSP/1.0 200 OK");
+    assert_eq!(headers["cseq"], "1");
+    assert_eq!(headers["public"], "OPTIONS, DESCRIBE");
+    assert_eq!(s.rtsp_url().as_deref(), Some(url.as_str()));
+
+    // In two parts, as a network may deliver it.
+    let ask = format!("DESCRIBE {url} RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n\r\n");
+    let (a, b) = ask.as_bytes().split_at(30);
+    rtsp.write_all(a).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    rtsp.write_all(b).await.unwrap();
+    let (first, headers, sdp) = rtsp_message(&mut rtsp).await;
+    assert_eq!(first, "RTSP/1.0 200 OK");
+    assert_eq!(headers["cseq"], "2");
+    assert_eq!(headers["content-type"], "application/sdp");
+    assert_eq!(sdp, s.current_sdp());
+    let described = parse_sdp(&sdp);
+    assert_eq!(
+        described,
+        Described {
+            name: "Test stream".to_string(),
+            version: described.version,
+            dest,
+            payload_type: 96,
+            rate: 48_000,
+            channels: 2,
+        }
+    );
+
+    // What arrives there is what was described.
+    let mut sink = s.open(48_000).unwrap();
+    sink.write_timed(clock.now_ns() + 30 * MS, &vec![0.25; 480 * 2]);
+    let mut buf = [0u8; 1500];
+    let n = rx.recv(&mut buf).expect("a packet");
+    assert_eq!(buf[1] & 0x7F, described.payload_type);
+    let frames = described.rate as usize / 1000;
+    assert_eq!(n, 12 + frames * described.channels * 3);
+    drop(sink);
+
+    // A file at another rate: the receiver is told, and answers.
+    let sink = s.open(96_000).unwrap();
+    let (first, headers, sdp) = rtsp_message(&mut rtsp).await;
+    assert_eq!(first, format!("ANNOUNCE {url} RTSP/1.0"));
+    assert_eq!(headers["content-type"], "application/sdp");
+    let changed = parse_sdp(&sdp);
+    assert_eq!(changed.rate, 96_000);
+    assert!(changed.version > described.version);
+    let ok = format!("RTSP/1.0 200 OK\r\nCSeq: {}\r\n\r\n", headers["cseq"]);
+    rtsp.write_all(ok.as_bytes()).await.unwrap();
+    drop(sink);
+
+    // What isn't there or isn't supported is refused, in order.
+    let id = sdp.split("o=- ").nth(1).unwrap().split(' ').next().unwrap();
+    for (n, (request, answer)) in [
+        (format!("DESCRIBE rtsp://{addr}/by-id/{id}"), "200 OK"),
+        (
+            format!("DESCRIBE rtsp://{addr}/by-name/Other"),
+            "404 Not Found",
+        ),
+        (format!("SETUP {url}"), "501 Not Implemented"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = n + 10;
+        let ask = format!("{request} RTSP/1.0\r\nCSeq: {n}\r\n\r\n");
+        rtsp.write_all(ask.as_bytes()).await.unwrap();
+        let (first, headers, _) = rtsp_message(&mut rtsp).await;
+        assert_eq!(first, format!("RTSP/1.0 {answer}"), "{request}");
+        assert_eq!(headers["cseq"], n.to_string());
+    }
+    let ask = format!("DESCRIBE {url} RTSP/1.0\r\nCSeq: 20\r\nAccept: text/plain\r\n\r\n");
+    rtsp.write_all(ask.as_bytes()).await.unwrap();
+    assert_eq!(
+        rtsp_message(&mut rtsp).await.0,
+        "RTSP/1.0 406 Not Acceptable"
+    );
+    // Another protocol is turned away.
+    rtsp.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        .await
+        .unwrap();
+    assert_eq!(rtsp_message(&mut rtsp).await.0, "RTSP/1.0 400 Bad Request");
+    let mut rest = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut rtsp, &mut rest)
+        .await
+        .unwrap();
+    assert!(rest.is_empty(), "closed");
+    server.abort();
+    ptp.stop();
+}
+
+/// As a RAVENNA receiver finds it: by the mDNS subtype, then over RTSP.
+/// Needs a network with multicast, which not every test machine has:
+/// `cargo test -p audio-ninja --test aes67_tests -- --ignored`.
+#[tokio::test]
+#[ignore = "needs a network interface with multicast"]
+async fn test_mdns_leads_to_the_description() {
+    use audio_ninja::sink::aes67::{ravenna, route_source};
+    use tokio::io::AsyncWriteExt;
+
+    let source = route_source("239.69.1.10:5004".parse().unwrap()).unwrap();
+    let clock = Arc::new(MonotonicClock::new());
+    let ptp = ptp(PtpMode::Lead, clock.clone());
+    let name = format!("Nr. {} für Tests", std::process::id());
+    let mut c = Aes67Config::new("239.69.1.10:5004".parse().unwrap(), 8, &name);
+    c.source = Some(source);
+    let s = Aes67Stream::new(c, clock, ptp.clone()).unwrap();
+    let listener = tokio::net::TcpListener::bind((source, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(s.clone().serve_rtsp(listener));
+    let announced = ravenna::announce(&name, source, port).unwrap();
+
+    let browser = mdns_sd::ServiceDaemon::new().unwrap();
+    let found = browser.browse(ravenna::SERVICE_TYPE).unwrap();
+    let instance = ravenna::session_name(&name);
+    let service = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let mdns_sd::ServiceEvent::ServiceResolved(info) = found.recv_async().await.unwrap()
+            {
+                if info.get_fullname().starts_with(&instance) {
+                    return info;
+                }
+            }
+        }
+    })
+    .await
+    .expect("found within 10 s");
+    assert_eq!(service.get_port(), port);
+    let addresses: Vec<_> = service.get_addresses_v4().into_iter().collect();
+    assert_eq!(addresses, [source]);
+
+    let socket = tokio::net::TcpStream::connect((addresses[0], port))
+        .await
+        .unwrap();
+    let mut rtsp = tokio::io::BufReader::new(socket);
+    let path = instance.replace(' ', "%20").replace('ü', "%C3%BC");
+    let ask = format!("DESCRIBE rtsp://{source}:{port}/by-name/{path} RTSP/1.0\r\nCSeq: 1\r\n\r\n");
+    rtsp.write_all(ask.as_bytes()).await.unwrap();
+    let (first, _, sdp) = rtsp_message(&mut rtsp).await;
+    assert_eq!(first, "RTSP/1.0 200 OK");
+    let described = parse_sdp(&sdp);
+    assert_eq!(described.name, name);
+    assert_eq!(described.dest, s.config().dest);
+    assert_eq!(described.channels, 8);
+
+    // Taken back at once when the daemon stops.
+    tokio::task::spawn_blocking(move || drop(announced))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let mdns_sd::ServiceEvent::ServiceRemoved(_, full) =
+                found.recv_async().await.unwrap()
+            {
+                if full.starts_with(&instance) {
+                    return;
+                }
+            }
+        }
+    })
+    .await
+    .expect("withdrawn within 5 s");
+    server.abort();
+    ptp.stop();
+}

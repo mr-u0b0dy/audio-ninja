@@ -693,6 +693,7 @@ pub async fn aes67_status() -> Json<serde_json::Value> {
         "latency_ms": c.latency_ns as f64 / 1e6,
         "in_use": stream.in_use(),
         "ptp": stream.ptp().status(),
+        "rtsp_url": stream.rtsp_url(),
         "sdp": stream.current_sdp(),
     }))
 }
