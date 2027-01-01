@@ -101,13 +101,14 @@ off, it has none.
   can't play.
 - **Music that is on the phone** doesn't play from this app. For that, see [Play from your phone](../listen/receivers.md).
 
-Not there yet, and on the [roadmap](../todo/index.md): the phone as [a measuring
-microphone](../room/phone-microphone.md).
+The phone can also be [a speaker of the room](../speakers/phone-as-speaker.md), and [the microphone for
+calibration](../room/phone-microphone.md).
 
 ## What it asks for
 
 - **Camera:** only for the QR code. It is on while you scan, and no picture is kept or sent.
 - **Nearby devices** (Android 17 and newer): to find and reach the daemon in your home network.
+- **Microphone:** only when you [calibrate with the phone](../room/phone-microphone.md), and only while it measures.
 - **Notifications** (Android 13 and newer): when you first make the phone a speaker, so that you can stop it from
   there. Android shows the controls for the music without that.
 

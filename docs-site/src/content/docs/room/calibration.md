@@ -14,8 +14,9 @@ Tested with calculated rooms, noises and microphones. Nobody has calibrated a re
 ## What you need
 
 - **A [layout](preset-layouts.mdx)** with your speakers. You don't have to [wire them](../speakers/wired.md) yourself.
-- **A microphone** on the computer that runs the daemon. Any microphone measures delays and levels. For the EQ, take a
-  measurement microphone. It has to record at the rate that the outputs play at, usually 48 kHz.
+- **A microphone** on the computer that runs the daemon, or [your Android phone](phone-microphone.md). Any microphone
+  measures delays and levels. For the EQ, take a measurement microphone. It has to record at the rate that the outputs
+  play at, usually 48 kHz.
 - **A quiet room.** Calibration measures the noise and copes with some of it: see [Noisy rooms](#noisy-rooms).
 - About a minute and a half for a 5.1 room.
 

@@ -55,7 +55,7 @@ audio-ninja room-noise off
 - **"... plays seconds late"** → Google Cast, DLNA and HTTP streams play whenever they like, so their sound can't be
   told from noise. It works with outputs of the computer, network speakers and Snapcast.
 - **In Headphones mode** it does nothing, and while a calibration measures it waits.
-- **Your phone's microphone** can't be used yet.
+- **Your phone's microphone** can't be used for this, only for [calibration](../room/phone-microphone.md).
 
 ## Your privacy
 

@@ -15,8 +15,8 @@ Do these in order. The first one is enough to start.
 2. **[Make it yours](saved-layouts.md)**: move the speakers to where they stand, and keep a layout for each way you
    listen.
 3. **[Set up the bass](bass-management.md)**: say which speakers are small, and their bass goes to the subwoofers.
-4. **[Calibrate](calibration.md)**: a microphone at your seat measures when each speaker is heard, how loud it is, and
-   the peaks that the room adds.
+4. **[Calibrate](calibration.md)**: a microphone at your seat, or [your phone](phone-microphone.md), measures when each
+   speaker is heard, how loud it is, and the peaks that the room adds.
 5. **[Measure where the speakers stand](measured-positions.md)**: the same microphone, at two more places, finds their
    distances and directions.
 
@@ -31,6 +31,5 @@ Do these in order. The first one is enough to start.
 
 | What | Roadmap task |
 |---|---|
-| [Calibrate with your phone](phone-microphone.md) | L7 |
 | [Place speakers automatically](auto-place.md) | L8 |
 | [Follow where you sit](follow-the-listener.md) | L9 |

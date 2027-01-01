@@ -110,7 +110,8 @@ Each view lists what it must contain and the states it must handle, with its moc
   (binaural, HRTF choice I1), room noise: a switch, the microphone, what gets louder and by how much at most, with a live
   readout of the noise and the boost (N1),
   experimental anti-noise behind its switch with its limits shown (N4).
-- **Calibrate** (`calibrate.html`): mic choice (USB mic, phone L7), step by step per speaker,
+- **Calibrate** (`calibrate.html`): mic choice (USB mic, or in the Android app the phone, L7, with a countdown to put it
+  down), step by step per speaker,
   live mic meter with noise floor (N3), results with distance, level and delay and a
   before/after response; the "Too noisy" stop message; where the speakers stand (L6): one distance
   from a tape, two more places for the microphone, and what was found beside the layout, with the
@@ -150,7 +151,6 @@ Compared with the app's code on December 29, 2026.
 | Now playing | "I'm sitting here" (L9). Battery levels: the plan can draw one, but nothing measures them yet (C12) |
 | Room | Auto-place (L8) |
 | Sound | Measured head shapes for headphones (I1), anti-noise (N4) |
-| Calibrate | A phone as the microphone (L7) |
 | Health | The battery of each output (C12), CPU per feature (N2). The CPU of the whole daemon is there |
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Calibrate with your phone.** In the Android app, **Calibrate** now listens with the phone itself: press **Start
+  measuring**, put the phone at your seat within ten seconds, and leave the app open. Finding where the speakers stand
+  works with it too. Delays and levels are as good as with any microphone; phones hear deep bass poorly, so check a
+  subwoofer by ear. In a browser it can't work. Tested in calculated rooms and on emulated phones only.
+
 ## [0.2.0-rc.2] - 2027-01-01
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,

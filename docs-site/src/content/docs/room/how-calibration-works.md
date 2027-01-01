@@ -49,6 +49,19 @@ distance, so it is corrected too.
 The clock of a USB microphone runs a little faster or slower than that of the outputs. The repeated tones show by how
 much, and it is taken out. The first speaker plays again at the end to show whether anything moved.
 
+## With a phone
+
+[A phone](phone-microphone.md) has its own clock, and sends what it records over Wi-Fi, which is late by a different
+amount every moment. Neither matters. The phone counts its samples where it records them, so the recording is the same
+whenever it arrives, and its clock is treated like that of a USB microphone. Only a missing piece would do harm: every
+speaker after it would seem closer. So the phone also sends the time of each part. If that runs away from the count, the
+measurement stops and says so.
+
+Android has a source for recordings that leaves the sound alone (`UNPROCESSED`). On a phone without it, the one for
+speech recognition is used, where automatic levels and noise suppression have to be off too. If the phone says how its
+microphone hears, that is taken out of each speaker's response before the level and the EQ are worked out, by at most
+20 dB.
+
 ## Noise
 
 - **Averaging three tones** lowers steady noise by 5 dB.

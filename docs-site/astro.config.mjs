@@ -125,7 +125,7 @@ export default defineConfig({
             { label: 'Where the bass goes', slug: 'room/how-bass-works' },
             { label: 'How calibration works', slug: 'room/how-calibration-works' },
             { label: 'Layout files', slug: 'room/layout-file' },
-            { label: 'Phone microphone', slug: 'room/phone-microphone', badge: planned },
+            { label: 'Phone microphone', slug: 'room/phone-microphone' },
             { label: 'Place automatically', slug: 'room/auto-place', badge: planned },
             { label: 'Follow where you sit', slug: 'room/follow-the-listener', badge: planned },
           ],
