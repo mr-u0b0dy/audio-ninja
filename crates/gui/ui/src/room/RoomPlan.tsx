@@ -306,7 +306,7 @@ function You({
         ? {
             role: 'button',
             tabIndex: 0,
-            'aria-label': `Your seat: ${describePlace(listener)}`,
+            'aria-label': `You: ${describePlace(listener)}`,
             'aria-description': 'The arrow keys move it, Enter chooses it',
             onKeyDown: press,
           }

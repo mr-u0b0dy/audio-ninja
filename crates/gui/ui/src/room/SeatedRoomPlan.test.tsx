@@ -65,10 +65,10 @@ it('works with the keyboard alone', async () => {
   await open();
   button('Change seat').focus();
   await user.keyboard('{Enter}');
-  const dot = button('Your seat: the main seat');
+  const dot = button('You: the main seat');
   expect(dot).toHaveFocus();
   await user.keyboard('{ArrowRight}{ArrowRight}{ArrowDown}');
-  expect(dot).toHaveAccessibleName('Your seat: 0.2 m right, 0.1 m back');
+  expect(dot).toHaveAccessibleName('You: 0.2 m right, 0.1 m back');
   expect(daemon.requests).not.toContain('POST /seats/current');
   await user.keyboard('{Enter}');
   await waitFor(() => {
@@ -82,7 +82,7 @@ it('leaves everything as it was on Cancel', async () => {
   await user.keyboard('{ArrowLeft}');
   await user.click(button('Cancel'));
   expect(you()).toBe('translate(0 0)');
-  expect(screen.queryByRole('button', { name: /^Your seat/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^You:/ })).toBeNull();
   expect(daemon.requests).not.toContain('POST /seats/current');
 });
 
