@@ -39,7 +39,7 @@ view while it is connected.
 
 ## Use other ears
 
-A version [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about) plays for the ears of a dummy
+Version [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about) plays for the ears of a dummy
 head, unless you choose others. The choice is for all headphones, also those on phones and other computers.
 
 In the app, open **Sound** and choose under **Ears for headphones**:

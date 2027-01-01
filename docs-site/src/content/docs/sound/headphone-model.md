@@ -63,8 +63,8 @@ The [limiter](processing-order.md#limiter-and-headroom) comes after the mix.
 The third choice, **Simple model**, has no ears at all. It uses a formula for a head shaped like a ball with a
 radius of 8.75 cm: the delay is Woodworth's, and the shadow lifts high notes by up to 6 dB in the near ear and takes
 up to 20 dB off them in the far one. That is the *structural model* of Brown and Duda (1998), without its parts for the
-ears and the shoulders. Left and right are clear, but front, back and above sound the same. Versions up to 0.2.0-rc.2
-only have this one.
+ears and the shoulders. Left and right are clear, but front, back and above sound the same. Version
+0.2.0-rc.1 has only this one.
 
 It changes the tone less than measured ears do. Try it if voices sound strange to you with the others.
 

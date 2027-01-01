@@ -14,7 +14,7 @@ happened](https://github.com/mr-u0b0dy/audio-ninja/issues).
 
 ## What you need
 
-- **Audio Ninja** [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about)
+- **Audio Ninja** [0.2.0-rc.2 or newer](../get-started/update.md#which-version-a-page-is-about)
 - **A board** with 4 MB of flash memory or more, and a USB cable that carries data:
 
   | Board | Chip | File |
@@ -72,7 +72,7 @@ Either part has the same sound on both sides when the board is one speaker of th
 Download the file for your chip from the [releases page](https://github.com/mr-u0b0dy/audio-ninja/releases), under
 **Assets** of the newest version.
 
-**If that is 0.2.0-rc.2 or older**, it has no such file: look for a test build instead. GitHub asks for an account when
+**If that is still 0.2.0-rc.1**, it has no such file: look for a test build instead. GitHub asks for an account when
 you download one.
 
 1. Sign in to [GitHub](https://github.com/login).
