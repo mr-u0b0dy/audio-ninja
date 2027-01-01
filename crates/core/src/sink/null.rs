@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::local::Link;
 use super::{
     consume_into_counting, ring_capacity, ChannelOrder, LocalOutput, RingSink, SinkCapabilities,
     SinkInfo, SinkKind, SinkShared,
@@ -55,7 +56,7 @@ impl Output {
 
 /// The sink as it is used.
 pub(super) fn info(output: Output) -> SinkInfo {
-    super::local::as_used(device(output), false)
+    super::local::as_used(device(output), Link::Wired)
 }
 
 pub(super) fn device(output: Output) -> SinkInfo {

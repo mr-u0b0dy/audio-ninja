@@ -31,6 +31,8 @@ use super::{InputDevice, InputError, LiveInput};
 use crate::device_names::unique;
 use crate::live::{self, LiveWriter};
 
+pub(super) mod bluetooth;
+
 /// Our output's name on the server and in the sound settings.
 const OUTPUT: &str = "audio_ninja";
 pub(super) const OUTPUT_LABEL: &str = "Audio Ninja";
@@ -91,7 +93,9 @@ enum Message {
     Refused(u32, String),
     /// The streams on the server changed.
     Streams,
-    /// The captured output is gone.
+    /// The server wants this many more bytes of what we play.
+    Wanted(u32),
+    /// The output that is captured or played on is gone.
     Killed,
     Other,
 }
@@ -160,7 +164,14 @@ impl Server {
                     .map_or("it refused".into(), |e| format!("{e:?}")),
             ),
             pa::CommandTag::SubscribeEvent => Message::Streams,
-            pa::CommandTag::RecordStreamKilled => Message::Killed,
+            // Its first field is the stream: there is one to a connection.
+            pa::CommandTag::Request => match (fields.read_u32(), fields.read_u32()) {
+                (Ok(_), Ok(bytes)) => Message::Wanted(bytes),
+                _ => Message::Other,
+            },
+            pa::CommandTag::RecordStreamKilled | pa::CommandTag::PlaybackStreamKilled => {
+                Message::Killed
+            }
             _ => Message::Other,
         })
     }
@@ -180,6 +191,11 @@ impl Server {
 
     fn ask<R: CommandReply>(&mut self, command: Command) -> Result<R> {
         self.request(command)?;
+        self.answer()
+    }
+
+    /// The last message, which is a reply.
+    fn answer<R: CommandReply>(&self) -> Result<R> {
         let mut payload = &self.payload[..];
         let mut fields = pa::TagStructReader::new(&mut payload, self.version);
         // Tag and number, read before.
@@ -460,7 +476,8 @@ pub fn bluetooth_address() -> Option<String> {
 /// stands for can't be told then.
 fn address_we_play_on(server: &mut Server) -> Option<String> {
     let outputs = server.outputs().ok()?;
-    let ours = server.own_streams().ok()?;
+    let mut ours = server.own_streams().ok()?;
+    ours.retain(|s| !bluetooth::is_on_one_output(s));
     let mut on = ours.iter().map(|s| s.sink_index);
     let output = match on.next() {
         Some(first) if on.all(|i| i == first) => outputs.iter().find(|o| o.index == first)?,
@@ -470,16 +487,7 @@ fn address_we_play_on(server: &mut Server) -> Option<String> {
             outputs.iter().find(|o| o.name == default)?
         }
     };
-    let of = |key: &CStr| {
-        let value = output.props.get_bytes(key)?;
-        let value = value.strip_suffix(&[0]).unwrap_or(value);
-        Some(String::from_utf8_lossy(value).into_owned())
-    };
-    // PipeWire says it like this, and PulseAudio like that.
-    of(c"api.bluez5.address").or_else(|| {
-        let bluetooth = of(c"device.api")? == "bluez";
-        of(c"device.string").filter(|_| bluetooth)
-    })
+    bluetooth::address(&output.props)
 }
 
 fn label(source: &pa::SourceInfo) -> String {

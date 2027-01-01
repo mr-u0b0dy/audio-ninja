@@ -8,7 +8,7 @@
 //! marked as one. Both get a downmix of the whole layout.
 //!
 //! The choices are kept per sink id for the whole process, so they hold while
-//! a device is away. They apply to `cpal:` and `null` sinks.
+//! a device is away. They apply to `cpal:`, `bluetooth:` and `null` sinks.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,11 +20,25 @@ use super::{RingSink, SinkError, SinkInfo, SinkShared, SpeakerSink};
 /// What a Bluetooth output is taken to need from being handed audio until it
 /// is heard, when nothing better is known.
 pub const DEFAULT_BLUETOOTH_LATENCY_MS: u32 = 200;
+/// The same for LE Audio: a radio link of 20 to 100 ms, by how safely it is set
+/// to play, and the 40 ms that devices usually wait to play together.
+pub const DEFAULT_LE_AUDIO_LATENCY_MS: u32 = 100;
 /// Longest latency that can be set. The rings of the other outputs hold
 /// 500 ms, which has to cover this and the usual queue.
 pub const MAX_LATENCY_MS: u32 = 350;
 /// A Bluetooth device that reports less than this leaves its radio link out.
 const PLAUSIBLE_BLUETOOTH_NS: u64 = 100_000_000;
+const PLAUSIBLE_LE_AUDIO_NS: u64 = 50_000_000;
+
+/// How a local output is connected, as far as the system tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "audio-backends"), allow(dead_code))]
+pub(crate) enum Link {
+    Wired,
+    /// Classic Bluetooth, or Bluetooth of a kind that isn't told.
+    Classic,
+    LeAudio,
+}
 
 /// How a local output is used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,7 +111,10 @@ impl ChannelOrder {
 /// A local output as it is used, in [`SinkInfo::local`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct LocalOutput {
+    /// Classic Bluetooth or LE Audio.
     pub bluetooth: bool,
+    /// It is played over LE Audio, where the system tells.
+    pub le_audio: bool,
     pub use_as: OutputUse,
     /// The latency the user set.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -116,6 +133,7 @@ impl LocalOutput {
     pub(super) fn wired(speaker_channels: usize, channel_order: ChannelOrder) -> Self {
         Self {
             bluetooth: false,
+            le_audio: false,
             use_as: OutputUse::Speakers,
             latency_ms: None,
             expected_latency_ms: 0,
@@ -132,11 +150,13 @@ impl LocalOutput {
     /// Time from handing it audio until it is heard, when the device says
     /// `reported_ns`.
     pub fn latency_ns(&self, reported_ns: u64) -> u64 {
+        let (plausible, usual_ms) = match self.le_audio {
+            true => (PLAUSIBLE_LE_AUDIO_NS, DEFAULT_LE_AUDIO_LATENCY_MS),
+            false => (PLAUSIBLE_BLUETOOTH_NS, DEFAULT_BLUETOOTH_LATENCY_MS),
+        };
         match self.latency_ms {
             Some(ms) => u64::from(ms) * 1_000_000,
-            None if self.bluetooth && reported_ns < PLAUSIBLE_BLUETOOTH_NS => {
-                u64::from(DEFAULT_BLUETOOTH_LATENCY_MS) * 1_000_000
-            }
+            None if self.bluetooth && reported_ns < plausible => u64::from(usual_ms) * 1_000_000,
             None => reported_ns,
         }
     }
@@ -184,12 +204,8 @@ pub fn set_output_settings(id: &str, chosen: OutputSettings) -> Result<OutputSet
 }
 
 /// Describe a device the way it is used with `chosen`.
-pub(super) fn used_with(
-    mut info: SinkInfo,
-    detected_bluetooth: bool,
-    chosen: OutputSettings,
-) -> SinkInfo {
-    let bluetooth = chosen.bluetooth.unwrap_or(detected_bluetooth);
+pub(super) fn used_with(mut info: SinkInfo, link: Link, chosen: OutputSettings) -> SinkInfo {
+    let bluetooth = chosen.bluetooth.unwrap_or(link != Link::Wired);
     let use_as = chosen.use_as.unwrap_or(if bluetooth {
         OutputUse::StereoZone
     } else {
@@ -212,6 +228,7 @@ pub(super) fn used_with(
     info.capabilities.discrete_channels = use_as != OutputUse::StereoZone;
     let mut local = LocalOutput {
         bluetooth,
+        le_audio: bluetooth && link == Link::LeAudio,
         use_as,
         latency_ms: chosen.latency_ms,
         expected_latency_ms: 0,
@@ -224,9 +241,9 @@ pub(super) fn used_with(
 }
 
 /// [`used_with`] what was chosen for this sink.
-pub(super) fn as_used(info: SinkInfo, detected_bluetooth: bool) -> SinkInfo {
+pub(super) fn as_used(info: SinkInfo, link: Link) -> SinkInfo {
     let chosen = output_settings(&info.id);
-    used_with(info, detected_bluetooth, chosen)
+    used_with(info, link, chosen)
 }
 
 /// Make an open device sink look like `info`: with the channels of its use,
@@ -332,7 +349,7 @@ mod tests {
 
     #[test]
     fn test_a_wired_device_is_speakers() {
-        let info = as_used(null::device(null::Output::plain(8)), false);
+        let info = as_used(null::device(null::Output::plain(8)), Link::Wired);
         assert!(info.capabilities.discrete_channels && !info.capabilities.stereo_zone);
         assert_eq!((info.channels, info.capabilities.max_channels), (8, 8));
         let local = info.local.unwrap();
@@ -358,7 +375,7 @@ mod tests {
     fn test_bluetooth_is_a_stereo_zone_and_late_by_default() {
         let info = used_with(
             null::device(null::Output::plain(2)),
-            true,
+            Link::Classic,
             OutputSettings::default(),
         );
         assert!(info.capabilities.stereo_zone && !info.capabilities.discrete_channels);
@@ -383,8 +400,26 @@ mod tests {
             bluetooth: Some(false),
             ..Default::default()
         };
-        let info = used_with(null::device(null::Output::plain(2)), true, chosen);
-        assert_eq!(info.local.unwrap().use_as, OutputUse::Speakers);
+        let info = used_with(null::device(null::Output::plain(2)), Link::LeAudio, chosen);
+        let local = info.local.unwrap();
+        assert_eq!(local.use_as, OutputUse::Speakers);
+        assert!(!local.le_audio);
+    }
+
+    #[test]
+    fn test_le_audio_is_a_stereo_zone_and_less_late() {
+        let of = |link| {
+            let device = null::device(null::Output::plain(2));
+            used_with(device, link, OutputSettings::default())
+        };
+        let local = of(Link::LeAudio).local.unwrap();
+        assert!(local.bluetooth && local.le_audio);
+        assert_eq!(local.use_as, OutputUse::StereoZone);
+        assert_eq!(local.expected_latency_ms, DEFAULT_LE_AUDIO_LATENCY_MS);
+        // What would be too little for classic Bluetooth can be true here.
+        assert_eq!(local.latency_ns(60_000_000), 60_000_000);
+        assert_eq!(local.latency_ns(15_000_000), 100_000_000);
+        assert!(!of(Link::Classic).local.unwrap().le_audio);
     }
 
     #[test]

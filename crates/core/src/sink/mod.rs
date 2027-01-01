@@ -16,6 +16,7 @@
 //! | `null:<n>:late` | like an output that has to wake up first, for tests: `n` channels, and a second after it was opened before it plays |
 //! | `null:<n>:leaves` | like headphones that are unplugged soon after they were opened, for tests |
 //! | `cpal:<device name>` | a local audio device (`audio-backends` feature); a Bluetooth one is a stereo zone ([`OutputUse`]) |
+//! | `bluetooth:<address>` | a Bluetooth speaker of the Linux sound server, classic or LE Audio, a stereo zone unless chosen otherwise |
 //! | `snapcast:<client id>` | one channel on a Snapcast client ([`snapcast`]) |
 //! | `rtp:<speaker id>` | an Audio Ninja network speaker: one channel, or the mix it asks for ([`rtp`]) |
 //! | `sendspin:<client id>` | one channel on a Sendspin player ([`sendspin`]) |
@@ -41,6 +42,8 @@ mod null;
 pub mod rtp;
 pub mod sendspin;
 pub mod snapcast;
+#[cfg(all(target_os = "linux", feature = "audio-backends"))]
+mod sound_server;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -57,10 +60,14 @@ pub(crate) use bluetooth::aggregate_devices;
 pub use codec::{CodecStatus, SinkCodec};
 #[cfg(feature = "audio-backends")]
 pub(crate) use cpal_sink::PREFIX as LOCAL_PREFIX;
+use local::Link;
 pub use local::{
     output_settings, set_output_settings, ChannelOrder, LocalOutput, OutputSettings, OutputUse,
-    DEFAULT_BLUETOOTH_LATENCY_MS, MAX_LATENCY_MS,
+    DEFAULT_BLUETOOTH_LATENCY_MS, DEFAULT_LE_AUDIO_LATENCY_MS, MAX_LATENCY_MS,
 };
+
+/// Starts the ids of the Linux sound server's Bluetooth outputs.
+pub(crate) const BLUETOOTH_PREFIX: &str = "bluetooth:";
 
 /// Largest channel count a `null:<n>` sink accepts.
 pub const MAX_NULL_CHANNELS: usize = 64;
@@ -443,15 +450,17 @@ fn null_output(id: &str) -> Option<Result<null::Output, SinkError>> {
 
 /// An output of this computer, whether or not it is there.
 pub fn is_local(id: &str) -> bool {
-    id.starts_with("cpal:") || matches!(null_output(id), Some(Ok(_)))
+    id.starts_with("cpal:")
+        || id.starts_with(BLUETOOTH_PREFIX)
+        || matches!(null_output(id), Some(Ok(_)))
 }
 
 /// A local output as it would be used with `chosen`, if that is possible.
 /// The device has to be there.
 pub fn check_output_settings(id: &str, chosen: OutputSettings) -> Result<SinkInfo, SinkError> {
-    let (device, bluetooth) = local_device(id)?;
+    let (device, link) = local_device(id)?;
     let wide = device.channels;
-    let info = local::used_with(device, bluetooth, chosen);
+    let info = local::used_with(device, link, chosen);
     let refuse = |reason: String| {
         Err(SinkError::Settings {
             id: id.to_string(),
@@ -470,15 +479,19 @@ pub fn check_output_settings(id: &str, chosen: OutputSettings) -> Result<SinkInf
     }
 }
 
-/// A local device as it is, whatever was chosen for it, and whether it was
-/// recognised as Bluetooth.
-fn local_device(id: &str) -> Result<(SinkInfo, bool), SinkError> {
+/// A local device as it is, whatever was chosen for it, and how the system says
+/// it is connected.
+fn local_device(id: &str) -> Result<(SinkInfo, Link), SinkError> {
     if let Some(output) = null_output(id) {
-        return Ok((null::device(output?), false));
+        return Ok((null::device(output?), Link::Wired));
     }
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::device(id);
+    }
+    #[cfg(all(target_os = "linux", feature = "audio-backends"))]
+    if id.starts_with(BLUETOOTH_PREFIX) {
+        return sound_server::device(id);
     }
     if is_local(id) {
         return Err(SinkError::NotFound(id.to_string()));
@@ -498,6 +511,8 @@ pub fn list_sinks() -> Vec<SinkInfo> {
     ];
     #[cfg(feature = "audio-backends")]
     sinks.extend(cpal_sink::list());
+    #[cfg(all(target_os = "linux", feature = "audio-backends"))]
+    sinks.extend(sound_server::list());
     if let Some(server) = snapcast::installed() {
         sinks.extend(server.clients());
     }
@@ -709,6 +724,11 @@ pub fn probe_sink(id: &str) -> Result<SinkInfo, SinkError> {
             .find(|s| s.id == id)
             .ok_or_else(|| SinkError::NotFound(id.to_string()));
     }
+    #[cfg(all(target_os = "linux", feature = "audio-backends"))]
+    if id.starts_with(BLUETOOTH_PREFIX) {
+        let (device, link) = sound_server::device(id)?;
+        return Ok(local::as_used(device, link));
+    }
     Err(SinkError::NotFound(id.to_string()))
 }
 
@@ -832,6 +852,10 @@ pub fn open_sink_with_channels(
     #[cfg(feature = "audio-backends")]
     if id.starts_with(cpal_sink::PREFIX) {
         return cpal_sink::open(id, sample_rate, min_channels);
+    }
+    #[cfg(all(target_os = "linux", feature = "audio-backends"))]
+    if id.starts_with(BLUETOOTH_PREFIX) {
+        return sound_server::open(id, sample_rate, min_channels);
     }
     Err(SinkError::NotFound(id.to_string()))
 }

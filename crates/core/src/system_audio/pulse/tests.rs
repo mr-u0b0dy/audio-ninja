@@ -9,13 +9,15 @@ use std::time::Instant;
 use super::*;
 use crate::live::LiveRead;
 
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 /// The output that is there from the start.
 const SPEAKERS: u32 = 1;
 
 #[derive(Default)]
-struct World {
-    outputs: Vec<pa::SinkInfo>,
+pub(super) struct World {
+    pub(super) outputs: Vec<pa::SinkInfo>,
+    /// What our streams to one output sent there.
+    pub(super) played: BTreeMap<u32, Vec<f32>>,
     modules: Vec<pa::ModuleInfo>,
     streams: Vec<pa::SinkInputInfo>,
     default: CString,
@@ -28,7 +30,7 @@ struct World {
 }
 
 impl World {
-    fn add_output(&mut self, name: &str, flags: pa::SinkFlags) -> u32 {
+    pub(super) fn add_output(&mut self, name: &str, flags: pa::SinkFlags) -> u32 {
         self.next += 1;
         let mut output = pa::SinkInfo::new_dummy(self.next);
         output.name = c_string(name);
@@ -111,14 +113,14 @@ impl World {
     }
 }
 
-struct FakeServer {
-    path: PathBuf,
+pub(super) struct FakeServer {
+    pub(super) path: PathBuf,
     world: Arc<Mutex<World>>,
     _dir: tempfile::TempDir,
 }
 
 impl FakeServer {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("native");
         let listener = UnixListener::bind(&path).unwrap();
@@ -145,7 +147,7 @@ impl FakeServer {
         }
     }
 
-    fn world(&self) -> MutexGuard<'_, World> {
+    pub(super) fn world(&self) -> MutexGuard<'_, World> {
         self.world.lock().unwrap()
     }
 
@@ -160,6 +162,9 @@ fn serve(socket: UnixStream, world: &Mutex<World>) {
     let mut reader = BufReader::new(socket.try_clone().unwrap());
     let mut out = socket.try_clone().unwrap();
     while let Ok((seq, command)) = pa::read_command_message(&mut reader, version) {
+        if let Command::CreatePlaybackStream(asked) = command {
+            return play(reader, out, seq, asked, world);
+        }
         // Held while answering, so that events and audio come in between.
         let mut world = world.lock().unwrap();
         macro_rules! reply {
@@ -183,6 +188,7 @@ fn serve(socket: UnixStream, world: &Mutex<World>) {
             Command::GetSourceInfoList => reply!(world.sources()),
             Command::GetSinkInputInfoList => reply!(world.streams),
             Command::GetClientInfoList => reply!(Vec::<pa::ClientInfo>::new()),
+            Command::GetCardInfoList => reply!(Vec::<pa::CardInfo>::new()),
             Command::GetModuleInfoList => reply!(world.modules),
             Command::LoadModule(module) => {
                 let output = world.add_output("audio_ninja", pa::SinkFlags::empty());
@@ -233,7 +239,91 @@ fn serve(socket: UnixStream, world: &Mutex<World>) {
     }
 }
 
-fn eventually(what: &str, mut done: impl FnMut() -> bool) {
+/// What an output holds before it is heard.
+const LINK_USEC: u64 = 150_000;
+
+/// Take what a stream sends, as fast as it would be heard, until its output is gone.
+fn play(
+    mut reader: BufReader<UnixStream>,
+    mut out: UnixStream,
+    seq: u32,
+    asked: pa::PlaybackStreamParams,
+    world: &Mutex<World>,
+) {
+    let version = pa::MAX_VERSION;
+    assert!(asked.flags.no_move, "it would go to other speakers");
+    let name = text(asked.sink_name.as_ref().unwrap());
+    let Some(output) = world.lock().unwrap().output(&name) else {
+        let _ = pa::write_error(&mut out, seq, &pa::PulseError::NoEntity);
+        return;
+    };
+    let wanted = asked.buffer_attr.target_length;
+    let reply = pa::CreatePlaybackStreamReply {
+        channel: 3,
+        requested_bytes: wanted,
+        sample_spec: asked.sample_spec,
+        channel_map: asked.channel_map,
+        buffer_attr: asked.buffer_attr,
+        ..Default::default()
+    };
+    pa::write_reply_message(&mut out, seq, &reply, version).unwrap();
+    let part = asked.buffer_attr.minimum_request_length;
+    let frame = u32::from(asked.sample_spec.channels) * 4;
+    let pause = Duration::from_secs(1) * (part / frame) / asked.sample_spec.sample_rate;
+    let (mut sent, mut heard) = (0i64, 0i64);
+    while let Ok(head) = pa::read_descriptor(&mut reader) {
+        let mut message = vec![0; head.length as usize];
+        if reader.read_exact(&mut message).is_err() {
+            return;
+        }
+        if head.channel != u32::MAX {
+            let (samples, _) = message.as_chunks::<4>();
+            let samples = samples.iter().map(|s| f32::from_le_bytes(*s));
+            world
+                .lock()
+                .unwrap()
+                .played
+                .entry(output)
+                .or_default()
+                .extend(samples);
+            sent += message.len() as i64;
+            continue;
+        }
+        // The only question on this connection: the latency.
+        let mut message = &message[..];
+        let mut fields = pa::TagStructReader::new(&mut message, version);
+        let (_tag, seq) = (fields.read_u32().unwrap(), fields.read_u32().unwrap());
+        let now = std::time::SystemTime::now();
+        let latency = pa::PlaybackLatency {
+            sink_usec: LINK_USEC,
+            source_usec: 0,
+            playing: true,
+            local_time: now,
+            remote_time: now,
+            write_offset: sent,
+            read_offset: heard,
+            underrun_for: 0,
+            playing_for: heard as u64,
+        };
+        let _ = pa::write_reply_message(&mut out, seq, &latency, version);
+        std::thread::sleep(pause);
+        let there = world.lock().unwrap().output(&name).is_some();
+        let next = if there {
+            heard += i64::from(part);
+            Command::Request(pa::Request {
+                channel: 3,
+                length: part,
+            })
+        } else {
+            Command::PlaybackStreamKilled(3)
+        };
+        if pa::write_command_message(&mut out, u32::MAX, &next, version).is_err() {
+            return;
+        }
+    }
+}
+
+pub(super) fn eventually(what: &str, mut done: impl FnMut() -> bool) {
     let give_up = Instant::now() + Duration::from_secs(5);
     while !done() {
         assert!(Instant::now() < give_up, "{what}");
