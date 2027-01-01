@@ -110,6 +110,8 @@ struct Phone {
     /// After so many seconds, it is gone.
     gone_at_s: Option<f64>,
     response: Value,
+    /// It hears nothing at all, not even its own noise.
+    deaf: bool,
 }
 
 impl Default for Phone {
@@ -123,6 +125,7 @@ impl Default for Phone {
             hole_at_s: None,
             gone_at_s: None,
             response: json!([]),
+            deaf: false,
         }
     }
 }
@@ -150,9 +153,7 @@ impl Phone {
     async fn offer(self, daemon: &Daemon) {
         let url = format!("ws://{}/calibration/microphone", daemon.addr);
         let (mut ws, _) = connect_async(url).await.unwrap();
-        let hello = json!({
-            "type": "hello", "id": self.id, "name": "Test", "response": self.response,
-        });
+        let hello = json!({ "type": "hello", "id": self.id, "name": "Test" });
         ws.send(Message::text(hello.to_string())).await.unwrap();
         assert_eq!(next(&mut ws).await["type"], "ready");
         let audio = daemon.state.engine.read().await.audio();
@@ -183,6 +184,10 @@ impl Phone {
             random ^= random << 5;
             random as f64 / u32::MAX as f64 * 2.0 - 1.0
         };
+        let recording = json!({
+            "type": "recording", "run": run, "processed": false, "response": self.response,
+        });
+        let _ = ws.send(Message::text(recording.to_string())).await;
         // It hears the room before anything plays there.
         let quiet = (0.35 * RATE) as usize;
         let began = Instant::now();
@@ -215,6 +220,7 @@ impl Phone {
                     let n = (sent + lost + i) as f64 - quiet as f64;
                     let hiss = 1e-4 * chance();
                     let x = hiss + self.hear(&tap, n / (1.0 + self.ppm * 1e-6));
+                    let x = if self.deaf { 0.0 } else { x };
                     message.extend((x as f32).to_le_bytes());
                 }
                 if ws.send(Message::binary(message)).await.is_err() {
@@ -370,6 +376,19 @@ async fn test_a_recording_with_a_hole_is_no_measurement() {
         error.starts_with("the phone lost a part of the recording"),
         "{error}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_a_microphone_that_is_switched_off() {
+    let daemon = Daemon::start().await;
+    let phone = Phone {
+        deaf: true,
+        ..Phone::default()
+    };
+    phone.offer(&daemon).await;
+    daemon.calibrate("phone-test").await;
+    let error = daemon.calibrated().await["error"].to_string();
+    assert!(error.contains("switched off"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

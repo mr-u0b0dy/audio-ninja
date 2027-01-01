@@ -58,6 +58,9 @@ beforeEach(() => {
     playHere: vi.fn(),
     stopHere: vi.fn(),
     speaker: vi.fn(() => '{"state":"off"}'),
+    listen: vi.fn(),
+    stopListening: vi.fn(),
+    microphone: vi.fn(() => '{"state":"off","id":"phone-1","ended":0}'),
   };
   kept = {};
   camera.stop.mockClear();

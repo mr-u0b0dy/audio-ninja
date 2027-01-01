@@ -37,6 +37,14 @@ export interface PhoneBridge {
   stopHere: () => void;
   /** How the phone does as a speaker: a `PhoneSpeaker` as JSON. */
   speaker: () => string;
+  /**
+   * Be the microphone of the next measurement. Android may ask first whether the app may record.
+   * It is over after one recording, and when the app leaves the front.
+   */
+  listen: () => void;
+  stopListening: () => void;
+  /** How the phone does as a microphone: a `PhoneMicrophone` as JSON. */
+  microphone: () => string;
 }
 
 export interface SpeakerWish {
@@ -72,6 +80,18 @@ export interface PhoneSpeaker {
   /** The loudest it played lately, 0 to 1. */
   peak?: number;
   packets?: number;
+}
+
+/** From `PhoneMicrophone.kt`. */
+export interface PhoneMicrophone {
+  /** `ready`: the daemon can measure with it now. */
+  state: 'off' | 'asking' | 'connecting' | 'ready' | 'recording';
+  /** Why it is off, if nobody turned it off. */
+  why?: 'done' | 'refused' | 'lost' | 'old_daemon' | 'left' | 'unused' | 'failed';
+  /** The `input_device` of a measurement with this phone. */
+  id: string;
+  /** How often it has ended by itself. */
+  ended: number;
 }
 
 export type PhoneNetwork = 'ok' | 'offline' | 'blocked';

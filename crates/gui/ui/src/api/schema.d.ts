@@ -1211,6 +1211,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calibration/microphone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offer a phone's microphone for a calibration
+         * @description Upgrades to a WebSocket (send the usual `Upgrade: websocket` headers),
+         *     which the Android app opens. The phone sends
+         *     `{"type": "hello", "id": "phone-1a2b3c4d", "name": "Pixel"}` and is
+         *     answered `{"type": "ready"}`. From then on, its id is an
+         *     `input_device` for `/calibration/start`, until it disconnects.
+         *
+         *     When a run begins, the daemon sends
+         *     `{"type": "record", "run": 1, "sample_rate": 48000}`, and at its end
+         *     `{"type": "stop", "run": 1}`. The phone answers the first with
+         *     `{"type": "recording", "run": 1, "processed": false, "response": [[1000, 0]]}`
+         *     (`response`: how the microphone hears, in Hz and dB, as far as the
+         *     phone knows) and then sends what it records, mono, as binary messages,
+         *     little-endian: `run` (u32), the number of the first sample (u64), when
+         *     that was recorded by the phone's own clock in ns, or -1 (i64), and the
+         *     samples (f32). The last message is `{"type": "stopped", "run": 1}`, or
+         *     `{"type": "failed", "run": 1, "why": "silenced"}`, `rate` or `busy`.
+         *
+         *     A missing part ends the run with an error. Other errors come as
+         *     `{"type": "error", "message": "…"}`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Switching to the WebSocket protocol */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calibration/status": {
         parameters: {
             query?: never;

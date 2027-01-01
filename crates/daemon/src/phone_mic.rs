@@ -7,15 +7,21 @@
 //! The phone says who it is, in JSON:
 //!
 //! ```json
-//! {"type": "hello", "id": "phone-1a2b3c4d", "name": "Pixel", "processed": false,
+//! {"type": "hello", "id": "phone-1a2b3c4d", "name": "Pixel"}
+//! ```
+//!
+//! The daemon answers `{"type": "ready"}`, and later `{"type": "record",
+//! "run": 1, "sample_rate": 48000}` and `{"type": "stop", "run": 1}`. The
+//! phone begins with what it knows about its microphone:
+//!
+//! ```json
+//! {"type": "recording", "run": 1, "processed": false,
 //!  "response": [[20, -12.5], [1000, 0], [20000, 3.1]]}
 //! ```
 //!
-//! `response` is what the phone's maker says of the microphone, in Hz and dB,
-//! or is empty. The daemon answers `{"type": "ready"}`, and later
-//! `{"type": "record", "run": 1, "sample_rate": 48000}` and
-//! `{"type": "stop", "run": 1}`. The phone sends what it records as binary
-//! messages (little-endian):
+//! `response` is what the phone's maker says, in Hz and dB, or is empty.
+//! `processed` is true if the phone doesn't promise to leave the sound as it
+//! is. Then it sends what it records as binary messages (little-endian):
 //!
 //! | bytes | field |
 //! |---|---|
@@ -34,7 +40,7 @@
 //! recording. The times are there to notice one.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -80,11 +86,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct PhoneMics {
     phones: Mutex<HashMap<String, Phone>>,
     sessions: AtomicU64,
+    /// An emulated phone may hear nothing at all.
+    may_be_deaf: AtomicBool,
 }
 
 #[derive(Clone)]
 struct Phone {
-    hearing: Hearing,
     orders: UnboundedSender<Order>,
     /// Tells this connection from an older one of the same phone.
     session: u64,
@@ -103,6 +110,7 @@ struct Take {
 }
 
 struct Heard {
+    hearing: Hearing,
     samples: Vec<f32>,
     holes: Holes,
     last: Instant,
@@ -114,6 +122,10 @@ impl Take {
         Self {
             rate,
             heard: Mutex::new(Heard {
+                hearing: Hearing::Phone {
+                    curve: None,
+                    processed: true,
+                },
                 samples: Vec::new(),
                 holes: Holes::new(rate),
                 last: Instant::now(),
@@ -225,9 +237,9 @@ impl Holes {
 
 /// A recording on a phone.
 struct PhoneRecorder {
+    may_be_deaf: bool,
     take: Arc<Take>,
     orders: UnboundedSender<Order>,
-    hearing: Hearing,
 }
 
 impl PhoneRecorder {
@@ -260,6 +272,11 @@ impl Recorder for PhoneRecorder {
     fn read_from(&self, from: usize) -> Result<Vec<f32>, InputError> {
         self.wait(SILENCE, |heard| heard.last.elapsed() < SILENCE)?;
         let heard = lock(&self.take.heard);
+        // Every microphone has some noise of its own.
+        let first = heard.samples.get(..self.take.rate as usize);
+        if !self.may_be_deaf && first.is_some_and(|s| s.iter().all(|x| *x == 0.0)) {
+            return Err(InputError::Remote(Why::Silenced.text(self.take.rate)));
+        }
         Ok(heard.samples.get(from..).unwrap_or_default().to_vec())
     }
 
@@ -270,7 +287,7 @@ impl Recorder for PhoneRecorder {
     }
 
     fn hearing(&self) -> Hearing {
-        self.hearing.clone()
+        lock(&self.take.heard).hearing.clone()
     }
 }
 
@@ -301,7 +318,7 @@ impl PhoneMics {
         let recorder = PhoneRecorder {
             take: take.clone(),
             orders: phone.orders.clone(),
-            hearing: phone.hearing,
+            may_be_deaf: self.may_be_deaf.load(Ordering::Relaxed),
         };
         let order = Order::Record { rate, take };
         phone.orders.send(order).map_err(|_| "the phone is gone")?;
@@ -377,6 +394,7 @@ impl Recorder for Rehearsal {
 /// [`or_phone`] with a microphone that isn't there: a phone has to record,
 /// but `simulated` is what was heard.
 pub fn rehearse(phones: Arc<PhoneMics>, simulated: RecorderFactory) -> RecorderFactory {
+    phones.may_be_deaf.store(true, Ordering::Relaxed);
     Arc::new(move |device, rate, at| match device {
         Some(id) if PhoneMics::is_phone(device) => Ok(Box::new(Rehearsal {
             phone: phones.open(id, rate)?,
@@ -394,7 +412,9 @@ enum FromPhone {
     Hello {
         id: String,
         name: String,
-        #[serde(default)]
+    },
+    Recording {
+        run: u32,
         processed: bool,
         #[serde(default)]
         response: Vec<(f64, f64)>,
@@ -446,36 +466,25 @@ async fn send(socket: &mut WebSocket, message: serde_json::Value) -> bool {
     socket.send(text).await.is_ok()
 }
 
-async fn hello(socket: &mut WebSocket) -> Result<(String, Hearing), String> {
+async fn hello(socket: &mut WebSocket) -> Result<String, String> {
     let first = tokio::time::timeout(HELLO, socket.recv()).await;
     let Ok(Some(Ok(Message::Text(text)))) = first else {
         return Err("a phone has to say who it is first".into());
     };
     let message = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let FromPhone::Hello {
-        id,
-        name,
-        processed,
-        mut response,
-    } = message
-    else {
+    let FromPhone::Hello { id, name } = message else {
         return Err("a phone has to say who it is first".into());
     };
     if !id.starts_with(PREFIX) || !valid_id(&id) {
         return Err(format!("a phone's id begins with {PREFIX}"));
     }
-    response.truncate(MAX_POINTS);
-    let hearing = Hearing::Phone {
-        curve: MicCurve::new(response),
-        processed,
-    };
     let name: String = name.chars().take(MAX_NAME).collect();
-    info!("{name:?} offers its microphone as {id}: {hearing:?}");
-    Ok((id, hearing))
+    info!("{name:?} offers its microphone as {id}");
+    Ok(id)
 }
 
 async fn serve(phones: Arc<PhoneMics>, mut socket: WebSocket) {
-    let (id, hearing) = match hello(&mut socket).await {
+    let id = match hello(&mut socket).await {
         Ok(who) => who,
         Err(why) => {
             send(&mut socket, json!({ "type": "error", "message": why })).await;
@@ -484,11 +493,7 @@ async fn serve(phones: Arc<PhoneMics>, mut socket: WebSocket) {
     };
     let (orders, mut inbox) = unbounded_channel();
     let session = phones.sessions.fetch_add(1, Ordering::Relaxed);
-    let phone = Phone {
-        hearing,
-        orders,
-        session,
-    };
+    let phone = Phone { orders, session };
     if !phones.join(id.clone(), phone) {
         let why = "too many phones are connected";
         send(&mut socket, json!({ "type": "error", "message": why })).await;
@@ -564,6 +569,20 @@ fn said(now: &mut Option<(u32, Arc<Take>)>, text: &str) {
     let (of, how) = match serde_json::from_str(text) {
         Ok(FromPhone::Stopped { run }) => (run, None),
         Ok(FromPhone::Failed { run, why }) => (run, Some(why)),
+        Ok(FromPhone::Recording {
+            run,
+            processed,
+            mut response,
+        }) => {
+            response.truncate(MAX_POINTS);
+            let curve = MicCurve::new(response);
+            let hearing = Hearing::Phone { curve, processed };
+            info!("recording with a phone: {hearing:?}");
+            if let Some((_, take)) = now.as_ref().filter(|(of, _)| *of == run) {
+                lock(&take.heard).hearing = hearing;
+            }
+            return;
+        }
         _ => return,
     };
     if let Some((_, take)) = now.take_if(|(run, _)| *run == of) {

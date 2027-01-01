@@ -49,6 +49,39 @@ test.describe('with a newer version out', () => {
 test.describe('in the Android app', () => {
   test.use({ speakers: true });
 
+  test('the phone as a microphone looks as before', async ({ page, daemon }) => {
+    await daemon.setUp('stereo');
+    await page.addInitScript((address) => {
+      let state = 'off';
+      Object.assign(window, {
+        AudioNinjaAndroid: {
+          paint: () => undefined,
+          keep: () => true,
+          recall: (name: string) =>
+            name === 'audio-ninja.daemon' ? JSON.stringify({ address, token: null }) : '',
+          network: () => 'ok',
+          found: () => '[]',
+          listen: () => {
+            state = 'ready';
+          },
+          stopListening: () => undefined,
+          microphone: () => JSON.stringify({ state, id: 'phone-1', ended: 0 }),
+        },
+      });
+    }, daemon.address);
+    await page.setViewportSize(WIDTHS.phone);
+    await page.goto('/#/calibrate');
+    const microphone = page.getByRole('region', { name: 'Microphone' });
+    await expect.soft(microphone).toHaveScreenshot('phone-microphone.png');
+    await page.getByRole('button', { name: 'Start measuring' }).click();
+    const wait = page.locator('.calibrate-note');
+    await expect(wait).toContainText('step back');
+    await expect
+      .soft(wait)
+      .toHaveScreenshot('phone-microphone-wait.png', { mask: [wait.getByRole('timer')] });
+    expect(await seriousProblems(page)).toEqual([]);
+  });
+
   test('the phone as a speaker looks as before', async ({ page, daemon }) => {
     await daemon.setUp();
     await page.addInitScript((address) => {

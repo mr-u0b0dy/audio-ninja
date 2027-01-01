@@ -2,16 +2,21 @@ import { useId, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient, Schemas } from '../../api';
-import { TONE, duration, microphones, runSeconds, sentence } from '../../calibration/run';
+import { TONE, duration, isPhone, microphones, runSeconds, sentence } from '../../calibration/run';
 import type { RunStatus } from '../../calibration/run';
 import { Slider } from '../../components/Slider';
 import { canCarrySpeakers, outputName, wiringOf } from '../../room/wiring';
 import type { Action } from '../room/useAction';
 import { useRead } from '../room/useRead';
 import { formatNumber } from '../room/words';
+import { PhoneWait } from './PhoneWait';
+import { usePhoneMic } from './usePhoneMic';
 import { useWiringSource } from './useWiringSource';
 
 const readInputs = (api: ApiClient) => api.get('/input/devices');
+
+/** In the list of microphones, where it is no name of one. */
+const THIS_PHONE = 'this phone';
 
 /** The microphone, the speakers and the tone. Nothing sounds before Start. */
 export function Setup({
@@ -32,7 +37,11 @@ export function Setup({
   const inputs = useRead(readInputs);
   // After a run, what it was started with.
   const { request, louder_db: louder } = status;
-  const [chosen, setChosen] = useState(request?.input_device ?? '');
+  const phone = usePhoneMic();
+  const [chosen, setChosen] = useState(() => {
+    const last = request?.input_device ?? '';
+    return phone && (!request || isPhone(last)) ? THIS_PHONE : last;
+  });
   const [skipped, setSkipped] = useState<readonly string[]>(() => {
     const last = request?.speakers;
     return last ? layout.speakers.map((s) => s.id).filter((id) => !last.includes(id)) : [];
@@ -43,7 +52,8 @@ export function Setup({
 
   const names = inputs.data && microphones(inputs.data);
   // One that was unplugged meanwhile can't be used.
-  const microphone = names?.includes(chosen) ? chosen : '';
+  const byPhone = phone !== null && chosen === THIS_PHONE;
+  const microphone = byPhone || names?.includes(chosen) ? chosen : '';
   const wired = source ? wiringOf(source).speakers : [];
   // Wired automatically to a stereo mix (Bluetooth), no speaker has a channel to correct.
   const shared =
@@ -55,8 +65,20 @@ export function Setup({
   const measured = canPlay.filter((s) => !skipped.includes(s.id)).map((s) => s.id);
   const some = measured.length > 0 && measured.length < wired.length;
 
-  const start = (body: Schemas['CalibrationRequest']) =>
-    void action.run('start measuring', () => store.api.post('/calibration/start', { body }));
+  const start = (body: Schemas['CalibrationRequest']) => {
+    const begin = (input: object = {}) =>
+      action.run('start measuring', () =>
+        store.api.post('/calibration/start', { body: { ...body, ...input } }),
+      );
+    if (phone && (body.input_device === undefined ? byPhone : isPhone(body.input_device))) {
+      phone.measure((id) => begin({ input_device: id }));
+    } else {
+      void begin();
+    }
+  };
+  /** Another phone is the microphone, and only its own app can start it. */
+  const elsewhere = isPhone(request?.input_device) && request?.input_device !== phone?.id;
+  const waiting = phone !== null && phone.step !== 'off';
 
   return (
     <>
@@ -64,7 +86,7 @@ export function Setup({
         <div className="calibrate-note" role="alert">
           <strong>The measurement stopped.</strong> {sentence(status.error, layout.speakers)}{' '}
           Nothing was changed.
-          {request && louder !== null ? (
+          {request && louder !== null && !elsewhere && !waiting ? (
             <button
               type="button"
               className="button"
@@ -85,9 +107,12 @@ export function Setup({
       <div className="calibrate-columns">
         <section className="calibrate-part" aria-labelledby={`${id}-mic-title`}>
           <h2 id={`${id}-mic-title`}>Microphone</h2>
-          {names?.length === 0 ? (
+          {names?.length === 0 && !phone ? (
             <>
-              <p>No microphone found. Plug one into the daemon’s computer, then look again.</p>
+              <p>
+                No microphone found. Plug one into the daemon’s computer, then look again. Or use
+                the one in your phone: open Calibrate in the Android app.
+              </p>
               <button
                 type="button"
                 className="button"
@@ -97,7 +122,7 @@ export function Setup({
                 Look again
               </button>
             </>
-          ) : inputs.problem && !names ? (
+          ) : inputs.problem && !names && !phone ? (
             <>
               <p>Can’t list the microphones: {inputs.problem.message}.</p>
               <button type="button" className="button" onClick={() => void inputs.reload()}>
@@ -107,15 +132,18 @@ export function Setup({
           ) : (
             <>
               <div className="calibrate-field">
-                <label htmlFor={`${id}-mic`}>On the daemon’s computer</label>
+                <label htmlFor={`${id}-mic`}>
+                  {phone ? 'Listen with' : 'On the daemon’s computer'}
+                </label>
                 <select
                   id={`${id}-mic`}
                   value={microphone}
-                  disabled={disabled}
+                  disabled={disabled || waiting}
                   onChange={(event) => {
                     setChosen(event.target.value);
                   }}
                 >
+                  {phone ? <option value={THIS_PHONE}>This phone</option> : null}
                   <option value="">The computer’s usual input</option>
                   {names?.map((name) => (
                     <option key={name} value={name}>
@@ -124,10 +152,19 @@ export function Setup({
                   ))}
                 </select>
               </div>
-              <p>
-                Put it at your listening seat, at ear height, pointing up. Any microphone finds
-                delays and levels; a measurement microphone also gets the EQ right.
-              </p>
+              {byPhone ? (
+                <p>
+                  Once you press Start, you have time to put the phone at your listening seat, at
+                  ear height. Its microphone is usually at the lower edge: leave that free. A phone
+                  finds delays and levels, but hears deep bass poorly, so check a subwoofer by ear.
+                </p>
+              ) : (
+                <p>
+                  Put it at your listening seat, at ear height, pointing up. Any microphone finds
+                  delays and levels; a measurement microphone also gets the EQ right.
+                  {phone ? null : ' The Android app can listen with your phone.'}
+                </p>
+              )}
             </>
           )}
           <details>
@@ -200,6 +237,9 @@ export function Setup({
         </fieldset>
       </div>
 
+      {phone && (waiting || phone.problem) ? (
+        <PhoneWait phone={phone}>at your listening seat, at ear height</PhoneWait>
+      ) : null}
       <div className="calibrate-end">
         {playing ? (
           <>
@@ -235,12 +275,17 @@ export function Setup({
           type="button"
           className="button button--main"
           disabled={
-            disabled || action.busy || playing || measured.length === 0 || names?.length === 0
+            disabled ||
+            action.busy ||
+            waiting ||
+            playing ||
+            measured.length === 0 ||
+            (names?.length === 0 && !byPhone)
           }
           onClick={() => {
             start({
               speakers: measured,
-              ...(microphone ? { input_device: microphone } : {}),
+              ...(microphone && !byPhone ? { input_device: microphone } : {}),
               sweep_seconds: seconds,
               level_db: level,
               repeats,

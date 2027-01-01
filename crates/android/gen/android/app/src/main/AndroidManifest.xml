@@ -11,6 +11,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <!-- Only while a calibration listens to the speakers with the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- The controls in the notifications and on the lock screen. The phone is a remote control for
          a device on the network, which is what CHANGE_NETWORK_STATE is for here: Android wants one
          such permission with this kind of service. The app changes nothing with it. -->

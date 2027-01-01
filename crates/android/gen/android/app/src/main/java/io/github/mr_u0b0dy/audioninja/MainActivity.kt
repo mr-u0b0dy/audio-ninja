@@ -72,6 +72,7 @@ class MainActivity : TauriActivity() {
 
     override fun onStop() {
         Remote.of(this).left(this)
+        bridge.left()
         super.onStop()
     }
 

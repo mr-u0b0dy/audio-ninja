@@ -199,8 +199,8 @@ class Daemon(val address: String, val token: String?, private val listener: List
         }
     }
 
-    private companion object {
-        val JSON = "application/json".toMediaType()
+    companion object {
+        private val JSON = "application/json".toMediaType()
 
         val client: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).build()

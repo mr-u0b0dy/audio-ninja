@@ -69,6 +69,10 @@ export function microphones(
   return [...new Set(names)];
 }
 
+/** The microphone of a phone has the phone's id for its name (`PhoneMicrophone.kt`). */
+export const isPhone = (input: string | null | undefined): boolean =>
+  input?.startsWith('phone-') ?? false;
+
 /** What went wrong, with the names of the speakers and as a sentence. */
 export function sentence(
   text: string,
