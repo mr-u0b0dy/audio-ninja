@@ -173,7 +173,11 @@ test('stays a speaker, whatever happens', async ({ phone, daemon }) => {
   });
 
   await test.step('opening the app then changes nothing', async () => {
+    // Someone who opens it has swiped the lock screen of the restart away. Left there, it can come
+    // over the app late, and then the page draws nothing more.
+    await phone.shell('wm dismiss-keyguard');
     await phone.launch();
+    await expect.poll(() => phone.isInFront()).toBe(true);
     if (!hasPage) await phone.press(/^OK$/i);
     await plays(BACK);
     const now = JSON.stringify(await phone.speaker());
