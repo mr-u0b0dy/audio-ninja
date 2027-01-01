@@ -13,6 +13,7 @@ export interface TopicData {
   meters: Schemas['AudioLevels'];
   sinks: Schemas['SinksEvent'];
   speakers: Schemas['SpeakersEvent'];
+  seats: Schemas['Seats'];
   calibration: Schemas['CalibrationStatus'];
   placement: Schemas['Placement'];
   config: Schemas['ConfigEvent'];
@@ -30,6 +31,7 @@ export const STATE_TOPICS = [
   'position',
   'sinks',
   'speakers',
+  'seats',
   'calibration',
   'placement',
   'config',

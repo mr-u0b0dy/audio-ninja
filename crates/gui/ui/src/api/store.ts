@@ -41,6 +41,7 @@ const EMPTY: DaemonState = {
   meters: undefined,
   sinks: undefined,
   speakers: undefined,
+  seats: undefined,
   calibration: undefined,
   placement: undefined,
   config: undefined,

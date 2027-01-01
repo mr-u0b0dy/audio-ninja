@@ -1,0 +1,93 @@
+/* The room plan with the seats under it. */
+.seated-room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.seated-room > .room-plan {
+  flex: 1;
+}
+
+.seats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.seats__row,
+.seats__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.seats__list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.seats .button--small {
+  min-height: 32px;
+  padding: 0 10px;
+  font-weight: var(--weight-regular);
+}
+
+.seats .button[aria-pressed='true'] {
+  font-weight: var(--weight-semibold);
+  border: 2px solid var(--live);
+}
+
+.seats p {
+  margin: 0;
+}
+
+.seats__ask {
+  flex: 1 1 200px;
+}
+
+.seats__here,
+.seats__hint {
+  font-size: var(--text-13);
+  color: var(--muted);
+}
+
+.seats__hint a {
+  color: var(--live);
+}
+
+.seats__problem {
+  font-weight: var(--weight-semibold);
+}
+
+.seats__change {
+  margin-left: auto;
+}
+
+.seats__name {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 599px) {
+  .seats .button--small,
+  .seats__name {
+    min-height: var(--touch-target);
+    padding: 0 var(--space-3);
+  }
+
+  /* There are no keys there. */
+  .seats__keys {
+    display: none;
+  }
+}

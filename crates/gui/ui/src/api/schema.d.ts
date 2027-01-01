@@ -5701,6 +5701,279 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the listener sits, and the saved seats
+         * @description Places are in metres from the main seat, which is where the layout's distances and the calibration start. Saved seats are those of the layout in use. `speakers` has what the seat in use adds to each speaker's own delay and level.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The seat in use and the saved ones */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Seats"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save a seat
+         * @description Without a place it saves the one in use. It belongs to the saved layout in use, or to the layout in use while that is not saved. Nothing that plays changes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: components["schemas"]["SeatName"];
+                        right_m?: components["schemas"]["SeatRight"];
+                        front_m?: components["schemas"]["SeatFront"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Seats"];
+                    };
+                };
+                /** @description No name or one that is too long, half a place, more than 10 m away, or the main seat */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No layout is set, the name is taken, or 64 seats are saved already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/seats/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Centre the sound on a seat (saved)
+         * @description Give the `id` of a saved seat or `main`, or a place. The room's speakers get other delays and levels, and surrounds and heights are panned anew. The wiring and a calibration stay as they are, and headphones, stereo zones and test tones don't change. While audio plays, the change fades in within 50 ms or so, without a click. Another layout starts at its main seat.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example armchair */
+                        id?: string;
+                        right_m?: components["schemas"]["SeatRight"];
+                        front_m?: components["schemas"]["SeatFront"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The seats now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Seats"];
+                    };
+                };
+                /** @description Neither or both of an id and a place, half a place, or more than 10 m away */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The layout in use has no such seat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No layout is set */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/seats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename or move a saved seat
+         * @description What is left out stays. If it is the seat in use, the sound moves with it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: components["schemas"]["SeatName"];
+                        right_m?: components["schemas"]["SeatRight"];
+                        front_m?: components["schemas"]["SeatFront"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The seats now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Seats"];
+                    };
+                };
+                /** @description A name or a place that is not allowed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The layout in use has no such seat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Another seat has that name */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove a saved seat
+         * @description The sound stays centred where it is.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The layout in use has no such seat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bass": {
         parameters: {
             query?: never;
@@ -6140,6 +6413,7 @@ export interface paths {
          *     `transport` (same data as `/transport/playback-status`), `position`
          *     (at most 4 Hz while playing), `meters` (same data as
          *     `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
+         *     `seats` (same data as `/seats`),
          *     `calibration` (same data as `/calibration/status`), `placement` (same
          *     data as `/placement`), `config`,
          *     `now_playing` (same data as `/now-playing`) and `updates` (same data
@@ -6396,7 +6670,7 @@ export interface components {
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "calibration" | "placement" | "config" | "queue" | "receivers" | "now_playing" | "updates";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "seats" | "calibration" | "placement" | "config" | "queue" | "receivers" | "now_playing" | "updates";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -6410,7 +6684,7 @@ export interface components {
             ts_ms: number;
             /**
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
-             *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`,
+             *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`, `seats` `Seats`,
              *     `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`,
              *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
@@ -7867,6 +8141,60 @@ export interface components {
          *     ]
          */
         BassPlaysOn: string[];
+        /** @example Armchair */
+        SeatName: string;
+        /**
+         * @description Metres to the right of the main seat; negative to the left
+         * @example -1.2
+         */
+        SeatRight: number;
+        /**
+         * @description Metres from the main seat towards the front; negative to the back
+         * @example 0.3
+         */
+        SeatFront: number;
+        Seats: {
+            /** @description Whether there is a layout, without which there are no seats */
+            available: boolean;
+            /** @description False while every speaker is 1 m away, as the presets have them. What a seat changes goes by the distances, so they should be real ones. */
+            distances_set: boolean;
+            current: {
+                right_m: components["schemas"]["SeatRight"];
+                front_m: components["schemas"]["SeatFront"];
+                /**
+                 * @description `main`, the id of a saved seat, or null for a place without a name
+                 * @example armchair
+                 */
+                id: string | null;
+            };
+            saved: {
+                /** @example armchair */
+                id: string;
+                name: components["schemas"]["SeatName"];
+                right_m: components["schemas"]["SeatRight"];
+                front_m: components["schemas"]["SeatFront"];
+            }[];
+            /** @description The speakers that play; empty at the main seat */
+            speakers: {
+                /** @example FL */
+                speaker_id: string;
+                /**
+                 * @description From the seat to the speaker
+                 * @example 1.85
+                 */
+                distance_m: number;
+                /**
+                 * @description Added to the speaker's own delay
+                 * @example 3.61
+                 */
+                delay_ms: number;
+                /**
+                 * @description Added to the speaker's own level
+                 * @example -4.2
+                 */
+                gain_db: number;
+            }[];
+        };
         Bass: {
             lfe_gain_db: components["schemas"]["LfeGain"];
             /** @description The main speakers of the layout in use */

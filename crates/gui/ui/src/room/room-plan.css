@@ -89,8 +89,27 @@
   fill: var(--muted);
 }
 
-.room-plan__you circle {
+.room-plan__dot {
   fill: var(--ink);
+}
+
+/* While a seat is being chosen. */
+.room-plan__you[role='button'] {
+  outline: none;
+}
+
+.room-plan__you[role='button'] .room-plan__dot {
+  fill: var(--live);
+}
+
+.room-plan__aim {
+  fill: none;
+  stroke: var(--live);
+  stroke-width: 2;
+}
+
+.room-plan__you:focus-visible .room-plan__aim {
+  stroke-width: 4;
 }
 
 /* Speakers: the colour says which layer, the fill whether it plays. */
