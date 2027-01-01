@@ -76,6 +76,8 @@ other [network speakers](network-speakers.md#headphones-and-stereo-mixes).
 
 The room plays on. To start again, open the app: Android lets no app start this from the background.
 
+A phone that nobody uses otherwise can [stay a speaker](spare-phone.md) instead. None of that stops it then.
+
 ## If something is wrong
 
 - **"That needs a newer Audio Ninja on the computer"** → the daemon is older than the app → update it.
@@ -90,8 +92,3 @@ The room plays on. To start again, open the app: Android lets no app start this 
 - **Two phones or a phone and a speaker sound like an echo** → one of them is late → for Bluetooth, change the delay as
   above. Without Bluetooth, please [report it](https://github.com/mr-u0b0dy/audio-ninja/issues) with the name of the
   phone.
-
-## Planned
-
-A spare phone or tablet that stays a speaker for good, starts by itself and comes back when the Wi-Fi does. This is
-task K5 on the [roadmap](../todo/index.md).

@@ -18,6 +18,7 @@ Services. [Android app](../../docs-site/src/content/docs/android/index.md) says 
     connection to the daemon.
   - `PhoneSpeaker.kt` is the foreground service that the phone as a speaker lives in, with its notification: what Android
     and the person allow it. `SpeakerCore.kt` is the Rust above.
+  - `Permanent.kt` keeps that up on a spare phone: it starts it again with the phone, and knows what Android has to allow.
   - `PhoneMicrophone.kt` is the phone as the microphone of a calibration, for one recording at a time and only while the
     app is in front. `crates/daemon/src/phone_mic.rs` is its other side.
   - `MainActivity.kt` keeps the app clear of the bars, the camera and the keyboard.
@@ -78,6 +79,12 @@ says how to make and keep it.
   media session has local volume then, so that the volume keys are the phone's own.
 - **The speaker plays through AAudio's normal path**, not the quick one: each frame has its time, so all that counts is
   that the time Android reports is right. It comes with less battery, and Bluetooth reports it too.
+- **A speaker that starts with the phone** can't start its service itself from Android 15 on, which forbids
+  `mediaPlayback` after a restart. Android 17 also [silences a
+  service](https://developer.android.com/about/versions/17/changes/bg-audio) that began while nobody saw the app, and gives it
+  no audio focus. So the app opens itself, which needs `SYSTEM_ALERT_WINDOW`, and the window starts the service.
+- **Without a window, nobody has told Rust which app this is**, and cpal wants to know. Tauri does it once the window comes and
+  fails if somebody else has. `attach` and `detach` in `src/kotlin.rs` see to that.
 - **The Wi-Fi lock works with the screen on only** from Android 14 on. Before, it did in the dark too.
 - **The page lets go of the daemon while it isn't in front** (`DaemonProvider.tsx`): the service keeps the app running,
   and the page's connection would run on for nobody.

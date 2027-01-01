@@ -101,7 +101,8 @@ off, it has none.
   can't play.
 - **Music that is on the phone** doesn't play from this app. For that, see [Play from your phone](../listen/receivers.md).
 
-The phone can also be [a speaker of the room](../speakers/phone-as-speaker.md), and [the microphone for
+The phone can also be [a speaker of the room](../speakers/phone-as-speaker.md), a spare one [for
+good](../speakers/spare-phone.md), and [the microphone for
 calibration](../room/phone-microphone.md).
 
 ## What it asks for
@@ -111,6 +112,8 @@ calibration](../room/phone-microphone.md).
 - **Microphone:** only when you [calibrate with the phone](../room/phone-microphone.md), and only while it measures.
 - **Notifications** (Android 13 and newer): when you first make the phone a speaker, so that you can stop it from
   there. Android shows the controls for the music without that.
+- **Running while the phone sleeps**, and **being shown on top of other apps** (Android 15 and newer): only if you make
+  [a spare phone a permanent speaker](../speakers/spare-phone.md), which explains both.
 
 ## If something is wrong
 

@@ -107,6 +107,9 @@ Each view lists what it must contain and the states it must handle, with its moc
   name them, BS.2051 labels, import/export JSON, save (L5); auto-place (L8); bass management
   (L4); the Bluetooth-as-one-speaker warning (C3); headphone listeners listed separately from
   room speakers (C11, K4).
+- **Spare phone** (K5, Android app only, no mockup): under Room, one form with what it plays, its name and what Android
+  still has to allow, each with its reason and a button. Then one screen without navigation: the name, what it plays as
+  the title, how it does in one sentence, what is still missing, and a button that is held for two seconds to leave.
 - **Sound** (`sound.html`): loudness, dynamic range and Night mode, dialogue lift, headphones
   (binaural, HRTF choice I1), room noise: a switch, the microphone, what gets louder and by how much at most, with a live
   readout of the noise and the boost (N1),
@@ -156,4 +159,3 @@ Compared with the app's code on December 29, 2026.
 | Settings | Home Assistant, and the list of licences |
 | First run | Calibration as a last step: it ends with playing something |
 | Shared parts | A slider that takes a typed number, the warning dialog and the "Experimental" tag. The Bluetooth warning stands in the form, with a box to tick |
-| Android | A phone that stays a speaker (K5) |
