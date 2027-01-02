@@ -418,6 +418,20 @@ Volume, loudness, DRC, headroom and binaural settings.
   - `--forget`: Forget the ears that you loaded
 - **`processing off`**: Turn loudness, DRC and binaural off
 
+### tone
+
+Bass, treble and equalizer, to your taste.
+
+- **`tone show`**: Show bass, treble and the equalizer
+  - `--json`: Print JSON instead of a table
+- **`tone set`**: Change some settings and turn the tone controls on; the others stay. All gains are in dB, from -12 to 12. Room correction stays as it is.
+  - `--bass <DB>`: Gain of the lowest notes
+  - `--treble <DB>`: Gain of the highest notes
+  - `--band <HZ=DB>`: Equalizer bands, e.g. `62=3,1k=-2`: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k or 16k
+- **`tone on`**: Turn the tone controls on, as they were set
+- **`tone off`**: Turn the tone controls off and keep the settings
+- **`tone flat`**: Set bass, treble and the equalizer back to 0
+
 ### bass
 
 Bass management: small speakers, crossovers and the LFE gain.

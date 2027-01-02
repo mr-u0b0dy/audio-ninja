@@ -9579,6 +9579,41 @@ export interface components {
              * @enum {string}
              */
             spread: "front" | "fill";
+            tone?: components["schemas"]["Tone"];
+        };
+        /** @description Bass, treble and equalizer, to the listener's taste, for everything that plays. What calibration corrects for the room is in the routes (`peq`), and neither changes the other. */
+        Tone: {
+            /**
+             * @description Off leaves the sound alone and keeps the other settings.
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * @description Gain of the lowest notes, in dB. It is half of that at 150 Hz.
+             * @default 0
+             */
+            bass_db: number;
+            /**
+             * @description Gain of the highest notes, in dB. It is half of that at 5 kHz.
+             * @default 0
+             */
+            treble_db: number;
+            /**
+             * @description Gain in dB at 31, 62, 125, 250 and 500 Hz and 1, 2, 4, 8 and 16 kHz, in this order. Flat if omitted.
+             * @example [
+             *       3,
+             *       2,
+             *       0,
+             *       0,
+             *       0,
+             *       0,
+             *       0,
+             *       0,
+             *       1,
+             *       2
+             *     ]
+             */
+            equalizer_db?: number[];
         };
         Ears: {
             measured: components["schemas"]["EarsAbout"];

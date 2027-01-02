@@ -50,6 +50,24 @@ test('choosing a seat looks as before', async ({ page, daemon }) => {
   }
 });
 
+test('the equalizer looks as before', async ({ page, daemon }) => {
+  await daemon.setUp();
+  const tone = { bass_db: 4, treble_db: -2, equalizer_db: [3, 2, 1, 0, 0, -2, -1, 0, 2, 4] };
+  await daemon.post('/processing', { volume_db: -20, tone });
+  for (const width of ['phone', 'desktop'] as const) {
+    await page.setViewportSize(WIDTHS[width]);
+    await page.goto('/#/sound');
+    await page.reload();
+    await page.getByText('Equalizer: set').click();
+    await expect(page.getByRole('slider', { name: '16 kHz' })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect
+      .soft(page.getByRole('region', { name: 'Tone' }))
+      .toHaveScreenshot(`equalizer-${width}.png`);
+    expect(await seriousProblems(page)).toEqual([]);
+  }
+});
+
 test('the music library looks as before', async ({ page, daemon }) => {
   await daemon.setUp();
   await daemon.addMusic(SONGS);

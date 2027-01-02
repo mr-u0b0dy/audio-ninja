@@ -96,7 +96,10 @@ async fn test_setup_survives_restart() {
             &app,
             "POST",
             "/api/v1/processing",
-            Some(json!({"drc": "music", "headroom_db": 2.0, "binaural": false})),
+            Some(
+                json!({"drc": "music", "headroom_db": 2.0, "binaural": false,
+                "tone": {"enabled": false, "bass_db": 4.5}}),
+            ),
         )
         .await);
     }
@@ -124,6 +127,8 @@ async fn test_setup_survives_restart() {
     let (_, processing) = send(&app, "GET", "/api/v1/processing", None).await;
     assert_eq!(processing["drc"], "music");
     assert_eq!(processing["headroom_db"], 2.0);
+    assert_eq!(processing["tone"]["enabled"], false);
+    assert_eq!(processing["tone"]["bass_db"], 4.5);
 
     let (_, config) = send(&app, "GET", "/api/v1/config", None).await;
     assert_eq!(config["persistent"], true);

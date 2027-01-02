@@ -1482,6 +1482,92 @@ fn test_lfe_plays_10_db_up_with_a_layout() {
     assert_peaks(&h, &[0.0, 0.0, 0.0, 0.1, 0.0, 0.0]);
 }
 
+fn bass_up(h: &AudioEngineHandle, volume_db: f32) {
+    h.set_processing(crate::processing::ProcessingConfig {
+        volume_db,
+        tone: audio_ninja::tone::ToneSettings {
+            bass_db: 12.0,
+            ..Default::default()
+        },
+        ..h.snapshot().processing
+    });
+}
+
+/// The bass control turns up what the speakers, the subwoofer and a stereo
+/// zone play, and room correction stays on top of it.
+#[test]
+fn test_the_tone_is_on_every_output_and_leaves_the_correction() {
+    use audio_ninja::sink::http_stream;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    // At 20 Hz the control does all it can; the LFE comes 10 dB up.
+    write_tones(&path, 20.0, [0.05, 0.0, 0.0, 0.01, 0.0, 0.0]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    let hub = http_stream::StreamHub::new(h.clock());
+    let _ = http_stream::install(hub);
+    let zone = "http:tone-zone".to_string();
+    http_stream::installed()
+        .unwrap()
+        .add_stream("tone-zone", 200)
+        .unwrap();
+    h.apply_layout(&SpeakerLayout::surround_5_1()).unwrap();
+    let mut routes = wires(&[("FL", 0), ("LFE", 1)]);
+    routes[0].trim_db = -6.0;
+    h.set_routing(routes.clone()).unwrap();
+    h.set_zones(vec![zone.clone()]).unwrap();
+    h.load(path).unwrap();
+    let played = || {
+        let tap: OutputTap = Default::default();
+        h.set_tap(Some(tap.clone()));
+        h.play().unwrap();
+        assert!(wait_for(Duration::from_secs(3), || tapped(&tap, &zone)
+            .first()
+            .is_some_and(|c| c.len() > 16_384)));
+        h.stop();
+        h.set_tap(None);
+        [("null:8", 0), ("null:8", 1), (zone.as_str(), 0)].map(|(sink, ch)| {
+            let sound = &tapped(&tap, sink)[ch][8192..16_384];
+            sound.iter().fold(0f32, |m, x| m.max(x.abs()))
+        })
+    };
+    let flat = played();
+    bass_up(&h, 0.0);
+    let up = played();
+    for (flat, up) in flat.into_iter().zip(up) {
+        let db = 20.0 * (up / flat).log10();
+        assert!((db - 12.0).abs() < 0.2, "{db} dB: {flat} to {up}");
+    }
+    assert_eq!(h.snapshot().routes, routes);
+}
+
+/// Turned up at a low volume, loud bass is heard in full; at full volume the
+/// limiter keeps it below full level. Also when the volume jumps.
+#[test]
+fn test_a_boost_uses_the_room_that_the_volume_leaves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bass.wav");
+    write_tones(&path, 20.0, [0.6; 6]);
+    let engine = AudioEngine::spawn(OutputKind::Null);
+    let h = engine.handle();
+    h.set_default_sink("null:6".into()).unwrap();
+    h.load(path).unwrap();
+    bass_up(&h, -20.0);
+    let quiet = peaks(&h)[0];
+    let all = 0.6 * 10f32.powf((12.0 - 20.0) / 20.0);
+    assert!((quiet / all - 1.0).abs() < 0.03, "{quiet}, not {all}");
+
+    let tap: OutputTap = Default::default();
+    h.set_tap(Some(tap.clone()));
+    for volume_db in [0.0, -20.0, 0.0, -3.0] {
+        bass_up(&h, volume_db);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    let data = tap.lock().unwrap();
+    let loudest = data.sinks[0].1[0].iter().fold(0f32, |m, x| m.max(x.abs()));
+    assert!(loudest > 0.5 && loudest < 0.72, "{loudest}");
+}
+
 /// A sink with two channels, a layout with or without a subwoofer: the LFE is
 /// heard from the fronts.
 #[test]

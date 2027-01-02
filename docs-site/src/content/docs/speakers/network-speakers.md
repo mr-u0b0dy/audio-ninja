@@ -145,8 +145,8 @@ audio-ninja-speaker --id my-headphones --mode binaural
   the first speaker joins.
 - **Which way you face**: `--facing 90` turns a mix for somebody who looks 90 degrees to the right of the layout's
   front, and `--facing -90` to the left.
-- **What it follows**: the volume, loudness and dynamic range settings, but not the trim, delay and correction of the
-  room's speakers. Calibration sounds are left out of the mixes.
+- **What it follows**: the volume, loudness, dynamic range and tone settings, but not the trim, delay and correction
+  of the room's speakers. Calibration sounds are left out of the mixes.
 - **A single channel is a speaker of the room**, so it follows [bass management](../room/bass-management.md):
   `channel:LFE` makes a network subwoofer that also gets the bass of small speakers.
 - **If the speaker is also wired**: a mix goes first, and the wired channel comes back when you start the speaker

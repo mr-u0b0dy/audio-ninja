@@ -160,7 +160,7 @@ Every part is optional. What is missing has its default.
 | `zones` | The stereo zones: outputs that play the whole layout as stereo | [HTTP audio streams](../speakers/http-stream.md) |
 | `active_layout` | The saved layout in use | [Saved layouts](../room/saved-layouts.md) |
 | `[api]` | `bind`, `port` and `require_token_for_loopback` | [Remote access](#remote-access-and-the-api-token) |
-| `[processing]` | Volume, loudness, dynamic range, headphones and whose ears they play for, and where stereo plays | [`POST /processing`](../api/reference.md#post-processing) |
+| `[processing]` | Volume, loudness, dynamic range, tone, headphones and whose ears they play for, and where stereo plays | [`POST /processing`](../api/reference.md#post-processing) |
 | `[bass]` | Small speakers, their crossovers, the LFE gain | [Bass management](../room/bass-management.md) |
 | `[layout]` | The speakers in use | [`POST /layout`](../api/reference.md#post-layout) |
 | `[[routes]]` | Which channel of which output each speaker plays on, with `trim_db`, `delay_ms` and `peq` | [`POST /routing`](../api/reference.md#post-routing) |
@@ -203,6 +203,12 @@ headroom_db = 3.0
 binaural = false        # true for headphones
 ears = "measured"       # whose ears headphones play for; or "own", or "model"
 spread = "front"        # or "fill": stereo plays on every speaker
+
+[processing.tone]       # bass, treble and equalizer, -12 to 12 dB
+enabled = true
+bass_db = 3.0
+treble_db = 0.0
+equalizer_db = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # 31 Hz to 16 kHz
 
 [bass]
 lfe_gain_db = 10.0

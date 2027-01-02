@@ -20,7 +20,7 @@
 
 .sound-steps {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 0;
   margin: 0;
   list-style: none;
@@ -32,15 +32,29 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: var(--space-4) var(--space-4) 0;
+  padding: var(--space-4);
 }
 
-.sound-steps li:first-child {
+.sound-steps li:nth-child(3n + 1) {
   padding-left: 0;
 }
 
-.sound-steps li + li {
+.sound-steps li:not(:nth-child(3n + 1)) {
   border-left: var(--border-width) solid var(--line);
+}
+
+/* The second row. */
+.sound-steps li:nth-child(n + 4) {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.sound-steps {
+  counter-reset: step;
+}
+
+.sound-step__number::before {
+  content: counter(step);
+  counter-increment: step;
 }
 
 .sound-steps h3 {
@@ -83,6 +97,33 @@
   height: 22px;
   margin: 0;
   accent-color: var(--live);
+}
+
+.sound-tone {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  max-width: 860px;
+}
+
+/* The low half beside the high half, each from top to bottom. */
+.sound-tone--bands {
+  grid-template-rows: repeat(5, auto);
+  grid-auto-flow: column;
+  padding-top: var(--space-2);
+}
+
+.sound-tone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+}
+
+.sound-equalizer summary {
+  min-height: var(--touch-target);
+  line-height: var(--touch-target);
+  cursor: pointer;
 }
 
 .sound-noise {
@@ -139,15 +180,13 @@
   }
 
   .sound-steps li,
-  .sound-steps li:first-child {
-    max-width: 480px;
+  .sound-steps li:nth-child(n) {
     padding: var(--space-4) 0;
+    border-left: 0;
   }
 
   .sound-steps li + li {
-    max-width: none;
     border-top: var(--border-width) solid var(--line);
-    border-left: 0;
   }
 
   .sound-steps li > * {
@@ -156,6 +195,15 @@
 }
 
 @media (max-width: 599px) {
+  .sound-tone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sound-tone--bands {
+    grid-template-rows: none;
+    grid-auto-flow: row;
+  }
+
   .sound-section .segments {
     flex-direction: column;
     align-self: stretch;

@@ -1094,10 +1094,58 @@ async fn test_processing_defaults_and_update() {
 }
 
 #[tokio::test]
+async fn test_tone_controls() {
+    let app = create_test_app();
+    let post = |body: serde_json::Value| {
+        let request = Request::post("/api/v1/processing")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        app.clone().oneshot(request)
+    };
+    let get = || Request::get("/api/v1/processing").body(Body::empty());
+
+    let body = json_body(
+        app.clone()
+            .oneshot(get().unwrap())
+            .await
+            .unwrap()
+            .into_body(),
+    )
+    .await;
+    let flat = json!({
+        "enabled": true, "bass_db": 0.0, "treble_db": 0.0, "equalizer_db": vec![0.0; 10]
+    });
+    assert_eq!(body["tone"], flat);
+
+    let bands = [3.0, 2.0, 0.0, 0.0, -1.5, 0.0, 0.0, 0.0, 1.0, 12.0];
+    let tone = json!({ "bass_db": 4.0, "treble_db": -2.0, "equalizer_db": bands });
+    let response = post(json!({ "tone": tone })).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(
+        app.clone()
+            .oneshot(get().unwrap())
+            .await
+            .unwrap()
+            .into_body(),
+    )
+    .await;
+    assert_eq!(body["tone"]["enabled"], true);
+    assert_eq!(body["tone"]["bass_db"], 4.0);
+    assert_eq!(body["tone"]["equalizer_db"], json!(bands));
+
+    // Nine sliders, or one that doesn't go that far.
+    let response = post(json!({ "tone": { "equalizer_db": vec![0.0; 9] } })).await;
+    assert!(response.unwrap().status().is_client_error());
+}
+
+#[tokio::test]
 async fn test_processing_rejects_invalid() {
     let app = create_test_app();
 
     for bad in [
+        r#"{"tone":{"bass_db":13}}"#,
+        r#"{"tone":{"equalizer_db":[0,0,0,0,0,-20,0,0,0,0]}}"#,
         r#"{"headroom_db":50}"#,
         r#"{"loudness":{"custom":{"lufs":12}}}"#,
     ] {

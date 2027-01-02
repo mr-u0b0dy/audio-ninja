@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(cfg.bass.lfe_gain_db, 10.0);
         store.save(&cfg).unwrap();
         let text = std::fs::read_to_string(store.path()).unwrap();
-        assert!(!text.contains("bass"), "{text}");
+        assert!(!text.contains("[bass"), "{text}");
 
         cfg.bass.lfe_gain_db = 0.0;
         cfg.bass.set_speaker(SpeakerBass {

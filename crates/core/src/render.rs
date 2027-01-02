@@ -7,6 +7,7 @@ use crate::hrtf::{Head, HeadphoneProfile, Virtualizer};
 use crate::layout::Label;
 use crate::loudness::{DynamicRangeControl, HeadroomManager, LoudnessNormalizer, LoudnessTarget};
 use crate::spatial::{labels_for_count, speaker_at, PositionMap};
+use crate::tone::{ToneControl, ToneSettings};
 use crate::{AudioBlock, SpeakerLayout};
 use std::time::Duration;
 
@@ -74,6 +75,9 @@ pub struct ReferenceRenderer {
     loudness_normalizer: Option<LoudnessNormalizer>,
     headroom_manager: HeadroomManager,
     drc: Option<DynamicRangeControl>,
+    tone: ToneControl,
+    /// The gain the sound gets after this.
+    volume_after: f32,
     binaural: Option<Virtualizer>,
     head: Head,
     /// What played for another head until the last block, and its gain: it
@@ -114,6 +118,8 @@ impl ReferenceRenderer {
             loudness_normalizer: None,
             headroom_manager: HeadroomManager::new(3.0, sample_rate),
             drc: None,
+            tone: ToneControl::new(sample_rate),
+            volume_after: 1.0,
             binaural: None,
             head: Head::default(),
             leaving: None,
@@ -245,6 +251,19 @@ impl ReferenceRenderer {
         self.enable_drc_with_params(ratio, threshold_db, attack_ms, release_ms);
     }
 
+    /// The listener's bass, treble and equalizer. A change while something
+    /// plays takes a moment, so that it doesn't click.
+    pub fn set_tone(&mut self, tone: &ToneSettings) {
+        self.tone.set(tone);
+    }
+
+    /// Say which gain (up to 1) the sound gets after this. Where the tone is
+    /// turned up, the limiter leaves it the room that this makes, so a boost
+    /// is heard in full until it would be too loud for the speakers.
+    pub fn set_volume_after(&mut self, gain: f32) {
+        self.volume_after = gain;
+    }
+
     /// Set headroom target. The limiter keeps the gain it has.
     pub fn set_headroom_db(&mut self, headroom_db: f32) {
         self.headroom_manager.set_headroom_db(headroom_db);
@@ -356,6 +375,11 @@ impl Renderer for ReferenceRenderer {
             loudness.normalize(&mut input);
         }
 
+        // The listener's taste: the same on every channel, the LFE too, so
+        // that what several of them play together stays together. After the
+        // loudness, which goes by the title as it was made.
+        self.tone.process(&mut input);
+
         // Binaural: every channel to its virtual speaker, then the two ears.
         // A mix made for headphones has been through that already.
         if let (Some(binaural), false) = (&mut self.binaural, self.content.binaural) {
@@ -401,6 +425,9 @@ impl Renderer for ReferenceRenderer {
         }
 
         // Apply headroom protection (always enabled), on the final channels.
+        let room_db = -20.0 * self.volume_after.max(1e-6).log10();
+        self.headroom_manager
+            .set_allowance_db(self.tone.boost_db().min(room_db));
         self.headroom_manager.apply_limiting(&mut input);
         debug_assert_eq!(input.frame_len(), frames);
 
@@ -790,5 +817,71 @@ mod tests {
             !output.channels.is_empty(),
             "Should have at least 1 channel"
         );
+    }
+
+    fn tuned(bass_db: f32) -> ToneSettings {
+        ToneSettings {
+            bass_db,
+            ..Default::default()
+        }
+    }
+
+    /// The loudest sample of a low note at `level`, turned up by 12 dB and
+    /// then down to `volume`.
+    fn boosted_peak(level: f32, volume: f32) -> f32 {
+        let mut r = ReferenceRenderer::new(48_000);
+        r.set_tone(&tuned(12.0));
+        r.set_volume_after(volume);
+        let opts = RenderOptions {
+            target_loudness: None,
+            ..Default::default()
+        };
+        let note = (0..48_000).map(|i| (i as f32 * std::f32::consts::TAU / 1200.0).sin() * level);
+        let out = r.render(
+            AudioBlock {
+                sample_rate: 48_000,
+                channels: vec![note.collect()],
+            },
+            &opts,
+        );
+        let played = out.channels[0][24_000..].iter().map(|x| x.abs() * volume);
+        played.fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn test_a_boost_is_limited_only_where_the_speakers_would_be() {
+        let ceiling = 10f32.powf(-3.0 / 20.0);
+        let full = 0.7 * 10f32.powf(12.0 / 20.0);
+        // At a low volume there is room for all of it.
+        let quiet = boosted_peak(0.7, 0.1);
+        assert!((quiet / (full * 0.1) - 1.0).abs() < 0.02, "{quiet}");
+        // Above that it is limited, to the same ceiling as without a boost.
+        for volume in [0.5, 1.0] {
+            let loud = boosted_peak(0.7, volume);
+            assert!(loud <= ceiling * 1.001 && loud > 0.9 * ceiling, "{loud}");
+        }
+        // Without a boost the volume makes no difference to the limiter.
+        let mut r = ReferenceRenderer::new(48_000);
+        r.set_volume_after(0.01);
+        let out = r.render(tone(0, 48_000, 0.99), &RenderOptions::default());
+        let peak = out.channels[0].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(peak <= ceiling * 1.001, "{peak}");
+    }
+
+    #[test]
+    fn test_the_tone_does_not_move_the_loudness() {
+        let level = |settings: &ToneSettings| {
+            let mut r = ReferenceRenderer::new(48_000);
+            r.set_loudness_target(LoudnessTarget::Television);
+            r.set_tone(settings);
+            let mut out = AudioBlock::silence(0, 0, 48_000);
+            for i in 0..200 {
+                out = r.render(tone(i * 1024, 1024, 0.5), &RenderOptions::default());
+            }
+            out.channels[0].iter().fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+        // A 1 kHz tone keeps its level when only the bass goes up.
+        let (flat, bass) = (level(&ToneSettings::default()), level(&tuned(12.0)));
+        assert!((bass / flat - 1.0).abs() < 0.03, "{flat} {bass}");
     }
 }

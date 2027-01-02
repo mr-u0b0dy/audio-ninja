@@ -10,6 +10,7 @@ import { ListeningMode } from './sound/ListeningMode';
 import { LivePeak } from './sound/LivePeak';
 import { RoomNoise } from './sound/RoomNoise';
 import { SignalChain } from './sound/SignalChain';
+import { ToneSection } from './sound/ToneSection';
 import './sound/sound.css';
 
 /** How everything sounds: a mode, or each step of the way by itself. */
@@ -50,6 +51,7 @@ export function Sound() {
         {settings ? (
           <>
             <ListeningMode settings={settings} {...controls} />
+            <ToneSection settings={settings} {...controls} />
             <SignalChain settings={settings} {...controls} />
             <RoomNoise disabled={!live} onProblem={setProblem} />
             <AntiNoise disabled={!live} onProblem={setProblem} />

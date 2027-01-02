@@ -593,6 +593,9 @@ pub async fn processing(client: &ApiClient, cmd: ProcessingCommands) -> Result<(
     if let Some(e) = cfg["ears"].as_str() {
         println!("Ears:      {e}");
     }
+    if cfg["tone"].is_object() {
+        println!("Tone:      {}", crate::tone::summary(&cfg["tone"]));
+    }
     Ok(())
 }
 

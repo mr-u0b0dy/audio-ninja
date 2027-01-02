@@ -21,7 +21,7 @@ Each speaker of your layout goes to the left, the right or both:
 | Every other speaker: sides, rears, heights | Its own side | −3 dB |
 | Subwoofers (LFE) | Nowhere | |
 
-- The mix follows the volume, loudness and dynamic range settings.
+- The mix follows the volume, loudness, dynamic range and [tone](../sound/tone.md) settings.
 - The trim, delay and correction of the room's speakers don't change it, and neither does [bass
   management](../room/bass-management.md).
 - The channels of a loud surround recording can add up to more than full level. The mix is then turned down for that

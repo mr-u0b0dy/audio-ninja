@@ -1,9 +1,52 @@
 /** The sound settings in the words the Sound view uses. No React. */
 import type { Schemas } from '../api';
+import { formatNumber } from '../views/room/words';
 
 export type Processing = Schemas['ProcessingConfig'];
 type Loudness = NonNullable<Processing['loudness']> | null;
 export type Compression = NonNullable<Processing['drc']>;
+
+export type Tone = Required<NonNullable<Processing['tone']>>;
+
+export const FLAT: Tone = {
+  enabled: true,
+  bass_db: 0,
+  treble_db: 0,
+  equalizer_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+};
+
+/** What each of `equalizer_db` is for. */
+export const BANDS = [
+  '31 Hz',
+  '62 Hz',
+  '125 Hz',
+  '250 Hz',
+  '500 Hz',
+  '1 kHz',
+  '2 kHz',
+  '4 kHz',
+  '8 kHz',
+  '16 kHz',
+] as const;
+
+export const isFlat = (tone: Tone): boolean =>
+  [tone.bass_db, tone.treble_db, ...tone.equalizer_db].every((db) => db === 0);
+
+/** "Bass +3 dB, treble −1 dB, equalizer"; "Off" and "Flat" when it changes nothing. */
+export function describeTone(tone: Tone): string {
+  if (isFlat(tone)) return 'Flat';
+  if (!tone.enabled) return 'Off';
+  const parts = [
+    ...(tone.bass_db === 0 ? [] : [`bass ${formatGain(tone.bass_db)}`]),
+    ...(tone.treble_db === 0 ? [] : [`treble ${formatGain(tone.treble_db)}`]),
+    ...(tone.equalizer_db.some((db) => db !== 0) ? ['equalizer'] : []),
+  ].join(', ');
+  return parts.charAt(0).toUpperCase() + parts.slice(1);
+}
+
+/** "+3 dB", "0 dB", "−1.5 dB" */
+export const formatGain = (db: number): string =>
+  `${db > 0 ? '+' : ''}${formatNumber(db, Number.isInteger(db) ? 0 : 1)} dB`;
 
 /**
  * What the daemon starts with (`ProcessingConfig::default`), but for the volume, and for whose ears
@@ -15,6 +58,7 @@ export const DEFAULTS: Omit<Processing, 'volume_db' | 'ears'> = {
   headroom_db: 3,
   binaural: false,
   spread: 'front',
+  tone: FLAT,
 };
 
 export const isDefault = (processing: Processing): boolean =>
@@ -22,7 +66,9 @@ export const isDefault = (processing: Processing): boolean =>
   (processing.drc ?? null) === null &&
   processing.headroom_db === DEFAULTS.headroom_db &&
   processing.binaural === DEFAULTS.binaural &&
-  processing.spread === DEFAULTS.spread;
+  processing.spread === DEFAULTS.spread &&
+  (!processing.tone ||
+    (processing.tone.enabled !== false && isFlat({ ...FLAT, ...processing.tone })));
 
 const TARGETS = {
   television: -23,
