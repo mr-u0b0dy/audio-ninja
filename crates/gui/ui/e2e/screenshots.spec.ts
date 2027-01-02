@@ -56,6 +56,8 @@ test('the music library looks as before', async ({ page, daemon }) => {
   for (const width of ['phone', 'desktop'] as const) {
     await page.setViewportSize(WIDTHS[width]);
     await page.goto('/#/sources');
+    // The same address again keeps what is open.
+    await page.reload();
     const field = page.getByRole('searchbox', { name: 'Search your music' });
     await field.fill('low');
     await expect(page.getByText('1 artist, 1 album, 2 tracks')).toBeVisible();
@@ -63,6 +65,8 @@ test('the music library looks as before', async ({ page, daemon }) => {
     await expect.soft(page).toHaveScreenshot(`search-${width}.png`);
     await page.getByRole('button', { name: /^Open Tidal Lines,/ }).click();
     await expect(page.getByRole('heading', { name: 'Tidal Lines' })).toBeFocused();
+    // Off the track that is now where the album was.
+    await page.mouse.move(0, 0);
     await expect.soft(page).toHaveScreenshot(`album-${width}.png`);
     expect(await seriousProblems(page)).toEqual([]);
   }
