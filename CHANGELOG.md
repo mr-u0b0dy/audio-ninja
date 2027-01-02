@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Shuffle and repeat (roadmap D8)**: mix what is still to come in the play queue, and repeat the whole queue or one
+  item. In the app, on the command line, in the API and in Home Assistant.
+- **Playlists (roadmap D8)**: save the queue under a name and play it again, and add tracks from the music library to it.
+  Each is a file beside the setup file. Uploads that are in a playlist are kept.
+- `audio-ninja queue` and `audio-ninja playlist`.
+- The API has `POST /queue/mode`, the calls under `/playlists` and the event topic `playlists`. `GET /queue` also says
+  `shuffle` and `repeat`.
+
 ## [0.2.0-rc.2] - 2027-01-02
 
 Open-source software that plays music on the speakers you have as one surround system. This is its second test version,

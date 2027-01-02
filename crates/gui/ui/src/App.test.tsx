@@ -157,6 +157,8 @@ describe('the shell at 1280 px', () => {
       items: [{ id: '1', file: '/a.flac' }],
       current: null,
       current_index: null,
+      shuffle: false,
+      repeat: 'off',
     };
     await open('#/sources');
     expect(screen.getByText('Nothing playing')).toBeInTheDocument();

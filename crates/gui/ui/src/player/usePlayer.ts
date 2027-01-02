@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ApiError, useDaemonState, useDaemonStore } from '../api';
 import { describeNowPlaying } from './nowPlaying';
 import type { NowPlaying } from './nowPlaying';
+import type { QueueMode } from './QueueModes';
 import { useVolume } from './useVolume';
 import type { Volume } from './useVolume';
 
@@ -18,6 +19,8 @@ export interface Player {
   /** Whether the queue has an item to go to. */
   canSkip: { previous: boolean; next: boolean };
   skip: (to: 'previous' | 'next') => void;
+  /** Shuffle and repeat. */
+  setMode: (mode: QueueMode) => void;
   /** Go to a frame of the file. Resolves once the daemon has answered. */
   seek: (frame: number) => Promise<void>;
   volume: Volume;
@@ -68,6 +71,14 @@ export function usePlayer(): Player {
     [run, store],
   );
 
+  const setMode = useCallback(
+    (mode: QueueMode) => {
+      const what = 'shuffle' in mode ? 'change shuffle' : 'change repeat';
+      void run(what, store.api.post('/queue/mode', { body: mode }));
+    },
+    [run, store],
+  );
+
   const seek = useCallback(
     (position: number) =>
       run('go to that place', store.api.post('/transport/seek', { body: { position } })),
@@ -80,10 +91,14 @@ export function usePlayer(): Player {
 
   const canPlay = live && (now !== null || queued);
   const canStop = live && now !== null && transport?.transport_state !== 'Stopped';
-  // With nothing current, next plays the first item; previous at the first plays it again.
+  // With nothing current, next plays the first item; previous at the first plays it again. Next at
+  // the last starts over if the queue repeats.
   const canSkip = {
     previous: live && queued && queue?.current_index != null,
-    next: live && (queue?.items.length ?? 0) > (queue?.current_index ?? -1) + 1,
+    next:
+      live &&
+      ((queue?.items.length ?? 0) > (queue?.current_index ?? -1) + 1 ||
+        (queued && queue?.repeat === 'all')),
   };
   return {
     now,
@@ -94,6 +109,7 @@ export function usePlayer(): Player {
     stop,
     canSkip,
     skip,
+    setMode,
     seek,
     volume,
     problem,

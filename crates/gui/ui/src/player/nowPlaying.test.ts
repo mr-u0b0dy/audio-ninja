@@ -46,6 +46,8 @@ describe('describeNowPlaying', () => {
       items: [{ id: '1', file: '/music/01.flac', title: 'Low Water' }],
       current: '1',
       current_index: 0,
+      shuffle: false,
+      repeat: 'off' as const,
     };
     expect(describeNowPlaying(withFile('/music/01.flac'), queue)?.title).toBe('Low Water');
     expect(describeNowPlaying(withFile('/music/other.flac'), queue)?.title).toBe('other');

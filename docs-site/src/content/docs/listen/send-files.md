@@ -47,8 +47,8 @@ the name was taken, it has a number: `song (2).flac`.
 
 :::caution[Uploads are not kept for ever]
 A file is deleted 30 days after you sent it, or earlier when all of them together would take more than 5 GB: then the
-oldest go first. Files in the queue or in the player stay. Put music that you want to keep in a
-[music folder](music-library.md).
+oldest go first. Files in the queue, in a [playlist](playlists.md) or in the player stay. Put music that
+you want to keep in a [music folder](music-library.md).
 :::
 
 Change that in the app under **Settings → Music library**, or with:
@@ -92,4 +92,5 @@ really opens as audio.
   start it without that option.
 - **"is not a file type that can be played"** → the name ends in something else, such as `.zip` → send the audio files
   themselves. Archives aren't unpacked.
-- **"the uploads folder is full"** → everything in it is in the queue or playing → clear the queue, or allow more space.
+- **"the uploads folder is full"** → everything in it is in the queue, in a playlist or
+  playing → clear the queue, or allow more space.

@@ -574,8 +574,141 @@ it('has everything on a phone, without the talk of dropping files', async () => 
     'sources-phones',
     'sources-capture',
     'sources-radio',
+    'sources-playlists',
     'sources-library',
     'sources-queue',
   ]);
   expect(part('Queue').getByText('Drag to reorder.')).toBeInTheDocument();
+});
+
+describe('shuffle and repeat', () => {
+  it('can be set at the queue, which says what comes after it', async () => {
+    daemon.queueUp(['One', 'Two'], 0);
+    daemon.change('transport', { file: '/music/One.flac', transport_state: 'Playing' });
+    await open();
+    const queue = part('Queue');
+    await user.click(queue.getByRole('button', { name: 'Repeat: off' }));
+    expect(await queue.findByText('Then the queue starts over.')).toBeInTheDocument();
+    await user.click(queue.getByRole('button', { name: 'Shuffle' }));
+    expect(await queue.findByText('Then the queue starts over, mixed again.')).toBeInTheDocument();
+    await user.click(queue.getByRole('button', { name: 'Repeat: the queue' }));
+    expect(await queue.findByText('What plays repeats until you press Next.')).toBeInTheDocument();
+    expect(daemon.bodies['POST /queue/mode']).toEqual([
+      { repeat: 'all' },
+      { shuffle: true },
+      { repeat: 'one' },
+    ]);
+  });
+});
+
+describe('playlists', () => {
+  const song = (id: string) => ({ id, library: `music/${id}.flac`, title: id });
+
+  it('are made from the queue, and a name that is taken replaces', async () => {
+    daemon.queueUp(['One', 'Two'], 0);
+    await open();
+    expect(part('Playlists').getByText(/^No playlists yet/)).toBeInTheDocument();
+    await user.click(button('Save the queue as a playlist'));
+    const name = screen.getByLabelText('Save the queue as');
+    expect(name).toHaveFocus();
+    expect(button('Save')).toBeDisabled();
+    await user.type(name, ' Road trip {Enter}');
+    expect(await screen.findByText('Saved as “Road trip”.')).toBeInTheDocument();
+    expect(
+      part('Playlists').getByRole('button', { name: 'Open Road trip, 2 tracks' }),
+    ).toBeEnabled();
+
+    await user.click(button('Save the queue as a playlist'));
+    await user.type(screen.getByLabelText('Save the queue as'), 'road trip');
+    expect(screen.getByText(/^“Road trip” is there already/)).toBeInTheDocument();
+    await user.click(button('Replace'));
+    await waitFor(() => {
+      expect(daemon.bodies['POST /playlists']).toEqual([
+        { name: 'Road trip', replace: false, empty: false },
+        { name: 'road trip', replace: true, empty: false },
+      ]);
+    });
+  });
+
+  it('open, play from any track, and lose one', async () => {
+    daemon.setPlaylist('Evening', [song('One'), song('Two')]);
+    const plays: unknown[] = [];
+    daemon.on('POST /playlists/Evening/play', (body) => {
+      plays.push(body);
+      return { body: {} };
+    });
+    daemon.on('POST /playlists/Evening/queue', () => ({ status: 201, body: {} }));
+    await open();
+    await user.click(button('Play Evening'));
+    await user.click(button('Open Evening, 2 tracks'));
+    const evening = part('Evening');
+    expect(evening.getByRole('heading', { name: 'Evening' })).toHaveFocus();
+    await user.click(await evening.findByRole('button', { name: 'Play Two, FLAC file' }));
+    await user.click(evening.getByRole('button', { name: 'Play all in Evening' }));
+    expect(plays).toEqual([{}, { item: 'Two' }, {}]);
+    await user.click(evening.getByRole('button', { name: 'Add Evening to the queue' }));
+    expect(await evening.findByText('Evening added to the queue')).toBeInTheDocument();
+    await user.click(evening.getByRole('button', { name: 'Remove One' }));
+    await waitFor(() => {
+      expect(evening.queryByRole('button', { name: 'Remove One' })).not.toBeInTheDocument();
+    });
+    await user.click(evening.getByRole('button', { name: 'All playlists' }));
+    expect(button('Open Evening, 1 track')).toBeInTheDocument();
+  });
+
+  it('move a track, rename and delete', async () => {
+    daemon.setPlaylist('Evening', [song('One'), song('Two')]);
+    daemon.setPlaylist('Morning', []);
+    const sent: unknown[] = [];
+    const note = (body: unknown) => {
+      sent.push(body);
+      return { body: {} };
+    };
+    daemon.on('POST /playlists/Evening/move', note);
+    daemon.on('PUT /playlists/Evening', note);
+    await open();
+    expect(button('Play Morning')).toBeDisabled();
+    await user.click(button('Open Evening, 2 tracks'));
+    (await screen.findByRole('button', { name: 'Move One' })).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByText('One, 2 of 2')).toBeInTheDocument();
+
+    await user.click(button('Rename'));
+    const name = screen.getByLabelText('New name');
+    await user.clear(name);
+    await user.type(name, 'morning{Enter}');
+    expect(screen.getByText('“Morning” is there already.')).toBeInTheDocument();
+    await user.type(name, 's{Enter}');
+    await waitFor(() => {
+      expect(screen.queryByLabelText('New name')).not.toBeInTheDocument();
+    });
+    expect(sent).toEqual([{ id: 'One', to: 1 }, { name: 'mornings' }]);
+
+    await user.click(button('Delete'));
+    await user.click(button('Delete playlist'));
+    expect(await screen.findByRole('heading', { name: 'Playlists' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Open Evening/ })).not.toBeInTheDocument();
+  });
+
+  it('take what + adds in the library, once one is chosen', async () => {
+    daemon.listings = {
+      '': listing('', { folders: [{ name: 'Music', path: 'music', available: true }] }),
+      music: listing('music', { name: 'Music', tracks: [track('music/One.flac')] }),
+    };
+    const sent: unknown[] = [];
+    daemon.on('POST /playlists/Evening/items', (body) => {
+      sent.push(body);
+      return { status: 201, body: {} };
+    });
+    await open();
+    await user.click(await screen.findByRole('button', { name: 'Open Music, Folder' }));
+    await screen.findByRole('button', { name: 'Add One to the queue' });
+    expect(screen.queryByLabelText('+ adds to')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('New playlist'), 'Evening{Enter}');
+    await user.selectOptions(await screen.findByLabelText('+ adds to'), 'Evening');
+    await user.click(button('Add One to Evening'));
+    expect(await screen.findByText('One added to Evening')).toBeInTheDocument();
+    expect(sent).toEqual([{ library: 'music/One.flac' }]);
+  });
 });

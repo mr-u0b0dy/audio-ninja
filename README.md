@@ -36,7 +36,9 @@ your own computer, without an account.
 - [IAMF](https://mr-u0b0dy.github.io/audio-ninja/processing/iamf/), the open format for 3D audio, with
   the reference decoder of the Alliance for Open Media. All 298 of its test streams that can be compared
   on speakers match
-- [Internet radio, and a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/streams-and-queue/)
+- [Internet radio](https://mr-u0b0dy.github.io/audio-ninja/listen/streams-and-queue/), and
+  [a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/queue/) with shuffle and repeat, which you can save as
+  [playlists](https://mr-u0b0dy.github.io/audio-ninja/listen/playlists/)
 - [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/listen/music-library/), and files sent from
   a browser
 - [A line in, a microphone, or whatever the computer plays](https://mr-u0b0dy.github.io/audio-ninja/listen/live-input/).

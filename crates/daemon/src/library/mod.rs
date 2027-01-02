@@ -294,11 +294,12 @@ impl Library {
     }
 }
 
-/// Which uploads must stay: those in the queue, and the file the player has.
+/// Which uploads must stay: those in the queue or a playlist, and the file the player has.
 /// Taken before going to a blocking thread.
 async fn in_use(state: &AppState) -> impl Fn(&Path) -> bool + Send + 'static {
     let audio = state.engine.read().await.audio();
     let queue = state.queue.clone();
+    let playlists = state.playlists.clone();
     move |path: &Path| {
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let library_path = format!("{UPLOADS}/{name}");
@@ -307,7 +308,9 @@ async fn in_use(state: &AppState) -> impl Fn(&Path) -> bool + Send + 'static {
             .items
             .iter()
             .any(|i| i.library.as_deref() == Some(library_path.as_str()));
-        queued || same_file(audio.snapshot().file.as_deref(), path)
+        queued
+            || playlists.with(&library_path).is_some()
+            || same_file(audio.snapshot().file.as_deref(), path)
     }
 }
 
@@ -783,9 +786,22 @@ pub struct QueueRequest {
 
 #[derive(Serialize)]
 pub struct QueuedView {
-    /// The items added, in order.
+    /// The items added, in the order they play.
     items: Vec<QueueItem>,
     queue: QueueView,
+}
+
+/// New queue items for a track, or for every track in a folder.
+pub(crate) async fn items_at(state: &AppState, path: String) -> Result<Vec<QueueItem>, ApiError> {
+    let tracks = on_disk(state, move |l| l.tracks_at(&path)).await??;
+    let items = tracks.into_iter().map(|t| QueueItem {
+        id: crate::queue::new_id(),
+        file: None,
+        url: None,
+        library: Some(t.path),
+        title: Some(t.title),
+    });
+    Ok(items.collect())
 }
 
 /// POST /api/v1/library/queue - Queue a track, or every track in a folder
@@ -793,19 +809,8 @@ pub async fn queue_path(
     State(state): State<AppState>,
     Json(req): Json<QueueRequest>,
 ) -> Result<(StatusCode, Json<QueuedView>), ApiError> {
-    let path = req.path;
-    let tracks = on_disk(&state, move |l| l.tracks_at(&path)).await??;
-    let items: Vec<QueueItem> = tracks
-        .into_iter()
-        .map(|t| QueueItem {
-            id: uuid::Uuid::new_v4().to_string(),
-            file: None,
-            url: None,
-            library: Some(t.path),
-            title: Some(t.title),
-        })
-        .collect();
-    crate::queue::add_all(&state, &items, req.position)
+    let items = items_at(&state, req.path).await?;
+    let items = crate::queue::add_all(&state, items, req.position)
         .await
         .map_err(|e| error_response(StatusCode::CONFLICT, e))?;
     if let (true, Some(first)) = (req.play, items.first()) {
@@ -973,6 +978,12 @@ pub async fn delete_upload(
         .items
         .iter()
         .any(|i| i.library.as_deref() == Some(path.as_str()));
+    if let Some(name) = state.playlists.with(&path) {
+        return Err(error_response(
+            StatusCode::CONFLICT,
+            format!("it is in the playlist {name:?}; take it out first"),
+        ));
+    }
     on_disk(&state, move |l| {
         let file = l.track(&path).map_err(path_error)?;
         if queued || (playing && same_file(snap.file.as_deref(), &file)) {

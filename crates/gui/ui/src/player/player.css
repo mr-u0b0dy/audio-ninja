@@ -100,6 +100,37 @@
   cursor: default;
 }
 
+/* Shuffle and repeat. */
+.mode-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.mode-button--on {
+  color: var(--ground);
+  background: var(--ink);
+}
+
+.mode-button:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.mode-button--on:disabled {
+  color: var(--muted);
+  background: var(--line);
+}
+
 /* The progress bar with a handle. The input is taller than its line, to be easy to hit. */
 .seek {
   display: flex;

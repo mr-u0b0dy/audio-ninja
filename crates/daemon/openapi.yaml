@@ -1298,6 +1298,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /queue/mode:
+    post:
+      summary: Shuffle and repeat
+      description: |
+        What is left out stays as it is. Shuffle mixes what comes after the
+        current item, so `items` is always in the order it plays. Turning it
+        off gives the queue the order it had, and it goes on from the current
+        item. Tracks that are added together while it is on are mixed too.
+
+        With `repeat: all` the queue starts over after its last item, in a new
+        mix if it is shuffled. With `one` the current item plays again and
+        again, until `/queue/next`, `/queue/previous` or `/queue/play`.
+      tags: [Queue]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shuffle: { type: boolean }
+                repeat: { $ref: '#/components/schemas/Repeat' }
+      responses:
+        '200':
+          description: The queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+
   /queue/move:
     post:
       summary: Move an item to another position
@@ -1351,7 +1381,7 @@ paths:
 
   /queue/next:
     post:
-      summary: Load and play the item after the current one, skipping those that can't be loaded
+      summary: "Load and play the item after the current one, skipping those that can't be loaded; after the last one, the first if the queue repeats"
       tags: [Queue]
       responses:
         '200': { $ref: '#/components/responses/QueuePlaying' }
@@ -1366,6 +1396,310 @@ paths:
         '200': { $ref: '#/components/responses/QueuePlaying' }
         '409': { $ref: '#/components/responses/QueueNoItem' }
         '502': { $ref: '#/components/responses/QueueLoadFailed' }
+
+  /playlists:
+    get:
+      summary: The saved playlists, by name
+      tags: [Playlists]
+      responses:
+        '200':
+          description: Their names and sizes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlists'
+    post:
+      summary: Save the queue as a playlist
+      description: |
+        Saves the whole queue, what has played included. A shuffled queue is
+        saved in the order it had before.
+      tags: [Playlists]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+                empty: { type: boolean, default: false, description: Make one with nothing in it instead }
+                replace: { type: boolean, default: false, description: "If a playlist has this name, replace what is in it" }
+      responses:
+        '200':
+          description: Replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistSummary'
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistSummary'
+        '400':
+          description: Not a name of 1 to 64 characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "The queue is empty, the name is taken, or there are 200 playlists already"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /playlists/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+    get:
+      summary: What is in a playlist
+      tags: [Playlists]
+      responses:
+        '200':
+          description: The playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '404':
+          description: No such playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Rename a playlist (its id stays)
+      tags: [Playlists]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistSummary'
+        '400':
+          description: Not a name of 1 to 64 characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The name is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Delete a playlist (its music stays)
+      tags: [Playlists]
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: No such playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /playlists/{id}/play:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+    post:
+      summary: Play a playlist in place of the queue
+      description: |
+        Items that can't be loaded are skipped. If none can, the queue stays as it
+        was. A shuffled queue stays shuffled, and begins with any item unless
+        `item` names one.
+      tags: [Playlists]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                item: { type: string, description: "The id of the item in the playlist to begin with; default: the first" }
+      responses:
+        '200': { $ref: '#/components/responses/QueuePlaying' }
+        '404':
+          description: No such playlist or item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The playlist is empty
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502': { $ref: '#/components/responses/QueueLoadFailed' }
+
+  /playlists/{id}/queue:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+    post:
+      summary: Add a playlist to the queue
+      tags: [Playlists]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                position: { type: integer, minimum: 0, description: "0 = first; default: the end" }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, queue]
+                properties:
+                  items:
+                    type: array
+                    description: The items added, in the order they play
+                    items: { $ref: '#/components/schemas/QueueItem' }
+                  queue: { $ref: '#/components/schemas/QueueView' }
+        '404':
+          description: No such playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The queue is full (10000 items)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /playlists/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+    post:
+      summary: Add a track, a folder, a file or a URL to a playlist
+      tags: [Playlists]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Exactly one of library, file and url
+              properties:
+                library: { type: string, description: The library path of a track or a folder }
+                file: { type: string, description: A path on the daemon's computer }
+                url: { type: string, description: http or https }
+                title: { type: string, description: For a file or a URL }
+                position: { type: integer, minimum: 0, description: "0 = first; default: the end" }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, playlist]
+                properties:
+                  items:
+                    type: array
+                    description: The items added, in order
+                    items: { $ref: '#/components/schemas/QueueItem' }
+                  playlist: { $ref: '#/components/schemas/PlaylistSummary' }
+        '400':
+          description: "Not exactly one of library, file and url, or not an http/https URL"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such playlist, or not in the library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "More than 1000 tracks at once, or more than 10000 in the playlist"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /playlists/{id}/items/{item}:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+      - name: item
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      summary: Take an item out of a playlist
+      tags: [Playlists]
+      responses:
+        '200':
+          description: The playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '404':
+          description: No such playlist or item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /playlists/{id}/move:
+    parameters:
+      - $ref: '#/components/parameters/PlaylistId'
+    post:
+      summary: Move an item to another position
+      tags: [Playlists]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, to]
+              properties:
+                id: { type: string }
+                to: { type: integer, minimum: 0, description: Past the end means last }
+      responses:
+        '200':
+          description: The playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '404':
+          description: No such playlist or item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /library:
     get:
@@ -1528,7 +1862,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '507':
-          description: "No room: the other uploads are all in the queue or playing, or the disk is full"
+          description: "No room: the other uploads are all in the queue, in a playlist or playing, or the disk is full"
           content:
             application/json:
               schema:
@@ -1559,7 +1893,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: "It is playing or in the queue"
+          description: "It is playing, in the queue or in a playlist"
           content:
             application/json:
               schema:
@@ -3591,7 +3925,7 @@ paths:
         `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
         `seats` (same data as `/seats`),
         `calibration` (same data as `/calibration/status`), `placement` (same
-        data as `/placement`), `config`,
+        data as `/placement`), `config`, `playlists` (same data as `/playlists`),
         `now_playing` (same data as `/now-playing`) and `updates` (same data
         as `/updates`).
         Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
@@ -3683,6 +4017,13 @@ components:
                 example: the API token is wrong
 
   parameters:
+    PlaylistId:
+      name: id
+      in: path
+      required: true
+      description: Made from the playlist's first name, such as `road-trip`
+      schema:
+        type: string
     SpeakerId:
       name: id
       in: path
@@ -4014,13 +4355,44 @@ components:
         title: { type: string }
     QueueView:
       type: object
-      required: [items, current, current_index]
+      required: [items, current, current_index, shuffle, repeat]
       properties:
         items:
           type: array
+          description: In the order they play, also when shuffled
           items: { $ref: '#/components/schemas/QueueItem' }
         current: { type: string, nullable: true }
         current_index: { type: integer, nullable: true }
+        shuffle: { type: boolean, description: The items are mixed }
+        repeat: { $ref: '#/components/schemas/Repeat' }
+    Repeat:
+      type: string
+      enum: ['off', all, one]
+      description: What plays again by itself, the whole queue or the current item
+    PlaylistSummary:
+      type: object
+      required: [id, name, item_count, revision]
+      properties:
+        id: { type: string, example: road-trip }
+        name: { type: string, example: Road trip }
+        item_count: { type: integer }
+        revision: { type: integer, format: int64, description: Another number than before means that something in it has changed }
+    Playlists:
+      type: object
+      required: [playlists]
+      properties:
+        playlists:
+          type: array
+          items: { $ref: '#/components/schemas/PlaylistSummary' }
+    Playlist:
+      allOf:
+        - $ref: '#/components/schemas/PlaylistSummary'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/QueueItem' }
     Event:
       type: object
       description: One message on the `/events` WebSocket
@@ -4028,7 +4400,7 @@ components:
       properties:
         type:
           type: string
-          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, seats, calibration, placement, config, queue, receivers, now_playing, updates]
+          enum: [hello, subscribed, heartbeat, lagged, error, transport, position, meters, sinks, speakers, seats, calibration, placement, config, queue, playlists, receivers, now_playing, updates]
         seq:
           type: integer
           format: int64
@@ -4043,7 +4415,7 @@ components:
           description: |
             Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
             `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`, `seats` `Seats`,
-            `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`,
+            `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`, `playlists` `Playlists`,
             `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
             `error` `ErrorEvent`. `heartbeat` is empty.
     HelloEvent:
@@ -6502,6 +6874,8 @@ tags:
     description: HTTP audio streams and stereo zones
   - name: Queue
     description: The play queue of files and stream URLs
+  - name: Playlists
+    description: Queues saved under a name
   - name: Library
     description: Music folders of the daemon's computer, and files sent to it
   - name: Receivers

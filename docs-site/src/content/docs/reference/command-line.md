@@ -349,6 +349,49 @@ Music on the daemon's computer, and files sent to it.
   - `--keep-days <DAYS>`: Delete uploads after this many days; 0 keeps them
 - **`library rescan`**: Read the tags of new and changed files now
 
+### queue
+
+What plays one after another, shuffle and repeat.
+
+- **`queue list`**: Show what is in the queue, and whether it is shuffled or repeats
+  - `--json`: Print JSON
+- **`queue play [NUMBER]`**: Play the queue from its current item, or from another
+  - `[NUMBER]`: The item's number in `queue list`
+- **`queue next`**: Play the next item
+- **`queue previous`**: Play the item before this one
+- **`queue shuffle <STATE>`**: Mix what is still to come; `off` gives the queue its order back
+  - `<STATE>`: One of `on`, `off`
+- **`queue repeat <WHAT>`**: Play the whole queue again after its last item, or one item over and over
+  - `<WHAT>`: One of `off`, `all`, `one`
+- **`queue clear`**: Take everything out of the queue
+
+### playlist
+
+Save the queue as a playlist, and play it again.
+
+- **`playlist list`**: Show the playlists
+  - `--json`: Print JSON
+- **`playlist show <PLAYLIST>`**: Show what is in a playlist
+  - `<PLAYLIST>`: Its name or id
+  - `--json`: Print JSON
+- **`playlist save <NAME>`**: Save what is in the queue as a playlist
+  - `--replace`: Take the place of the playlist that has this name already
+  - `--empty`: Make an empty one, to add to
+- **`playlist play <PLAYLIST>`**: Play a playlist in place of the queue
+  - `<PLAYLIST>`: Its name or id
+- **`playlist queue <PLAYLIST>`**: Add a playlist to the end of the queue
+  - `<PLAYLIST>`: Its name or id
+- **`playlist add <PLAYLIST> <WHAT>`**: Add a track, or every track in a folder, to a playlist
+  - `<PLAYLIST>`: Its name or id
+  - `<WHAT>`: Library path of a track or folder, as in `library list`, or the web address of a radio station
+- **`playlist remove <PLAYLIST> <NUMBER>`**: Take a track out of a playlist
+  - `<PLAYLIST>`: Its name or id
+  - `<NUMBER>`: The track's number in `playlist show`
+- **`playlist rename <PLAYLIST> <NAME>`**: Give a playlist another name (its id stays)
+  - `<PLAYLIST>`: Its name or id
+- **`playlist delete <PLAYLIST>`**: Delete a playlist (the music stays)
+  - `<PLAYLIST>`: Its name or id
+
 ### processing
 
 Volume, loudness, DRC, headroom and binaural settings.

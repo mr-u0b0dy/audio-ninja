@@ -2215,9 +2215,9 @@ Live events over a WebSocket. Upgrades to a WebSocket (send the usual `Upgrade: 
 JSON events (see `Event`): first `hello`, then the current state of each subscribed topic, then changes. Topics:
 `transport` (same data as `/transport/playback-status`), `position` (at most 4 Hz while playing), `meters` (same data
 as `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`, `seats` (same data as `/seats`), `calibration`
-(same data as `/calibration/status`), `placement` (same data as `/placement`), `config`, `now_playing` (same data as
-`/now-playing`) and `updates` (same data as `/updates`). Control messages: `hello`, `subscribed`, `heartbeat` (every
-15 s), `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
+(same data as `/calibration/status`), `placement` (same data as `/placement`), `config`, `playlists` (same data as
+`/playlists`), `now_playing` (same data as `/now-playing`) and `updates` (same data as `/updates`). Control messages:
+`hello`, `subscribed`, `heartbeat` (every 15 s), `lagged`, `error`. At most 64 clients; client messages up to 4 KB.
 
 Change topics by sending `{"type": "subscribe", "topics": ["transport"], "meter_hz": 10}`. OpenAPI 3.0 cannot describe
 WebSocket messages; see the Live Events page in the docs for every event.
@@ -2263,9 +2263,13 @@ The play queue.
     { "id": "c0a1f2c4-…", "library": "music/An Album/01 Song.flac", "title": "Song" }
   ],
   "current": "5bf4571a-…",
-  "current_index": 0
+  "current_index": 0,
+  "shuffle": false,
+  "repeat": "off"
 }
 ```
+
+The items are in the order they play, also when they are shuffled.
 
 ### `POST /queue`
 
@@ -2319,6 +2323,30 @@ Remove an item (the current one plays on, and the queue does not move on from it
 
 <!-- By hand from here -->
 
+### `POST /queue/mode`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Shuffle and repeat. What is left out stays as it is. Shuffle mixes what comes after the current item, so `items` is
+always in the order it plays. Turning it off gives the queue the order it had, and it goes on from the current item.
+Tracks that are added together while it is on are mixed too.
+
+With `repeat: all` the queue starts over after its last item, in a new mix if it is shuffled. With `one` the current
+item plays again and again, until `/queue/next`, `/queue/previous` or `/queue/play`.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `shuffle` | `true` or `false` |  |
+| `repeat` | `off`, `all` or `one` | What plays again by itself, the whole queue or the current item |
+
+<!-- By hand from here -->
+
+```json
+{ "shuffle": true, "repeat": "all" }
+```
+
+The answer is the queue, as `GET /queue` gives it.
+
 ### `POST /queue/move`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
@@ -2366,7 +2394,8 @@ The answer is `{ "playing": …, "queue": … }`, also for `next` and `previous`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Load and play the item after the current one, skipping those that can't be loaded.
+Load and play the item after the current one, skipping those that can't be loaded; after the last one, the first if
+the queue repeats.
 
 | Answer | Meaning |
 | --- | --- |
@@ -2387,6 +2416,218 @@ Load and play the item before the current one (the first plays again).
 | `200` | The item is loaded and playing |
 | `409` | No such item (an empty queue, or next at the end) |
 | `502` | The item can't be loaded (a missing file, an unreachable stream) |
+
+<!-- By hand from here -->
+
+## Playlists
+
+Queues [saved under a name](../listen/playlists.md). Each is a file in the folder `playlists` beside the
+[setup file](../reference/configuration.md). There can be 200 of them, with up to 10,000 items each.
+
+### `GET /playlists`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The saved playlists, by name.
+
+<!-- By hand from here -->
+
+```json
+{
+  "playlists": [
+    { "id": "evening", "name": "Evening", "item_count": 12, "revision": 1 },
+    { "id": "road-trip", "name": "Road trip", "item_count": 85, "revision": 4 }
+  ]
+}
+```
+
+`revision` goes up with every change of the playlist. It starts again when the daemon does, so only compare it with the
+one from before.
+
+### `POST /playlists`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Save the queue as a playlist. Saves the whole queue, what has played included. A shuffled queue is saved in the order
+it had before.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `name` (required) | text, at most 64 characters |  |
+| `empty` | `true` or `false`, default `false` | Make one with nothing in it instead |
+| `replace` | `true` or `false`, default `false` | If a playlist has this name, replace what is in it |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Replaced |
+| `201` | Saved |
+| `400` | Not a name of 1 to 64 characters |
+| `409` | The queue is empty, the name is taken, or there are 200 playlists already |
+
+<!-- By hand from here -->
+
+```json
+{ "name": "Road trip" }
+```
+
+### `GET /playlists/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+What is in a playlist.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The playlist |
+| `404` | No such playlist |
+
+<!-- By hand from here -->
+
+The same as in the list, with its `items`. They have the same fields as those of [the queue](#get-queue).
+
+### `PUT /playlists/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Rename a playlist (its id stays).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `name` (required) | text, at most 64 characters |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | Renamed |
+| `400` | Not a name of 1 to 64 characters |
+| `404` | No such playlist |
+| `409` | The name is taken |
+
+<!-- By hand from here -->
+
+### `DELETE /playlists/{id}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Delete a playlist (its music stays).
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+
+| Answer | Meaning |
+| --- | --- |
+| `204` | Deleted. No body. |
+| `404` | No such playlist |
+
+<!-- By hand from here -->
+
+### `POST /playlists/{id}/play`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Play a playlist in place of the queue. Items that can't be loaded are skipped. If none can, the queue stays as it was.
+A shuffled queue stays shuffled, and begins with any item unless `item` names one.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `item` | text | The id of the item in the playlist to begin with; default: the first |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The item is loaded and playing |
+| `404` | No such playlist or item |
+| `409` | The playlist is empty |
+| `502` | The item can't be loaded (a missing file, an unreachable stream) |
+
+<!-- By hand from here -->
+
+### `POST /playlists/{id}/queue`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Add a playlist to the queue.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `position` | whole number, 0 or more | 0 = first; default: the end |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Added |
+| `404` | No such playlist |
+| `409` | The queue is full (10000 items) |
+
+<!-- By hand from here -->
+
+### `POST /playlists/{id}/items`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Add a track, a folder, a file or a URL to a playlist.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `library` | text | The library path of a track or a folder |
+| `file` | text | A path on the daemon's computer |
+| `url` | text | http or https |
+| `title` | text | For a file or a URL |
+| `position` | whole number, 0 or more | 0 = first; default: the end |
+
+| Answer | Meaning |
+| --- | --- |
+| `201` | Added |
+| `400` | Not exactly one of library, file and url, or not an http/https URL |
+| `404` | No such playlist, or not in the library |
+| `409` | More than 1000 tracks at once, or more than 10000 in the playlist |
+
+<!-- By hand from here -->
+
+```json
+{ "library": "music/An Album" }
+```
+
+### `DELETE /playlists/{id}/items/{item}`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Take an item out of a playlist.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `{item}` | text |  |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The playlist |
+| `404` | No such playlist or item |
+
+<!-- By hand from here -->
+
+### `POST /playlists/{id}/move`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Move an item to another position.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `{id}` | text | Made from the playlist's first name, such as `road-trip` |
+| `id` (required) | text |  |
+| `to` (required) | whole number, 0 or more | Past the end means last |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | The playlist |
+| `404` | No such playlist or item |
 
 <!-- By hand from here -->
 
@@ -2498,7 +2739,7 @@ has arrived whole and opens as audio. Compressed bodies are refused.
 | `413` | Larger than `max_file_mb` |
 | `415` | Another file type, not audio inside, a compressed body or a form |
 | `429` | Four uploads are running already |
-| `507` | No room: the other uploads are all in the queue or playing, or the disk is full |
+| `507` | No room: the other uploads are all in the queue, in a playlist or playing, or the disk is full |
 
 <!-- By hand from here -->
 
@@ -2525,7 +2766,7 @@ Delete an uploaded file.
 | `204` | Deleted. No body. |
 | `400` | Not a file name |
 | `404` | No such upload |
-| `409` | It is playing or in the queue |
+| `409` | It is playing, in the queue or in a playlist |
 
 <!-- By hand from here -->
 

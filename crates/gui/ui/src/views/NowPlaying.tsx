@@ -5,6 +5,7 @@ import { DaemonLink } from '../daemons/DaemonLink';
 import { Cover } from '../player/Cover';
 import { PlayButton } from '../player/PlayButton';
 import { Seek } from '../player/Seek';
+import { RepeatButton, ShuffleButton } from '../player/QueueModes';
 import { SkipButton } from '../player/SkipButton';
 import { StopButton } from '../player/StopButton';
 import { UpNext } from '../player/UpNext';
@@ -25,6 +26,8 @@ export function NowPlaying() {
   const format = useDaemonState((s) =>
     describeFormat(s.transport, s.layout?.speakers, s.config?.processing.binaural ?? false),
   );
+  const queue = useDaemonState((s) => s.queue);
+  const live = useDaemonState((s) => s.connection.phase === 'live');
   const phone = useLayout() === 'phone';
   const room = <SeatedRoomPlan key="room" />;
   return (
@@ -72,10 +75,12 @@ export function NowPlaying() {
             )}
             {now || player.canPlay ? (
               <div className="now-playing__transport">
+                <ShuffleButton queue={queue} disabled={!live} onChange={player.setMode} />
                 <SkipButton player={player} to="previous" />
                 <PlayButton player={player} size="large" />
                 <SkipButton player={player} to="next" />
                 <StopButton player={player} />
+                <RepeatButton queue={queue} disabled={!live} onChange={player.setMode} />
               </div>
             ) : null}
             <VolumeSlider volume={volume} />

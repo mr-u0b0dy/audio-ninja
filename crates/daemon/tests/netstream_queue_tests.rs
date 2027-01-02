@@ -20,7 +20,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::util::ServiceExt;
 
 use audio_ninja_daemon::persist::{ConfigStore, DaemonConfig};
-use audio_ninja_daemon::{api, netstream, queue, AppState, OutputKind};
+use audio_ninja_daemon::{api, netstream, queue, saved_playlists, AppState, OutputKind};
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -45,11 +45,13 @@ fn app(state: AppState) -> Router {
             "/api/v1/queue",
             get(queue::get_queue).post(queue::add).delete(queue::clear),
         )
+        .route("/api/v1/queue/mode", post(queue::mode))
         .route("/api/v1/queue/move", post(queue::move_item))
         .route("/api/v1/queue/play", post(queue::play))
         .route("/api/v1/queue/next", post(queue::next))
         .route("/api/v1/queue/previous", post(queue::previous))
         .route("/api/v1/queue/{id}", delete(queue::remove))
+        .merge(saved_playlists::routes())
         .with_state(state)
 }
 
@@ -502,6 +504,242 @@ async fn queue_skips_what_it_cannot_load() {
     on(7).await;
     let (_, st) = send(&app, "GET", "/api/v1/transport/playback-status", None).await;
     assert_eq!(st["transport_state"], "Stopped");
+}
+
+/// Wait until the queue's current item is the one at `want`.
+async fn until_at(app: &Router, want: u64) {
+    let give_up = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (_, q) = send(app, "GET", "/api/v1/queue", None).await;
+        if q["current_index"] == want {
+            return;
+        }
+        assert!(Instant::now() < give_up, "never got to {want}: {q}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn set_mode(app: &Router, mode: Value) -> Value {
+    let (status, q) = send(app, "POST", "/api/v1/queue/mode", Some(mode)).await;
+    assert_eq!(status, StatusCode::OK, "{q}");
+    q
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queue_repeats_one_item_or_all_of_them() {
+    let state = AppState::new(OutputKind::Null);
+    let app = app(state.clone());
+    let loads = || async { state.engine.read().await.audio().snapshot().load_seq };
+    let gone = json!({ "file": "/nowhere/gone.flac" });
+    let tone = json!({ "file": fixture("tone.mp3") });
+    enqueue(&app, &[gone.clone(), tone.clone(), tone, gone]).await;
+    let q = set_mode(&app, json!({ "repeat": "one" })).await;
+    assert_eq!(
+        (&q["repeat"], &q["shuffle"]),
+        (&json!("one"), &json!(false))
+    );
+
+    // Half a second each time: it begins again by itself.
+    let id = |q: &Value, i: usize| q["items"][i]["id"].clone();
+    let second = json!({ "id": id(&q, 1) });
+    let (status, body) = send(&app, "POST", "/api/v1/queue/play", Some(second)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let first_load = loads().await;
+    let give_up = Instant::now() + Duration::from_secs(10);
+    while loads().await < first_load + 2 {
+        assert!(Instant::now() < give_up, "it did not repeat");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let (_, q) = send(&app, "GET", "/api/v1/queue", None).await;
+    assert_eq!(q["current_index"], 1);
+
+    // Next still goes on, and nothing starts over after the last one.
+    let (status, body) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["queue"]["current_index"], 2);
+    let (status, _) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+
+    // All of them: past what can't be played at the end and at the start.
+    set_mode(&app, json!({ "repeat": "all" })).await;
+    until_at(&app, 1).await;
+    until_at(&app, 2).await;
+    until_at(&app, 1).await;
+    // By hand too, from the last one that plays.
+    set_mode(&app, json!({ "repeat": "one" })).await;
+    let last = json!({ "id": id(&q, 2) });
+    send(&app, "POST", "/api/v1/queue/play", Some(last)).await;
+    set_mode(&app, json!({ "repeat": "all" })).await;
+    let (status, body) = send(&app, "POST", "/api/v1/queue/next", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["queue"]["current_index"], 1);
+    send(&app, "POST", "/api/v1/transport/stop", None).await;
+
+    let bad = json!({ "repeat": "twice" });
+    let (status, _) = send(&app, "POST", "/api/v1/queue/mode", Some(bad)).await;
+    assert!(status.is_client_error());
+}
+
+/// A queue that repeats and has nothing left to play stops.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_repeating_queue_of_missing_files_gives_up() {
+    let app = app(AppState::new(OutputKind::Null));
+    let gone = json!({ "file": "/nowhere/gone.flac" });
+    enqueue(&app, &[gone.clone(), gone.clone(), gone]).await;
+    set_mode(&app, json!({ "repeat": "all", "shuffle": true })).await;
+    let next = send(&app, "POST", "/api/v1/queue/next", None);
+    let (status, _) = tokio::time::timeout(Duration::from_secs(10), next)
+        .await
+        .expect("it goes round for ever");
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+}
+
+fn titles(list: &Value) -> Vec<&str> {
+    let items = list["items"].as_array().unwrap();
+    let title = |i: &Value| i["title"].as_str().unwrap_or("").len();
+    assert!(items.iter().all(|i| title(i) > 0), "{list}");
+    items.iter().map(|i| i["title"].as_str().unwrap()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_playlist_is_saved_changed_and_played() {
+    let dir = tempfile::tempdir().unwrap();
+    let setup = dir.path().join("daemon.toml");
+    let daemon = || async {
+        let state = AppState::with_config(OutputKind::Null, ConfigStore::new(&setup));
+        state.restore().await;
+        app(state)
+    };
+    let a = daemon().await;
+    let post = |path: &str, body: Value| {
+        let (a, path) = (a.clone(), format!("/api/v1{path}"));
+        async move { send(&a, "POST", &path, Some(body)).await }
+    };
+    let name = json!({ "name": "Road trip" });
+    let (status, _) = post("/playlists", name.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "the queue is empty");
+
+    let tone = |title: &str| json!({ "file": fixture("tone.mp3"), "title": title });
+    enqueue(&a, &[tone("One"), tone("Two"), tone("Three")]).await;
+    // Saved in the order from before the mix.
+    set_mode(&a, json!({ "shuffle": true })).await;
+    let (status, saved) = post("/playlists", name.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    assert_eq!(
+        (&saved["id"], &saved["item_count"]),
+        (&json!("road-trip"), &json!(3))
+    );
+    set_mode(&a, json!({ "shuffle": false })).await;
+
+    // The same name only when asked for.
+    let (status, body) = post("/playlists", json!({ "name": "road TRIP" })).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let again = json!({ "name": "Road trip", "replace": true });
+    let (status, body) = post("/playlists", again).await;
+    assert_eq!((status, &body["id"]), (StatusCode::OK, &json!("road-trip")));
+    for bad in ["", " ", "a\nb", &"x".repeat(65)] {
+        let (status, _) = post("/playlists", json!({ "name": bad, "empty": true })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}");
+    }
+
+    // Change it.
+    let (status, body) = post(
+        "/playlists/road-trip/items",
+        json!({ "url": "https://radio.example/live", "title": "Radio", "position": 1 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["playlist"]["item_count"], 4);
+    for bad in [
+        json!({}),
+        json!({ "file": "/a.flac", "url": "https://radio.example/live" }),
+        json!({ "url": "ftp://radio.example/live" }),
+    ] {
+        let (status, _) = post("/playlists/road-trip/items", bad.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let missing = json!({ "library": "music/nothing.flac" });
+    let (status, _) = post("/playlists/road-trip/items", missing).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, list) = send(&a, "GET", "/api/v1/playlists/road-trip", None).await;
+    assert_eq!(titles(&list), ["One", "Radio", "Two", "Three"]);
+    let id = |i: usize| list["items"][i]["id"].as_str().unwrap().to_string();
+    let (_, list) = post("/playlists/road-trip/move", json!({ "id": id(3), "to": 0 })).await;
+    assert_eq!(titles(&list), ["Three", "One", "Radio", "Two"]);
+    let radio = format!("/api/v1/playlists/road-trip/items/{}", id(1));
+    let (status, list) = send(&a, "DELETE", &radio, None).await;
+    assert_eq!(
+        (status, titles(&list)),
+        (StatusCode::OK, vec!["Three", "One", "Two"])
+    );
+    let (status, _) = send(&a, "DELETE", &radio, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = send(
+        &a,
+        "PUT",
+        "/api/v1/playlists/road-trip",
+        Some(json!({ "name": "Long road" })),
+    )
+    .await;
+    assert_eq!(
+        (status, &body["name"]),
+        (StatusCode::OK, &json!("Long road"))
+    );
+
+    // It is there after a restart, and plays in place of the queue.
+    let b = daemon().await;
+    let (_, all) = send(&b, "GET", "/api/v1/playlists", None).await;
+    assert_eq!(all["playlists"][0]["name"], "Long road");
+    send(&b, "DELETE", "/api/v1/queue", None).await;
+    enqueue(&b, &[tone("Old")]).await;
+    let play = "/api/v1/playlists/road-trip/play";
+    let (status, body) = send(&b, "POST", play, Some(json!({ "item": id(0) }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["playing"]["title"], "One");
+    assert_eq!(titles(&body["queue"]), ["Three", "One", "Two"]);
+    until_at(&b, 2).await;
+
+    // Mixed, it begins with the one that was asked for, or with any.
+    set_mode(&b, json!({ "shuffle": true })).await;
+    let (_, body) = send(&b, "POST", play, Some(json!({ "item": id(2) }))).await;
+    assert_eq!(body["playing"]["title"], "Two");
+    assert_eq!(body["queue"]["current_index"], 0);
+    let (status, body) = send(&b, "POST", play, None).await;
+    assert_eq!(
+        (status, &body["queue"]["current_index"]),
+        (StatusCode::OK, &json!(0))
+    );
+    set_mode(&b, json!({ "shuffle": false })).await;
+
+    // Added twice, each item is one of its own.
+    let add = "/api/v1/playlists/road-trip/queue";
+    let (status, body) = send(&b, "POST", add, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let items = body["queue"]["items"].as_array().unwrap();
+    let ids: std::collections::HashSet<_> = items.iter().map(|i| i["id"].as_str()).collect();
+    assert_eq!((items.len(), ids.len()), (6, 6));
+
+    // One that can't be played leaves the queue alone.
+    let (_, before) = send(&b, "GET", "/api/v1/queue", None).await;
+    send(&b, "POST", "/api/v1/transport/stop", None).await;
+    let empty = json!({ "name": "Gone", "empty": true });
+    send(&b, "POST", "/api/v1/playlists", Some(empty)).await;
+    let (status, _) = send(&b, "POST", "/api/v1/playlists/gone/play", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let gone = json!({ "file": "/nowhere/gone.flac" });
+    send(&b, "POST", "/api/v1/playlists/gone/items", Some(gone)).await;
+    let (status, _) = send(&b, "POST", "/api/v1/playlists/gone/play", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let (_, after) = send(&b, "GET", "/api/v1/queue", None).await;
+    assert_eq!(after["items"], before["items"]);
+
+    let (status, _) = send(&b, "DELETE", "/api/v1/playlists/gone", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!dir.path().join("playlists/gone.toml").exists());
+    for path in ["/api/v1/playlists/gone", "/api/v1/playlists/nope"] {
+        let (status, _) = send(&b, "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
 }
 
 /// Only the full path says which file is meant.

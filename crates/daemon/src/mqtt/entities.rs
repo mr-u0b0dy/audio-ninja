@@ -16,6 +16,7 @@ use serde_json::{json, Map, Value};
 
 use crate::audio_engine::{EngineSnapshot, PlayState};
 use crate::now_playing::NowPlaying;
+use crate::queue::Repeat;
 use crate::receivers::ReceiversView;
 
 /// The source that plays the queue.
@@ -26,6 +27,8 @@ const UNKNOWN: &str = "None";
 const PROJECT_URL: &str = "https://github.com/mr-u0b0dy/audio-ninja";
 /// Longest state Home Assistant accepts, in characters.
 const MAX_STATE: usize = 255;
+/// Named as a media player's.
+const REPEATS: [Repeat; 3] = [Repeat::Off, Repeat::All, Repeat::One];
 /// Most live inputs offered as sources.
 const MAX_INPUTS: usize = 64;
 
@@ -89,6 +92,16 @@ impl Topics {
             },
             ("source", _) if !text.is_empty() => Ok(Command::Source(text.into())),
             ("source", _) => Err(bad("a source")),
+            ("shuffle", _) => match text {
+                "ON" => Ok(Command::Shuffle(true)),
+                "OFF" => Ok(Command::Shuffle(false)),
+                _ => Err(bad("ON or OFF")),
+            },
+            ("repeat", _) => REPEATS
+                .into_iter()
+                .find(|r| r.name() == text)
+                .map(Command::Repeat)
+                .ok_or_else(|| bad("off, all or one")),
             (_, Some(id)) => match text {
                 "ON" => Ok(Command::Receiver(id.into(), true)),
                 "OFF" => Ok(Command::Receiver(id.into(), false)),
@@ -109,6 +122,9 @@ pub enum Command {
     Volume(u8),
     /// [`QUEUE_SOURCE`], or the name of a live input.
     Source(String),
+    /// Mix the queue, or give it its order back.
+    Shuffle(bool),
+    Repeat(Repeat),
     /// Turn this receiver on or off.
     Receiver(String, bool),
 }
@@ -132,6 +148,8 @@ pub struct Now<'a> {
     pub playing: &'a NowPlaying,
     /// The queue loaded what is loaded.
     pub from_queue: bool,
+    /// The queue is mixed, and what repeats.
+    pub mode: (bool, Repeat),
     pub sources: &'a [String],
 }
 
@@ -176,6 +194,7 @@ impl Now<'_> {
             Some(t) if !t.is_empty() => t.chars().take(MAX_STATE).collect(),
             _ => UNKNOWN.to_string(),
         };
+        let (shuffle, repeat) = self.mode;
         // Named as a media player's attributes.
         let attributes = json!({
             "media_title": title,
@@ -184,6 +203,8 @@ impl Now<'_> {
             "volume_level": f64::from(volume) / 100.0,
             "source": source,
             "source_list": self.sources,
+            "shuffle": shuffle,
+            "repeat": repeat,
         });
         let mut out = BTreeMap::from([
             (t.at("state"), state.to_string()),
@@ -191,6 +212,8 @@ impl Now<'_> {
             (t.at("title"), text(title)),
             (t.at("artist"), text(artist)),
             (t.at("volume"), volume.to_string()),
+            (t.at("shuffle"), if shuffle { "ON" } else { "OFF" }.into()),
+            (t.at("repeat"), repeat.name().into()),
             (
                 t.at("source"),
                 chosen.cloned().unwrap_or_else(|| UNKNOWN.into()),
@@ -309,6 +332,27 @@ pub fn discovery(t: &Topics, id: &str, sources: &[String], receivers: &Receivers
         }),
     );
     add(
+        "shuffle",
+        "switch",
+        "Shuffle",
+        json!({
+            "state_topic": t.at("shuffle"),
+            "command_topic": t.at("shuffle/set"),
+            "icon": "mdi:shuffle-variant",
+        }),
+    );
+    add(
+        "repeat",
+        "select",
+        "Repeat",
+        json!({
+            "state_topic": t.at("repeat"),
+            "command_topic": t.at("repeat/set"),
+            "options": REPEATS,
+            "icon": "mdi:repeat",
+        }),
+    );
+    add(
         "sync_error",
         "sensor",
         "Sync error",
@@ -387,6 +431,11 @@ mod tests {
             ok("home/den/source/set", "Line In"),
             Command::Source("Line In".into())
         );
+        assert_eq!(ok("home/den/shuffle/set", "ON"), Command::Shuffle(true));
+        assert_eq!(
+            ok("home/den/repeat/set", "one"),
+            Command::Repeat(Repeat::One)
+        );
         assert_eq!(
             ok("home/den/receivers/dlna/set", "ON"),
             Command::Receiver("dlna".into(), true)
@@ -404,6 +453,8 @@ mod tests {
             ("home/den/volume/set", "inf"),
             ("home/den/volume/set", "loud"),
             ("home/den/source/set", " "),
+            ("home/den/shuffle/set", "true"),
+            ("home/den/repeat/set", "ALL"),
             ("home/den/receivers/dlna/set", "on"),
         ] {
             assert!(cmd(topic, payload).unwrap().is_err(), "{topic} {payload:?}");
@@ -443,6 +494,7 @@ mod tests {
             receivers: &receivers,
             playing: &playing,
             from_queue: false,
+            mode: (false, Repeat::Off),
             sources: &sources,
         };
         let t = Topics::new("audio-ninja");
@@ -480,6 +532,7 @@ mod tests {
             receivers: &receivers,
             playing: &playing,
             from_queue: false,
+            mode: (false, Repeat::Off),
             sources: &sources,
         };
         let t = Topics::new("a");
@@ -491,7 +544,11 @@ mod tests {
         assert_eq!(s["a/artist"].chars().count(), 255);
         assert_eq!(now.measurements(&t)["a/sync_error_ms"], "-1.23");
         now.from_queue = true;
-        assert_eq!(now.states(&t)["a/source"], QUEUE_SOURCE);
+        now.mode = (true, Repeat::All);
+        let s = now.states(&t);
+        assert_eq!(s["a/source"], QUEUE_SOURCE);
+        assert_eq!((&*s["a/shuffle"], &*s["a/repeat"]), ("ON", "all"));
+        assert!(s["a/attributes"].contains("\"repeat\":\"all\",\"shuffle\":true"));
     }
 
     #[test]
@@ -530,6 +587,7 @@ mod tests {
             receivers: &receivers,
             playing: &playing,
             from_queue: false,
+            mode: (false, Repeat::Off),
             sources: &sources,
         };
         let published: Vec<String> = now

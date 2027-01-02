@@ -99,6 +99,6 @@
 
   .now-playing__transport {
     justify-content: center;
-    gap: var(--space-5);
+    gap: var(--space-2);
   }
 }

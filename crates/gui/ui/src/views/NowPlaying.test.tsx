@@ -34,11 +34,11 @@ function queue(count: number, current: number | null) {
     id: `q${i}`,
     file: `/music/Track ${i}.flac`,
   }));
-  daemon.topics.queue = {
+  Object.assign(daemon.topics.queue, {
     items,
     current: current === null ? null : `q${current}`,
     current_index: current,
-  };
+  });
 }
 
 function play(now: Partial<Schemas['NowPlaying']>) {
@@ -218,6 +218,42 @@ describe('the transport', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       "Couldn't play the previous one: no such file",
     );
+  });
+
+  it('starts over after the last one when the queue repeats', async () => {
+    load();
+    queue(3, 2);
+    daemon.on('POST /queue/mode', (body) => {
+      daemon.change('queue', body as object);
+      return { body: {} };
+    });
+    await open();
+    expect(button('Next')).toBeDisabled();
+    await user.click(button('Repeat: off'));
+    await waitFor(() => {
+      expect(button('Next')).toBeEnabled();
+    });
+    await user.click(button('Repeat: the queue'));
+    await user.click(await screen.findByRole('button', { name: 'Repeat: this one' }));
+    expect(await screen.findByRole('button', { name: 'Repeat: off' })).toBeInTheDocument();
+    expect(button('Next')).toBeDisabled();
+  });
+
+  it('turns shuffle on and off, and says when that fails', async () => {
+    load();
+    queue(3, 0);
+    daemon.on('POST /queue/mode', (body) => {
+      daemon.change('queue', body as object);
+      return { body: {} };
+    });
+    await open();
+    const shuffle = () => screen.findByRole('button', { name: 'Shuffle', pressed: true });
+    expect(button('Shuffle')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button('Shuffle'));
+    daemon.on('POST /queue/mode', () => ({ status: 500, body: { error: 'no' } }));
+    await user.click(await shuffle());
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't change shuffle: no");
+    expect(await shuffle()).toBeEnabled();
   });
 
   it('has nowhere to skip to without a queue', async () => {

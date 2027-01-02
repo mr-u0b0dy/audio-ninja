@@ -2690,6 +2690,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queue/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shuffle and repeat
+         * @description What is left out stays as it is. Shuffle mixes what comes after the
+         *     current item, so `items` is always in the order it plays. Turning it
+         *     off gives the queue the order it had, and it goes on from the current
+         *     item. Tracks that are added together while it is on are mixed too.
+         *
+         *     With `repeat: all` the queue starts over after its last item, in a new
+         *     mix if it is shuffled. With `one` the current item plays again and
+         *     again, until `/queue/next`, `/queue/previous` or `/queue/play`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        shuffle?: boolean;
+                        repeat?: components["schemas"]["Repeat"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The queue */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QueueView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queue/move": {
         parameters: {
             query?: never;
@@ -2797,7 +2850,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Load and play the item after the current one, skipping those that can't be loaded */
+        /** Load and play the item after the current one, skipping those that can't be loaded; after the last one, the first if the queue repeats */
         post: {
             parameters: {
                 query?: never;
@@ -2840,6 +2893,582 @@ export interface paths {
                 200: components["responses"]["QueuePlaying"];
                 409: components["responses"]["QueueNoItem"];
                 502: components["responses"]["QueueLoadFailed"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The saved playlists, by name */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Their names and sizes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Playlists"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save the queue as a playlist
+         * @description Saves the whole queue, what has played included. A shuffled queue is
+         *     saved in the order it had before.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /**
+                         * @description Make one with nothing in it instead
+                         * @default false
+                         */
+                        empty?: boolean;
+                        /**
+                         * @description If a playlist has this name, replace what is in it
+                         * @default false
+                         */
+                        replace?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Replaced */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlaylistSummary"];
+                    };
+                };
+                /** @description Saved */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlaylistSummary"];
+                    };
+                };
+                /** @description Not a name of 1 to 64 characters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The queue is empty, the name is taken, or there are 200 playlists already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        /** What is in a playlist */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The playlist */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Playlist"];
+                    };
+                };
+                /** @description No such playlist */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Rename a playlist (its id stays) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Renamed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlaylistSummary"];
+                    };
+                };
+                /** @description Not a name of 1 to 64 characters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such playlist */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The name is taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a playlist (its music stays) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such playlist */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play a playlist in place of the queue
+         * @description Items that can't be loaded are skipped. If none can, the queue stays as it
+         *     was. A shuffled queue stays shuffled, and begins with any item unless
+         *     `item` names one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description The id of the item in the playlist to begin with; default: the first */
+                        item?: string;
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["QueuePlaying"];
+                /** @description No such playlist or item */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The playlist is empty */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                502: components["responses"]["QueueLoadFailed"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a playlist to the queue */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description 0 = first; default: the end */
+                        position?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The items added, in the order they play */
+                            items: components["schemas"]["QueueItem"][];
+                            queue: components["schemas"]["QueueView"];
+                        };
+                    };
+                };
+                /** @description No such playlist */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The queue is full (10000 items) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a track, a folder, a file or a URL to a playlist */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The library path of a track or a folder */
+                        library?: string;
+                        /** @description A path on the daemon's computer */
+                        file?: string;
+                        /** @description http or https */
+                        url?: string;
+                        /** @description For a file or a URL */
+                        title?: string;
+                        /** @description 0 = first; default: the end */
+                        position?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The items added, in order */
+                            items: components["schemas"]["QueueItem"][];
+                            playlist: components["schemas"]["PlaylistSummary"];
+                        };
+                    };
+                };
+                /** @description Not exactly one of library, file and url, or not an http/https URL */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such playlist, or not in the library */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description More than 1000 tracks at once, or more than 10000 in the playlist */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}/items/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+                item: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take an item out of a playlist */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The playlist */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Playlist"];
+                    };
+                };
+                /** @description No such playlist or item */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Made from the playlist's first name, such as `road-trip` */
+                id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move an item to another position */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Made from the playlist's first name, such as `road-trip` */
+                    id: components["parameters"]["PlaylistId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @description Past the end means last */
+                        to: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The playlist */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Playlist"];
+                    };
+                };
+                /** @description No such playlist or item */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3114,7 +3743,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description No room: the other uploads are all in the queue or playing, or the disk is full */
+                /** @description No room: the other uploads are all in the queue, in a playlist or playing, or the disk is full */
                 507: {
                     headers: {
                         [name: string]: unknown;
@@ -3178,7 +3807,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description It is playing or in the queue */
+                /** @description It is playing, in the queue or in a playlist */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6741,7 +7370,7 @@ export interface paths {
          *     `/stats/audio-levels`, at `meter_hz`, opt-in), `sinks`, `speakers`,
          *     `seats` (same data as `/seats`),
          *     `calibration` (same data as `/calibration/status`), `placement` (same
-         *     data as `/placement`), `config`,
+         *     data as `/placement`), `config`, `playlists` (same data as `/playlists`),
          *     `now_playing` (same data as `/now-playing`) and `updates` (same data
          *     as `/updates`).
          *     Control messages: `hello`, `subscribed`, `heartbeat` (every 15 s),
@@ -7018,14 +7647,41 @@ export interface components {
             title?: string;
         };
         QueueView: {
+            /** @description In the order they play, also when shuffled */
             items: components["schemas"]["QueueItem"][];
             current: string | null;
             current_index: number | null;
+            /** @description The items are mixed */
+            shuffle: boolean;
+            repeat: components["schemas"]["Repeat"];
+        };
+        /**
+         * @description What plays again by itself, the whole queue or the current item
+         * @enum {string}
+         */
+        Repeat: "off" | "all" | "one";
+        PlaylistSummary: {
+            /** @example road-trip */
+            id: string;
+            /** @example Road trip */
+            name: string;
+            item_count: number;
+            /**
+             * Format: int64
+             * @description Another number than before means that something in it has changed
+             */
+            revision: number;
+        };
+        Playlists: {
+            playlists: components["schemas"]["PlaylistSummary"][];
+        };
+        Playlist: components["schemas"]["PlaylistSummary"] & {
+            items: components["schemas"]["QueueItem"][];
         };
         /** @description One message on the `/events` WebSocket */
         Event: {
             /** @enum {string} */
-            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "seats" | "calibration" | "placement" | "config" | "queue" | "receivers" | "now_playing" | "updates";
+            type: "hello" | "subscribed" | "heartbeat" | "lagged" | "error" | "transport" | "position" | "meters" | "sinks" | "speakers" | "seats" | "calibration" | "placement" | "config" | "queue" | "playlists" | "receivers" | "now_playing" | "updates";
             /**
              * Format: int64
              * @description Counts up across the daemon; on control messages (hello, subscribed, heartbeat, lagged, error) it is the latest seq when sent, not a mark to skip later state by
@@ -7040,7 +7696,7 @@ export interface components {
             /**
              * @description Depends on `type`: `transport` carries `PlaybackStatus`, `position` `PositionEvent`,
              *     `meters` `AudioLevels`, `sinks` `SinksEvent`, `speakers` `SpeakersEvent`, `seats` `Seats`,
-             *     `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`,
+             *     `calibration` `CalibrationStatus`, `placement` `Placement`, `config` `ConfigEvent`, `queue` `QueueView`, `playlists` `Playlists`,
              *     `receivers` `ReceiversView`, `now_playing` `NowPlaying`, `updates` `Updates`, `hello` `HelloEvent`, `subscribed` `SubscribedEvent`, `lagged` `LaggedEvent` and
              *     `error` `ErrorEvent`. `heartbeat` is empty.
              */
@@ -8851,6 +9507,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Made from the playlist's first name, such as `road-trip` */
+        PlaylistId: string;
         /** @description The id of the speaker's output, such as `rtp:kitchen` */
         SpeakerId: string;
     };

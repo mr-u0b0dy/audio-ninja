@@ -35,6 +35,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
 uuid.workspace = true
+# The order of a shuffled play queue.
+fastrand = "2"
 rtrb.workspace = true
 toml = "1"
 dirs = "7"

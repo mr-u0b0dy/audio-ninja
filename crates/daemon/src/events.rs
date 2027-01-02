@@ -78,6 +78,8 @@ pub enum Topic {
     Config,
     /// The play queue.
     Queue,
+    /// The names of the saved playlists.
+    Playlists,
     /// What phones and apps can send to, and who is sending.
     Receivers,
     /// Title, artist, album and cover of what is loaded.
@@ -87,7 +89,7 @@ pub enum Topic {
 }
 
 impl Topic {
-    pub const ALL: [Topic; 13] = [
+    pub const ALL: [Topic; 14] = [
         Topic::Transport,
         Topic::Position,
         Topic::Meters,
@@ -98,6 +100,7 @@ impl Topic {
         Topic::Placement,
         Topic::Config,
         Topic::Queue,
+        Topic::Playlists,
         Topic::Receivers,
         Topic::NowPlaying,
         Topic::Updates,
@@ -115,6 +118,7 @@ impl Topic {
             Topic::Placement => "placement",
             Topic::Config => "config",
             Topic::Queue => "queue",
+            Topic::Playlists => "playlists",
             Topic::Receivers => "receivers",
             Topic::NowPlaying => "now_playing",
             Topic::Updates => "updates",
@@ -466,6 +470,10 @@ async fn sample(state: &AppState, sent: &mut Sent) {
     // Queue: the items and the current one.
     let queue = serde_json::to_value(state.queue.view()).unwrap_or(Value::Null);
     publish_if_changed(hub, sent, Topic::Queue, queue.clone(), queue);
+
+    // Playlists: their names and sizes. What is in one is asked for.
+    let playlists = serde_json::to_value(state.playlists.view()).unwrap_or(Value::Null);
+    publish_if_changed(hub, sent, Topic::Playlists, playlists.clone(), playlists);
 
     // Receivers: which are on, and who is sending.
     let receivers = serde_json::to_value(state.receivers.view(&snap)).unwrap_or(Value::Null);

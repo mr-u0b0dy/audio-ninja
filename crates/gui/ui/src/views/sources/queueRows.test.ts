@@ -15,6 +15,8 @@ const queue = (at: number | null): Schemas['QueueView'] => ({
   items,
   current: at === null ? null : (items[at]?.id ?? null),
   current_index: at,
+  shuffle: false,
+  repeat: 'off',
 });
 const ids = (rows: readonly Schemas['QueueItem'][]) => rows.map((i) => i.id).join('');
 const split = (at: number | null, transport: Schemas['PlaybackStatus'], active = nobody) => {

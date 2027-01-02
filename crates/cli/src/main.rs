@@ -18,6 +18,7 @@ mod layouts;
 mod library;
 mod mqtt;
 mod positions;
+mod queue;
 mod receivers;
 mod room_noise;
 mod seat;
@@ -132,6 +133,14 @@ enum Commands {
     /// Music on the daemon's computer, and files sent to it
     #[command(subcommand)]
     Library(library::LibraryCommands),
+
+    /// What plays one after another, shuffle and repeat
+    #[command(subcommand)]
+    Queue(queue::QueueCommands),
+
+    /// Save the queue as a playlist, and play it again
+    #[command(subcommand)]
+    Playlist(queue::PlaylistCommands),
 
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
@@ -748,6 +757,8 @@ async fn main() -> Result<()> {
 
         Commands::Updates(cmd) => updates::run(&client, cmd).await?,
         Commands::Library(cmd) => library::run(&client, cmd).await?,
+        Commands::Queue(cmd) => queue::run(&client, cmd).await?,
+        Commands::Playlist(cmd) => queue::playlists(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
         Commands::Seat(cmd) => seat::seat(&client, cmd).await?,

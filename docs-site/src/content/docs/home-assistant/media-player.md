@@ -8,7 +8,8 @@ Home Assistant shows Audio Ninja as separate entities, because its MQTT discover
 play, pause, stop, volume, source and cover.
 
 :::caution[Status: tested in simulation only]
-Tested with Home Assistant 2026.12.3 and simulated sound.
+Tested with Home Assistant 2026.12.3 and simulated sound, except for shuffle and repeat, which are newer and haven't been
+tried in Home Assistant itself.
 :::
 
 ## What you need
@@ -54,12 +55,28 @@ Tested with Home Assistant 2026.12.3 and simulated sound.
              entity_id: select.audio_ninja_source
            data:
              option: "{{ source }}"
+         shuffle_set:
+           action: "switch.turn_{{ 'on' if shuffle else 'off' }}"
+           target:
+             entity_id: switch.audio_ninja_shuffle
+         repeat_set:
+           action: select.select_option
+           target:
+             entity_id: select.audio_ninja_repeat
+           data:
+             option: "{{ repeat }}"
        attributes:
          volume_level: sensor.audio_ninja_playback|volume_level
          source: sensor.audio_ninja_playback|source
          source_list: sensor.audio_ninja_playback|source_list
+         shuffle: sensor.audio_ninja_playback|shuffle
+         repeat: sensor.audio_ninja_playback|repeat
          entity_picture: image.audio_ninja_cover|entity_picture
    ```
+
+   Shuffle and repeat need Audio Ninja
+   [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about). Leave out
+   their lines with an older one.
 
 2. Restart Home Assistant.
 3. Add a media control card for **Audio Ninja** to your dashboard.

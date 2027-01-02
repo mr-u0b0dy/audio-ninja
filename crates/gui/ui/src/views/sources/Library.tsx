@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { ApiClient, Schemas } from '../../api';
 import { Icon } from '../../components/Icon';
 import { AddButton, Row } from './Row';
 import { describeTrack } from './files';
-import { addToQueue, playNow } from './play';
+import { addToPlaylist, addToQueue, playNow } from './play';
 import type { Action } from '../room/useAction';
 import { href } from '../../shell/router';
 import { useRead } from '../room/useRead';
@@ -25,6 +25,11 @@ export function Library({ act, stored }: { act: Action; stored: number }) {
   );
   const { data: listing, problem, reload } = useRead(read, [folders, stored]);
   const heading = useRef<HTMLHeadingElement>(null);
+  const playlists = useDaemonState((s) => s.playlists?.playlists);
+  const [chosen, setChosen] = useState('');
+  /** The playlist that + adds to; undefined is the queue, also once it is deleted. */
+  const target = playlists?.find((p) => p.id === chosen);
+  const id = useId();
 
   const unread = listing?.tracks.some((t) => t.status === 'unread') ?? false;
   useEffect(() => {
@@ -67,8 +72,27 @@ export function Library({ act, stored }: { act: Action; stored: number }) {
           {listing?.parent && !problem ? 'Back' : 'All folders'}
         </button>
       ) : null}
+      {listing?.path && !problem && playlists && playlists.length > 0 ? (
+        <div className="sources__field sources__field--row">
+          <label htmlFor={id}>+ adds to</label>
+          <select
+            id={id}
+            value={target?.id ?? ''}
+            onChange={(event) => {
+              setChosen(event.target.value);
+            }}
+          >
+            <option value="">The queue</option>
+            {playlists.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
       {listing && !problem ? (
-        <Folder key={listing.path} listing={listing} act={act} onOpen={open} />
+        <Folder key={listing.path} listing={listing} act={act} target={target} onOpen={open} />
       ) : null}
     </section>
   );
@@ -77,10 +101,12 @@ export function Library({ act, stored }: { act: Action; stored: number }) {
 function Folder({
   listing,
   act,
+  target,
   onOpen,
 }: {
   listing: Schemas['LibraryListing'];
   act: Action;
+  target: Schemas['PlaylistSummary'] | undefined;
   onOpen: (path: string) => void;
 }) {
   const store = useDaemonStore();
@@ -93,7 +119,10 @@ function Folder({
     void act.run(`play ${title}`, () => playNow(store, { library: what }));
   };
   const add = (what: string, title: string) => () =>
-    act.run(`add ${title}`, () => addToQueue(store, { library: what }));
+    act.run(`add ${title}`, () =>
+      target ? addToPlaylist(store, target.id, what) : addToQueue(store, { library: what }),
+    );
+  const to = target?.name ?? 'the queue';
 
   if (count === 0) {
     return path ? <p className="sources__hint">Nothing to play in this folder.</p> : <NoFolders />;
@@ -114,7 +143,7 @@ function Folder({
           >
             Play all
           </button>
-          <AddButton title={name} disabled={!live} onAdd={add(path, name)} />
+          <AddButton title={name} to={to} disabled={!live} onAdd={add(path, name)} />
         </div>
       ) : null}
       <ul className="source-list">
@@ -149,7 +178,12 @@ function Folder({
                   },
                 }}
               />
-              <AddButton title={track.title} disabled={off} onAdd={add(track.path, track.title)} />
+              <AddButton
+                title={track.title}
+                to={to}
+                disabled={off}
+                onAdd={add(track.path, track.title)}
+              />
             </li>
           );
         })}

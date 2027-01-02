@@ -35,7 +35,7 @@ These pages describe the newest code. What a download doesn't have yet [says so]
 
 - [Files](listen/formats.md) in FLAC, WAV, MP3, AAC, Ogg Vorbis, Opus and ALAC, and surround mixes in
   [IAMF](processing/iamf.md)
-- Your [music folders](listen/music-library.md) and [internet radio](listen/streams-and-queue.md)
+- Your [music folders](listen/music-library.md), [playlists](listen/playlists.md) and [internet radio](listen/streams-and-queue.md)
 - [A line input, or what the computer plays](listen/live-input.md)
 - What [music apps](listen/receivers.md) and [Music Assistant or Snapcast](listen/music-servers.md) send it
 

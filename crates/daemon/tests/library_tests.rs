@@ -19,7 +19,7 @@ use tower::util::ServiceExt;
 use audio_ninja_daemon::auth::{self, ApiAuth};
 use audio_ninja_daemon::origin_guard::AllowedOrigins;
 use audio_ninja_daemon::persist::ConfigStore;
-use audio_ninja_daemon::{api, library, queue, AppState, OutputKind};
+use audio_ninja_daemon::{api, library, queue, saved_playlists, AppState, OutputKind};
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -46,6 +46,7 @@ fn router(state: AppState) -> Router {
             delete(library::remove_folder),
         )
         .route("/api/v1/library/rescan", post(library::rescan))
+        .merge(saved_playlists::routes())
         .route("/api/v1/queue", get(queue::get_queue).delete(queue::clear))
         .route("/api/v1/queue/play", post(queue::play))
         .route("/api/v1/transport/stop", post(api::transport_stop))
@@ -519,7 +520,8 @@ async fn test_uploads_stop_at_the_limit() {
     assert_eq!(got.await.unwrap().0, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(uploaded(dir.path()), [""; 0]);
 
-    // The oldest make room for a new one, but not one in the queue.
+    // The oldest make room for a new one, but not one in the queue or in a
+    // playlist.
     let mut wav = Vec::new();
     {
         let spec = hound::WavSpec {
@@ -546,8 +548,20 @@ async fn test_uploads_stop_at_the_limit() {
         StatusCode::CREATED
     );
     assert_eq!(uploaded(dir.path()), ["one.wav", "three.wav"]);
-    let three = json!({ "path": "uploads/three.wav" });
-    send(&app, "POST", "/api/v1/library/queue", Some(three)).await;
+    let evening = json!({ "name": "Evening", "empty": true });
+    let (code, _) = send(&app, "POST", "/api/v1/playlists", Some(evening)).await;
+    assert_eq!(code, StatusCode::CREATED);
+    let three = json!({ "library": "uploads/three.wav" });
+    let to = "/api/v1/playlists/evening/items";
+    let (code, added) = send(&app, "POST", to, Some(three)).await;
+    assert_eq!(code, StatusCode::CREATED, "{added}");
+    assert_eq!(added["items"][0]["title"], "three");
+    let (code, body) = send(&app, "DELETE", "/api/v1/library/uploads/three.wav", None).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert!(
+        body["error"].as_str().unwrap().contains("Evening"),
+        "{body}"
+    );
     let (code, body) = upload(&app, "four.wav", wav).await;
     assert_eq!(code, StatusCode::INSUFFICIENT_STORAGE, "{body}");
     assert_eq!(uploaded(dir.path()), ["one.wav", "three.wav"]);

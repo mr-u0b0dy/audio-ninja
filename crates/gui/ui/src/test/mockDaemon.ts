@@ -144,7 +144,8 @@ function initialTopics(): TopicData {
       bass: { settings: { lfe_gain_db: 10 }, plays_on: [], crossed_over: [] },
       stored: { path: '/setup.toml', persistent: true, config: { version: 3 }, warnings: [] },
     },
-    queue: { items: [], current: null, current_index: null },
+    queue: { items: [], current: null, current_index: null, shuffle: false, repeat: 'off' },
+    playlists: { playlists: [] },
     receivers: { policy: 'last_wins', active: null, receivers: [] },
     now_playing: { kind: null, title: null, artist: null, album: null, artwork: null },
     updates: {
