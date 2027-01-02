@@ -25,6 +25,7 @@ mod seat;
 mod sendspin;
 mod setup;
 mod token;
+mod tone;
 mod tui;
 mod updates;
 
@@ -145,6 +146,10 @@ enum Commands {
     /// Volume, loudness, DRC, headroom and binaural settings
     #[command(subcommand)]
     Processing(setup::ProcessingCommands),
+
+    /// Bass, treble and equalizer, to your taste
+    #[command(subcommand)]
+    Tone(tone::ToneCommands),
 
     /// Bass management: small speakers, crossovers and the LFE gain
     #[command(subcommand)]
@@ -760,6 +765,7 @@ async fn main() -> Result<()> {
         Commands::Queue(cmd) => queue::run(&client, cmd).await?,
         Commands::Playlist(cmd) => queue::playlists(&client, cmd).await?,
         Commands::Processing(cmd) => setup::processing(&client, cmd).await?,
+        Commands::Tone(cmd) => tone::run(&client, cmd).await?,
         Commands::Bass(cmd) => bass::bass(&client, cmd).await?,
         Commands::Seat(cmd) => seat::seat(&client, cmd).await?,
         Commands::AntiNoise(cmd) => anti_noise::run(&client, cmd).await?,

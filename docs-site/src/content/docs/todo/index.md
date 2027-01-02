@@ -65,6 +65,7 @@ every item.
 | [Your phone as the calibration microphone](../room/phone-microphone.md) | Done | L7 |
 | [Tap where you sit, and the sound centres there](../room/follow-the-listener.md) | Done | L9 |
 | [Sound that follows you by itself](../room/follow-the-listener.md#what-it-cant-do), with a phone that has ultra-wideband | Planned | L10 |
+| [Bass, treble and an equalizer](../sound/tone.md) | Done | D10 |
 | [Louder when the room gets noisy](../sound/room-noise.md), and quieter again after | Done | N1 |
 | [Less background noise](../sound/clean-live-input.md) from a microphone or line in | Done | N2 |
 | [Less of a steady low hum](../sound/anti-noise.md) at your seat (experimental) | Done | N4 |

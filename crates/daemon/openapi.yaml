@@ -6911,6 +6911,40 @@ components:
           enum: [front, fill]
           default: front
           description: Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy.
+        tone: { $ref: '#/components/schemas/Tone' }
+
+    Tone:
+      type: object
+      description: >-
+        Bass, treble and equalizer, to the listener's taste, for everything that plays. What
+        calibration corrects for the room is in the routes (`peq`), and neither changes the other.
+      properties:
+        enabled:
+          type: boolean
+          default: true
+          description: Off leaves the sound alone and keeps the other settings.
+        bass_db:
+          type: number
+          minimum: -12
+          maximum: 12
+          default: 0
+          description: Gain of the lowest notes, in dB. It is half of that at 150 Hz.
+        treble_db:
+          type: number
+          minimum: -12
+          maximum: 12
+          default: 0
+          description: Gain of the highest notes, in dB. It is half of that at 5 kHz.
+        equalizer_db:
+          type: array
+          description: Gain in dB at 31, 62, 125, 250 and 500 Hz and 1, 2, 4, 8 and 16 kHz, in this order. Flat if omitted.
+          minItems: 10
+          maxItems: 10
+          items:
+            type: number
+            minimum: -12
+            maximum: 12
+          example: [3, 2, 0, 0, 0, 0, 0, 0, 1, 2]
 
     Ears:
       type: object
@@ -7047,7 +7081,7 @@ tags:
   - name: Transport
     description: Playback transport control and file loading
   - name: Processing
-    description: Loudness, DRC, headroom and binaural processing
+    description: Loudness, DRC, tone, headroom and binaural processing
   - name: Routing
     description: Sinks, speaker-to-channel routing and the test tone
   - name: Streams

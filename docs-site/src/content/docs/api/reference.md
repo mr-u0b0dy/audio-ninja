@@ -1100,6 +1100,11 @@ Replace processing settings (omitted fields take defaults).
 | `ears` | `measured`, `own` or `model`, default `measured` | Whose ears headphones play for, also on network speakers that ask for a headphone mix: the measured ones that are included, your own from a SOFA file, or none (a formula for a head like a ball). |
 | `volume_db` | number, −80 to 0, default 0 | Playback volume after the limiter; -80 is silent. Not applied to the test tone or calibration. |
 | `spread` | `front` or `fill`, default `front` | Whether stereo and mono content plays on the front speakers only, or on every speaker at the same total energy. |
+| `tone` | object | Bass, treble and equalizer, to the listener's taste, for everything that plays. What calibration corrects for the room is in the routes (`peq`), and neither changes the other. |
+| `tone.enabled` | `true` or `false`, default `true` | Off leaves the sound alone and keeps the other settings. |
+| `tone.bass_db` | number, −12 to 12, default 0 | Gain of the lowest notes, in dB. It is half of that at 150 Hz. |
+| `tone.treble_db` | number, −12 to 12, default 0 | Gain of the highest notes, in dB. It is half of that at 5 kHz. |
+| `tone.equalizer_db` | list of number, −12 to 12, at most 10 | Gain in dB at 31, 62, 125, 250 and 500 Hz and 1, 2, 4, 8 and 16 kHz, in this order. Flat if omitted. |
 
 | Answer | Meaning |
 | --- | --- |

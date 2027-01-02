@@ -52,6 +52,7 @@ These pages describe the newest code. What a download doesn't have yet [says so]
 - [Subwoofers](room/bass-management.md) take the bass that small speakers can't play
 - [Calibration](room/calibration.md) with a microphone or [your phone](room/phone-microphone.md) sets level, delay and EQ
 - The sound [centres on the seat](room/follow-the-listener.md) that you tap
+- [Bass, treble and an equalizer](sound/tone.md) for your taste
 - [3D sound on headphones](sound/headphones.md), as measured ears hear it
 
 </div>

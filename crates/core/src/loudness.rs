@@ -134,6 +134,8 @@ pub struct HeadroomManager {
     target_headroom_db: f32,
     /// Automatic limiting threshold in dB
     limiting_threshold_db: f32,
+    /// By how much a peak may pass the threshold, in dB
+    allowance_db: f32,
     /// Time constant of the gain's way back, in samples
     release_samples: f32,
     /// Each channel's limiter gain (0.0 to 1.0): a loud speaker leaves the
@@ -158,6 +160,7 @@ impl HeadroomManager {
         Self {
             target_headroom_db: target_headroom_db.clamp(0.1, 20.0),
             limiting_threshold_db: 0.0 - target_headroom_db,
+            allowance_db: 0.0,
             release_samples: (sample_rate as f32 * release_ms) / 1000.0,
             gains: Vec::new(),
             lookahead_samples: ((sample_rate as f32 * lookahead_ms) / 1000.0).max(1.0) as usize,
@@ -168,6 +171,12 @@ impl HeadroomManager {
     pub fn set_headroom_db(&mut self, target_headroom_db: f32) {
         self.target_headroom_db = target_headroom_db.clamp(0.1, 20.0);
         self.limiting_threshold_db = 0.0 - target_headroom_db;
+    }
+
+    /// Let peaks pass the threshold by this much, for a caller that turns the
+    /// sound down by at least as much afterwards.
+    pub fn set_allowance_db(&mut self, allowance_db: f32) {
+        self.allowance_db = allowance_db.max(0.0);
     }
 
     /// Set lookahead time in milliseconds
@@ -182,7 +191,7 @@ impl HeadroomManager {
             return;
         }
 
-        let threshold = db_to_linear(self.limiting_threshold_db);
+        let threshold = db_to_linear(self.limiting_threshold_db + self.allowance_db);
         let lookahead = self.lookahead_samples.max(1);
         // Indices of a decreasing run of |sample| values: the front is the
         // maximum of the lookahead window [i, i + lookahead). O(n) per channel.

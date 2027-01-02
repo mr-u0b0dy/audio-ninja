@@ -36,7 +36,7 @@ Sound takes this way through the daemon:
 ```text
 a file, a stream, an input or a receiver
   → decoded to channels
-  → compression, loudness
+  → compression, loudness, tone
   → placed on the speakers of your layout
   → limiter, volume, bass management, the correction of each speaker
   → each output, all following one clock

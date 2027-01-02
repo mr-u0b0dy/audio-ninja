@@ -67,6 +67,7 @@ describe('the steps', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'Mix',
       'Loudness',
+      'Tone',
       'Spread',
       'Output',
       'Room correction',
@@ -80,7 +81,7 @@ describe('the steps', () => {
     await user.click(box('Same loudness for every title'));
     await user.click(box('Headphones mode'));
     await waitFor(() => {
-      expect(settings()).toEqual({
+      expect(settings()).toMatchObject({
         loudness: 'television',
         drc: null,
         headroom_db: 6,
@@ -121,6 +122,67 @@ describe('the steps', () => {
     });
     expect(screen.getByText('Delays for 1 of 2 speakers.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Recalibrate' })).toBeInTheDocument();
+  });
+});
+
+describe('the tone', () => {
+  const tone = () => settings().tone;
+
+  it('goes up and down with each slider', async () => {
+    await open();
+    expect(screen.getByText('Flat')).toBeInTheDocument();
+    slide('Bass', 4);
+    slide('Treble', -2);
+    await user.click(screen.getByText('Equalizer'));
+    slide('1 kHz', 3);
+    await waitFor(() => {
+      expect(tone()).toEqual({
+        enabled: true,
+        bass_db: 4,
+        treble_db: -2,
+        equalizer_db: [0, 0, 0, 0, 0, 3, 0, 0, 0, 0],
+      });
+    });
+    expect(slider('Bass')).toHaveAttribute('aria-valuetext', '+4 dB');
+    expect(slider('Treble')).toHaveAttribute('aria-valuetext', '−2 dB');
+    expect(screen.getByText('Bass +4 dB, treble −2 dB, equalizer')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set all to 0' }));
+    await waitFor(() => {
+      expect(tone()).toMatchObject({ bass_db: 0, treble_db: 0 });
+    });
+    expect(tone()?.equalizer_db?.some((db) => db !== 0)).toBe(false);
+  });
+
+  it('goes off and on again as it was, and on with a slider', async () => {
+    await open();
+    slide('Bass', 4);
+    await user.click(box('Tone controls on'));
+    await waitFor(() => {
+      expect(tone()).toMatchObject({ enabled: false, bass_db: 4 });
+    });
+    expect(screen.getByText('Off', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText(/Turned on: Bass \+4 dB\./)).toBeInTheDocument();
+    slide('Bass', 5);
+    await waitFor(() => {
+      expect(tone()).toMatchObject({ enabled: true, bass_db: 5 });
+    });
+  });
+
+  it('goes back to flat with the defaults', async () => {
+    daemon.topics.config.processing.tone = { enabled: false, bass_db: 0, treble_db: 0 };
+    await open();
+    await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+    await waitFor(() => {
+      expect(tone()?.enabled).toBe(true);
+    });
+  });
+
+  it('isn’t offered by a daemon that doesn’t have it', async () => {
+    delete daemon.topics.config.processing.tone;
+    await open();
+    expect(screen.queryByRole('slider', { name: 'Bass' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tone' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset to defaults' })).toBeDisabled();
   });
 });
 

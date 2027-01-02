@@ -4,12 +4,14 @@
 //! engine's [`ReferenceRenderer`].
 //!
 //! The volume is applied by the engine after the renderer, so it never
-//! changes what the limiter or the loudness measurement see.
+//! changes what the loudness measurement sees. The limiter knows of it only
+//! where the tone is turned up.
 
 use audio_ninja::hrtf::{Head, HeadphoneProfile};
 use audio_ninja::loudness::LoudnessTarget;
 use audio_ninja::render::{DRCPreset, ReferenceRenderer};
 use audio_ninja::spatial::Spread;
+use audio_ninja::tone::ToneSettings;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -53,6 +55,9 @@ pub struct ProcessingConfig {
     /// Whether stereo and mono content plays on the front speakers only or
     /// fills the room.
     pub spread: Spread,
+    /// Bass, treble and equalizer, to the listener's taste. What calibration
+    /// corrects for the room is kept with the routes instead.
+    pub tone: ToneSettings,
 }
 
 impl Default for ProcessingConfig {
@@ -65,6 +70,7 @@ impl Default for ProcessingConfig {
             ears: EarsSetting::default(),
             volume_db: 0.0,
             spread: Spread::Front,
+            tone: ToneSettings::default(),
         }
     }
 }
@@ -111,7 +117,7 @@ impl ProcessingConfig {
                 ));
             }
         }
-        Ok(())
+        self.tone.validate()
     }
 
     /// The volume as a linear gain; 0 at the bottom of the range.
@@ -143,6 +149,7 @@ impl ProcessingConfig {
             None => renderer.disable_drc(),
         }
 
+        renderer.set_tone(&self.tone);
         renderer.set_headroom_db(self.headroom_db);
 
         renderer.set_head(head);
@@ -208,6 +215,17 @@ mod tests {
         let cfg: ProcessingConfig = serde_json::from_str(r#"{"ears": "model"}"#).unwrap();
         assert_eq!(cfg.ears, EarsSetting::Model);
         assert!(serde_json::from_str::<ProcessingConfig>(r#"{"ears": "mine"}"#).is_err());
+    }
+
+    #[test]
+    fn test_tone_is_flat_unless_set() {
+        // Older settings files have no tone.
+        let old: ProcessingConfig = serde_json::from_str(r#"{"headroom_db": 3.0}"#).unwrap();
+        assert_eq!(old.tone, ToneSettings::default());
+        let cfg: ProcessingConfig =
+            serde_json::from_str(r#"{"tone": {"bass_db": 4, "treble_db": 40}}"#).unwrap();
+        assert_eq!((cfg.tone.enabled, cfg.tone.bass_db), (true, 4.0));
+        assert!(cfg.validate().unwrap_err().contains("treble_db"));
     }
 
     #[test]

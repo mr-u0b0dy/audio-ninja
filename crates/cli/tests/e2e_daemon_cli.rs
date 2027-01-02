@@ -380,6 +380,17 @@ fn e2e_setup_commands() {
     let processing = cli(&["processing", "off"]);
     assert!(processing.contains("DRC:       off"), "{processing}");
 
+    let tone = cli(&["tone", "set", "--bass", "4", "--band", "1k=-2.5,62=3"]);
+    assert!(tone.contains("Bass:       +4 dB"), "{tone}");
+    assert!(tone.contains("  1 kHz     -2.5 dB"), "{tone}");
+    assert!(cli(&["tone", "off"]).contains("off"));
+    let processing = cli(&["processing", "set", "--drc", "off"]);
+    assert!(processing.contains("Tone:      off"), "{processing}");
+    let tone = cli(&["tone", "on"]);
+    assert!(tone.contains("Bass:       +4 dB"), "{tone}");
+    assert!(tone.contains("  62 Hz     +3 dB"), "{tone}");
+    assert!(cli(&["tone", "flat"]).contains("Equalizer:  flat"));
+
     assert!(cli(&["config"]).contains("not saved"));
     assert!(cli(&["levels"]).contains("nothing is playing") || cli(&["levels"]).contains("peak"));
     assert!(cli(&["latency"]).contains("No sink") || cli(&["latency"]).contains("ms"));

@@ -166,6 +166,7 @@ export default defineConfig({
             { label: 'Overview', slug: 'sound' },
             { label: 'Play everything equally loud', slug: 'sound/loudness' },
             { label: 'Make quiet parts louder', slug: 'sound/drc' },
+            { label: 'Change bass and treble', slug: 'sound/tone' },
             { label: 'Listen on headphones', slug: 'sound/headphones' },
             { label: 'Room noise', slug: 'sound/room-noise' },
             { label: 'Clean up a noisy input', slug: 'sound/clean-live-input' },

@@ -4,7 +4,14 @@ import type { ReactNode } from 'react';
 import { useDaemonState } from '../../api';
 import { Slider } from '../../components/Slider';
 import { href } from '../../shell/router';
-import { COMPRESSION, describeCorrection, loudnessAt, lufsOf } from '../../sound/settings';
+import {
+  COMPRESSION,
+  FLAT,
+  describeCorrection,
+  describeTone,
+  loudnessAt,
+  lufsOf,
+} from '../../sound/settings';
 import type { Compression } from '../../sound/settings';
 import { formatNumber } from '../room/words';
 import { EarsField } from './EarsField';
@@ -25,11 +32,11 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
     <section className="sound-section" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>What happens to the sound, in order</h2>
       <ol className="sound-steps">
-        <Step title="Mix" number={1}>
+        <Step title="Mix">
           <MixStep disabled={disabled} onProblem={onProblem} />
         </Step>
 
-        <Step title="Loudness" number={2}>
+        <Step title="Loudness">
           <div className="sound-field">
             <label htmlFor={`${id}-drc`}>Compression</label>
             <select
@@ -71,7 +78,14 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
           )}
         </Step>
 
-        <Step title="Spread" number={3}>
+        {settings.tone ? (
+          <Step title="Tone">
+            <p>{describeTone({ ...FLAT, ...settings.tone })}</p>
+            <p className="sound-hint">Bass, treble and the equalizer, set above.</p>
+          </Step>
+        ) : null}
+
+        <Step title="Spread">
           <div className="sound-field">
             <label htmlFor={`${id}-spread`}>Stereo sources</label>
             <select
@@ -93,7 +107,7 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
           </p>
         </Step>
 
-        <Step title="Output" number={4}>
+        <Step title="Output">
           <Slider
             label="Headroom"
             text={`${formatNumber(-settings.headroom_db, Number.isInteger(settings.headroom_db) ? 0 : 1)} dB`}
@@ -121,7 +135,7 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
           <EarsField settings={settings} {...{ change, disabled, onProblem }} />
         </Step>
 
-        <Step title="Room correction" number={5}>
+        <Step title="Room correction">
           <p>{correction ? 'On' : 'Not set'}</p>
           <p className="sound-hint">
             {correction ?? 'Measure the room with a microphone to line the speakers up.'}
@@ -135,12 +149,10 @@ export function SignalChain({ settings, change, disabled, onProblem }: SoundCont
   );
 }
 
-function Step({ title, number, children }: { title: string; number: number; children: ReactNode }) {
+function Step({ title, children }: { title: string; children: ReactNode }) {
   return (
     <li>
-      <span className="sound-hint" aria-hidden="true">
-        {number}
-      </span>
+      <span className="sound-hint sound-step__number" aria-hidden="true" />
       <h3>{title}</h3>
       {children}
     </li>

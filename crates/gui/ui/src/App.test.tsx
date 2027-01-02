@@ -8,6 +8,7 @@ import { DaemonProvider } from './api';
 import type { DaemonConnection } from './api';
 import { KNOWN_STORAGE_KEY } from './daemons/known';
 import { FIRST_RUN_STORAGE_KEY } from './first-run/seen';
+import { FLAT } from './sound/settings';
 import { MockDaemon } from './test/mockDaemon';
 import { addSources } from './test/sources';
 import { setWidth } from './test/viewport';
@@ -145,6 +146,7 @@ describe('the shell at 1280 px', () => {
         ears: 'measured',
         volume_db: -80,
         spread: 'fill',
+        tone: FLAT,
       });
     });
     // The first and the last: the one in between was overtaken.

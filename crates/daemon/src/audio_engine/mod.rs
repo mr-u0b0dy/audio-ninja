@@ -328,6 +328,8 @@ struct EngineThread {
     /// The volume gain applied to the last block (ramped toward the
     /// setting).
     volume: f32,
+    /// The setting when the last block was made.
+    volume_before: f32,
     /// Makes the music louder in a noisy room, and by how much it did, dB.
     lifter: Lifter,
     lifted_db: f32,
@@ -392,6 +394,7 @@ impl EngineThread {
             interleaved: Vec::with_capacity(BLOCK_FRAMES * 8),
             last_publish: Instant::now(),
             volume: 1.0,
+            volume_before: 1.0,
             lifter: Lifter::default(),
             lifted_db: 0.0,
             followers: Vec::new(),
@@ -495,6 +498,7 @@ impl EngineThread {
                 // at the new volume (a stored volume at startup included).
                 if self.snap.state != PlayState::Playing {
                     self.volume = cfg.volume_gain();
+                    self.volume_before = self.volume;
                 }
                 let ears = self.snap.processing.binaural != cfg.binaural
                     || self.snap.processing.ears != cfg.ears;
@@ -1998,9 +2002,13 @@ impl EngineThread {
                     }
                 };
                 let frames = block.channels.first().map_or(0, Vec::len);
+                let volume = self.snap.processing.volume_gain();
+                // While the volume changes, the louder one counts.
+                let loudest = volume.max(std::mem::replace(&mut self.volume_before, volume));
+                s.renderer
+                    .set_volume_after(loudest * 10f32.powf(self.lifted_db / 20.0));
                 let mut rendered = (frames > 0).then(|| s.renderer.render(block, &self.opts));
                 if let Some(r) = &mut rendered {
-                    let volume = self.snap.processing.volume_gain();
                     let (gain, lifted_db) = self.lifter.process(r, volume);
                     self.lifted_db = lifted_db;
                     apply_volume(r, &mut self.volume, volume * gain);

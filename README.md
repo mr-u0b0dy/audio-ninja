@@ -58,6 +58,8 @@ your own computer, without an account.
   correction of each speaker, and [where it stands](https://mr-u0b0dy.github.io/audio-ninja/room/measured-positions/)
 - [The sound centred on the seat that you tap](https://mr-u0b0dy.github.io/audio-ninja/room/follow-the-listener/)
 - [Bass management](https://mr-u0b0dy.github.io/audio-ninja/room/bass-management/) for up to four subwoofers
+- [Bass, treble and an equalizer](https://mr-u0b0dy.github.io/audio-ninja/sound/tone/) for your taste, apart from the room
+  correction
 - Even [loudness](https://mr-u0b0dy.github.io/audio-ninja/sound/loudness/),
   [compression](https://mr-u0b0dy.github.io/audio-ninja/sound/drc/) for quiet listening, and a limiter
 - [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from measured ears: a dummy head's, or your own

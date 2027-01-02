@@ -130,6 +130,12 @@ function initialTopics(): TopicData {
         ears: 'measured',
         volume_db: 0,
         spread: 'front',
+        tone: {
+          enabled: true,
+          bass_db: 0,
+          treble_db: 0,
+          equalizer_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        },
       },
       ears: {
         measured: {

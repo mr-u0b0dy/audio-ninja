@@ -112,7 +112,8 @@ Each view lists what it must contain and the states it must handle, with its moc
 - **Spare phone** (K5, Android app only, no mockup): under Room, one form with what it plays, its name and what Android
   still has to allow, each with its reason and a button. Then one screen without navigation: the name, what it plays as
   the title, how it does in one sentence, what is still missing, and a button that is held for two seconds to leave.
-- **Sound** (`sound.html`): loudness, dynamic range and Night mode, dialogue lift, headphones
+- **Sound** (`sound.html`): loudness, dynamic range and Night mode, dialogue lift, bass, treble and a ten-band
+  equalizer with a switch that keeps their settings (D10), headphones
   (binaural, and whose ears: included, your own from a SOFA file, or a simple model), room noise: a switch, the
   microphone, what gets louder and by how much at most, with a live readout of the noise and the boost (N1),
   experimental anti-noise behind its switch with its limits shown, only in builds that have it (N4).

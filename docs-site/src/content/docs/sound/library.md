@@ -23,7 +23,8 @@ Building it needs a C compiler and CMake, for the IAMF decoder. `default-feature
 | `hrtf::Virtualizer` | [Headphone sound](headphone-model.md), with measured ears or a simple model | Yes | positive |
 | `bass` | Crossovers and the LFE | Yes | |
 | `loudness` | BS.1770 loudness, compression, limiter | Yes | |
-| `render::ReferenceRenderer` | The first five [steps](processing-order.md) in one | Yes | |
+| `render::ReferenceRenderer` | The first six [steps](processing-order.md) in one | Yes | |
+| `tone` | Bass, treble and the equalizer | Yes | |
 | `vbap` | Pans one sound between three speakers, heights included | No | positive |
 | `hoa` | Decodes ambisonics for speakers | No | positive, except in its ready-made layouts |
 

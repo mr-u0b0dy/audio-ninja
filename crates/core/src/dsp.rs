@@ -68,6 +68,39 @@ impl PeqBand {
     }
 }
 
+/// A shelf's slope: as steep as it gets without a bump on either side.
+const SHELF_Q: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+/// Low shelf (RBJ Audio EQ Cookbook): `gain_db` at the bottom, half of it at
+/// `freq_hz`, nothing at the top.
+pub fn low_shelf(freq_hz: f32, gain_db: f32, sample_rate: u32) -> [f64; 5] {
+    shelf(freq_hz, gain_db, sample_rate, 1.0)
+}
+
+/// High shelf (RBJ Audio EQ Cookbook): nothing at the bottom, half of
+/// `gain_db` at `freq_hz`, all of it at the top.
+pub fn high_shelf(freq_hz: f32, gain_db: f32, sample_rate: u32) -> [f64; 5] {
+    shelf(freq_hz, gain_db, sample_rate, -1.0)
+}
+
+/// The cookbook's two shelves are each other's mirror: `side` is 1 for the low
+/// one and -1 for the high one.
+fn shelf(freq_hz: f32, gain_db: f32, sample_rate: u32, side: f64) -> [f64; 5] {
+    let a = 10f64.powf(gain_db as f64 / 40.0);
+    let w0 = std::f64::consts::TAU * freq_hz as f64 / sample_rate as f64;
+    let cos = side * w0.cos();
+    let slope = 2.0 * a.sqrt() * w0.sin() / (2.0 * SHELF_Q);
+    let (more, less) = (a + 1.0, a - 1.0);
+    let a0 = more + less * cos + slope;
+    [
+        a * (more - less * cos + slope) / a0,
+        side * 2.0 * a * (less - more * cos) / a0,
+        a * (more - less * cos - slope) / a0,
+        side * -2.0 * (less + more * cos) / a0,
+        (more + less * cos - slope) / a0,
+    ]
+}
+
 /// Gain of a biquad `[b0, b1, b2, a1, a2]` at `freq_hz`, in dB.
 pub fn biquad_response_db(c: &[f64; 5], freq_hz: f64, sample_rate: u32) -> f64 {
     let w = 2.0 * std::f64::consts::PI * freq_hz / sample_rate as f64;
@@ -133,11 +166,16 @@ impl Biquad {
         self.z2 = 0.0;
     }
 
+    /// What rings on in the filter is below `level`.
+    pub fn is_below(&self, level: f64) -> bool {
+        self.z1.abs() < level && self.z2.abs() < level
+    }
+
     /// Drop state far below hearing. A low filter rings on for seconds after
     /// the sound stops, down to numbers so small that the CPU is slow with
     /// them; called once a block, this keeps it from getting there.
     pub fn flush_tiny(&mut self) {
-        if self.z1.abs() < 1e-30 && self.z2.abs() < 1e-30 {
+        if self.is_below(1e-30) {
             self.reset();
         }
     }
@@ -180,5 +218,31 @@ mod tests {
         }
         let gain = 10.0 * (sum_out / sum_in).log10();
         assert!((gain + 6.0).abs() < 0.05, "gain {gain}");
+    }
+
+    #[test]
+    fn test_shelves_lift_their_side_only() {
+        for gain in [-12.0f32, 6.0] {
+            let low = low_shelf(150.0, gain, 48_000);
+            let high = high_shelf(5_000.0, gain, 48_000);
+            let at = |c: &[f64; 5], hz| biquad_response_db(c, hz, 48_000);
+            let gain = f64::from(gain);
+            assert!((at(&low, 10.0) - gain).abs() < 0.05);
+            assert!((at(&low, 150.0) - gain / 2.0).abs() < 1e-6);
+            assert!(at(&low, 5_000.0).abs() < 0.05);
+            assert!((at(&high, 22_000.0) - gain).abs() < 0.05);
+            assert!((at(&high, 5_000.0) - gain / 2.0).abs() < 1e-6);
+            assert!(at(&high, 200.0).abs() < 0.05);
+        }
+        for c in [
+            low_shelf(150.0, 0.0, 48_000),
+            high_shelf(5_000.0, 0.0, 48_000),
+        ] {
+            assert_eq!(
+                [c[0], c[1], c[2]],
+                [1.0, c[3], c[4]],
+                "0 dB changes nothing"
+            );
+        }
     }
 }
