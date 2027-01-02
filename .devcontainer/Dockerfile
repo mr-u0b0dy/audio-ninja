@@ -18,9 +18,7 @@ RUN apt-get update && apt-get install -y \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-# Install additional Rust tools for development
-RUN rustup component add clippy rustfmt && \
-    cargo install cargo-watch cargo-expand cargo-edit cargo-audit --locked
+RUN rustup component add clippy rustfmt
 
 # Set default shell
 ENV SHELL=/bin/bash

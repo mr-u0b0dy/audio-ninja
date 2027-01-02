@@ -123,6 +123,8 @@ Feature requests are welcome! Please:
 
 `.github/workflows/iamf-conformance.yml` compares IAMF playback with AOM's 333 test streams, a 5 GB download. It runs only on PRs that change the IAMF code (`crates/iamf`, `crates/iamf-sys`, `crates/core/src/decode`) and by hand. It isn't a required check, so look at it before merging such a PR.
 
+`.github/workflows/devcontainer.yml` opens the container of [.devcontainer/](.devcontainer/README.md) and runs the tests in it. It runs only on PRs that change that container and by hand, and isn't a required check either.
+
 - The lists of commands and options in the documentation come from the programs. A test fails when they differ, and
   says which command writes them again.
 - A PR that changes only Markdown, `docs-site/`, `packaging/`, `firmware/`, `.claude/` or `assets/` skips Lint and Test.
