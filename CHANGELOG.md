@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bass, treble and an equalizer (roadmap D10)**: for your taste, on everything that plays. In **Sound** in the app, with
   `audio-ninja tone` and in the API. They are apart from the room correction that calibration makes: neither changes the
   other, and the tone goes off and on again with one tick.
+- **Songs without a gap (roadmap D11)**: in the play queue, one song goes straight into the next, so live albums and mixes
+  play as they were recorded. Before, there was a pause of about 0.15 seconds. It needs no setting.
 - What the daemon reads from the tags of your music is kept, so a large library isn't read again at every start.
 - `audio-ninja queue` and `audio-ninja playlist`, and `audio-ninja library search`, `artists` and `albums`.
 - The API has `POST /queue/mode`, the calls under `/playlists` and the event topic `playlists`. `GET /queue` also says
@@ -26,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The settings at `/processing` have `tone`. A request without it sets the tone back to flat, as with the other settings.
 - The API has `GET /library/search`, `/library/artists` and `/library/albums`. Their paths for artists and albums work
   wherever a library path does. Tracks also say `album_artist` and `disc_number`.
+
+### Changed
+
+- **The outputs keep their sample rate from one song of the queue to the next**, and the next song is converted to it.
+  Only after a song below 44.1 kHz do they switch to a higher one by themselves.
+- With the same loudness for every title, songs of one album that follow each other in the queue keep the loudness they
+  have to each other.
+
+### Fixed
+
+- `.m4a` files played about 0.02 to 0.05 seconds of silence at the start and the end, which the encoder had put there.
+  Their length is right to the sample now.
 
 ## [0.2.0-rc.2] - 2027-01-02
 

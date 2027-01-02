@@ -386,7 +386,7 @@ impl Run {
             snap: &snap,
             receivers: &receivers,
             playing: &now_playing(&self.state, &snap).0,
-            from_queue: self.state.queue.loaded(snap.load_seq),
+            from_queue: self.state.queue.plays(&snap),
             mode: self.state.queue.mode(),
             sources: &self.sources,
         };

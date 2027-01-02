@@ -338,8 +338,10 @@ async fn sample(state: &AppState, sent: &mut Sent) {
         json!({ "url": s.url, "state": s.state, "title": s.title, "station": s.station,
                 "reconnects": s.reconnects, "last_error": s.last_error })
     });
+    // An item that repeats without a pause looks the same, and starts again.
     let key = json!({
         "t": key,
+        "load": snap.load_seq,
         "live": snap.live.as_ref().map(|l| {
             (&l.device, l.stats.noise_reduction.as_ref().map(|n| n.level))
         }),

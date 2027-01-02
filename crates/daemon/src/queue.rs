@@ -15,26 +15,29 @@
 //! it mixes what comes after the current item, and remembers the order they
 //! had (`Inner::unshuffled`), which comes back when it is turned off.
 //!
-//! When an item that the queue loaded plays to its end, the queue loads and
-//! plays the next one (a watcher task, started the first time the queue
-//! plays something). It skips what can't be loaded, and so does `/next`.
+//! Shortly before an item that the queue loaded ends, the queue opens the next
+//! one and gives it to the engine, which plays one into the other without a
+//! pause ([`ahead`]; a watcher task, started the first time the queue plays
+//! something). Where that can't be done, it loads and plays the next one once
+//! the item has ended. It skips what can't be loaded, and so does `/next`.
 //! Anything loaded another way (`load-file`, `load-url`)
 //! is left alone. The queue is kept in the setup file (`[queue]`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
 
+use crate::audio_engine::{EngineSnapshot, Followed};
 use crate::AppState;
 
-/// How often the watcher looks for the end of a track.
-const WATCH_INTERVAL: Duration = Duration::from_millis(100);
+mod ahead;
+
 /// Largest queue accepted.
 pub const MAX_ITEMS: usize = 10_000;
 
@@ -159,6 +162,35 @@ struct Inner {
     loaded: Option<(u64, u64)>,
     /// The title of the item the queue loaded last, and its `load_seq`.
     named: Option<(u64, String)>,
+    /// While shuffled: the item that the next round begins with, chosen
+    /// before this one has ended.
+    round_first: Option<String>,
+    /// Items that couldn't be opened while the current one plays.
+    broken: HashSet<String>,
+    /// The engine's `load_seq` when an item last followed without a pause, as
+    /// far as the queue has seen.
+    seen: u64,
+}
+
+/// What [`PlayQueue::catch_up`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Found {
+    Nothing,
+    /// The next item follows without a pause, and is the current one now.
+    Moved,
+    /// So does the current one: it repeats.
+    Again,
+    /// An item has followed that should not have: the queue was changed after
+    /// it was decoded and before it was heard.
+    Unwanted,
+}
+
+/// The item that plays after the current one.
+#[derive(Clone, Debug, PartialEq)]
+struct Coming {
+    item: QueueItem,
+    /// It begins another round.
+    round: bool,
 }
 
 impl Inner {
@@ -233,9 +265,13 @@ impl Inner {
         if self.unshuffled.is_some() {
             let current = self.current_id();
             fastrand::shuffle(&mut self.items);
-            // Not the one that has just played.
+            let first = self.round_first.take();
+            let first = first.and_then(|id| self.items.iter().position(|i| i.id == id));
             let last = self.items.len() - 1;
-            if Some(&self.items[0].id) == current.as_ref() && last > 0 {
+            if let Some(first) = first {
+                self.items.swap(0, first);
+            } else if Some(&self.items[0].id) == current.as_ref() && last > 0 {
+                // Not the one that has just played.
                 self.items.swap(0, fastrand::usize(1..=last));
             }
             self.follow(current);
@@ -253,6 +289,50 @@ impl Inner {
             Repeat::Off => (c + 1 < self.items.len()).then_some(c + 1),
         }
     }
+
+    /// What plays when the current item has ended, leaving out what can't be
+    /// opened.
+    fn coming(&mut self) -> Option<Coming> {
+        let c = self.current?;
+        let fine = |i: &usize| !self.broken.contains(&self.items[*i].id);
+        let rest = match self.repeat {
+            Repeat::One => c..c + 1,
+            _ => c + 1..self.items.len(),
+        };
+        let (at, round) = if let Some(at) = rest.into_iter().find(fine) {
+            (at, false)
+        } else if self.repeat != Repeat::All {
+            return None;
+        } else if self.unshuffled.is_none() {
+            ((0..=c).find(fine)?, true)
+        } else {
+            let first = self.round_first.as_ref();
+            let chosen = first.and_then(|id| self.items.iter().position(|i| i.id == *id));
+            let others = (0..self.items.len()).filter(fine).filter(|i| *i != c);
+            let others: Vec<usize> = others.collect();
+            let at = chosen
+                .filter(fine)
+                .or_else(|| fastrand::choice(others))
+                .or_else(|| Some(c).filter(fine))?;
+            (at, true)
+        };
+        let item = self.items[at].clone();
+        if round && self.unshuffled.is_some() {
+            self.round_first = Some(item.id.clone());
+        }
+        Some(Coming { item, round })
+    }
+
+    /// `next` has followed the current item without a pause.
+    fn advance(&mut self, next: Coming, began: &Followed) {
+        if next.round {
+            self.start_over();
+        }
+        self.follow(Some(next.item.id));
+        self.broken.clear();
+        self.loaded = Some((began.load_seq, began.track_ends));
+        self.named = next.item.title.map(|t| (began.load_seq, t));
+    }
 }
 
 /// The queue, shared by the API and the watcher.
@@ -260,6 +340,8 @@ impl Inner {
 pub struct PlayQueue {
     inner: Mutex<Inner>,
     watching: AtomicBool,
+    /// The watcher should look at once: the queue has changed.
+    changed: Notify,
 }
 
 /// What `GET /queue` and the `queue` event show.
@@ -313,11 +395,41 @@ impl PlayQueue {
         }
     }
 
-    /// The title of the item that load `load_seq` of the engine loaded.
-    pub fn title_of(&self, load_seq: u64) -> Option<String> {
+    /// See whether the engine has gone on to the next item.
+    fn catch_up(&self, snap: &EngineSnapshot) -> Found {
+        let mut q = self.lock();
+        let Some(began) = just_followed(snap).filter(|b| b.load_seq > q.seen) else {
+            return Found::Nothing;
+        };
+        match q.loaded {
+            // The queue has loaded something else since.
+            Some((seq, _)) if seq > began.load_seq => return Found::Nothing,
+            None => return Found::Unwanted,
+            Some(_) => {}
+        }
+        match q.coming() {
+            Some(next) if next.item.id == began.id => {
+                q.seen = began.load_seq;
+                let before = q.current;
+                q.advance(next, began);
+                if q.current == before {
+                    Found::Again
+                } else {
+                    Found::Moved
+                }
+            }
+            _ => Found::Unwanted,
+        }
+    }
+
+    /// The title that the item which is heard was given, if the queue plays it.
+    pub fn title_of(&self, snap: &EngineSnapshot) -> Option<String> {
         let q = self.lock();
-        let (seq, title) = q.named.as_ref()?;
-        (*seq == load_seq).then(|| title.clone())
+        match (&q.named, just_followed(snap)) {
+            (Some((seq, title)), _) if *seq == snap.load_seq => Some(title.clone()),
+            (_, Some(began)) => q.items.iter().find(|i| i.id == began.id)?.title.clone(),
+            _ => None,
+        }
     }
 
     pub fn config(&self) -> QueueConfig {
@@ -375,6 +487,7 @@ impl PlayQueue {
         let new = Inner {
             repeat: q.repeat,
             named: q.named.clone(),
+            seen: q.seen,
             ..Inner::default()
         };
         let shuffled = q.unshuffled.is_some();
@@ -435,10 +548,11 @@ impl PlayQueue {
         true
     }
 
-    /// Whether the queue loaded what is loaded, going by the engine's
-    /// `load_seq`.
-    pub fn loaded(&self, load_seq: u64) -> bool {
-        self.lock().loaded.is_some_and(|(seq, _)| seq == load_seq)
+    /// Whether what is heard comes from the queue.
+    pub fn plays(&self, snap: &EngineSnapshot) -> bool {
+        self.lock()
+            .loaded
+            .is_some_and(|(seq, _)| seq == snap.load_seq || just_followed(snap).is_some())
     }
 
     fn index_of(&self, id: &str) -> Option<usize> {
@@ -456,6 +570,13 @@ impl PlayQueue {
     fn len(&self) -> usize {
         self.lock().items.len()
     }
+}
+
+/// What the engine plays followed without a pause, which the watcher may not
+/// have seen yet.
+fn just_followed(snap: &EngineSnapshot) -> Option<&Followed> {
+    let began = snap.followed.as_ref()?;
+    (began.load_seq == snap.load_seq).then_some(began)
 }
 
 /// A queue that was replaced.
@@ -576,6 +697,7 @@ async fn load_index(state: &AppState, index: usize) -> Result<(QueueItem, bool),
         q.current = q.items.iter().position(|i| i.id == item.id);
         q.loaded = q.current.map(|_| (snap.load_seq, snap.track_ends));
         q.named = item.title.clone().map(|t| (snap.load_seq, t));
+        q.broken.clear();
         q.current != before
     };
     Ok((item, moved))
@@ -604,6 +726,7 @@ pub async fn add_all(
     items: Vec<QueueItem>,
     position: Option<usize>,
 ) -> Result<Vec<QueueItem>, String> {
+    catch_up(state).await;
     let items = state.queue.add_all(items, position)?;
     remember(state).await;
     Ok(items)
@@ -611,6 +734,7 @@ pub async fn add_all(
 
 /// Change what is given of shuffle and repeat.
 pub async fn set_mode(state: &AppState, shuffle: Option<bool>, repeat: Option<Repeat>) {
+    catch_up(state).await;
     state.queue.set_mode(shuffle, repeat);
     remember(state).await;
 }
@@ -624,8 +748,18 @@ pub async fn play_item(state: &AppState, id: &str) -> Result<QueueItem, String> 
     play_index(state, index).await
 }
 
+/// Before the queue is changed or moved on by hand: be where the engine is.
+/// Otherwise a song that has just begun would be taken for the next one.
+async fn catch_up(state: &AppState) {
+    let snap = state.engine.read().await.audio().snapshot();
+    if state.queue.catch_up(&snap) == Found::Moved {
+        remember(state).await;
+    }
+}
+
 /// Save the queue and tell event clients.
 async fn remember(state: &AppState) {
+    state.queue.changed.notify_one();
     let cfg = state.queue.config();
     state.remember(move |c| c.queue = cfg).await;
 }
@@ -637,44 +771,7 @@ fn ensure_watcher(state: &AppState) {
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_ok()
     {
-        tokio::spawn(watch(state.clone()));
-    }
-}
-
-/// Move on when a queue item plays to its end.
-async fn watch(state: AppState) {
-    let mut tick = tokio::time::interval(WATCH_INTERVAL);
-    loop {
-        tick.tick().await;
-        let snap = state.engine.read().await.audio().snapshot();
-        let next = {
-            let mut q = state.queue.lock();
-            match q.loaded {
-                Some((seq, _)) if seq != snap.load_seq => {
-                    // Something else was loaded.
-                    q.loaded = None;
-                    None
-                }
-                Some((_, ends)) if snap.track_ends > ends => {
-                    q.loaded = None;
-                    Some(q.after_end())
-                }
-                _ => None,
-            }
-        };
-        let Some(next) = next else { continue };
-        if let Some(next) = next {
-            if let Err(Stuck { tried, error }) = play_from(&state, next).await {
-                tracing::warn!("queue: stopped: {error}");
-                if let Some(at) = tried.and_then(|id| state.queue.index_of(&id)) {
-                    state.queue.lock().current = Some(at);
-                    remember(&state).await;
-                }
-            }
-        } else {
-            // The end of the queue: the last item stays current.
-            state.events.nudge();
-        }
+        tokio::spawn(ahead::watch(state.clone()));
     }
 }
 
@@ -719,6 +816,7 @@ pub async fn add(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     let item = QueueItem::new(req.file, req.url, req.title)
         .map_err(|e| error(StatusCode::BAD_REQUEST, e))?;
+    catch_up(&state).await;
     state
         .queue
         .add(item.clone(), req.position)
@@ -732,6 +830,7 @@ pub async fn add(
 
 /// DELETE /api/v1/queue - Clear the queue
 pub async fn clear(State(state): State<AppState>) -> Json<QueueView> {
+    catch_up(&state).await;
     state.queue.clear();
     remember(&state).await;
     Json(state.queue.view())
@@ -742,6 +841,7 @@ pub async fn remove(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<QueueView>, ApiError> {
+    catch_up(&state).await;
     if !state.queue.remove(&id) {
         return Err(error(StatusCode::NOT_FOUND, format!("no queue item {id}")));
     }
@@ -754,6 +854,7 @@ pub async fn move_item(
     State(state): State<AppState>,
     Json(req): Json<MoveRequest>,
 ) -> Result<Json<QueueView>, ApiError> {
+    catch_up(&state).await;
     if !state.queue.move_item(&req.id, req.to) {
         return Err(error(
             StatusCode::NOT_FOUND,
@@ -793,6 +894,7 @@ pub async fn play(
     body: Option<Json<PlayRequest>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let req = body.map(|Json(r)| r).unwrap_or_default();
+    catch_up(&state).await;
     let index = match &req.id {
         Some(id) => state
             .queue
@@ -808,6 +910,7 @@ pub async fn play(
 
 /// POST /api/v1/queue/next - The next item that can be loaded
 pub async fn next(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+    catch_up(&state).await;
     let index = state.queue.current().map_or(0, |c| c + 1);
     let len = state.queue.len();
     let starts_over = len > 0 && state.queue.mode().1 == Repeat::All;
@@ -823,6 +926,7 @@ pub async fn previous(State(state): State<AppState>) -> Result<Json<serde_json::
     if state.queue.len() == 0 {
         return Err(error(StatusCode::CONFLICT, "the queue is empty"));
     }
+    catch_up(&state).await;
     let index = state.queue.current().map_or(0, |c| c.saturating_sub(1));
     report(&state, play_index(&state, index).await)
 }
@@ -881,6 +985,63 @@ mod tests {
             .unwrap();
         q.lock().current = current;
         q
+    }
+
+    fn coming(q: &PlayQueue, broken: &[&str]) -> Option<(String, bool)> {
+        q.lock().broken = broken.iter().map(|id| id.to_string()).collect();
+        let next = q.lock().coming()?;
+        Some((next.item.id, next.round))
+    }
+
+    #[test]
+    fn what_is_opened_ahead() {
+        let q = filled(4, Some(1));
+        let is = |id: &str, round| Some((id.to_string(), round));
+        assert_eq!(coming(&q, &[]), is("2", false));
+        assert_eq!(coming(&q, &["2"]), is("3", false));
+        assert_eq!(coming(&q, &["2", "3"]), None);
+        q.set_mode(None, Some(Repeat::One));
+        assert_eq!(coming(&q, &["2"]), is("1", false));
+        assert_eq!(coming(&q, &["1"]), None);
+        q.set_mode(None, Some(Repeat::All));
+        assert_eq!(coming(&q, &[]), is("2", false));
+        assert_eq!(coming(&q, &["2", "3"]), is("0", true));
+        assert_eq!(coming(&q, &["2", "3", "0"]), is("1", true));
+        assert_eq!(coming(&q, &["2", "3", "0", "1"]), None);
+        q.lock().current = None;
+        assert_eq!(coming(&q, &[]), None);
+    }
+
+    #[test]
+    fn a_shuffled_round_begins_with_the_item_that_was_opened() {
+        let q = filled(5, Some(0));
+        q.set_mode(Some(true), Some(Repeat::All));
+        for load_seq in 1..50 {
+            q.lock().current = Some(4);
+            let last = q.view().current.unwrap();
+            let (first, round) = coming(&q, &[]).unwrap();
+            assert!(round && first != last);
+            // It stays that one, unless it is gone or can't be opened.
+            assert_eq!(coming(&q, &[]).unwrap().0, first);
+            let other = coming(&q, &[&first]).unwrap().0;
+            assert!(other != first && other != last);
+            let next = q.lock().coming().unwrap();
+            let began = Followed {
+                id: other.clone(),
+                load_seq,
+                track_ends: 3,
+            };
+            q.lock().advance(next, &began);
+            let view = q.view();
+            assert_eq!((view.current_index, view.current), (Some(0), Some(other)));
+            assert_eq!(q.lock().loaded, Some((load_seq, 3)));
+            assert_eq!(sorted(ids(&q)), ["0", "1", "2", "3", "4"]);
+        }
+        // One item alone follows itself.
+        let q = filled(1, Some(0));
+        q.set_mode(Some(true), Some(Repeat::All));
+        q.lock().current = Some(0);
+        assert_eq!(coming(&q, &[]), Some(("0".into(), true)));
     }
 
     fn sorted(mut ids: Vec<String>) -> Vec<String> {

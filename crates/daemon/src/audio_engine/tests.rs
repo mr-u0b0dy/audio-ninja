@@ -23,7 +23,7 @@ fn write_sine(path: &Path, channels: u16, seconds: f32, amp: f32) {
     w.finalize().unwrap();
 }
 
-fn wait_for(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_for(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if cond() {
@@ -823,7 +823,7 @@ const LEVEL: f32 = 0.5;
 
 /// A file whose every sample is `f(frame)`: with a constant, any jump in
 /// the output is the engine's.
-fn write_signal(path: &Path, channels: u16, frames: usize, f: impl Fn(usize) -> f32) {
+pub(super) fn write_signal(path: &Path, channels: u16, frames: usize, f: impl Fn(usize) -> f32) {
     let spec = hound::WavSpec {
         channels,
         sample_rate: 48000,
@@ -839,7 +839,7 @@ fn write_signal(path: &Path, channels: u16, frames: usize, f: impl Fn(usize) -> 
     w.finalize().unwrap();
 }
 
-fn layout_of(names: &[&str]) -> SpeakerLayout {
+pub(super) fn layout_of(names: &[&str]) -> SpeakerLayout {
     SpeakerLayout {
         name: names.join(" "),
         based_on: None,
@@ -847,7 +847,7 @@ fn layout_of(names: &[&str]) -> SpeakerLayout {
     }
 }
 
-fn tapped(tap: &OutputTap, sink: &str) -> Vec<Vec<f32>> {
+pub(super) fn tapped(tap: &OutputTap, sink: &str) -> Vec<Vec<f32>> {
     let data = tap.lock().unwrap();
     data.sinks
         .iter()
@@ -1934,7 +1934,7 @@ fn test_a_seat_is_for_the_rooms_speakers_only() {
 }
 
 #[path = "../../../iamf/tests/common/iamf_writer.rs"]
-mod iamf_writer;
+pub(super) mod iamf_writer;
 
 /// The level of a `iamf_writer::sine` in one channel, 1 = as written.
 fn level_of(x: &[f32]) -> f32 {

@@ -152,6 +152,15 @@ impl ReferenceRenderer {
         }
     }
 
+    /// Another title follows without a pause: its loudness is measured from
+    /// its start. The gain goes on from where it is, and the filters go on
+    /// with what they still hold of the title before.
+    pub fn begin_title(&mut self) {
+        if let Some(n) = &mut self.loudness_normalizer {
+            n.remeasure();
+        }
+    }
+
     /// Say what is played, so that loudness and headphones go by it instead
     /// of by the channel count.
     pub fn set_content(&mut self, content: Content) {
@@ -321,15 +330,20 @@ impl ReferenceRenderer {
     /// is on. The limiter then works on what each speaker gets. Without a
     /// placement the channels come out as they went in.
     ///
-    /// A change for the same number of speakers glides over the next block,
-    /// unless [`Self::settle_placement`] is called first.
+    /// A change for the same number of channels and speakers glides over the
+    /// next block, unless [`Self::settle_placement`] is called first.
     pub fn set_placement(&mut self, content: PositionMap, headphones: PositionMap) {
         let before = match self.placement.take() {
             Some(p) if p.content == content && p.headphones == headphones => {
                 self.placement = Some(p);
                 return;
             }
-            Some(p) if p.content.outputs() == content.outputs() => Some((p.content, p.headphones)),
+            Some(p)
+                if p.content.outputs() == content.outputs()
+                    && p.content.inputs() == content.inputs() =>
+            {
+                Some((p.content, p.headphones))
+            }
             _ => None,
         };
         self.placement = Some(Placement {

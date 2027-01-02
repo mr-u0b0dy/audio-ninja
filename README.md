@@ -37,7 +37,7 @@ your own computer, without an account.
   the reference decoder of the Alliance for Open Media. All 298 of its test streams that can be compared
   on speakers match
 - [Internet radio](https://mr-u0b0dy.github.io/audio-ninja/listen/streams-and-queue/), and
-  [a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/queue/) with shuffle and repeat, which you can save as
+  [a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/queue/) without pauses between songs, with shuffle and repeat, which you can save as
   [playlists](https://mr-u0b0dy.github.io/audio-ninja/listen/playlists/)
 - [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/listen/music-library/), which you can
   [search or browse by artist and album](https://mr-u0b0dy.github.io/audio-ninja/listen/search/), and files sent from

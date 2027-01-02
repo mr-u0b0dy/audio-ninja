@@ -293,6 +293,11 @@ impl NetStream {
         buffered >= self.prebuffer_frames || (self.finished() && buffered > 0)
     }
 
+    /// How many frames are left, once the last of the track has arrived.
+    pub fn remaining(&self) -> Option<u64> {
+        self.finished().then(|| self.buffered_frames() as u64)
+    }
+
     /// The next `frames` frames; fewer only at the end.
     pub fn read_block(&mut self, frames: usize) -> NetRead {
         let finished = self.finished();

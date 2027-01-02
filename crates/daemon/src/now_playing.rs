@@ -135,7 +135,7 @@ pub fn now_playing(state: &AppState, snap: &EngineSnapshot) -> (NowPlaying, Opti
         };
         now.title = now
             .title
-            .or_else(|| state.queue.title_of(snap.load_seq))
+            .or_else(|| state.queue.title_of(snap))
             .or_else(|| s.station.clone())
             .or_else(host);
     } else if let Some(l) = &snap.live {
@@ -146,7 +146,7 @@ pub fn now_playing(state: &AppState, snap: &EngineSnapshot) -> (NowPlaying, Opti
         // The name it was queued under, if someone gave it one.
         now.title = state
             .queue
-            .title_of(snap.load_seq)
+            .title_of(snap)
             .or(now.title)
             .or_else(|| Some(stem(path)));
     } else {

@@ -32,6 +32,7 @@
 mod handle;
 mod listeners;
 mod outputs;
+mod track;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -41,13 +42,12 @@ use std::time::{Duration, Instant};
 
 use audio_ninja::bass::{BassPlan, BassStage, BedSpeaker};
 use audio_ninja::clock::{Clock, MediaTimeline, MonotonicClock};
-use audio_ninja::decode::{DecodeError, FileDecoder, MediaInfo};
+use audio_ninja::decode::MediaInfo;
 use audio_ninja::hrtf::{Ears, Head};
 use audio_ninja::layout::Label;
 use audio_ninja::listener::{Limiter, RenderMode};
-use audio_ninja::live::{LiveInput, LiveRead};
+use audio_ninja::live::LiveInput;
 use audio_ninja::meter::measure_into;
-use audio_ninja::netstream::{NetRead, NetStream};
 use audio_ninja::render::{Content, ReferenceRenderer, RenderOptions, Renderer};
 use audio_ninja::resample::Resampler;
 use audio_ninja::room_noise::{Lifter, Played};
@@ -70,13 +70,15 @@ use tracing::{info, warn};
 #[cfg(feature = "anc")]
 pub use handle::WiredSpeaker;
 pub use handle::{
-    AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, LatencyStageMs,
-    ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap, PlayState, Playing,
-    SeatStatus, SignalPlan, SinkStatus, SpeakerLevel, TapData,
+    AudioEngine, AudioEngineHandle, BassStatus, ControlError, EngineSnapshot, Followed,
+    LatencyStageMs, ListenerStatus, LiveStatus, MeasurementProgress, OutputKind, OutputTap,
+    PlayState, Playing, SeatStatus, SignalPlan, SinkStatus, SpeakerLevel, TapData,
 };
 use handle::{Command, Reply};
 use listeners::{Bed, Listeners};
 use outputs::{update_speaker_levels, write_block, Outputs, StartPlan};
+pub use track::Next;
+use track::{Read, Source, Track};
 
 /// Frames decoded and rendered per block.
 pub const BLOCK_FRAMES: usize = 1024;
@@ -114,6 +116,9 @@ const DEVICE_WAKE_WAIT: Duration = Duration::from_secs(3);
 /// Rates the outputs fall back to, in order, when a sink refuses the
 /// file's: the file is then resampled.
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 96_000];
+/// From outputs that run slower than this, the next track starts anew at its
+/// own rate rather than go on without its treble.
+const FULL_RANGE_RATE: u32 = 44_100;
 /// A layout switch while playing fades out this long, swaps, and fades in.
 const SWITCH_FADE_MS: u32 = 20;
 /// Longest a layout switch waits for a source to deliver the audio to fade
@@ -122,127 +127,39 @@ const SWITCH_FADE_WAIT: Duration = Duration::from_millis(150);
 /// Longest a layout switch that changes sinks waits for the queued audio.
 const SWITCH_PLAY_OUT: Duration = Duration::from_millis(2500);
 
-/// Everything that exists once a file is loaded.
-/// Where a session's audio comes from.
-enum Source {
-    File(FileDecoder),
-    Live(Box<LiveInput>),
-    /// A network stream (internet radio, a file over HTTP).
-    Net(Box<NetStream>),
-}
-
-/// One read from a [`Source`].
-enum Read {
-    Block(AudioBlock),
-    /// A live input has nothing yet.
-    Wait,
-    End,
-}
-
-impl Source {
-    /// `downstream`: frames already queued at the outputs, at the source's
-    /// rate (a live input keeps its latency including them).
-    fn read_block(&mut self, frames: usize, downstream: usize) -> Result<Read, String> {
-        match self {
-            Source::File(d) => match d.read_block(frames) {
-                Ok(Some(b)) => Ok(Read::Block(b)),
-                Ok(None) => Ok(Read::End),
-                Err(e) => Err(e.to_string()),
-            },
-            Source::Live(l) => Ok(match l.read_block(frames, downstream) {
-                LiveRead::Block(b) => Read::Block(b),
-                LiveRead::Wait => Read::Wait,
-            }),
-            Source::Net(n) => Ok(match n.read_block(frames) {
-                NetRead::Block(b) => Read::Block(b),
-                NetRead::Wait => Read::Wait,
-                NetRead::End => Read::End,
-            }),
-        }
-    }
-
-    /// Move to `frame`. A live input cannot: it starts again at its target
-    /// latency, and the position carries on from `frame`.
-    fn seek(&mut self, frame: u64) -> Result<u64, String> {
-        match self {
-            Source::File(d) => d.seek(frame).map_err(|e| e.to_string()),
-            Source::Live(l) => {
-                l.reset();
-                Ok(frame)
-            }
-            // A stream carries on from what is buffered.
-            Source::Net(_) => Ok(frame),
-        }
-    }
-
-    /// Render for these speakers, or for headphones, from here on (IAMF).
-    /// Returns the new properties if that changed the channels.
-    fn set_room(&mut self, room: &[SpeakerDescriptor], headphones: bool) -> Option<MediaInfo> {
-        let Source::File(d) = self else {
-            return None;
-        };
-        match d.set_room(room, headphones) {
-            Ok(true) => Some(d.info().clone()),
-            Ok(false) => None,
-            Err(e) => {
-                warn!("cannot render for this layout: {e}");
-                None
-            }
-        }
-    }
-
-    /// The output device a live input hears.
-    fn captures(&self) -> Option<&str> {
-        match self {
-            Source::Live(l) => l.captures(),
-            Source::File(_) | Source::Net(_) => None,
-        }
-    }
-
-    /// Why a seek request is refused, for sources that cannot seek.
-    fn seek_refusal(&self) -> Option<&'static str> {
-        match self {
-            Source::File(_) => None,
-            Source::Live(_) => Some("a live input cannot seek"),
-            Source::Net(_) => Some("a network stream cannot seek"),
-        }
-    }
-}
-
+/// Everything that exists once something is loaded.
 struct Session {
-    /// The file played; `None` for a live input.
-    file: Option<PathBuf>,
-    media: MediaInfo,
-    source: Source,
+    /// What is decoded.
+    track: Track,
+    /// What is still heard, while `track` has only just followed it.
+    before: Option<Before>,
     renderer: ReferenceRenderer,
     /// The rate the renderer and outputs run at.
     out_rate: u32,
-    /// Converts the file to `out_rate`, when that differs.
+    /// Converts the track to `out_rate`, when that differs.
     resampler: Option<Resampler>,
-    /// Position (file frames) the master's frame counter is measured from.
-    seek_base: u64,
-    /// Master `frames_played` at the last seek/stop.
-    played_base: u64,
     /// Decoder hit end of stream; waiting for the ring to empty.
     draining: bool,
     /// Playback reached the end; Play restarts from the top.
     at_end: bool,
 }
 
+/// A track that was decoded to its end.
+struct Before {
+    track: Track,
+    /// The master's `frames_played` when its last frame has been played.
+    until: u64,
+}
+
 impl Session {
-    /// File position, from the master's output frames.
+    /// The track that is heard.
+    fn heard(&self) -> &Track {
+        self.before.as_ref().map_or(&self.track, |b| &b.track)
+    }
+
+    /// Its position, from the master's output frames.
     fn position(&self, frames_played: u64) -> u64 {
-        let played = frames_played.saturating_sub(self.played_base);
-        let played = if self.out_rate == self.media.sample_rate {
-            played
-        } else {
-            (played as u128 * self.media.sample_rate as u128 / self.out_rate as u128) as u64
-        };
-        let pos = self.seek_base + played;
-        match self.media.total_frames {
-            Some(total) => pos.min(total),
-            None => pos,
-        }
+        self.heard().position(frames_played, self.out_rate)
     }
 }
 
@@ -313,6 +230,9 @@ struct EngineThread {
     folded: AudioBlock,
     /// The bed is in the auto sink's channel order, not the layout's.
     bed_for_sink: bool,
+    /// The speakers that an IAMF file is rendered for, and whether that is
+    /// headphones instead.
+    rendered_for: (Vec<SpeakerDescriptor>, bool),
     bass: BassStage,
     /// The sound of the room centred on `snap.seat`.
     seat: SeatStage,
@@ -320,6 +240,8 @@ struct EngineThread {
     managed: AudioBlock,
     outputs: Option<Outputs>,
     session: Option<Session>,
+    /// What follows when the track ends.
+    next: Option<Next>,
     tone: Option<Tone>,
     tap: Option<OutputTap>,
     opts: RenderOptions,
@@ -378,11 +300,13 @@ impl EngineThread {
             sink_fold: None,
             folded: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             bed_for_sink: false,
+            rendered_for: Default::default(),
             bass: BassStage::default(),
             seat: SeatStage::default(),
             managed: AudioBlock::silence(0, 0, IDLE_SAMPLE_RATE),
             outputs: None,
             session: None,
+            next: None,
             tone: None,
             tap: None,
             // `RenderOptions::default()` enables loudness normalization; the
@@ -440,6 +364,7 @@ impl EngineThread {
             }
             if self.active() {
                 let wrote = self.fill();
+                self.hear_next();
                 self.check_drained();
                 if !wrote {
                     std::thread::sleep(Duration::from_millis(5));
@@ -452,6 +377,7 @@ impl EngineThread {
 
     /// Returns false on shutdown.
     fn handle(&mut self, cmd: Command) -> bool {
+        self.hear_next();
         match cmd {
             Command::Load(path, mix, reply) => {
                 let r = self.load(path, mix).map_err(|e| self.problem(e));
@@ -462,14 +388,17 @@ impl EngineThread {
                 self.answer(reply, r);
             }
             Command::LoadStream(stream, reply) => {
-                let media = stream.info().clone();
                 let r = self
-                    .load_source(Source::Net(stream), media, None)
+                    .load_track(Track::new(Source::Net(stream), None))
                     .map_err(|e| self.problem(e));
                 self.answer(reply, r);
             }
+            Command::SetNext(next, reply) => {
+                let r = self.set_next(next.map(|n| *n));
+                self.answer(reply, r);
+            }
             Command::SetCleaner(device, cleaner, reply) => {
-                if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
+                if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.track.source) {
                     if l.name() == device {
                         l.set_cleaner(cleaner);
                     }
@@ -483,7 +412,11 @@ impl EngineThread {
             Command::Pause => self.pause(),
             Command::Stop => self.stop(),
             Command::Seek(frame) => {
-                if let Some(why) = self.session.as_ref().and_then(|s| s.source.seek_refusal()) {
+                if let Some(why) = self
+                    .session
+                    .as_ref()
+                    .and_then(|s| s.track.source.seek_refusal())
+                {
                     self.snap.last_error = Some(why.into());
                 } else {
                     self.seek(frame);
@@ -805,7 +738,7 @@ impl EngineThread {
             longer
         });
         let live = matches!(
-            self.session.as_ref().map(|s| &s.source),
+            self.session.as_ref().map(|s| &s.track.source),
             Some(Source::Live(_))
         );
         if live && longer && self.snap.state == PlayState::Playing && self.tone.is_none() {
@@ -946,7 +879,7 @@ impl EngineThread {
         let Some(s) = &self.session else {
             return self.ensure_outputs_at(&[IDLE_SAMPLE_RATE]);
         };
-        let mut preferred = vec![s.media.sample_rate];
+        let mut preferred = vec![s.track.media.sample_rate];
         if keep {
             if let Some(o) = &self.outputs {
                 preferred.insert(0, o.rate);
@@ -954,7 +887,11 @@ impl EngineThread {
         }
         let reopened = self.ensure_outputs_at(&preferred)?;
         self.match_session_rate();
-        self.refuse_feedback(self.session.as_ref().and_then(|s| s.source.captures()))?;
+        self.refuse_feedback(
+            self.session
+                .as_ref()
+                .and_then(|s| s.track.source.captures()),
+        )?;
         Ok(reopened)
     }
 
@@ -990,11 +927,11 @@ impl EngineThread {
             renderer.continue_loudness_from(&s.renderer);
             s.renderer = renderer;
         }
-        let from = s.media.sample_rate;
+        let from = s.track.media.sample_rate;
         match &mut s.resampler {
             _ if from == o.rate => s.resampler = None,
             Some(r) if r.to_rate() == o.rate => r.reset(),
-            _ => s.resampler = Some(Resampler::new(from, o.rate, s.media.channels)),
+            _ => s.resampler = Some(Resampler::new(from, o.rate, s.track.media.channels)),
         }
         self.place_session();
     }
@@ -1084,23 +1021,27 @@ impl EngineThread {
         } else {
             speakers.clone()
         };
-        let changed = s.source.set_room(&known, s.renderer.has_binaural());
+        self.rendered_for = (known, s.renderer.has_binaural());
+        let (known, headphones) = &self.rendered_for;
+        let changed = s.track.source.set_room(known, *headphones);
         let rerendered = changed.is_some();
         if let Some(media) = changed {
-            if media.channels != s.media.channels && s.resampler.is_some() {
+            if media.channels != s.track.media.channels && s.resampler.is_some() {
                 s.resampler = Some(Resampler::new(
                     media.sample_rate,
                     s.out_rate,
                     media.channels,
                 ));
             }
-            self.snap.media = Some(media.clone());
+            if s.before.is_none() {
+                self.snap.media = Some(media.clone());
+            }
             self.snap.input_levels.clear();
-            s.media = media;
+            s.track.media = media;
         }
-        let iamf = s.media.iamf.as_ref();
+        let iamf = s.track.media.iamf.as_ref();
         s.renderer.set_content(Content {
-            labels: s.media.channel_labels.clone(),
+            labels: s.track.media.channel_labels.clone(),
             loudness_lkfs: iamf.and_then(|i| i.loudness_lkfs),
             binaural: iamf.is_some_and(|i| i.binaural),
         });
@@ -1123,7 +1064,7 @@ impl EngineThread {
                 None => map,
             }
         };
-        let media = &s.media;
+        let media = &s.track.media;
         let content = place(
             &media.channel_labels,
             media.channels,
@@ -1538,52 +1479,36 @@ impl EngineThread {
     // ===== Transport =====
 
     fn load(&mut self, path: PathBuf, mix: Option<u32>) -> Result<MediaInfo, ControlError> {
-        let invalid = |e: DecodeError| ControlError::Invalid(e.to_string());
-        let mut decoder = FileDecoder::open(&path).map_err(invalid)?;
-        if let Some(id) = mix {
-            decoder.set_mix(id).map_err(invalid)?;
-        }
-        let media = decoder.info().clone();
-        self.load_source(Source::File(decoder), media, Some(path))
+        let track = Track::open(path, mix).map_err(|e| ControlError::Invalid(e.to_string()))?;
+        self.load_track(track)
     }
 
     fn load_live(&mut self, input: Box<LiveInput>) -> Result<MediaInfo, ControlError> {
-        let media = input.info().clone();
-        self.load_source(Source::Live(input), media, None)
+        self.load_track(Track::new(Source::Live(input), None))
     }
 
-    fn load_source(
-        &mut self,
-        source: Source,
-        media: MediaInfo,
-        path: Option<PathBuf>,
-    ) -> Result<MediaInfo, ControlError> {
-        let name = match (&path, &source) {
-            (Some(p), _) => p.display().to_string(),
-            (None, Source::Live(l)) => format!("live input {}", l.name()),
-            (None, Source::Net(n)) => format!("stream {}", n.url()),
-            (None, Source::File(_)) => "file".into(),
-        };
-
+    fn load_track(&mut self, mut track: Track) -> Result<MediaInfo, ControlError> {
         self.stop_tone();
         if let Some(o) = &self.outputs {
             o.set_running(false);
         }
         self.session = None;
+        self.next = None;
         self.snap.state = PlayState::Stopped;
 
+        let media = track.media.clone();
         self.ensure_outputs_at(&[media.sample_rate])?;
-        self.refuse_feedback(source.captures())?;
+        self.refuse_feedback(track.source.captures())?;
         let o = self.outputs.as_mut().unwrap();
         if !o.flush() {
             warn!("output did not flush in time");
         }
         o.set_draining(false);
-        let played_base = o.frames_played();
+        track.played_base = o.frames_played();
         let out_rate = o.rate;
         info!(
             "loaded {} ({} Hz, {} ch, {}) → {} ({} ch, {} Hz)",
-            name,
+            track.name(),
             media.sample_rate,
             media.channels,
             media.codec,
@@ -1595,36 +1520,150 @@ impl EngineThread {
         let mut renderer = ReferenceRenderer::new(out_rate);
         self.snap.processing.apply(&mut renderer, self.head());
 
-        self.snap.file = path.clone();
         self.snap.live = None;
         self.snap.stream = None;
-        self.snap.load_seq += 1;
-        self.snap.media = Some(media.clone());
-        (self.snap.tags, self.snap.cover) = match &source {
-            Source::File(d) => (Arc::new(d.tags()), d.cover()),
-            Source::Net(n) => n.tags(),
-            Source::Live(_) => Default::default(),
-        };
+        self.introduce(&track);
         self.snap.last_error = None;
         self.reset_levels();
 
         self.session = Some(Session {
-            file: path,
-            media: media.clone(),
-            source,
+            track,
+            before: None,
             renderer,
             out_rate,
             resampler: (media.sample_rate != out_rate)
                 .then(|| Resampler::new(media.sample_rate, out_rate, media.channels)),
-            seek_base: 0,
-            played_base,
             draining: false,
             at_end: false,
         });
         self.place_session();
         self.bass.reset();
         self.seat.reset();
-        Ok(self.session.as_ref().map_or(media, |s| s.media.clone()))
+        Ok(self
+            .session
+            .as_ref()
+            .map_or(media, |s| s.track.media.clone()))
+    }
+
+    /// `track` is what plays from now on.
+    fn introduce(&mut self, track: &Track) {
+        self.snap.file = track.file.clone();
+        self.snap.load_seq += 1;
+        self.snap.media = Some(track.media.clone());
+        (self.snap.tags, self.snap.cover) = track.tags();
+    }
+
+    // ===== One track after another =====
+
+    /// Have `next` follow when the track ends, or nothing. Refused where that
+    /// needs a pause: the caller then loads it when the track has ended.
+    fn set_next(&mut self, next: Option<Next>) -> Result<(), ControlError> {
+        self.next = None;
+        let Some(mut next) = next else {
+            return Ok(());
+        };
+        let conflict = |why: &str| Err(ControlError::Conflict(why.into()));
+        let (Some(s), Some(o)) = (&self.session, &self.outputs) else {
+            return conflict("nothing is loaded");
+        };
+        if s.before.is_some() {
+            return conflict("the next track has begun already");
+        }
+        if s.draining || s.at_end {
+            return conflict("the track has ended");
+        }
+        let media = &next.track.media;
+        if o.rate < media.sample_rate.min(FULL_RANGE_RATE) {
+            return conflict("the outputs run too slowly for it");
+        }
+        // Here rather than at the change, because it can take a while.
+        let (room, headphones) = &self.rendered_for;
+        if let Some(media) = next.track.source.set_room(room, *headphones) {
+            next.track.media = media;
+        }
+        self.next = Some(next);
+        Ok(())
+    }
+
+    /// The next track goes on in the block in which this one ends, as if they
+    /// were one: they have the same rate and the same channels.
+    fn next_joins(&self) -> bool {
+        let (Some(s), Some(next)) = (&self.session, &self.next) else {
+            return false;
+        };
+        let (a, b) = (&s.track.media, &next.track.media);
+        s.before.is_none()
+            && a.sample_rate == b.sample_rate
+            && a.channels == b.channels
+            && a.channel_labels == b.channel_labels
+    }
+
+    /// Decode the next track from here on. `unplayed`: output frames of the
+    /// one before that are not queued yet.
+    fn change_track(&mut self, unplayed: u64) {
+        let joins = self.next_joins();
+        let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
+            return;
+        };
+        let Some(Next { track, .. }) = self.next.take() else {
+            return;
+        };
+        let until = o.frames_written() + unplayed;
+        info!("{} follows without a pause", track.name());
+        let same_album = track.tags().0.same_album(&s.track.tags().0);
+        let before = std::mem::replace(&mut s.track, track);
+        s.track.played_base = until;
+        s.before = Some(Before {
+            track: before,
+            until,
+        });
+        // An album keeps the loudness that its songs have to each other.
+        if !same_album {
+            s.renderer.begin_title();
+        }
+        if !joins {
+            let media = &s.track.media;
+            s.resampler = (media.sample_rate != s.out_rate)
+                .then(|| Resampler::new(media.sample_rate, s.out_rate, media.channels));
+        }
+        self.place_session();
+        if let (Some(s), false) = (&mut self.session, joins) {
+            s.renderer.settle_placement();
+        }
+    }
+
+    /// The last frame of a track has been played: say what is heard now.
+    fn hear_next(&mut self) {
+        // A test tone moves the counter.
+        if self.tone.is_some() {
+            return;
+        }
+        let (Some(s), Some(o)) = (&mut self.session, &self.outputs) else {
+            return;
+        };
+        let played = o.frames_played();
+        if s.before.take_if(|b| b.until <= played).is_none() {
+            return;
+        }
+        let Some(s) = self.session.take() else { return };
+        self.introduce(&s.track);
+        self.snap.followed = s.track.id.clone().map(|id| Followed {
+            id,
+            load_seq: self.snap.load_seq,
+            track_ends: self.snap.track_ends,
+        });
+        self.session = Some(s);
+    }
+
+    /// Go back to the track that is heard, before what is queued is dropped.
+    /// The one that has begun after it has to be opened again.
+    fn leave_next(&mut self) {
+        let Some(s) = &mut self.session else { return };
+        if let Some(before) = s.before.take() {
+            s.track = before.track;
+            s.resampler = None;
+            s.renderer.settle_placement();
+        }
     }
 
     fn play(&mut self) -> Result<(), ControlError> {
@@ -1639,7 +1678,7 @@ impl EngineThread {
         }
         if self.session.as_ref().is_some_and(|s| s.at_end) {
             if matches!(
-                self.session.as_ref().map(|s| &s.source),
+                self.session.as_ref().map(|s| &s.track.source),
                 Some(Source::Net(_))
             ) {
                 return Err(ControlError::Conflict(
@@ -1686,10 +1725,11 @@ impl EngineThread {
     }
 
     fn seek(&mut self, frame: u64) {
+        self.leave_next();
         let Some(s) = &mut self.session else {
             return;
         };
-        let actual = match s.source.seek(frame) {
+        let actual = match s.track.source.seek(frame) {
             Ok(a) => a,
             Err(e) => {
                 warn!("seek failed: {e}");
@@ -1719,8 +1759,8 @@ impl EngineThread {
         self.bass.reset();
         self.seat.reset();
         let s = self.session.as_mut().unwrap();
-        s.played_base = played;
-        s.seek_base = actual;
+        s.track.played_base = played;
+        s.track.seek_base = actual;
         s.draining = false;
         s.at_end = false;
 
@@ -1970,37 +2010,10 @@ impl EngineThread {
             let block = if self.tone.is_some() {
                 self.tone_block()
             } else {
-                let queued = self.outputs.as_ref().map_or(0, |o| o.queued_frames());
-                let Some(s) = &mut self.session else { break };
-                if s.draining {
+                let Some((block, end)) = self.decode() else {
                     break;
-                }
-                let downstream = (queued as u64 * s.media.sample_rate as u64
-                    / s.out_rate.max(1) as u64) as usize;
-                let (block, end) = match s.source.read_block(BLOCK_FRAMES, downstream) {
-                    Ok(Read::Wait) => break,
-                    Ok(Read::Block(b)) => {
-                        measure_into(&b, &mut self.snap.input_levels);
-                        match &mut s.resampler {
-                            Some(r) => (r.process(&b), false),
-                            None => (b, false),
-                        }
-                    }
-                    Ok(Read::End) => {
-                        // The resampler holds the last few frames back.
-                        let tail = s.resampler.as_mut().map(|r| r.flush());
-                        (
-                            tail.unwrap_or_else(|| AudioBlock::silence(0, 0, s.out_rate)),
-                            true,
-                        )
-                    }
-                    Err(e) => {
-                        warn!("decode failed: {e}");
-                        self.snap.last_error = Some(e.to_string());
-                        self.mark_draining();
-                        break;
-                    }
                 };
+                let Some(s) = &mut self.session else { break };
                 let frames = block.channels.first().map_or(0, Vec::len);
                 let volume = self.snap.processing.volume_gain();
                 // While the volume changes, the louder one counts.
@@ -2047,6 +2060,65 @@ impl EngineThread {
                 .any(|l| l.clipped);
         }
         wrote
+    }
+
+    /// The next block for the renderer, and whether it is the last. `None`: a
+    /// live input or a network stream has nothing yet.
+    fn decode(&mut self) -> Option<(AudioBlock, bool)> {
+        let queued = self.outputs.as_ref().map_or(0, |o| o.queued_frames());
+        let s = self.session.as_mut().filter(|s| !s.draining)?;
+        let downstream =
+            (queued as u64 * s.track.media.sample_rate as u64 / s.out_rate.max(1) as u64) as usize;
+        let read = s.track.source.read_block(BLOCK_FRAMES, downstream);
+        let read = read.unwrap_or_else(|e| {
+            warn!("decode failed: {e}");
+            self.snap.last_error = Some(e);
+            Read::End
+        });
+        let mut block = match read {
+            Read::Wait => return None,
+            Read::Block(b) => b,
+            Read::End => AudioBlock::silence(s.track.media.channels, 0, s.track.media.sample_rate),
+        };
+
+        // Only the last block of a track is shorter.
+        let frames = block.frame_len();
+        if frames < BLOCK_FRAMES && self.next_joins() {
+            let s = self.session.as_ref()?;
+            let unplayed = s.resampler.as_ref().map(|r| r.due(frames as u64));
+            self.change_track(unplayed.unwrap_or(frames as u64));
+            let s = self.session.as_mut()?;
+            // If it has nothing yet, or fails, the next call sees to it.
+            if let Ok(Read::Block(more)) =
+                s.track.source.read_block(BLOCK_FRAMES - frames, downstream)
+            {
+                for (ch, more) in block.channels.iter_mut().zip(more.channels) {
+                    ch.extend(more);
+                }
+            }
+        } else if frames == 0 {
+            let s = self.session.as_mut()?;
+            if self.next.is_some() && s.before.is_some() {
+                // Two songs within what is queued: one change at a time.
+                return None;
+            }
+            // The resampler holds the last few frames back.
+            let tail = s.resampler.as_mut().map(|r| r.flush());
+            let tail = tail.unwrap_or_else(|| AudioBlock::silence(0, 0, s.out_rate));
+            let end = self.next.is_none();
+            if !end {
+                self.change_track(tail.frame_len() as u64);
+            }
+            return Some((tail, end));
+        }
+
+        measure_into(&block, &mut self.snap.input_levels);
+        let s = self.session.as_mut()?;
+        let block = match &mut s.resampler {
+            Some(r) => r.process(&block),
+            None => block,
+        };
+        Some((block, false))
     }
 
     fn mark_draining(&mut self) {
@@ -2233,7 +2305,7 @@ impl EngineThread {
         if self.tone.is_some() {
             return;
         }
-        if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.source) {
+        if let Some(Source::Live(l)) = self.session.as_mut().map(|s| &mut s.track.source) {
             l.reset();
             let give_up = Instant::now() + LIVE_START_WAIT;
             while !l.ready(BLOCK_FRAMES) && Instant::now() < give_up {
@@ -2306,6 +2378,11 @@ impl EngineThread {
         let Some(o) = &mut self.outputs else { return };
         if s.draining && o.played_out(&self.clock) {
             o.set_running(false);
+            if let Some(before) = &mut s.before {
+                before.until = 0;
+                self.hear_next();
+            }
+            let Some(s) = &mut self.session else { return };
             s.at_end = true;
             self.snap.track_ends += 1;
             self.snap.state = PlayState::Stopped;
@@ -2361,8 +2438,8 @@ impl EngineThread {
             });
         }
         if let Some(s) = &self.session {
-            self.snap.file = s.file.clone();
-            self.snap.live = match &s.source {
+            let heard = s.heard();
+            self.snap.live = match &heard.source {
                 Source::Live(l) => {
                     let stats = l.stats();
                     if stats.error.is_some() {
@@ -2375,18 +2452,34 @@ impl EngineThread {
                 }
                 Source::File(_) | Source::Net(_) => None,
             };
-            self.snap.stream = match &s.source {
+            self.snap.stream = match &heard.source {
                 Source::Net(n) => {
                     (self.snap.tags, self.snap.cover) = n.tags();
                     Some(n.status())
                 }
                 _ => None,
             };
+            (self.snap.next, self.snap.remaining) = match (&s.before, &self.next) {
+                (Some(_), _) => (s.track.id.clone(), None),
+                (None, next) => {
+                    let played = self.outputs.as_ref().map_or(0, |o| o.frames_played());
+                    let queued = self.outputs.as_ref().map_or(0, |o| o.queued_frames());
+                    let queued = Duration::from_secs_f64(queued as f64 / f64::from(s.out_rate));
+                    let left = match self.tone {
+                        None => s.track.remaining(played, s.out_rate, queued),
+                        Some(_) => None,
+                    };
+                    (next.as_ref().map(|n| n.id().to_string()), left)
+                }
+            };
             // The tone moves the master's counter; the file stays put.
             if self.tone.is_none() {
                 let played = self.outputs.as_ref().map_or(0, |o| o.frames_played());
                 self.snap.position = if s.at_end {
-                    s.media.total_frames.unwrap_or_else(|| s.position(played))
+                    s.track
+                        .media
+                        .total_frames
+                        .unwrap_or_else(|| s.position(played))
                 } else {
                     s.position(played)
                 };
@@ -2490,5 +2583,7 @@ fn tap_block(tap: Option<&OutputTap>, sink_id: &str, block: &AudioBlock) {
     }
 }
 
+#[cfg(test)]
+mod follow_tests;
 #[cfg(test)]
 mod tests;

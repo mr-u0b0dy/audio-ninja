@@ -50,7 +50,9 @@ Loudness is measured in LUFS, as [ITU-R BS.1770-4](https://www.itu.int/rec/R-REC
 - **By position**: channels at your sides (60° to 120°) count 1.5 dB more. The LFE doesn't count.
 
 The gain is the difference to the target. It follows the measurement quickly for the first three seconds and slowly
-after that. The measurement starts again with each title.
+after that. The measurement starts again with each title, and the gain glides there from where it is. Between two songs
+of the same album that [follow each other in the queue](../listen/queue.md#from-one-song-into-the-next), it goes on
+instead, so that they keep the loudness they have to each other.
 
 ## Tone
 
