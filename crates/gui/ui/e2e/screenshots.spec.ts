@@ -61,9 +61,11 @@ test('the equalizer looks as before', async ({ page, daemon }) => {
     await page.getByText('Equalizer: set').click();
     await expect(page.getByRole('slider', { name: '16 kHz' })).toBeVisible();
     await page.mouse.move(0, 0);
-    await expect
-      .soft(page.getByRole('region', { name: 'Tone' }))
-      .toHaveScreenshot(`equalizer-${width}.png`);
+    // On a phone it is longer than the screen.
+    if (width === 'desktop') {
+      const tone = page.getByRole('region', { name: 'Tone' });
+      await expect.soft(tone).toHaveScreenshot('equalizer-desktop.png');
+    }
     expect(await seriousProblems(page)).toEqual([]);
   }
 });
