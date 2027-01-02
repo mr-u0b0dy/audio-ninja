@@ -15,9 +15,9 @@ of their own. To set speakers up, see the pages of each kind in [Speakers](index
 | AES67 | UDP 319 and 320 for PTP, TCP 8554 for RTSP (`--aes67-rtsp-port`) | `_ravenna_session._sub._rtsp._tcp`, and over SAP |
 | Streams for DLNA, Google Cast and other players | TCP 8080, the port of the API | Not announced |
 
-The first three are off until you give their option, and the numbers are the usual ones, not fixed. `--no-mdns` stops
-the announcements. AES67 listens on the address it sends from. The others listen on every network interface;
-`--speaker-bind`, `--snapcast-bind` and `--sendspin-bind` limit that.
+The first four are off until you give their option: `--aes67-dest` for AES67. The numbers are the usual ones, and only
+those of PTP are fixed. `--no-mdns` stops the announcements. AES67 listens on the address it sends from. The others
+listen on every network interface; `--speaker-bind`, `--snapcast-bind` and `--sendspin-bind` limit that.
 
 ## How early sound is sent
 

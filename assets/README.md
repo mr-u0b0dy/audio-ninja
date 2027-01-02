@@ -65,7 +65,7 @@ Images are deployed to:
 ## Guidelines
 
 - **Logo**: Use for square icon placements, app headers, documentation
-- **Banner**: Use for wide banner placements (GitHub, website headers)
+- **Banner**: Use the two SVG files for wide placements, each for its theme, as README.md does
 - **Formats**: PNG with transparency for versatile background integration
 - **File Sizes**: Consider optimization if file sizes increase
 
@@ -80,10 +80,4 @@ Images are deployed to:
 ```javascript
 logo: { src: './src/assets/logo.webp', alt: '' },
 favicon: '/favicon.png',
-```
-
-### In HTML
-```html
-<img src="/logo.png" alt="Audio Ninja Logo" />
-<img src="/banner.png" alt="GitHub Banner" />
 ```

@@ -18,7 +18,8 @@ body:
         - Core Library (audio-ninja)
         - Daemon (audio-ninja-daemon)
         - CLI (audio-ninja-cli)
-        - App (desktop or browser)
+        - App (desktop, browser or Android)
+        - Network speaker (audio-ninja-speaker, a phone, a Raspberry Pi or an ESP32 board)
         - Documentation
         - CI/CD
         - Other
@@ -71,7 +72,7 @@ body:
       description: Environmental details
       placeholder: |
         - OS: Ubuntu 24.04 / macOS 14.0 / Windows 11
-        - Rust version: 1.75
+        - Installed from: installer, package, or built (with which Rust version)
         - Audio Ninja version: 0.2.0-rc.2
         - Audio device: USB, ALSA, PulseAudio, etc.
     validations:

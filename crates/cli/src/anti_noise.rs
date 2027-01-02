@@ -21,7 +21,7 @@ pub enum AntiNoiseCommands {
     /// Only while nothing plays. It is off again whenever the daemon starts.
     /// If it is on, it starts afresh.
     On {
-        /// The microphone, by an id or name from `input devices`; `default`
+        /// The microphone, by an id or name from `input list`; `default`
         /// for the system's
         #[arg(long)]
         device: Option<String>,

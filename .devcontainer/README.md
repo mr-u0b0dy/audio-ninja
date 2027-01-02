@@ -1,6 +1,6 @@
 # DevContainer Setup for Audio Ninja
 
-This project includes a DevContainer configuration for VS Code that provides a fully containerized development environment with all dependencies pre-configured.
+A DevContainer configuration for VS Code: an environment for working on Audio Ninja, in a container. CI doesn't test it. If a build in it stops because CMake is missing, run `sudo apt install cmake`.
 
 ## Quick Start
 
@@ -24,15 +24,14 @@ This project includes a DevContainer configuration for VS Code that provides a f
 3. **Reopen in Container:**
    - Press `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS)
    - Select "Dev Containers: Reopen in Container"
-   - Wait for the container to build and initialize (~2-3 minutes on first run)
+   - Wait until it has installed the libraries and built everything once, which takes a while
 
 ### What's Included
 
-- **Rust toolchain** (latest stable with clippy, rustfmt)
-- **Node.js 22** (builds the app)
+- **Rust toolchain**, from the image `mcr.microsoft.com/devcontainers/rust:1-trixie`
+- **Node.js 22** (builds the app), Git and the GitHub CLI
 - **Desktop app dependencies** (GTK 3, WebKit 2, AppIndicator)
-- **Audio libraries** (ALSA, PulseAudio)
-- **Development tools** (cargo-watch, cargo-expand, cargo-edit, cargo-audit)
+- **Audio library** (ALSA)
 - **VS Code extensions**:
   - rust-analyzer (with advanced inlay hints)
   - LLDB debugger
@@ -84,7 +83,7 @@ make bench
 ```
 .devcontainer/
 ├── devcontainer.json      # VS Code configuration
-├── Dockerfile             # Custom container image with all dependencies
+├── Dockerfile             # An image to use by itself, without VS Code
 └── README.md             # This file
 ```
 
@@ -92,7 +91,7 @@ make bench
 
 ### Modifying the Container
 
-Edit `.devcontainer/devcontainer.json` or `.devcontainer/Dockerfile` and rebuild:
+Edit `.devcontainer/devcontainer.json` and rebuild. It doesn't use the `Dockerfile`.
 
 1. Press `Ctrl+Shift+P` and select "Dev Containers: Rebuild Container"
 2. Wait for the rebuild to complete
@@ -124,7 +123,7 @@ The daemon API port (8080) is automatically forwarded to your host. You can acce
 - Delete the container image and rebuild: `Dev Containers: Rebuild Container`
 
 ### Slow First Build
-- First build includes compiling all dependencies (~5-10 minutes depending on machine)
+- The first build compiles all dependencies
 - Subsequent builds are much faster due to caching
 
 ### Audio/App Issues in Container
@@ -137,7 +136,7 @@ The daemon API port (8080) is automatically forwarded to your host. You can acce
 
 ## Building Container Image Locally
 
-To manually build the container image:
+The `Dockerfile` makes an image to use without VS Code. It also has CMake, PulseAudio's headers, and cargo-watch, cargo-expand, cargo-edit and cargo-audit, but no Node.js, which building the app needs:
 
 ```bash
 docker build -f .devcontainer/Dockerfile -t audio-ninja-dev .

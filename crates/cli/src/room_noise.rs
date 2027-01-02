@@ -21,7 +21,7 @@ pub enum RoomNoiseCommands {
     /// Turn it on while the room is as quiet as it usually gets: louder noise
     /// than that is what counts. What isn't given stays as it is.
     On {
-        /// The microphone, by an id or name from `input devices`; `default`
+        /// The microphone, by an id or name from `input list`; `default`
         /// for the system's
         #[arg(long)]
         device: Option<String>,

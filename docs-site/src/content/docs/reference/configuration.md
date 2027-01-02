@@ -140,11 +140,11 @@ doesn't know, and drops it then.
 
 Secrets aren't in it. Files next to it hold them: `api-token`, `mqtt-password` (for Home Assistant's broker),
 `auracast-code` (for listeners of the Auracast broadcast), and those whose names start with `sendspin`, by which paired
-Sendspin servers and players know the daemon. Copy these too when you move a setup to another computer.
+Sendspin servers and players know the daemon. The ears that you [loaded for
+headphones](../sound/headphones.md#use-other-ears) are next to it too, in `own.ears`. Copy all of these as well when you
+move a setup to another computer.
 
 ### What is in it
-
-The ears that you [loaded for headphones](../sound/headphones.md#use-other-ears) are in `own.ears`, also next to it.
 
 Every part is optional. What is missing has its default.
 
@@ -155,7 +155,7 @@ Every part is optional. What is missing has its default.
 | `zones` | The stereo zones: outputs that play the whole layout as stereo | [HTTP audio streams](../speakers/http-stream.md) |
 | `active_layout` | The saved layout in use | [Saved layouts](../room/saved-layouts.md) |
 | `[api]` | `bind`, `port` and `require_token_for_loopback` | [Remote access](#remote-access-and-the-api-token) |
-| `[processing]` | Volume, loudness, dynamic range, headphones | [`POST /processing`](../api/reference.md#post-processing) |
+| `[processing]` | Volume, loudness, dynamic range, headphones and whose ears they play for, and where stereo plays | [`POST /processing`](../api/reference.md#post-processing) |
 | `[bass]` | Small speakers, their crossovers, the LFE gain | [Bass management](../room/bass-management.md) |
 | `[layout]` | The speakers in use | [`POST /layout`](../api/reference.md#post-layout) |
 | `[[routes]]` | Which channel of which output each speaker plays on, with `trim_db`, `delay_ms` and `peq` | [`POST /routing`](../api/reference.md#post-routing) |

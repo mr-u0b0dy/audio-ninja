@@ -34,8 +34,8 @@ speakers.
 **Loudness**: a channel is as loud on one speaker as shared by five. With a single speaker in the room, everything but the
 centre plays 3 dB lower: left and right are mostly the same signal, and would add up.
 
-The [limiter](../sound/index.md) works after all this, on what each speaker gets. A loud film folded into two speakers
-doesn't clip.
+The [limiter](../sound/processing-order.md#limiter-and-headroom) works after all this, on what each speaker gets. A loud
+film folded into two speakers doesn't clip.
 
 ## What the channels are
 

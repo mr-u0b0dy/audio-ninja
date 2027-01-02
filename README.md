@@ -16,8 +16,8 @@ your own computer, without an account.
 
 > [!IMPORTANT]
 > **Almost everything here has been tested only with simulated or virtual sound.** Nobody has recorded a
-> test yet with real speakers, a phone, a Google Cast, DLNA, Sonos, Bluetooth or AirPlay device, AES67
-> equipment, or the Music Assistant app. Every version to
+> test yet with real speakers, a phone, a Raspberry Pi, an ESP32 board, a Google Cast, DLNA, Sonos, Bluetooth or
+> AirPlay device, AES67 equipment, or the Music Assistant app. Every version to
 > [download](https://github.com/mr-u0b0dy/audio-ninja/releases) so far is a test version. If you try it on real equipment, please
 > [say what worked and what didn't](https://github.com/mr-u0b0dy/audio-ninja/issues).
 >
@@ -60,6 +60,8 @@ your own computer, without an account.
 - [3D sound on headphones](https://mr-u0b0dy.github.io/audio-ninja/sound/headphones/), from measured ears: a dummy head's, or your own
 - [Louder while the room is noisy](https://mr-u0b0dy.github.io/audio-ninja/sound/room-noise/), and
   [less noise](https://mr-u0b0dy.github.io/audio-ninja/sound/clean-live-input/) from a microphone or line in
+- [Less of a steady low hum at your seat](https://mr-u0b0dy.github.io/audio-ninja/sound/anti-noise/), such as a
+  fridge's. This is an experiment: it isn't in the downloads, so you build it in yourself
 
 ### Uses many kinds of speakers at once
 
@@ -75,6 +77,7 @@ your own computer, without an account.
 | [AES67 receivers](https://mr-u0b0dy.github.io/audio-ninja/speakers/aes67/) | Up to 8 speakers in one stream | Receivers written for the tests |
 | [Bluetooth speakers](https://mr-u0b0dy.github.io/audio-ninja/speakers/bluetooth/) | A stereo mix of the whole room, or one speaker. Also over [LE Audio](https://mr-u0b0dy.github.io/audio-ninja/speakers/le-audio/) on Linux and Windows 11 | Simulated outputs |
 | [Google Cast](https://mr-u0b0dy.github.io/audio-ninja/speakers/google-cast/), [DLNA and Sonos](https://mr-u0b0dy.github.io/audio-ninja/speakers/dlna/) | A stereo mix of the whole room | Simulated devices |
+| [Auracast](https://mr-u0b0dy.github.io/audio-ninja/speakers/auracast/) speakers and earbuds, any number at once (experimental). From Linux only, and not in the downloads: you build it in yourself | A stereo mix of the whole room | An emulated Bluetooth adapter |
 
 ### You control it
 

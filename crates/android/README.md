@@ -71,7 +71,8 @@ says how to make and keep it.
   `http://tauri.localhost` is one. The [qr](https://github.com/paulmillr/qr) package finds the code. Android's own
   scanners need Google Play Services.
 - **The service of the controls is of the kind `connectedDevice`**, not `mediaPlayback`: it plays nothing itself, it is
-  connected to something that does. The phone as a speaker has one of its own, which is `mediaPlayback`. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked for.
+  connected to something that does. That kind needs a permission such as `CHANGE_NETWORK_STATE`, which nobody is asked
+  for. The phone as a speaker has a service of its own, which is `mediaPlayback`.
 - **Android starts no foreground service from the background.** So the controls begin only while the app is in front and
   something plays, and stay for ten minutes after the sound has stopped.
 - **The buttons of Bluetooth headphones only get here while the phone is a speaker.** Android gives them to the app that

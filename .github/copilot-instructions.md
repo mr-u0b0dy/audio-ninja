@@ -7,6 +7,10 @@ This repo is an OSS wireless immersive audio platform (IAMF-first) with flexible
 - `crates/core/` - Core library (audio-ninja crate)
 - `crates/daemon/` - Background engine service with REST API
 - `crates/gui/` - The app: one React UI (`ui/`) for the desktop (Tauri) and for browsers (served by the daemon)
+- `crates/android/` - The same app for Android, and the phone as a speaker
+- `crates/cli/`, `crates/speaker/` - The command line, and the program that makes another computer a speaker
+- `crates/proto/`, `crates/board-speaker/`, `firmware/` - The speaker protocol, and the firmware for ESP32 boards
+- `crates/iamf/`, `crates/iamf-sys/` - IAMF decoding, around AOM's libiamf
 
 ## Coding style
 - Rust 2021, prefer explicit structs and enums; avoid unnecessary macros.

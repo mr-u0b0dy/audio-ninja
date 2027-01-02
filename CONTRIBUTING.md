@@ -125,7 +125,7 @@ Feature requests are welcome! Please:
 
 - The lists of commands and options in the documentation come from the programs. A test fails when they differ, and
   says which command writes them again.
-- A PR that changes only Markdown, `docs-site/`, `packaging/`, `.claude/` or `assets/` skips Lint and Test.
+- A PR that changes only Markdown, `docs-site/`, `packaging/`, `firmware/`, `.claude/` or `assets/` skips Lint and Test.
 - A new push to a PR cancels the run before it.
 - Merging a PR doesn't test it again on `main`: it was already tested up to date with `main`. Lint and Test run on `main` after a direct push, and after a change to a `Cargo.toml` or to the workflow, to refresh the build caches that PRs read.
 - The nightly run skips a day when `main` hasn't changed. If it fails, fix `main` first. To run everything now, use **Run workflow** on the CI workflow.
@@ -406,8 +406,7 @@ audio-ninja/
 │   │   │   ├── vbap.rs    # VBAP renderer
 │   │   │   ├── hoa.rs     # HOA decoder
 │   │   │   ├── hrtf.rs    # Binaural rendering
-│   │   │   ├── loudness.rs # ITU-R BS.1770
-│   │   │   ├── drc.rs     # Dynamic range control
+│   │   │   ├── loudness.rs # ITU-R BS.1770, compression, the limiter
 │   │   │   ├── timesync.rs # Clock sync over UDP
 │   │   │   ├── sink/      # Outputs: devices and network speakers
 │   │   │   ├── calibration.rs # Room calibration
