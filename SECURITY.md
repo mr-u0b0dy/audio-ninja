@@ -67,8 +67,9 @@ together with you, once a fix is out.
 - Accepting them is off until the daemon is started with `--speaker-port`, `--snapcast-port`, `--sendspin-port` or
   `--aes67-dest`. The first three then listen on every network interface, unless `--speaker-bind`, `--snapcast-bind` or
   `--sendspin-bind` says otherwise.
-- Audio Ninja speakers, Android phones and ESP32 boards among them, Snapcast and AES67 have no password and no encryption: whoever is on
-  the network can connect and listen. Sendspin is encrypted, and pairing makes sure who is on the other side.
+- Audio Ninja speakers, Android phones and ESP32 boards among them, Snapcast and AES67 have no password and no
+  encryption: whoever is on the network can connect and listen. Sendspin is encrypted, and pairing makes sure who is
+  on the other side.
 - None of these ports takes commands of the control API. The one that describes the AES67 stream (RTSP, TCP 8554) only
   reads.
 - The sound for DLNA, Google Cast and HTTP streams is fetched from the API's port with a link that has a token of its own.

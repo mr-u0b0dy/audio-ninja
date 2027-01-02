@@ -1,33 +1,94 @@
 name: ESP32 speaker
-# Temporary, on this branch only: takes the README's pictures. Undone before the pull request.
+
+# Builds the firmware for each chip and uses it on Espressif's emulator of that chip, with a
+# real daemon (firmware/esp32-speaker/). CI calls this when something in it changes, and
+# Release for every release. The files stay at the bottom of the run's page for a week.
+# Nothing here publishes.
+
 on:
+  workflow_call:
   workflow_dispatch:
+
 permissions:
   contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  QEMU: https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20260417/qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
+  QEMU_SHA256: 0eecb2a34a5586c0e59110f77b9343b7b336e82fdb0e1a30e1dc1bab8a547e35
+
 jobs:
-  pictures:
+  firmware:
+    name: Firmware (${{ matrix.chip }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        chip: [esp32s3, esp32]
     defaults:
       run:
-        working-directory: crates/gui/ui
+        working-directory: firmware/esp32-speaker
     steps:
       - uses: actions/checkout@v7
+
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev ffmpeg
-      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund && npx vite build
-      - run: cargo generate-lockfile
-      - uses: Swatinem/rust-cache@v2
+          components: rustfmt
+
+      - name: Format
+        run: cargo +stable fmt --check
+
+      - uses: taiki-e/install-action@v2
         with:
-          shared-key: e2e
-          save-if: false
-      - run: cargo build -p audio-ninja-daemon
-      - run: npx playwright install --only-shell chromium
-      - run: README_PICTURES=1 npx playwright test readme
-      - name: Print
+          tool: cargo-about,espup@0.19.0,ldproxy@0.3.5,espflash@4.7.0
+
+      # It links to SDL and others even without a window. Before the builds, which take long.
+      - name: Install the emulator
         run: |
-          cd ../../../assets/github
-          for f in app-*.png phone-*.png; do echo "PICTURE $f"; base64 -w 4000 "$f"; echo "END $f"; done
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            libasound2-dev libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/qemu.tar.xz" "$QEMU"
+          echo "$QEMU_SHA256  $RUNNER_TEMP/qemu.tar.xz" | sha256sum --check
+          tar xJf "$RUNNER_TEMP/qemu.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/qemu/bin/qemu-system-xtensa" --version
+
+      # The compiler for these chips. Its version is fixed, because not every one can build
+      # the standard library for them.
+      - name: Install Espressif's Rust
+        run: |
+          espup install --std --targets esp32,esp32s3 --toolchain-version 1.98.1.0 --export-file "$RUNNER_TEMP/esp.sh"
+          . "$RUNNER_TEMP/esp.sh"
+          echo "LIBCLANG_PATH=$LIBCLANG_PATH" >> "$GITHUB_ENV"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # The first also brings ESP-IDF and its compiler.
+      - name: Build for a board
+        run: ./build.sh ${{ matrix.chip }}
+
+      - name: Collect the licences
+        run: ./licences.py ${{ matrix.chip }} target/audio-ninja-speaker-${{ matrix.chip }}-licences.txt
+
+      - name: Build for the emulator
+        run: ./build.sh ${{ matrix.chip }} emulator
+
+      - name: Build the daemon
+        working-directory: .
+        run: cargo build -p audio-ninja-daemon -p audio-ninja-cli
+
+      - name: Use it on an emulated board
+        run: |
+          PATH="$RUNNER_TEMP/qemu/bin:$PATH" python3 test/emulate.py ${{ matrix.chip }} \
+            ../../target/debug/audio-ninja-daemon ../../target/debug/audio-ninja
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.chip }}
+          path: |
+            firmware/esp32-speaker/target/audio-ninja-speaker-${{ matrix.chip }}.bin
+            firmware/esp32-speaker/target/audio-ninja-speaker-${{ matrix.chip }}-licences.txt
+          if-no-files-found: error
+          retention-days: 7
