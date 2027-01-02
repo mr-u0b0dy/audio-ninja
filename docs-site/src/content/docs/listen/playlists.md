@@ -47,8 +47,8 @@ With shuffle on, it is mixed, and begins with any track. With repeat on, it star
 
 ## Change it
 
-- **Add tracks**: open a folder in **Sources → Music library**, and choose the playlist in **+ adds to**. Each **+** there
-  now puts a track, or the whole folder, at the end of it.
+- **Add tracks**: open a folder in **Sources → Music library**, or [search](search.md), and choose the playlist in
+  **+ adds to**. Each **+** there now puts a track, or the whole folder, artist or album, at the end of it.
 - **Move or remove tracks**: open the playlist. Drag a track by its handle, or press the up and down arrow keys on the
   handle. The cross takes it out.
 - **Rename or delete it**: open it, and press the button under the tracks. Deleting keeps the music.

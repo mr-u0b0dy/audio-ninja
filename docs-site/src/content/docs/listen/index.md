@@ -8,6 +8,7 @@ Everything Audio Ninja can play. Whatever you choose, it goes to all your speake
 |---|---|---|
 | A file on this computer | [Quick start](../get-started/quick-start.md), [Audio formats](formats.md) | Test files of each format |
 | Your music folders | [Music library](music-library.md) | A small test library |
+| A song, artist or album you think of | [Search your music](search.md) | 50,000 generated files, no real collection |
 | A file on your phone or another computer | [Send files](send-files.md) | Files sent by command, no real phone |
 | A radio station | [Internet radio](streams-and-queue.md) | A test station, no real one |
 | Several things in a row, shuffled or repeated | [The play queue](queue.md) | Files and a test station |

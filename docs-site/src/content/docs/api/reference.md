@@ -2575,7 +2575,7 @@ Add a track, a folder, a file or a URL to a playlist.
 | Send | Value | Meaning |
 | --- | --- | --- |
 | `{id}` | text | Made from the playlist's first name, such as `road-trip` |
-| `library` | text | The library path of a track or a folder |
+| `library` | text | The library path of a track |
 | `file` | text | A path on the daemon's computer |
 | `url` | text | http or https |
 | `title` | text | For a file or a URL |
@@ -2644,6 +2644,9 @@ The folders and tracks at a library path. A library path is `<folder id>/<sub fo
 `uploads` is the uploads folder. Paths of the daemon's file system are not accepted, and nothing outside the library's
 folders is reachable, through symbolic links neither.
 
+`album:<id>` and `artist:<id>`, from the calls below, are library paths too, here and wherever else one is asked for.
+An album lists its tracks, and an artist their albums and the tracks that are in none of these.
+
 | Send | Value | Meaning |
 | --- | --- | --- |
 | `?path` | text | Default: the library's folders |
@@ -2689,15 +2692,89 @@ folders is reachable, through symbolic links neither.
 `status` is `unread` while the tags of a large folder are still being read, so ask again, and `unreadable` when a file
 doesn't open as audio. `truncated` is `true` when a folder has more than 10000 entries, and the rest is left out.
 
+### `GET /library/search`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+Find artists, albums and tracks. Finds what has every word in it, whole or in part, whatever its capitals, accents and
+punctuation. Tracks are searched by title, artist, album, file name and folders, albums by title and artist. The best
+come first.
+
+The daemon reads all tags in the background and keeps them, also over a restart. A search looks for new and changed
+files when that was last done more than 5 minutes ago, or longer on a slow drive. While `index.scanning` is true there
+can be more: ask again.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?q` (required) | text, at most 200 characters | What to look for, at most 200 characters |
+| `?limit` | whole number, 0 to 10000, default 50 | Most entries of each kind |
+
+| Answer | Meaning |
+| --- | --- |
+| `200` | What was found |
+| `400` | No `q`, or a longer one |
+
+<!-- By hand from here -->
+
+```bash
+curl 'http://127.0.0.1:8080/api/v1/library/search?q=low+water&limit=5'
+```
+
+```json
+{
+  "artists": [],
+  "albums": [
+    { "name": "Tidal Lines", "path": "album:16fab0257d417a0b", "artist": "The Lowlands",
+      "track_count": 12, "duration_secs": 2710.4 }
+  ],
+  "tracks": [ … ],
+  "totals": { "artists": 0, "albums": 1, "tracks": 3 },
+  "index": { "scanning": false, "tracks": 4210 }
+}
+```
+
+`tracks` has the same fields as in `GET /library`, and `totals` counts what `limit` left out too. The `path` of an
+artist or album can be given wherever a library path can: to `GET /library`, `POST /library/queue` and
+`POST /playlists/{id}/items`. It stays the same as long as the name does.
+
+### `GET /library/artists`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The artists in the library, by name. An artist is who a track or a whole album is by, as the tags say. A name that is
+only the album's artist with guests, like "Anna feat. Ben" on an album by Anna, is left out; a search finds it.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?limit` | whole number, 0 to 10000, default 10000 | Most entries |
+
+<!-- By hand from here -->
+
+An artist is `{ "name": "The Lowlands", "path": "artist:22421070c42ec06c", "album_count": 1, "track_count": 12 }`.
+
+### `GET /library/albums`
+
+<!-- From openapi.yaml, by scripts/api-reference.mjs -->
+
+The albums in the library, by title. An album is the tracks with the same album and album artist. Where files name no
+album artist, it is those in one folder. The same tracks in two folders are two albums.
+
+| Send | Value | Meaning |
+| --- | --- | --- |
+| `?limit` | whole number, 0 to 10000, default 10000 | Most entries |
+
+<!-- By hand from here -->
+
 ### `POST /library/queue`
 
 <!-- From openapi.yaml, by scripts/api-reference.mjs -->
 
-Queue a track, or every track in a folder and the folders inside it.
+Queue a track, or every track of a folder, album or artist. A folder's own tracks come first, then those of the
+folders inside it. An artist's albums come first, by title, then their other tracks.
 
 | Send | Value | Meaning |
 | --- | --- | --- |
-| `path` (required) | text | Library path |
+| `path` (required) | text | Library path of any of them |
 | `position` | whole number, 0 or more | 0 = first; default: the end |
 | `play` | `true` or `false`, default `false` | Play the first of them now |
 

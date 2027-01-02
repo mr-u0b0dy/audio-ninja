@@ -57,6 +57,8 @@ together with you, once a fix is out.
   library, and see the names and tags of the audio files in it.
 - Library paths cannot leave the chosen folders: `..`, full paths and hidden names are
   refused, and symbolic links that lead out are not followed. The folders are only read.
+- The tags it has read, with the names and places of the files, are kept in `library-index.jsonl` next to the uploads
+  folder. On Linux and macOS only the daemon's user can read that file.
 - Uploads are written only to a folder that the daemon made. They are limited in size and
   number, need a known audio extension, and are deleted unless they open as audio. Nothing is
   unpacked. They are deleted again after 30 days or when the folder is full.

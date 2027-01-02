@@ -97,11 +97,12 @@ Each view lists what it must contain and the states it must handle, with its moc
   beside it on the phone, 44 px in the mini player. The artist is under the title. Without a cover
   nothing stands in for it, and the title takes the room. Without a title, the name of the file,
   station or sender is the title. The title is never left empty.
-- **Sources** (`sources.html`): files and library (D7: upload from this device, browse the
-  daemon's folders), radio, streams and queue (D2), playlists (D8), system capture (D1), receivers (D3, D4, D6:
-  UPnP, AirPlay, Snapcast/Sendspin), each with its status. Unavailable items say why
-  ("AirPlay isn't in this build"). Spotify is not a receiver: it plays through
-  [Spotify's own player](../listen/spotify-connect.md) (D5), and its row names that guide.
+- **Sources** (`sources.html`): the music library first (D7: upload from this device, browse the
+  daemon's folders; D9: a search field, and folders, artists or albums), playlists (D8), radio,
+  streams and queue (D2), receivers (D3, D4, D6: UPnP, AirPlay, Snapcast/Sendspin), each with its
+  status, and system capture (D1). Unavailable items say why ("AirPlay isn't in this build").
+  Spotify is not a receiver: it plays through [Spotify's own player](../listen/spotify-connect.md)
+  (D5), and its row names that guide.
 - **Room** (`room.html`, `room-edit-layout.html`, `android-room.html`): the plan; a table of
   speakers (label, name, output it's wired to, delay, level, battery where reported); stereo
   zones with on/off and "x s behind"; layout editor: start from a preset (L2), drag speakers,

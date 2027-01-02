@@ -39,7 +39,8 @@ your own computer, without an account.
 - [Internet radio](https://mr-u0b0dy.github.io/audio-ninja/listen/streams-and-queue/), and
   [a queue](https://mr-u0b0dy.github.io/audio-ninja/listen/queue/) with shuffle and repeat, which you can save as
   [playlists](https://mr-u0b0dy.github.io/audio-ninja/listen/playlists/)
-- [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/listen/music-library/), and files sent from
+- [Your music folders](https://mr-u0b0dy.github.io/audio-ninja/listen/music-library/), which you can
+  [search or browse by artist and album](https://mr-u0b0dy.github.io/audio-ninja/listen/search/), and files sent from
   a browser
 - [A line in, a microphone, or whatever the computer plays](https://mr-u0b0dy.github.io/audio-ninja/listen/live-input/).
   The computer's own sound has only run on Linux so far

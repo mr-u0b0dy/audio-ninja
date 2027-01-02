@@ -13,9 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   item. In the app, on the command line, in the API and in Home Assistant.
 - **Playlists (roadmap D8)**: save the queue under a name and play it again, and add tracks from the music library to it.
   Each is a file beside the setup file. Uploads that are in a playlist are kept.
-- `audio-ninja queue` and `audio-ninja playlist`.
+- **Search, artists and albums (roadmap D9)**: find music by title, artist, album or file name, and browse the music
+  library by artist and album. What is found plays, is queued and goes into a playlist like a folder. In the app, on the
+  command line and in the API. The music library is now the first thing in Sources.
+- What the daemon reads from the tags of your music is kept, so a large library isn't read again at every start.
+- `audio-ninja queue` and `audio-ninja playlist`, and `audio-ninja library search`, `artists` and `albums`.
 - The API has `POST /queue/mode`, the calls under `/playlists` and the event topic `playlists`. `GET /queue` also says
   `shuffle` and `repeat`.
+- The API has `GET /library/search`, `/library/artists` and `/library/albums`. Their paths for artists and albums work
+  wherever a library path does. Tracks also say `album_artist` and `disc_number`.
 
 ## [0.2.0-rc.2] - 2027-01-02
 
