@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
+use std::sync::Once;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -56,7 +57,22 @@ fn spawn_daemon(port: u16) -> Child {
     spawn_daemon_with(port, &["--no-config"])
 }
 
+/// Builds the daemon once, before anything waits for it to start. `cargo test
+/// --workspace` builds it with other features than `cargo run -p` does, so on a
+/// fresh clone the first start would compile for longer than the tests wait.
+fn build_daemon() {
+    static BUILD: Once = Once::new();
+    BUILD.call_once(|| {
+        let status = Command::new("cargo")
+            .args(["build", "-p", "audio-ninja-daemon"])
+            .status()
+            .expect("run cargo build");
+        assert!(status.success(), "the daemon doesn't build");
+    });
+}
+
 fn spawn_daemon_with(port: u16, setup: &[&str]) -> Child {
+    build_daemon();
     let child = Command::new("cargo")
         .args([
             "run",
@@ -78,7 +94,6 @@ fn spawn_daemon_with(port: u16, setup: &[&str]) -> Child {
         .expect("spawn daemon");
 
     // Wait until the daemon answers
-    // Building the daemon via `cargo run` can take time on first run
     wait_for_port("127.0.0.1", port, Duration::from_secs(60));
     child
 }
@@ -341,6 +356,7 @@ fn e2e_api_token() {
     let config = dir.join("daemon.toml");
     let token_file = dir.join("api-token");
     let port = pick_free_port();
+    build_daemon();
     let mut daemon = Command::new("cargo")
         .args([
             "run",
@@ -430,6 +446,7 @@ fn e2e_loopback_needs_no_token() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let port = pick_free_port();
+    build_daemon();
     let mut daemon = Command::new("cargo")
         .args(["run", "-p", "audio-ninja-daemon", "--"])
         .args(["--port", &port.to_string(), "--output", "null"])
