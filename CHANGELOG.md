@@ -148,6 +148,8 @@ Everything that changed is in the
 - **AES67 works with the service of the Linux packages.** The service ignored the right to open the clock ports that the
   guide has you give the daemon, so the daemon stopped as soon as AES67 was on. 0.2.0-rc.1 has this problem. Tested with
   installed packages and a virtual sound card.
+- For people who report problems or work on the code: GitHub shows the forms for a new issue, and the development
+  container (`.devcontainer/`) builds.
 
 ### Added
 
