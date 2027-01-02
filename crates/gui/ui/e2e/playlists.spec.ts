@@ -49,7 +49,7 @@ test('shuffles and repeats the queue, saves it and plays it again', async ({ pag
   await page.getByRole('button', { name: /^Open Demo,/ }).click();
   await page.getByLabel('+ adds to').selectOption('Evening');
   await page.getByRole('button', { name: `Add ${SECOND} to Evening` }).click();
-  const moving = evening.getByRole('button', { name: `Move ${SECOND}` });
+  const moving = evening.getByRole('button', { name: `Move ${SECOND}`, exact: true });
   await expect(moving).toHaveCount(2);
   await moving.first().press('ArrowUp');
   const titles = async () =>
