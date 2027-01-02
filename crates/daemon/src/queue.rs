@@ -13,7 +13,7 @@
 //!
 //! The items are always in the order they play. Shuffle therefore moves them:
 //! it mixes what comes after the current item, and remembers the order they
-//! had ([`Inner::unshuffled`]), which comes back when it is turned off.
+//! had (`Inner::unshuffled`), which comes back when it is turned off.
 //!
 //! When an item that the queue loaded plays to its end, the queue loads and
 //! plays the next one (a watcher task, started the first time the queue

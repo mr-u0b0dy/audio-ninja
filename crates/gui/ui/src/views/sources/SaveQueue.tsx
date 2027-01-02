@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 
 import { useDaemonState, useDaemonStore } from '../../api';
 import type { Action } from '../room/useAction';
-import { playlistCalled } from './playlists';
+import { playlistCalled } from './playlistNames';
 
 /** Asks for a name, and saves the whole queue under it. */
 export function SaveQueue({ act, onSaved }: { act: Action; onSaved: (name: string) => void }) {

@@ -8,8 +8,8 @@ import type { Action } from '../room/useAction';
 import { useRead } from '../room/useRead';
 import { Items } from './Items';
 import { AddButton, Row } from './Row';
-import { countItems, playlistCalled } from './playlists';
-import type { PlaylistSummary } from './playlists';
+import { countItems, playlistCalled } from './playlistNames';
+import type { PlaylistSummary } from './playlistNames';
 import { describeItem } from './queueRows';
 
 /** Queues saved under a name. They play in place of the queue. */

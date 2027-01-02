@@ -31,7 +31,7 @@ test('shuffles and repeats the queue, saves it and plays it again', async ({ pag
   await page.goto('/#/sources');
   const queue = page.getByRole('region', { name: 'Queue' });
   await queue.getByRole('button', { name: 'Save the queue as a playlist' }).click();
-  await page.getByLabel('Save the queue as').fill('Evening');
+  await page.getByLabel('Save the queue as', { exact: true }).fill('Evening');
   await queue.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(queue.getByRole('status').first()).toHaveText('Saved as “Evening”.');
   await queue.getByRole('button', { name: 'Clear the queue' }).click();
