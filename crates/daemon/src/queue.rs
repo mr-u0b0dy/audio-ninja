@@ -17,7 +17,7 @@
 //!
 //! Shortly before an item that the queue loaded ends, the queue opens the next
 //! one and gives it to the engine, which plays one into the other without a
-//! pause ([`ahead`]; a watcher task, started the first time the queue plays
+//! pause (`queue/ahead.rs`; a watcher task, started the first time the queue plays
 //! something). Where that can't be done, it loads and plays the next one once
 //! the item has ended. It skips what can't be loaded, and so does `/next`.
 //! Anything loaded another way (`load-file`, `load-url`)
