@@ -1,7 +1,6 @@
 name: Documentation Update
 description: Improve or clarify documentation
 labels: ["documentation"]
-assignees: []
 
 body:
   - type: markdown

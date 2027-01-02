@@ -1,7 +1,6 @@
 name: Feature Request
 description: Suggest an idea for Audio Ninja
 labels: ["enhancement"]
-assignees: []
 
 body:
   - type: markdown

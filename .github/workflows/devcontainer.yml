@@ -1,0 +1,57 @@
+name: Dev container
+
+# Opens the container of .devcontainer/ the way VS Code does, which installs what it needs and
+# builds everything once. Then runs what its README tells people to run. Apart from CI, because
+# it takes long and only its own files change it.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.devcontainer/**'
+      - '.github/workflows/devcontainer.yml'
+      - '!**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devcontainer-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  open:
+    name: Dev container
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Fails when `postCreateCommand` fails.
+      - name: Open the container
+        run: npx --yes @devcontainers/cli@0.93.0 up --workspace-folder .
+
+      - name: Versions
+        run: |
+          npx --yes @devcontainers/cli@0.93.0 exec --workspace-folder . bash -c \
+            'id -un; rustc --version; node --version; cmake --version | head -1; gh --version | head -1'
+
+      - name: Run the tests
+        run: npx --yes @devcontainers/cli@0.93.0 exec --workspace-folder . make test
+
+      - name: The daemon serves the app
+        run: |
+          npx --yes @devcontainers/cli@0.93.0 exec --workspace-folder . bash -c '
+            target/debug/audio-ninja-daemon --output null &
+            page=$(curl -sSf --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/)
+            kill %1
+            grep -q "<div id=\"root\"" <<< "$page"'
+
+      - name: Disk space left
+        if: always()
+        run: df -h /

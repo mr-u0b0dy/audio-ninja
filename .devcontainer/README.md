@@ -1,6 +1,6 @@
 # DevContainer Setup for Audio Ninja
 
-A DevContainer configuration for VS Code: an environment for working on Audio Ninja, in a container. CI doesn't test it. If a build in it stops because CMake is missing, run `sudo apt install cmake`.
+A DevContainer configuration for VS Code: an environment for working on Audio Ninja, in a container. A change to it is tested by `.github/workflows/devcontainer.yml`, which opens it and runs the tests in it.
 
 ## Quick Start
 
@@ -28,15 +28,15 @@ A DevContainer configuration for VS Code: an environment for working on Audio Ni
 
 ### What's Included
 
-- **Rust toolchain**, from the image `mcr.microsoft.com/devcontainers/rust:1-trixie`
+- **Rust toolchain**, with Clippy and rustfmt
 - **Node.js 22** (builds the app), Git and the GitHub CLI
 - **Desktop app dependencies** (GTK 3, WebKit 2, AppIndicator)
-- **Audio library** (ALSA)
+- **Audio libraries** (ALSA, PulseAudio) and CMake, which builds the IAMF decoder
 - **VS Code extensions**:
   - rust-analyzer (with advanced inlay hints)
   - LLDB debugger
   - Even Better TOML
-  - Crates.io helper
+  - Dependi (versions of dependencies)
   - GitLens
 
 ## Common Workflows
@@ -83,7 +83,7 @@ make bench
 ```
 .devcontainer/
 ├── devcontainer.json      # VS Code configuration
-├── Dockerfile             # An image to use by itself, without VS Code
+├── Dockerfile             # The image: Rust and the libraries
 └── README.md             # This file
 ```
 
@@ -91,7 +91,7 @@ make bench
 
 ### Modifying the Container
 
-Edit `.devcontainer/devcontainer.json` and rebuild. It doesn't use the `Dockerfile`.
+Add a library to `.devcontainer/Dockerfile`, and change anything else in `.devcontainer/devcontainer.json`. Then rebuild:
 
 1. Press `Ctrl+Shift+P` and select "Dev Containers: Rebuild Container"
 2. Wait for the rebuild to complete
@@ -113,7 +113,6 @@ The daemon API port (8080) is automatically forwarded to your host. You can acce
 
 ## Performance Tips
 
-- **Mount Cargo cache**: The `.devcontainer/devcontainer.json` mounts your host's `~/.cargo` directory to speed up builds and avoid re-downloading dependencies.
 - **Use cargo-watch**: Install with `cargo install cargo-watch` and run `cargo watch -x 'test --lib'` for continuous testing during development.
 
 ## Troubleshooting
@@ -136,11 +135,11 @@ The daemon API port (8080) is automatically forwarded to your host. You can acce
 
 ## Building Container Image Locally
 
-The `Dockerfile` makes an image to use without VS Code. It also has CMake, PulseAudio's headers, and cargo-watch, cargo-expand, cargo-edit and cargo-audit, but no Node.js, which building the app needs:
+You can use the image of the `Dockerfile` without VS Code. It has no Node.js, which building the app needs:
 
 ```bash
 docker build -f .devcontainer/Dockerfile -t audio-ninja-dev .
-docker run -it --rm -v $(pwd):/workspace audio-ninja-dev bash
+docker run -it --rm -v "$(pwd)":/workspace -w /workspace audio-ninja-dev bash
 ```
 
 ## Further Reading
