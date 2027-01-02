@@ -100,7 +100,8 @@ sudo pacman -R audio-ninja      # Arch
 This stops the service. It deletes nothing of yours, and `apt purge` doesn't either. If you want that gone too, delete:
 
 - `~/.config/audio-ninja`: your setup, the code for other devices, and `daemon.env`
-- `~/.local/share/audio-ninja`: music that was [sent to the daemon](../listen/send-files.md)
+- `~/.local/share/audio-ninja`: music that was [sent to the daemon](../listen/send-files.md), and what it has read from
+  the tags of your music
 
 Music in your own folders is never touched.
 

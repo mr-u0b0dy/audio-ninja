@@ -1609,7 +1609,7 @@ paths:
               type: object
               description: Exactly one of library, file and url
               properties:
-                library: { type: string, description: The library path of a track or a folder }
+                library: { type: string, description: The library path of a track, folder, album or artist }
                 file: { type: string, description: A path on the daemon's computer }
                 url: { type: string, description: http or https }
                 title: { type: string, description: For a file or a URL }
@@ -1709,6 +1709,11 @@ paths:
         it; `uploads` is the uploads folder. Paths of the daemon's file
         system are not accepted, and nothing outside the library's folders
         is reachable, through symbolic links neither.
+
+        `album:<id>` and `artist:<id>`, from the calls below, are library
+        paths too, here and wherever else one is asked for. An album lists
+        its tracks, and an artist their albums and the tracks that are in
+        none of these.
       tags: [Library]
       parameters:
         - name: path
@@ -1736,9 +1741,107 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /library/search:
+    get:
+      summary: Find artists, albums and tracks
+      description: |
+        Finds what has every word in it, whole or in part, whatever its
+        capitals, accents and punctuation. Tracks are searched by title,
+        artist, album, file name and folders, albums by title and artist.
+        The best come first.
+
+        The daemon reads all tags in the background and keeps them, also over
+        a restart. A search looks for new and changed files when that was
+        last done more than 5 minutes ago, or longer on a slow drive. While
+        `index.scanning` is true there can be more: ask again.
+      tags: [Library]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: What to look for, at most 200 characters
+          schema: { type: string, maxLength: 200 }
+          example: low water
+        - name: limit
+          in: query
+          description: Most entries of each kind
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 50 }
+      responses:
+        '200':
+          description: "What was found"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySearch'
+        '400':
+          description: "No `q`, or a longer one"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /library/artists:
+    get:
+      summary: The artists in the library, by name
+      description: |
+        An artist is who a track or a whole album is by, as the tags say. A
+        name that is only the album's artist with guests, like "Anna feat.
+        Ben" on an album by Anna, is left out; a search finds it.
+      tags: [Library]
+      parameters:
+        - name: limit
+          in: query
+          description: Most entries
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 10000 }
+      responses:
+        '200':
+          description: "The artists"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [artists, total, index]
+                properties:
+                  artists:
+                    type: array
+                    items: { $ref: '#/components/schemas/LibraryArtist' }
+                  total: { type: integer, description: How many there are }
+                  index: { $ref: '#/components/schemas/LibraryIndex' }
+
+  /library/albums:
+    get:
+      summary: The albums in the library, by title
+      description: |
+        An album is the tracks with the same album and album artist. Where
+        files name no album artist, it is those in one folder. The same
+        tracks in two folders are two albums.
+      tags: [Library]
+      parameters:
+        - name: limit
+          in: query
+          description: Most entries
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 10000 }
+      responses:
+        '200':
+          description: "The albums"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [albums, total, index]
+                properties:
+                  albums:
+                    type: array
+                    items: { $ref: '#/components/schemas/LibraryAlbum' }
+                  total: { type: integer, description: How many there are }
+                  index: { $ref: '#/components/schemas/LibraryIndex' }
+
   /library/queue:
     post:
-      summary: Queue a track, or every track in a folder and the folders inside it
+      summary: Queue a track, or every track of a folder, album or artist
+      description: |
+        A folder's own tracks come first, then those of the folders inside
+        it. An artist's albums come first, by title, then their other tracks.
       tags: [Library]
       requestBody:
         required: true
@@ -1748,7 +1851,7 @@ paths:
               type: object
               required: [path]
               properties:
-                path: { type: string, description: Library path, example: music/Tidal Lines }
+                path: { type: string, description: Library path of any of them, example: music/Tidal Lines }
                 position: { type: integer, minimum: 0, description: "0 = first; default: the end" }
                 play: { type: boolean, default: false, description: Play the first of them now }
       responses:
@@ -4044,7 +4147,7 @@ components:
 
     LibraryListing:
       type: object
-      required: [path, name, parent, folders, tracks, truncated, index]
+      required: [path, name, parent, folders, albums, tracks, truncated, index]
       properties:
         path:
           type: string
@@ -4069,18 +4172,88 @@ components:
               available:
                 type: boolean
                 description: False when it cannot be opened now, like a drive that is not plugged in
+        albums:
+          type: array
+          description: The albums of an artist; empty for everything else
+          items:
+            $ref: '#/components/schemas/LibraryAlbum'
         tracks:
           type: array
           items:
             $ref: '#/components/schemas/LibraryTrack'
         truncated:
           type: boolean
-          description: The folder holds more than 10000 folders or tracks; the rest is left out
+          description: It holds more than 10000 entries of one kind; the rest is left out
+        index:
+          $ref: '#/components/schemas/LibraryIndex'
+    LibraryArtist:
+      type: object
+      required: [name, path, album_count, track_count]
+      properties:
+        name:
+          type: string
+          example: The Lowlands
+        path:
+          type: string
+          description: Stands for all their tracks wherever a library path is asked for. It stays the same
+          example: artist:1f0c9a5be2d47a63
+        album_count:
+          type: integer
+        track_count:
+          type: integer
+          description: With those on albums
+    LibraryAlbum:
+      type: object
+      required: [name, path, artist, track_count, duration_secs]
+      properties:
+        name:
+          type: string
+          example: Tidal Lines
+        path:
+          type: string
+          description: Stands for its tracks wherever a library path is asked for. It stays the same
+          example: album:b36e4f10d2a98c57
+        artist:
+          type: string
+          nullable: true
+          description: null when it is by several artists, or its files name none
+          example: The Lowlands
+        track_count:
+          type: integer
+        duration_secs:
+          type: number
+    LibrarySearch:
+      type: object
+      required: [artists, albums, tracks, totals, index]
+      properties:
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryArtist'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryAlbum'
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryTrack'
+        totals:
+          type: object
+          description: How many there are, with those that `limit` left out
+          required: [artists, albums, tracks]
+          properties:
+            artists:
+              type: integer
+            albums:
+              type: integer
+            tracks:
+              type: integer
         index:
           $ref: '#/components/schemas/LibraryIndex'
     LibraryTrack:
       type: object
-      required: [name, path, size_bytes, title, status, artist, album, track_number, duration_secs, channels, layout, sample_rate, codec]
+      required: [name, path, size_bytes, title, status, artist, album_artist, album, disc_number, track_number, duration_secs, channels, layout, sample_rate, codec]
       properties:
         name:
           type: string
@@ -4101,8 +4274,15 @@ components:
         artist:
           type: string
           nullable: true
+        album_artist:
+          type: string
+          nullable: true
+          description: Who the whole album is by, if the file says so
         album:
           type: string
+          nullable: true
+        disc_number:
+          type: integer
           nullable: true
         track_number:
           type: integer

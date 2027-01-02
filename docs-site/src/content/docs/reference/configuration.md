@@ -145,6 +145,10 @@ headphones](../sound/headphones.md#use-other-ears) are next to it too, in `own.e
 with a file for each [playlist](../listen/playlists.md). Copy all of these as well when you
 move a setup to another computer.
 
+What the daemon has read from the tags of your music is in `library-index.jsonl`, next to the
+[folder for uploads](../listen/send-files.md#where-uploads-go-and-for-how-long). It needs no copy: the daemon writes it
+again when it is gone.
+
 ### What is in it
 
 Every part is optional. What is missing has its default.

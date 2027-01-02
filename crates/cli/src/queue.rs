@@ -80,12 +80,13 @@ pub enum PlaylistCommands {
         /// Its name or id
         playlist: String,
     },
-    /// Add a track, or every track in a folder, to a playlist
+    /// Add a track, or every track of a folder, album or artist, to a playlist
     Add {
         /// Its name or id
         playlist: String,
-        /// Library path of a track or folder, as in `library list`, or the web
-        /// address of a radio station
+        /// Library path of a track or folder, as in `library list`, the
+        /// `artist:…` or `album:…` of a `library search`, or the web address
+        /// of a radio station
         what: String,
     },
     /// Take a track out of a playlist

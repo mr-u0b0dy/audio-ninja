@@ -99,6 +99,7 @@ export default defineConfig({
           items: [
             { label: 'Overview', slug: 'listen' },
             { label: 'Your music folders', slug: 'listen/music-library' },
+            { label: 'Search your music', slug: 'listen/search' },
             { label: 'Send files', slug: 'listen/send-files' },
             { label: 'Internet radio', slug: 'listen/streams-and-queue' },
             { label: 'The play queue', slug: 'listen/queue' },

@@ -5,8 +5,8 @@ title: Play your music folders
 Browse the music on the computer that runs Audio Ninja from any device, and play a track or a whole folder.
 
 :::caution[Status: tested in simulation only]
-Tested with a small folder of test files and an output that makes no sound. Nobody has tried it with thousands of files
-or a network drive.
+Tested with generated files and an output that makes no sound. Nobody has tried it with a real collection or a network
+drive.
 :::
 
 ## What you need
@@ -49,6 +49,8 @@ audio-ninja library queue "music/An Album"     # add all of it to the queue
 audio-ninja library queue "music/An Album/01 Song.flac" --play
 ```
 
+To find something without opening folders, or to browse by artist and album, see [Search your music](search.md).
+
 A folder's own tracks come first, then those of the folders inside it, in name order: 2 comes before 10. The
 [play queue](queue.md) plays them one after another. **+** can also add to a [playlist](playlists.md#change-it).
 
@@ -58,11 +60,12 @@ A folder's own tracks come first, then those of the folders inside it, in name o
   files, and the folders they are in. It leaves out hidden files and folders, whose names start with a dot, and links
   that lead out of the folder.
 - **Titles**: title, artist, album and track number come from the file's tags. Without a title you see the file's name.
-  IAMF files have no tags.
+  IAMF files have no tags, and those in WAV files aren't read.
 - **Covers**: the picture inside a FLAC, MP3, M4A or Ogg file shows while it plays. It has to be a JPEG, PNG or WebP
   of at most 8 MB and 5000 pixels a side. Pictures next to the file, such as `cover.jpg`, aren't used.
 
-New files show as soon as you open their folder.
+New files show as soon as you open their folder. [Search](search.md#new-and-changed-files) finds them within a few
+minutes.
 
 ## If something is wrong
 

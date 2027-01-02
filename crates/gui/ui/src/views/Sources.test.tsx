@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaemonProvider } from '../api';
 import type { DaemonConnection, Schemas } from '../api';
 import { MockDaemon } from '../test/mockDaemon';
-import { InstantXhr, addSources, listing, track } from '../test/sources';
+import { InstantXhr, addSources, found, listing, track } from '../test/sources';
 import type { SourcesDaemon } from '../test/sources';
 import { setWidth } from '../test/viewport';
 import { Sources } from './Sources';
@@ -248,6 +248,168 @@ describe('internet radio', () => {
       "Couldn't play radio.example/main: HTTP 404",
     );
     expect(daemon.topics.queue.items).toEqual([]);
+  });
+});
+
+describe('search, artists and albums', () => {
+  const lowlands = {
+    name: 'The Lowlands',
+    path: 'artist:0000000000000001',
+    album_count: 1,
+    track_count: 2,
+  };
+  const tidal = {
+    name: 'Tidal Lines',
+    path: 'album:0000000000000002',
+    artist: 'The Lowlands',
+    track_count: 2,
+    duration_secs: 490,
+  };
+  const water = track('music/a/01.flac', {
+    title: 'Low Water',
+    artist: 'The Lowlands',
+    album: 'Tidal Lines',
+  });
+  const field = () => screen.getByRole('searchbox', { name: 'Search your music' });
+  const library = () => part('Music library');
+  beforeEach(() => {
+    daemon.artists = [lowlands];
+    daemon.albums = [tidal, { ...tidal, name: 'Hits', path: 'album:03', artist: null }];
+    daemon.searches = {
+      low: found({ artists: [lowlands], albums: [tidal], tracks: [water] }),
+    };
+    daemon.listings = {
+      '': listing('', { folders: [{ name: 'Music', path: 'music', available: true }] }),
+      [lowlands.path]: listing(lowlands.path, { name: lowlands.name, albums: [tidal] }),
+      [tidal.path]: listing(tidal.path, { name: tidal.name, tracks: [water] }),
+    };
+  });
+
+  it('finds them, plays one, and comes back to what was found', async () => {
+    await open();
+    await screen.findByRole('button', { name: 'Open Music, Folder' });
+    await user.type(field(), ' low ');
+    expect(await screen.findByText('1 artist, 1 album, 1 track')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Music, Folder' })).toBeNull();
+    await user.click(button('Play Low Water, The Lowlands · Tidal Lines · 4:05'));
+    await user.click(button('Add Low Water to the queue'));
+    expect(daemon.bodies['POST /library/queue']).toEqual([
+      { path: water.path, position: 0, play: true },
+      { path: water.path, play: false },
+    ]);
+
+    await user.click(button('Open The Lowlands, 1 album · 2 tracks'));
+    await user.click(await screen.findByRole('button', { name: /^Play all in The Lowlands/ }));
+    await user.click(button('Open Tidal Lines, The Lowlands · 2 tracks'));
+    expect(await screen.findByRole('heading', { name: 'Tidal Lines' })).toHaveFocus();
+    await user.click(button('Add Tidal Lines to the queue'));
+    expect(daemon.bodies['POST /library/queue']?.slice(2)).toEqual([
+      { path: lowlands.path, position: 1, play: true },
+      { path: tidal.path, play: false },
+    ]);
+    await user.click(button('Back'));
+    await screen.findByRole('heading', { name: 'The Lowlands' });
+    await user.click(button('Back to the search'));
+    expect(await screen.findByText('1 artist, 1 album, 1 track')).toBeInTheDocument();
+    expect(field()).toHaveValue(' low ');
+
+    await user.clear(field());
+    expect(await screen.findByRole('button', { name: 'Open Music, Folder' })).toBeInTheDocument();
+  });
+
+  it('asks once the typing stops, and starts anew from inside an album', async () => {
+    await open();
+    await user.click(await screen.findByRole('radio', { name: 'Albums' }));
+    await user.click(await screen.findByRole('button', { name: /^Open Tidal Lines/ }));
+    await screen.findByRole('heading', { name: 'Tidal Lines' });
+    await user.type(field(), 'nix');
+    expect(await screen.findByText('Nothing found for “nix”.')).toBeInTheDocument();
+    const asked = daemon.requests.filter((r) => r.startsWith('GET /library/search'));
+    expect(asked).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Music library' })).toBeInTheDocument();
+  });
+
+  it('adds what was found to a playlist', async () => {
+    daemon.setPlaylist('Evening', []);
+    await open();
+    await user.type(field(), 'low');
+    await user.selectOptions(await screen.findByLabelText('+ adds to'), 'Evening');
+    daemon.onAny('POST', /^\/playlists\/(.+)\/items$/, (id) => ({
+      status: 201,
+      body: { items: [], playlist: { id, name: id, item_count: 1, revision: 2 } },
+    }));
+    await user.click(button('Add Low Water to Evening'));
+    expect(await screen.findByText('Low Water added to Evening')).toBeInTheDocument();
+  });
+
+  it('shows more of a kind when asked', async () => {
+    const artists = Array.from({ length: 60 }, (_, i) => ({
+      ...lowlands,
+      name: `Artist ${i}`,
+      path: `artist:${i}`,
+    }));
+    daemon.searches.artist = found({ artists });
+    await open();
+    await user.type(field(), 'artist');
+    const rows = () => library().getAllByRole('button', { name: /^Open Artist/ });
+    await user.click(await screen.findByRole('button', { name: 'More artists, 55 left' }));
+    await waitFor(() => {
+      expect(rows()).toHaveLength(60);
+    });
+    expect(screen.queryByRole('button', { name: /^More artists/ })).toBeNull();
+  });
+
+  it('lists artists and albums, and opens them', async () => {
+    daemon.albums = Array.from({ length: 101 }, (_, i) => ({
+      ...tidal,
+      name: `Album ${i}`,
+      path: `album:${i}`,
+      artist: null,
+    }));
+    await open();
+    await user.click(await screen.findByRole('radio', { name: 'Artists' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Open The Lowlands, 1 album · 2 tracks' }),
+    );
+    await screen.findByRole('heading', { name: 'The Lowlands' });
+    await user.click(button('All artists'));
+    await user.click(await screen.findByRole('radio', { name: 'Albums' }));
+    await screen.findByRole('button', { name: 'Open Album 0, Several artists · 2 tracks' });
+    await user.click(button('Show more, 1 left'));
+    expect(await screen.findByRole('button', { name: /^Open Album 100/ })).toBeInTheDocument();
+  });
+
+  it('says when it is still reading, and when there is nothing by tags', async () => {
+    daemon.library.index = { scanning: true, tracks: 1 };
+    daemon.artists = [];
+    await open();
+    await user.click(await screen.findByRole('radio', { name: 'Artists' }));
+    expect(
+      await screen.findByText('Still looking through your music: 1 track so far.'),
+    ).toBeInTheDocument();
+    daemon.library.index = { scanning: false, tracks: 1 };
+    expect(
+      await screen.findByText(/^No artists yet/, undefined, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('says why a search failed, and tries again', async () => {
+    const works = daemon.searches;
+    daemon.on('GET /library/search', () => ({ status: 500, body: { error: 'no luck' } }));
+    await open();
+    await user.type(field(), 'low');
+    expect(await screen.findByText(/^Couldn’t search: no luck/)).toBeInTheDocument();
+    daemon.on('GET /library/search', () => ({ body: works.low }));
+    await user.click(button('Try again'));
+    expect(await screen.findByText('1 artist, 1 album, 1 track')).toBeInTheDocument();
+  });
+
+  it('has nothing to search without music', async () => {
+    const uploads = { name: 'Uploads', path: 'uploads', available: true };
+    daemon.listings = { '': listing('', { folders: [uploads] }) };
+    await open();
+    await screen.findByText(/^No music folders yet/);
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 });
 
@@ -571,11 +733,11 @@ it('has everything on a phone, without the talk of dropping files', async () => 
   daemon.queueUp(['One']);
   await open();
   expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
+    'sources-library',
+    'sources-playlists',
+    'sources-radio',
     'sources-phones',
     'sources-capture',
-    'sources-radio',
-    'sources-playlists',
-    'sources-library',
     'sources-queue',
   ]);
   expect(part('Queue').getByText('Drag to reorder.')).toBeInTheDocument();

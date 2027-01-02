@@ -25,6 +25,7 @@ every item.
 | [IAMF](../processing/iamf.md), the open format for 3D audio, fitted to your speakers | Done | B1, B2, B3, B4 |
 | [MP3, AAC, ALAC, Vorbis and Opus files](../listen/formats.md), [internet radio and a queue](../listen/streams-and-queue.md) | Done | D2 |
 | [Your music folders](../listen/music-library.md), and files sent from a browser | Done | D7 |
+| [Search, artists and albums](../listen/search.md) | Done | D9 |
 | [Shuffle and repeat](../listen/queue.md#shuffle-and-repeat), and [playlists](../listen/playlists.md) | Done | D8 |
 | [What the computer itself plays](../listen/computer-sound.md) | Done | D1 |
 | Titles, artists and covers | Done | I2 |

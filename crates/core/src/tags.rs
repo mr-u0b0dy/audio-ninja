@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use symphonia::core::meta::{MetadataContainer, StandardTag, StandardVisualKey};
 
 use crate::artwork::Artwork;
@@ -20,32 +20,43 @@ use crate::layout::{Label, Layer};
 const MAX_TAG: usize = 512;
 
 /// The tags of a track. Only what the file says; nothing is made up.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tags {
     pub title: Option<String>,
+    /// Who plays the track; the album's artist when only that is given.
     pub artist: Option<String>,
+    /// Who the whole album is by, when the file says so.
+    pub album_artist: Option<String>,
     pub album: Option<String>,
+    pub disc_number: Option<u32>,
     pub track_number: Option<u32>,
 }
 
 impl Tags {
     /// Fill what is still missing from `metadata`.
     pub(crate) fn fill(&mut self, metadata: &MetadataContainer) {
-        let mut album_artist = None;
         for tag in &metadata.tags {
             match &tag.std {
                 Some(StandardTag::TrackTitle(text)) => set(&mut self.title, text),
                 Some(StandardTag::Artist(text)) => set(&mut self.artist, text),
-                Some(StandardTag::AlbumArtist(text)) => set(&mut album_artist, text),
+                Some(StandardTag::AlbumArtist(text)) => set(&mut self.album_artist, text),
                 Some(StandardTag::Album(text)) => set(&mut self.album, text),
                 Some(StandardTag::TrackNumber(n)) if self.track_number.is_none() => {
                     self.track_number = u32::try_from(*n).ok();
                 }
+                Some(StandardTag::DiscNumber(n)) if self.disc_number.is_none() => {
+                    self.disc_number = u32::try_from(*n).ok();
+                }
                 _ => {}
             }
         }
+    }
+
+    /// Once every source of tags has been read: a track without an artist is
+    /// by the album's.
+    pub(crate) fn finish(&mut self) {
         if self.artist.is_none() {
-            self.artist = album_artist;
+            self.artist.clone_from(&self.album_artist);
         }
     }
 }
@@ -78,7 +89,7 @@ fn set(slot: &mut Option<String>, value: &str) {
 }
 
 /// An audio file: its tags and what it holds.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AudioFile {
     #[serde(flatten)]
     pub tags: Tags,

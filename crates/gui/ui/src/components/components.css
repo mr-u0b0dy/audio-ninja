@@ -106,3 +106,53 @@
     padding: var(--space-3) 20px;
   }
 }
+
+/* One of a few choices: radio buttons side by side. */
+.segments {
+  display: flex;
+  align-self: flex-start;
+  overflow: hidden;
+  border: var(--border-width) solid var(--ink);
+  border-radius: var(--radius-control);
+}
+
+.segments label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-5);
+  cursor: pointer;
+}
+
+.segments label + label {
+  border-left: var(--border-width) solid var(--line);
+}
+
+/* The whole label is the button; the radio itself lies over it, unseen. */
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.segments label:has(:checked) {
+  font-weight: var(--weight-semibold);
+  color: var(--ground);
+  background: var(--ink);
+}
+
+.segments label:has(:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--live);
+  outline-offset: -4px;
+}
+
+.segments label:has(:disabled:not(:checked)) {
+  color: var(--muted);
+  cursor: default;
+}

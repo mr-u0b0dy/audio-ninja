@@ -324,11 +324,19 @@ Show Audio Ninja in Home Assistant, through an MQTT broker.
 
 Music on the daemon's computer, and files sent to it.
 
-- **`library list [PATH]`**: List a library folder, or the library's folders
-  - `[PATH]`: Library path, like `music/An Album` (see the list above it)
+- **`library list [PATH]`**: List a library folder, an artist or an album, or the library's folders
+  - `[PATH]`: Library path, like `music/An Album` (see the list above it), or the `artist:…` or `album:…` of a search
   - `--json`: Print JSON instead of a table
-- **`library queue <PATH>`**: Add a track, or every track in a folder, to the queue
-  - `<PATH>`: Library path of a track or folder
+- **`library search <WORDS>...`**: Find artists, albums and tracks
+  - `<WORDS>...`: What to look for: all of these words, or parts of them
+  - `--limit <LIMIT>`: Most entries of each kind. Default: `20`
+  - `--json`: Print JSON instead of a table
+- **`library artists`**: List the artists in the library
+  - `--json`: Print JSON instead of a table
+- **`library albums`**: List the albums in the library
+  - `--json`: Print JSON instead of a table
+- **`library queue <PATH>`**: Add a track, or every track of a folder, album or artist, to the queue
+  - `<PATH>`: Library path of a track or folder, or the `artist:…` or `album:…` of a search
   - `--play`: Play it now
 - **`library upload <FILE>`**: Send an audio file from this computer to the daemon
   - `--queue`: Add it to the queue
@@ -381,9 +389,9 @@ Save the queue as a playlist, and play it again.
   - `<PLAYLIST>`: Its name or id
 - **`playlist queue <PLAYLIST>`**: Add a playlist to the end of the queue
   - `<PLAYLIST>`: Its name or id
-- **`playlist add <PLAYLIST> <WHAT>`**: Add a track, or every track in a folder, to a playlist
+- **`playlist add <PLAYLIST> <WHAT>`**: Add a track, or every track of a folder, album or artist, to a playlist
   - `<PLAYLIST>`: Its name or id
-  - `<WHAT>`: Library path of a track or folder, as in `library list`, or the web address of a radio station
+  - `<WHAT>`: Library path of a track or folder, as in `library list`, the `artist:…` or `album:…` of a `library search`, or the web address of a radio station
 - **`playlist remove <PLAYLIST> <NUMBER>`**: Take a track out of a playlist
   - `<PLAYLIST>`: Its name or id
   - `<NUMBER>`: The track's number in `playlist show`

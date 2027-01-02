@@ -18,55 +18,6 @@
   color: var(--muted);
 }
 
-.sound-modes {
-  display: flex;
-  align-self: flex-start;
-  overflow: hidden;
-  border: var(--border-width) solid var(--ink);
-  border-radius: var(--radius-control);
-}
-
-.sound-modes label {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0 var(--space-5);
-  cursor: pointer;
-}
-
-.sound-modes label + label {
-  border-left: var(--border-width) solid var(--line);
-}
-
-/* The whole label is the button; the radio itself lies over it, unseen. */
-.sound-modes input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  cursor: inherit;
-  opacity: 0;
-}
-
-.sound-modes label:has(:checked) {
-  font-weight: var(--weight-semibold);
-  color: var(--ground);
-  background: var(--ink);
-}
-
-.sound-modes label:has(:focus-visible) {
-  outline: var(--focus-ring-width) solid var(--live);
-  outline-offset: -4px;
-}
-
-.sound-modes label:has(:disabled:not(:checked)) {
-  color: var(--muted);
-  cursor: default;
-}
-
 .sound-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -205,17 +156,17 @@
 }
 
 @media (max-width: 599px) {
-  .sound-modes {
+  .sound-section .segments {
     flex-direction: column;
     align-self: stretch;
   }
 
-  .sound-modes label {
+  .sound-section .segments label {
     justify-content: flex-start;
     padding: 0 var(--space-4);
   }
 
-  .sound-modes label + label {
+  .sound-section .segments label + label {
     border-top: var(--border-width) solid var(--line);
     border-left: 0;
   }

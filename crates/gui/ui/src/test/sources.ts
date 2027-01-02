@@ -20,7 +20,9 @@ export function track(
     title: name.replace(/\.[^.]+$/, ''),
     status: 'ready',
     artist: null,
+    album_artist: null,
     album: null,
+    disc_number: null,
     track_number: null,
     duration_secs: 245,
     channels: 2,
@@ -41,6 +43,7 @@ export function listing(
     name: names.at(-1) ?? 'Library',
     parent: path ? names.slice(0, -1).join('/') : null,
     folders: [],
+    albums: [],
     tracks: [],
     truncated: false,
     index: { scanning: false, tracks: 0 },
@@ -48,10 +51,30 @@ export function listing(
   };
 }
 
+/** What a search finds, with its totals. */
+export function found(
+  part: Partial<Pick<Schemas['LibrarySearch'], 'artists' | 'albums' | 'tracks'>> = {},
+): Schemas['LibrarySearch'] {
+  const all = { artists: [], albums: [], tracks: [], ...part };
+  return {
+    ...all,
+    totals: {
+      artists: all.artists.length,
+      albums: all.albums.length,
+      tracks: all.tracks.length,
+    },
+    index: { scanning: false, tracks: 10 },
+  };
+}
+
 export interface SourcesDaemon extends MockDaemon {
   /** By library path. A path that isn't there answers 404. */
   listings: Record<string, Schemas['LibraryListing']>;
   library: Schemas['LibrarySettings'];
+  artists: Schemas['LibraryArtist'][];
+  albums: Schemas['LibraryAlbum'][];
+  /** By what is searched for. Anything else finds nothing. */
+  searches: Record<string, Schemas['LibrarySearch']>;
   inputs: Schemas['InputDeviceInfo'][];
   system: Schemas['SystemAudio'];
   /** The bodies of the changes asked for, by route. */
@@ -80,6 +103,9 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
       },
       index: { scanning: false, tracks: 0 },
     } as Schemas['LibrarySettings'],
+    artists: [] as SourcesDaemon['artists'],
+    albums: [] as SourcesDaemon['albums'],
+    searches: {} as SourcesDaemon['searches'],
     inputs: [] as Schemas['InputDeviceInfo'][],
     system: {
       available: false,
@@ -126,6 +152,26 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
     const found = daemon.listings[url?.searchParams.get('path') ?? ''];
     return found ? { body: found } : refuse(404, 'not in the library');
   });
+  daemon.on('GET /library/search', (_, url) => {
+    const limit = Number(url?.searchParams.get('limit') ?? 50);
+    const all = daemon.searches[url?.searchParams.get('q') ?? ''] ?? found();
+    const { artists, albums, tracks } = all;
+    const some = {
+      artists: artists.slice(0, limit),
+      albums: albums.slice(0, limit),
+      tracks: tracks.slice(0, limit),
+    };
+    return { body: { ...all, ...some } };
+  });
+  const shelf = (kind: 'artists' | 'albums') => {
+    daemon.on(`GET /library/${kind}`, (_, url) => {
+      const all = daemon[kind];
+      const some = all.slice(0, Number(url?.searchParams.get('limit')));
+      return { body: { [kind]: some, total: all.length, index: daemon.library.index } };
+    });
+  };
+  shelf('artists');
+  shelf('albums');
   daemon.on('GET /library/folders', () => ({ body: daemon.library }));
   daemon.on('GET /input/devices', () => ({ body: daemon.inputs }));
   daemon.on('GET /input/system', () => ({ body: daemon.system }));

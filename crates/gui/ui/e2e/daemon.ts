@@ -285,3 +285,40 @@ export const test = base.extend<Options & { daemon: Daemon; complaints: string[]
 });
 
 export { expect };
+
+const TAGGED = new URL('../../../core/tests/fixtures/tagged.flac', import.meta.url);
+
+/** A short FLAC file with these tags and no others. */
+function song(title: string, artist: string, album: string, number: number): Buffer {
+  const length = (n: number) => {
+    const bytes = Buffer.alloc(4);
+    bytes.writeUInt32LE(n);
+    return bytes;
+  };
+  const text = (t: string) => [length(Buffer.byteLength(t)), Buffer.from(t)];
+  const tags = [`TITLE=${title}`, `ARTIST=${artist}`, `ALBUM=${album}`, `TRACKNUMBER=${number}`];
+  const comments = Buffer.concat([...text('e2e'), length(tags.length), ...tags.flatMap(text)]);
+  // `fLaC`, the blocks, each with its kind and length in front, then the sound.
+  const file = readFileSync(TAGGED);
+  const parts = [file.subarray(0, 4)];
+  for (let at = 4, last = false; !last;) {
+    const kind = file.readUInt8(at);
+    const size = file.readUIntBE(at + 1, 3);
+    const block = (kind & 0x7f) === 4 ? comments : file.subarray(at + 4, at + 4 + size);
+    const head = Buffer.alloc(4);
+    head.writeUInt8(kind);
+    head.writeUIntBE(block.length, 1, 3);
+    parts.push(head, block);
+    at += 4 + size;
+    last = (kind & 0x80) !== 0;
+    if (last) parts.push(file.subarray(at));
+  }
+  return Buffer.concat(parts);
+}
+
+/** Three tracks for the folder "Demo", two of them an album. */
+export const SONGS = {
+  '1.flac': song('Low Water', 'The Lowlands', 'Tidal Lines', 1),
+  '2.flac': song('High Ground', 'The Lowlands', 'Tidal Lines', 2),
+  '3.flac': song('Waterwheel', 'Mill Race', 'Works', 1),
+};

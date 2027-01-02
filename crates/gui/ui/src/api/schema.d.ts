@@ -3303,7 +3303,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description The library path of a track or a folder */
+                        /** @description The library path of a track */
                         library?: string;
                         /** @description A path on the daemon's computer */
                         file?: string;
@@ -3490,6 +3490,11 @@ export interface paths {
          *     it; `uploads` is the uploads folder. Paths of the daemon's file
          *     system are not accepted, and nothing outside the library's folders
          *     is reachable, through symbolic links neither.
+         *
+         *     `album:<id>` and `artist:<id>`, from the calls below, are library
+         *     paths too, here and wherever else one is asked for. An album lists
+         *     its tracks, and an artist their albums and the tracks that are in
+         *     none of these.
          */
         get: {
             parameters: {
@@ -3543,6 +3548,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find artists, albums and tracks
+         * @description Finds what has every word in it, whole or in part, whatever its
+         *     capitals, accents and punctuation. Tracks are searched by title,
+         *     artist, album, file name and folders, albums by title and artist.
+         *     The best come first.
+         *
+         *     The daemon reads all tags in the background and keeps them, also over
+         *     a restart. A search looks for new and changed files when that was
+         *     last done more than 5 minutes ago, or longer on a slow drive. While
+         *     `index.scanning` is true there can be more: ask again.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /**
+                     * @description What to look for, at most 200 characters
+                     * @example low water
+                     */
+                    q: string;
+                    /** @description Most entries of each kind */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What was found */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LibrarySearch"];
+                    };
+                };
+                /** @description No `q`, or a longer one */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The artists in the library, by name
+         * @description An artist is who a track or a whole album is by, as the tags say. A
+         *     name that is only the album's artist with guests, like "Anna feat.
+         *     Ben" on an album by Anna, is left out; a search finds it.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Most entries */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The artists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            artists: components["schemas"]["LibraryArtist"][];
+                            /** @description How many there are */
+                            total: number;
+                            index: components["schemas"]["LibraryIndex"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The albums in the library, by title
+         * @description An album is the tracks with the same album and album artist. Where
+         *     files name no album artist, it is those in one folder. The same
+         *     tracks in two folders are two albums.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Most entries */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The albums */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            albums: components["schemas"]["LibraryAlbum"][];
+                            /** @description How many there are */
+                            total: number;
+                            index: components["schemas"]["LibraryIndex"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/queue": {
         parameters: {
             query?: never;
@@ -3552,7 +3719,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Queue a track, or every track in a folder and the folders inside it */
+        /**
+         * Queue a track, or every track of a folder, album or artist
+         * @description A folder's own tracks come first, then those of the folders inside
+         *     it. An artist's albums come first, by title, then their other tracks.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3564,7 +3735,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description Library path
+                         * @description Library path of any of them
                          * @example music/Tidal Lines
                          */
                         path: string;
@@ -7455,9 +7626,51 @@ export interface components {
                 /** @description False when it cannot be opened now, like a drive that is not plugged in */
                 available: boolean;
             }[];
+            /** @description The albums of an artist; empty for everything else */
+            albums: components["schemas"]["LibraryAlbum"][];
             tracks: components["schemas"]["LibraryTrack"][];
-            /** @description The folder holds more than 10000 folders or tracks; the rest is left out */
+            /** @description It holds more than 10000 entries of one kind; the rest is left out */
             truncated: boolean;
+            index: components["schemas"]["LibraryIndex"];
+        };
+        LibraryArtist: {
+            /** @example The Lowlands */
+            name: string;
+            /**
+             * @description Stands for all their tracks wherever a library path is asked for. It stays the same
+             * @example artist:1f0c9a5be2d47a63
+             */
+            path: string;
+            album_count: number;
+            /** @description With those on albums */
+            track_count: number;
+        };
+        LibraryAlbum: {
+            /** @example Tidal Lines */
+            name: string;
+            /**
+             * @description Stands for its tracks wherever a library path is asked for. It stays the same
+             * @example album:b36e4f10d2a98c57
+             */
+            path: string;
+            /**
+             * @description null when it is by several artists, or its files name none
+             * @example The Lowlands
+             */
+            artist: string | null;
+            track_count: number;
+            duration_secs: number;
+        };
+        LibrarySearch: {
+            artists: components["schemas"]["LibraryArtist"][];
+            albums: components["schemas"]["LibraryAlbum"][];
+            tracks: components["schemas"]["LibraryTrack"][];
+            /** @description How many there are, with those that `limit` left out */
+            totals: {
+                artists: number;
+                albums: number;
+                tracks: number;
+            };
             index: components["schemas"]["LibraryIndex"];
         };
         LibraryTrack: {
@@ -7477,7 +7690,10 @@ export interface components {
              */
             status: "ready" | "unread" | "unreadable";
             artist: string | null;
+            /** @description Who the whole album is by, if the file says so */
+            album_artist: string | null;
             album: string | null;
+            disc_number: number | null;
             track_number: number | null;
             duration_secs: number | null;
             channels: number | null;

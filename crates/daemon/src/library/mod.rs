@@ -5,6 +5,10 @@
 //!
 //! - `GET /api/v1/library?path=`: the folders and tracks at a library path,
 //!   with tags; the library's folders without one.
+//! - `GET /api/v1/library/search?q=`, `GET /api/v1/library/artists` and
+//!   `GET /api/v1/library/albums`: the library by what the tags say
+//!   (`catalogue.rs`). An artist or album in the answers has a path that the
+//!   other calls take like a folder's.
 //! - `POST /api/v1/library/queue`: queue a track or a whole folder.
 //! - `POST /api/v1/library/upload?name=`: store the request's body.
 //!   `DELETE /api/v1/library/uploads/{name}`: delete an upload.
@@ -17,8 +21,10 @@
 //! writes and deletes in its own uploads folder alone (`uploads.rs`). The
 //! settings are kept in the setup file (`[library]`).
 
+mod catalogue;
 mod index;
 pub mod paths;
+mod saved;
 pub mod uploads;
 
 use std::path::{Path, PathBuf};
@@ -38,7 +44,8 @@ use crate::api::{error_response, ApiError};
 use crate::audio_engine::PlayState;
 use crate::queue::{QueueItem, QueueView};
 use crate::AppState;
-use index::{Index, Item, Known};
+use catalogue::{Album, Artist, Catalogue, Song};
+use index::{Index, Item, Known, Root};
 use paths::{NameError, PathError};
 pub use uploads::UploadSettings;
 use uploads::{Chunk, UploadError};
@@ -51,6 +58,12 @@ const MAX_FOLDERS: usize = 100;
 const MAX_NAME: usize = 64;
 /// Entries of one kind that one listing returns.
 const MAX_LISTED: usize = 10_000;
+/// Entries of each kind that a search returns unless told otherwise.
+const SEARCH_LIMIT: usize = 50;
+/// Longest search, in characters.
+const MAX_QUERY: usize = 200;
+/// What is known of the files is kept beside the uploads folder.
+const INDEX_FILE: &str = "library-index.jsonl";
 /// Most tracks queued at once.
 const MAX_QUEUED: usize = 1_000;
 /// How long a listing reads tags that the scan has not reached.
@@ -167,10 +180,11 @@ fn expand_home(path: &str) -> String {
 
 impl Library {
     pub fn new(uploads_dir: Option<PathBuf>) -> Self {
+        let index_file = uploads_dir.as_ref().map(|d| d.with_file_name(INDEX_FILE));
         Self {
             config: Mutex::default(),
             uploads_dir,
-            index: Arc::default(),
+            index: Arc::new(Index::saved_in(index_file)),
             uploads_gate: Mutex::default(),
             slots: Arc::new(Semaphore::new(MAX_UPLOADS)),
         }
@@ -282,16 +296,40 @@ impl Library {
         }
     }
 
-    fn scan(&self) {
-        let mut roots: Vec<PathBuf> = self
-            .lock()
-            .folders
-            .iter()
-            .filter_map(|f| check_folder(&f.path).ok())
+    /// The folders to search, and where they are now.
+    fn roots(&self) -> Vec<Root> {
+        let folders = self.config().folders;
+        let mut roots: Vec<Root> = folders
+            .into_iter()
+            .map(|f| Root {
+                // Where a drive belongs is an empty folder while it is away.
+                dir: check_folder(&f.path).ok().filter(|d| !is_empty(d)),
+                id: f.id,
+            })
             .collect();
-        roots.extend(self.uploads().ok().filter(|d| d.is_dir()));
-        self.index.scan(roots);
+        let uploads = self.uploads().ok().and_then(|d| d.canonicalize().ok());
+        roots.extend(uploads.map(|dir| Root {
+            id: UPLOADS.into(),
+            dir: Some(dir),
+        }));
+        roots
     }
+
+    fn scan(&self) {
+        self.index.scan(self.roots());
+    }
+
+    /// What can be found now, and how far the scan is. Blocks.
+    fn catalogue(&self) -> (Arc<Catalogue>, IndexView) {
+        self.index.refresh(self.roots());
+        // First: what a scan that has ended found is in the catalogue.
+        let index = self.index_view();
+        (self.index.catalogue(), index)
+    }
+}
+
+fn is_empty(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
 }
 
 /// Which uploads must stay: those in the queue or a playlist, and the file the player has.
@@ -342,7 +380,9 @@ async fn clean_up(state: &AppState) {
             .uploads_gate
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        uploads::clean_up(&dir, &settings, 0, &in_use)
+        let done = uploads::clean_up(&dir, &settings, 0, &in_use);
+        library.index.forget_deleted(UPLOADS);
+        done
     })
     .await;
     if let Ok(Err(e)) = done {
@@ -376,7 +416,10 @@ pub struct TrackView {
     /// `unreadable` when the file does not open as audio.
     pub status: &'static str,
     pub artist: Option<String>,
+    /// Who the whole album is by, if the file says so.
+    pub album_artist: Option<String>,
     pub album: Option<String>,
+    pub disc_number: Option<u32>,
     pub track_number: Option<u32>,
     pub duration_secs: Option<f64>,
     pub channels: Option<usize>,
@@ -388,6 +431,17 @@ pub struct TrackView {
 
 impl TrackView {
     fn new(dir: &str, item: &Item, known: Known) -> Self {
+        let path = format!("{dir}/{}", item.name);
+        Self::of(&item.name, path, item.meta.len(), known)
+    }
+
+    fn of_song(song: &Song) -> Self {
+        let found = &song.found;
+        let known = Known::Audio(found.audio.clone());
+        Self::of(song.name(), found.path.to_string(), found.len, known)
+    }
+
+    fn of(name: &str, path: String, size_bytes: u64, known: Known) -> Self {
         let status = match &known {
             Known::Unread => "unread",
             Known::Unreadable => "unreadable",
@@ -399,15 +453,15 @@ impl TrackView {
         };
         let tags = audio.as_ref().map(|a| a.tags.clone()).unwrap_or_default();
         Self {
-            name: item.name.clone(),
-            path: format!("{dir}/{}", item.name),
-            size_bytes: item.meta.len(),
-            title: tags
-                .title
-                .unwrap_or_else(|| paths::stem(&item.name).to_string()),
+            name: name.into(),
+            path,
+            size_bytes,
+            title: tags.title.unwrap_or_else(|| paths::stem(name).to_string()),
             status,
             artist: tags.artist,
+            album_artist: tags.album_artist,
             album: tags.album,
+            disc_number: tags.disc_number,
             track_number: tags.track_number,
             duration_secs: audio.as_ref().and_then(|a| a.duration_secs),
             channels: audio.as_ref().map(|a| a.channels),
@@ -416,6 +470,85 @@ impl TrackView {
             codec: audio.map(|a| a.codec),
         }
     }
+}
+
+/// An artist in the library.
+#[derive(Clone, Debug, Serialize)]
+pub struct ArtistView {
+    pub name: String,
+    /// Stands for everything by them, wherever a library path can be given.
+    pub path: String,
+    pub album_count: usize,
+    pub track_count: usize,
+}
+
+impl From<&Artist> for ArtistView {
+    fn from(a: &Artist) -> Self {
+        Self {
+            name: a.name.clone(),
+            path: a.path.clone(),
+            album_count: a.albums.len(),
+            track_count: a.song_count,
+        }
+    }
+}
+
+/// An album in the library.
+#[derive(Clone, Debug, Serialize)]
+pub struct AlbumView {
+    pub name: String,
+    /// Stands for its tracks, wherever a library path can be given.
+    pub path: String,
+    /// Absent when it is by several artists, or its files name none.
+    pub artist: Option<String>,
+    pub track_count: usize,
+    pub duration_secs: f64,
+}
+
+impl From<&Album> for AlbumView {
+    fn from(a: &Album) -> Self {
+        Self {
+            name: a.name.clone(),
+            path: a.path.clone(),
+            artist: a.artist.clone(),
+            track_count: a.songs.len(),
+            duration_secs: a.duration_secs,
+        }
+    }
+}
+
+/// How many there are, with those that an answer leaves out.
+#[derive(Clone, Debug, Serialize)]
+pub struct Totals {
+    pub artists: usize,
+    pub albums: usize,
+    pub tracks: usize,
+}
+
+/// What a search found, best first.
+#[derive(Clone, Debug, Serialize)]
+pub struct SearchView {
+    pub artists: Vec<ArtistView>,
+    pub albums: Vec<AlbumView>,
+    pub tracks: Vec<TrackView>,
+    pub totals: Totals,
+    pub index: IndexView,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ArtistsView {
+    pub artists: Vec<ArtistView>,
+    /// How many there are, with those left out here.
+    pub total: usize,
+    pub index: IndexView,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AlbumsView {
+    pub albums: Vec<AlbumView>,
+    /// How many there are, with those left out here.
+    pub total: usize,
+    pub index: IndexView,
 }
 
 /// How far the background scan is.
@@ -434,6 +567,8 @@ pub struct ListView {
     /// The path above; absent at the top.
     pub parent: Option<String>,
     pub folders: Vec<FolderView>,
+    /// The albums of an artist; empty for everything else.
+    pub albums: Vec<AlbumView>,
     pub tracks: Vec<TrackView>,
     /// Some entries are left out: the folder holds too many.
     pub truncated: bool,
@@ -544,13 +679,89 @@ impl Library {
             name: "Library".into(),
             parent: None,
             folders,
+            albums: Vec::new(),
             tracks: Vec::new(),
             truncated: false,
             index: self.index_view(),
         }
     }
 
+    /// An album's tracks, or an artist's albums and other tracks.
+    fn list_by_tags(&self, path: &str) -> Result<ListView, PathError> {
+        let (c, index) = self.catalogue();
+        let (name, albums, tracks) = match (c.album(path), c.artist(path)) {
+            (Some(album), _) => (&album.name, &[][..], &album.songs),
+            (_, Some(artist)) => (&artist.name, &artist.albums[..], &artist.songs),
+            _ => return Err(PathError::NotFound(path.into())),
+        };
+        let most = |n: usize| n.min(MAX_LISTED);
+        Ok(ListView {
+            path: path.into(),
+            name: name.clone(),
+            parent: Some(String::new()),
+            folders: Vec::new(),
+            albums: albums[..most(albums.len())]
+                .iter()
+                .map(|&a| (&c.albums[a]).into())
+                .collect(),
+            tracks: tracks[..most(tracks.len())]
+                .iter()
+                .map(|&t| TrackView::of_song(&c.songs[t]))
+                .collect(),
+            truncated: albums.len() > MAX_LISTED || tracks.len() > MAX_LISTED,
+            index,
+        })
+    }
+
+    fn search(&self, query: &str, limit: usize) -> SearchView {
+        let (c, index) = self.catalogue();
+        let hits = c.search(query);
+        let first = |places: &[usize]| places[..limit.min(places.len())].to_vec();
+        SearchView {
+            totals: Totals {
+                artists: hits.artists.len(),
+                albums: hits.albums.len(),
+                tracks: hits.songs.len(),
+            },
+            artists: first(&hits.artists)
+                .into_iter()
+                .map(|i| (&c.artists[i]).into())
+                .collect(),
+            albums: first(&hits.albums)
+                .into_iter()
+                .map(|i| (&c.albums[i]).into())
+                .collect(),
+            tracks: first(&hits.songs)
+                .into_iter()
+                .map(|i| TrackView::of_song(&c.songs[i]))
+                .collect(),
+            index,
+        }
+    }
+
+    fn artists(&self, limit: usize) -> ArtistsView {
+        let (c, index) = self.catalogue();
+        let listed = || c.artists.iter().filter(|a| a.listed);
+        ArtistsView {
+            artists: listed().take(limit).map(ArtistView::from).collect(),
+            total: listed().count(),
+            index,
+        }
+    }
+
+    fn albums(&self, limit: usize) -> AlbumsView {
+        let (c, index) = self.catalogue();
+        AlbumsView {
+            albums: c.albums.iter().take(limit).map(AlbumView::from).collect(),
+            total: c.albums.len(),
+            index,
+        }
+    }
+
     fn list(&self, path: &str) -> Result<ListView, PathError> {
+        if catalogue::is_virtual(path) {
+            return self.list_by_tags(path);
+        }
         let (id, names) = paths::split(path)?;
         let name = match names.last() {
             Some(n) => n.to_string(),
@@ -578,7 +789,8 @@ impl Library {
             .iter()
             .map(|f| {
                 let known = if Instant::now() < until {
-                    self.index.read(&f.real, &f.meta)
+                    self.index
+                        .read(&f.real, &f.meta, &format!("{path}/{}", f.name))
                 } else {
                     self.index.get(&f.real, &f.meta)
                 };
@@ -597,6 +809,7 @@ impl Library {
                     available: true,
                 })
                 .collect(),
+            albums: Vec::new(),
             tracks,
             truncated,
             index: self.index_view(),
@@ -604,8 +817,19 @@ impl Library {
     }
 
     /// The tracks a library path stands for: itself, or everything in the
-    /// folder and the folders inside it, in listing order.
+    /// folder and the folders inside it, in listing order, or an album or
+    /// artist.
     fn tracks_at(&self, path: &str) -> Result<Vec<TrackView>, ApiError> {
+        if catalogue::is_virtual(path) {
+            let (c, _) = self.catalogue();
+            let songs = c
+                .songs_of(path)
+                .ok_or_else(|| path_error(PathError::NotFound(path.into())))?;
+            if songs.len() > MAX_QUEUED {
+                return Err(too_many("queue the albums one by one"));
+            }
+            return Ok(songs.into_iter().map(TrackView::of_song).collect());
+        }
         let (root, real) = self.resolve(path).map_err(path_error)?;
         if real.is_file() {
             let real = self.track(path).map_err(path_error)?;
@@ -616,7 +840,7 @@ impl Library {
                 meta: std::fs::metadata(&real).map_err(|_| missing())?,
                 real,
             };
-            let known = self.index.read(&item.real, &item.meta);
+            let known = self.index.read(&item.real, &item.meta, path);
             if known == Known::Unreadable {
                 return Err(error_response(
                     StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -658,10 +882,7 @@ impl Library {
                 continue;
             }
             if found.len() >= MAX_QUEUED {
-                return Err(error_response(
-                    StatusCode::CONFLICT,
-                    format!("more than {MAX_QUEUED} tracks; queue the folders inside one by one"),
-                ));
+                return Err(too_many("queue the folders inside one by one"));
             }
             found.push(TrackView::new(path, f, known));
         }
@@ -726,6 +947,13 @@ impl Library {
     }
 }
 
+fn too_many(instead: &str) -> ApiError {
+    error_response(
+        StatusCode::CONFLICT,
+        format!("more than {MAX_QUEUED} tracks; {instead}"),
+    )
+}
+
 fn path_error(e: PathError) -> ApiError {
     let code = match e {
         PathError::Invalid(_) => StatusCode::BAD_REQUEST,
@@ -774,8 +1002,60 @@ pub async fn list(
 }
 
 #[derive(Deserialize)]
+pub struct SearchQuery {
+    q: String,
+    /// Most entries of each kind.
+    limit: Option<usize>,
+}
+
+/// GET /api/v1/library/search?q= - Find artists, albums and tracks
+pub async fn search(
+    State(state): State<AppState>,
+    Query(q): Query<SearchQuery>,
+) -> Result<Json<SearchView>, ApiError> {
+    if q.q.chars().count() > MAX_QUERY {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            format!("search for at most {MAX_QUERY} characters"),
+        ));
+    }
+    let limit = q.limit.unwrap_or(SEARCH_LIMIT).min(MAX_LISTED);
+    on_disk(&state, move |l| l.search(&q.q, limit))
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+pub struct LimitQuery {
+    /// Most entries.
+    limit: Option<usize>,
+}
+
+impl LimitQuery {
+    fn get(&self) -> usize {
+        self.limit.unwrap_or(MAX_LISTED).min(MAX_LISTED)
+    }
+}
+
+/// GET /api/v1/library/artists - The artists in the library, by name
+pub async fn artists(
+    State(state): State<AppState>,
+    Query(q): Query<LimitQuery>,
+) -> Result<Json<ArtistsView>, ApiError> {
+    on_disk(&state, move |l| l.artists(q.get())).await.map(Json)
+}
+
+/// GET /api/v1/library/albums - The albums in the library, by title
+pub async fn albums(
+    State(state): State<AppState>,
+    Query(q): Query<LimitQuery>,
+) -> Result<Json<AlbumsView>, ApiError> {
+    on_disk(&state, move |l| l.albums(q.get())).await.map(Json)
+}
+
+#[derive(Deserialize)]
 pub struct QueueRequest {
-    /// A track or folder, as `GET /library` names it.
+    /// A track, folder, artist or album, as the other calls name it.
     path: String,
     /// Where to insert it (0 = first); the end if left out.
     position: Option<usize>,
@@ -923,7 +1203,10 @@ pub async fn upload(
             real,
             meta,
         };
-        let known = library.index.read(&item.real, &item.meta);
+        // Others may have gone to make room.
+        library.index.forget_deleted(UPLOADS);
+        let path = format!("{UPLOADS}/{}", item.name);
+        let known = library.index.read(&item.real, &item.meta, &path);
         Ok::<_, UploadError>(TrackView::new(UPLOADS, &item, known))
     });
 
