@@ -401,7 +401,7 @@ Play louder while the room is noisy, by a microphone in it.
 - **`room-noise show`**: Show the settings, how noisy the room is, and how much louder it plays
   - `--json`: Print JSON
 - **`room-noise on`**: Listen to the room with a microphone, and play louder while it is noisy. Turn it on while the room is as quiet as it usually gets: louder noise than that is what counts. What isn't given stays as it is.
-  - `--device <DEVICE>`: The microphone, by an id or name from `input devices`; `default` for the system's
+  - `--device <DEVICE>`: The microphone, by an id or name from `input list`; `default` for the system's
   - `--lift <LIFT>`: What gets louder: everything, or only the voices in it. One of `everything`, `voices`
   - `--most-db <MOST_DB>`: How much louder it may get, 3 to 12 dB
 - **`room-noise off`**: Stop listening
@@ -413,7 +413,7 @@ Less of a steady low hum at your seat, by playing its opposite (experimental, in
 - **`anti-noise show`**: Show whether it has found a hum, and how much quieter that is
   - `--json`: Print JSON
 - **`anti-noise on`**: Look for a hum with a microphone at your seat, and play its opposite. Only while nothing plays. It is off again whenever the daemon starts. If it is on, it starts afresh.
-  - `--device <DEVICE>`: The microphone, by an id or name from `input devices`; `default` for the system's
+  - `--device <DEVICE>`: The microphone, by an id or name from `input list`; `default` for the system's
 - **`anti-noise off`**: Stop it
 
 ### levels
