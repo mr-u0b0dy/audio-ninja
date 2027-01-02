@@ -50,7 +50,7 @@ Without choosing, you get every topic except `meters`.
 | `seats` | The seat, the saved seats or what the seat changes on the speakers changes | Same as [`GET /seats`](reference.md#seats) |
 | `calibration` | The phase, the speaker being measured, the results, the progress (in 1 % steps) or the microphone's level (in 1 dB steps) change | Same as [`GET /calibration/status`](reference.md#calibration) |
 | `placement` | The same of a measurement from another place, or what is known about where speakers stand | Same as [`GET /placement`](reference.md#placement) |
-| `config` | Processing or bass settings, what plays the bass, or the stored setup change | `processing` (as `GET /processing`), `bass` (`settings`, `plays_on` and `crossed_over`, see [Bass management](reference.md#bass-management)), `stored` (as `GET /config`, or `null` with `--no-config`) |
+| `config` | Processing or bass settings, the ears for headphones, what plays the bass, or the stored setup change | `processing` (as `GET /processing`), `ears` (as [`GET /processing/ears`](reference.md#get-processingears)), `bass` (`settings`, `plays_on` and `crossed_over`, see [Bass management](reference.md#bass-management)), `stored` (as `GET /config`, or `null` with `--no-config`) |
 | `queue` | An item is added, removed or moved, or the current item changes | Same as [`GET /queue`](reference.md#play-queue) |
 | `receivers` | A receiver is turned on or off or fails, a sender starts or stops, or the policy changes | Same as [`GET /receivers`](reference.md#receivers) |
 | `now_playing` | The title, artist, album or cover of what is loaded changes | Same as [`GET /now-playing`](reference.md#now-playing) |

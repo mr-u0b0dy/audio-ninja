@@ -30,7 +30,7 @@ body:
     attributes:
       label: Current Documentation
       description: Link or describe the current documentation
-      placeholder: "File: docs/API_USAGE.md or section..."
+      placeholder: "The address of the page, and the section..."
     validations:
       required: true
 

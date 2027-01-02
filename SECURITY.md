@@ -67,18 +67,22 @@ together with you, once a fix is out.
 - Accepting them is off until the daemon is started with `--speaker-port`, `--snapcast-port`, `--sendspin-port` or
   `--aes67-dest`. The first three then listen on every network interface, unless `--speaker-bind`, `--snapcast-bind` or
   `--sendspin-bind` says otherwise.
-- Audio Ninja speakers, Android phones among them, Snapcast and AES67 have no password and no encryption: whoever is on
+- Audio Ninja speakers, Android phones and ESP32 boards among them, Snapcast and AES67 have no password and no encryption: whoever is on
   the network can connect and listen. Sendspin is encrypted, and pairing makes sure who is on the other side.
 - None of these ports takes commands of the control API. The one that describes the AES67 stream (RTSP, TCP 8554) only
   reads.
 - The sound for DLNA, Google Cast and HTTP streams is fetched from the API's port with a link that has a token of its own.
+- An ESP32 board keeps your Wi-Fi password in its memory as it is, so whoever has the board can read it. Its setup page
+  is only on a Wi-Fi of its own, with a password that each board makes up.
 - An Auracast broadcast without a code can be heard by anyone near. The code is kept in `auracast-code` next to the setup
   file.
 
 ### Microphones
 
-- Calibration, room noise and live inputs open a microphone only while they run. Recordings of a calibration are thrown
-  away after it. An Android phone sends its microphone to the daemon only during a measurement that it was asked for, with
+- Calibration, room noise and live inputs open a microphone only while they run. Room noise does that while something
+  plays. Cancelling a hum, which the downloads don't have, keeps one open whenever nothing plays, from when you turn it on
+  until you turn it off or the daemon ends. Neither records anything, and recordings of a calibration are thrown away after
+  it. An Android phone sends its microphone to the daemon only during a measurement that it was asked for, with
   the app open, over the same unencrypted connection as the rest.
 
 ### Receivers

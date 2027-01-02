@@ -192,9 +192,9 @@ emulator, and uses that with a real daemon: `firmware/esp32-speaker/test/emulate
 both formats. The emulator has no Wi-Fi and no I2S, so the radio, the sound and the speed of a real chip have to be
 tried on a board.
 
-- **When it runs**: for every release, and for a pull request that changes `firmware/`, `crates/proto/` or
-  `crates/board-speaker/`. **To try one before a release**, run **ESP32 speaker** by hand under **Actions**. The files
-  are at the bottom of the run's page for a week.
+- **When it runs**: for every release, and for a pull request that changes `firmware/`, `crates/proto/`,
+  `crates/board-speaker/` or the vendored Opus. **To try one before a release**, run **ESP32 speaker** by hand under
+  **Actions**. The files are at the bottom of the run's page for a week.
 - **Fixed versions**: Espressif's Rust, ESP-IDF, QEMU and every library, in the workflow, in
   `firmware/esp32-speaker/.cargo/config.toml` and in its `Cargo.lock`. A new one can stop the build or need more memory
   than the board has, so change one at a time and look at the free memory that the test prints.

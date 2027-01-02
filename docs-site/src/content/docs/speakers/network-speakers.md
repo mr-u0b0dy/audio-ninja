@@ -2,10 +2,11 @@
 title: Add network speakers
 ---
 
-`audio-ninja-speaker` turns any computer with an audio output into a speaker: a Raspberry Pi with a DAC, an old
-laptop, a mini PC behind an amplifier. An Android phone needs only
-[the app](phone-as-speaker.md). Each one plays one speaker of your layout, in time with the others. It can also
-play [the whole room on headphones, or a stereo mix](#headphones-and-stereo-mixes).
+`audio-ninja-speaker` turns any computer with an audio output into a speaker: a Raspberry Pi with a DAC, an old laptop,
+a mini PC behind an amplifier. Each one plays one speaker of your layout, in time with the others. It can also play
+[the whole room on headphones, or a stereo mix](#headphones-and-stereo-mixes). An Android phone can do
+all this with [the app](phone-as-speaker.md), and a small ESP32 board with [firmware of its own](esp32.md) all but the
+headphones.
 
 :::caution[Status: tested in simulation only]
 Tested with the program itself, on one computer. It has not been tried on real speakers, on a Raspberry Pi or over

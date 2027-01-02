@@ -4,7 +4,7 @@ Background service providing the core audio engine for Audio Ninja.
 
 ## Overview
 
-The daemon runs as a system service and exposes a REST API on `http://127.0.0.1:8080/api/v1`.  
+The daemon runs in the background for the person who is logged in, and has an HTTP API on `http://127.0.0.1:8080/api/v1`.  
 The app and the CLI use it for everything. It also serves the app to browsers at `/` when the app was built first (`make ui`).
 
 ## API Documentation

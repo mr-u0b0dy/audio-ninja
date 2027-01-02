@@ -9,7 +9,7 @@ What happens to the music between the file and your speakers, and what you can c
 The processing was checked by calculation and with test signals. Nobody has judged it by ear on real speakers yet.
 :::
 
-![The Sound view: the listening modes Music, Movie, Night, Clear dialogue and Custom, below them the steps Mix, Loudness, Spread, Output and Room correction, and the switch for room noise.](../../../../../crates/gui/ui/e2e/screenshots/sound-desktop.png)
+![The Sound view: the listening modes Music, Movie, Night, Clear dialogue and Custom, below them the steps Mix, Loudness, Spread, Output and Room correction. Under Output are Headphones mode and the ears for headphones.](../../../../../crates/gui/ui/e2e/screenshots/sound-desktop.png)
 
 | You want | Page |
 |---|---|

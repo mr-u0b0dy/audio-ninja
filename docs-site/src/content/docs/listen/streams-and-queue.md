@@ -39,7 +39,7 @@ it in `audio-ninja` yet.
 ## Check it worked
 
 **Now playing** shows the station's name or, if the station sends them, the artist and title of what is on. Radio has no
- covers.
+covers.
 
 ### What you see while it plays
 

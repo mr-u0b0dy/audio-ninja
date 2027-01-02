@@ -47,10 +47,10 @@ An error of more than 250 ms on an output of the computer isn't corrected: somet
 
 ## Time sync for network speakers
 
-An Audio Ninja speaker, which can be a computer or an Android phone, asks the daemon for the time once a second and
-learns from many answers how far apart the two clocks are and how fast they drift. Only the fastest answers count, so
-a busy network doesn't spoil the result. In simulation, with delays of 0.2 to 5 ms each way, the speaker's idea of the
-time was right to within 1 ms. [Network protocols](protocols.md#clock-service) describes the messages.
+An Audio Ninja speaker, which can be a computer, an Android phone or an ESP32 board, asks the daemon for the time once a
+second and learns from many answers how far apart the two clocks are and how fast they drift. Only the fastest answers
+count, so a busy network doesn't spoil the result. In simulation, with delays of 0.2 to 5 ms each way, the speaker's
+idea of the time was right to within 1 ms. [Network protocols](protocols.md#clock-service) describes the messages.
 
 When a packet is lost, the speaker fills the gap: with silence, or with a guess if the sound is sent as Opus. A packet
 that comes too late is dropped.

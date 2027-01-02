@@ -81,7 +81,8 @@ off. Your headroom setting counts, as for everything else.
 
 With headphones mode on, a mix that was made for headphones plays as it is, if the file has one. Otherwise every
 channel gets a [virtual speaker](../sound/headphones.md) at its place, and objects are worked out for a virtual 7.1.4
-room. Heights come from the right side, but don't sound as if they were above you. It doesn't follow your head.
+room. Whether you hear heights above you depends on [whose ears](../sound/headphones.md#use-other-ears) it plays for. It
+doesn't follow your head.
 
 ## Checked against the official test files
 
