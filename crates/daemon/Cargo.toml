@@ -40,6 +40,8 @@ fastrand = "2"
 rtrb.workspace = true
 toml = "1"
 dirs = "7"
+# Search finds "Björk" with "bjork". In the tree already, for internet addresses.
+icu_normalizer = { version = "2.2", default-features = false, features = ["compiled_data"] }
 futures-util = "0.3"
 # D2: HTTP(S) and Icecast streams (load-url, URLs in the play queue).
 reqwest = { workspace = true, features = ["stream"] }

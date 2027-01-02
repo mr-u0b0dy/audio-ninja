@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `audio-ninja library list|queue|upload|folders|add|…`: the music library
-//! on the daemon's computer, and files sent to it.
+//! `audio-ninja library list|search|artists|albums|queue|upload|add|…`: the
+//! music library on the daemon's computer, and files sent to it.
 
 use std::path::PathBuf;
 
@@ -13,18 +13,44 @@ use crate::{read_response, ApiClient};
 
 #[derive(Subcommand, Debug)]
 pub enum LibraryCommands {
-    /// List a library folder, or the library's folders
+    /// List a library folder, an artist or an album, or the library's folders
     List {
-        /// Library path, like `music/An Album` (see the list above it)
+        /// Library path, like `music/An Album` (see the list above it), or the
+        /// `artist:…` or `album:…` of a search
         #[arg(default_value = "")]
         path: String,
         /// Print JSON instead of a table
         #[arg(long)]
         json: bool,
     },
-    /// Add a track, or every track in a folder, to the queue
+    /// Find artists, albums and tracks
+    Search {
+        /// What to look for: all of these words, or parts of them
+        #[arg(required = true)]
+        words: Vec<String>,
+        /// Most entries of each kind
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the artists in the library
+    Artists {
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the albums in the library
+    Albums {
+        /// Print JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a track, or every track of a folder, album or artist, to the queue
     Queue {
-        /// Library path of a track or folder
+        /// Library path of a track or folder, or the `artist:…` or `album:…`
+        /// of a search
         path: String,
         /// Play it now
         #[arg(long)]
@@ -119,8 +145,104 @@ fn duration(secs: Option<f64>) -> String {
     }
 }
 
+/// `1 track`, `2 tracks`.
+fn count(n: &Value, what: &str) -> String {
+    match n.as_u64().unwrap_or(0) {
+        1 => format!("1 {what}"),
+        n => format!("{n} {what}s"),
+    }
+}
+
+fn print_artist(a: &Value) {
+    println!(
+        "{}\n    {} | {} | {}",
+        text(a, "path"),
+        text(a, "name"),
+        count(&a["album_count"], "album"),
+        count(&a["track_count"], "track"),
+    );
+}
+
+fn print_album(a: &Value) {
+    println!(
+        "{}\n    {} | {} | {} | {}",
+        text(a, "path"),
+        text(a, "name"),
+        a["artist"].as_str().unwrap_or("several artists"),
+        count(&a["track_count"], "track"),
+        duration(a["duration_secs"].as_f64()),
+    );
+}
+
+fn print_track(t: &Value) {
+    println!(
+        "{}\n    {} | {} | {} | {} {}",
+        text(t, "path"),
+        text(t, "title"),
+        text(t, "artist"),
+        text(t, "album"),
+        duration(t["duration_secs"].as_f64()),
+        if t["status"] == "unreadable" {
+            "cannot be played"
+        } else {
+            t["layout"].as_str().unwrap_or("")
+        },
+    );
+}
+
+/// Say that there can be more in a moment.
+fn print_scanning(answer: &Value) {
+    if answer["index"]["scanning"] == true {
+        let tracks = &answer["index"]["tracks"];
+        println!("Still reading tags ({tracks} tracks so far).");
+    }
+}
+
+/// One kind of what a search found, with how many were left out.
+fn print_found(found: &Value, kind: &str, title: &str, print: fn(&Value)) {
+    let shown = rows(&found[kind]);
+    let total = found["totals"][kind].as_u64().unwrap_or(0);
+    if total == 0 {
+        return;
+    }
+    println!("{title}:");
+    shown.iter().for_each(print);
+    let left = total.saturating_sub(shown.len() as u64);
+    if left > 0 {
+        println!("… and {left} more; see them with a higher `--limit`.");
+    }
+    println!();
+}
+
+fn print_search(found: &Value) {
+    print_found(found, "artists", "Artists", print_artist);
+    print_found(found, "albums", "Albums", print_album);
+    print_found(found, "tracks", "Tracks", print_track);
+    let none = |kind| found["totals"][kind] == 0;
+    if none("artists") && none("albums") && none("tracks") {
+        println!("Nothing found.");
+    }
+    print_scanning(found);
+}
+
+/// All artists, or all albums.
+fn print_all(answer: &Value, kind: &str, print: fn(&Value)) {
+    let shown = rows(&answer[kind]);
+    shown.iter().for_each(print);
+    if shown.is_empty() {
+        println!("No {kind} in the library.");
+    }
+    let total = answer["total"].as_u64().unwrap_or(0);
+    let left = total.saturating_sub(shown.len() as u64);
+    if left > 0 {
+        println!("… and {left} more; find them with `audio-ninja library search`.");
+    }
+    print_scanning(answer);
+}
+
 fn print_list(list: &Value) {
     let (folders, tracks) = (rows(&list["folders"]), rows(&list["tracks"]));
+    let albums = rows(&list["albums"]);
     for f in folders {
         let note = if f["available"] == false {
             "  (not available)"
@@ -129,29 +251,16 @@ fn print_list(list: &Value) {
         };
         println!("{}/{note}", text(f, "path"));
     }
-    for t in tracks {
-        println!(
-            "{}\n    {} | {} | {} | {} {}",
-            text(t, "path"),
-            text(t, "title"),
-            text(t, "artist"),
-            text(t, "album"),
-            duration(t["duration_secs"].as_f64()),
-            if t["status"] == "unreadable" {
-                "cannot be played"
-            } else {
-                t["layout"].as_str().unwrap_or("")
-            },
-        );
-    }
-    if folders.is_empty() && tracks.is_empty() {
+    albums.iter().for_each(print_album);
+    tracks.iter().for_each(print_track);
+    if folders.is_empty() && albums.is_empty() && tracks.is_empty() {
         println!("Nothing to play here.");
     }
     if list["path"] == "" && folders.iter().all(|f| f["path"] == "uploads") {
         println!("Add a music folder with `audio-ninja library add <folder>`.");
     }
     if list["truncated"] == true {
-        println!("… and more; this folder is too large to list whole.");
+        println!("… and more; this is too large to list whole.");
     }
 }
 
@@ -187,12 +296,7 @@ fn print_settings(s: &Value) {
             },
         ),
     }
-    if s["index"]["scanning"] == true {
-        println!(
-            "Still reading tags ({} tracks so far).",
-            s["index"]["tracks"]
-        );
-    }
+    print_scanning(s);
 }
 
 impl ApiClient {
@@ -241,6 +345,33 @@ pub async fn run(client: &ApiClient, cmd: LibraryCommands) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&list)?);
             } else {
                 print_list(&list);
+            }
+        }
+        LibraryCommands::Search { words, limit, json } => {
+            let query = encode(&words.join(" "));
+            let found = client
+                .get(&format!("/library/search?q={query}&limit={limit}"))
+                .await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&found)?);
+            } else {
+                print_search(&found);
+            }
+        }
+        LibraryCommands::Artists { json } => {
+            let all = client.get("/library/artists").await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&all)?);
+            } else {
+                print_all(&all, "artists", print_artist);
+            }
+        }
+        LibraryCommands::Albums { json } => {
+            let all = client.get("/library/albums").await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&all)?);
+            } else {
+                print_all(&all, "albums", print_album);
             }
         }
         LibraryCommands::Queue { path, play } => {

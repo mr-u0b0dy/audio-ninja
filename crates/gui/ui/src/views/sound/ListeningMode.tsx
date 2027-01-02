@@ -11,7 +11,7 @@ export function ListeningMode({ settings, change, disabled }: SoundControls) {
     <section className="sound-section" aria-labelledby={`${name}-title`}>
       <h2 id={`${name}-title`}>Listening mode</h2>
       <div
-        className="sound-modes"
+        className="segments"
         role="radiogroup"
         aria-labelledby={`${name}-title`}
         aria-describedby={`${name}-text`}

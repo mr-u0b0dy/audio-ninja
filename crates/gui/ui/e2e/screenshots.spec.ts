@@ -3,7 +3,7 @@
  * is meant to show, take new ones as CONTRIBUTING.md says ("Screenshots of the app").
  */
 import { seriousProblems } from './axe';
-import { expect, plugInMicrophone, test } from './daemon';
+import { SONGS, expect, plugInMicrophone, test } from './daemon';
 import { WIDTHS, screensAt } from './views';
 
 test.skip(process.platform !== 'linux', 'other systems draw text differently');
@@ -47,6 +47,24 @@ test('choosing a seat looks as before', async ({ page, daemon }) => {
     await expect.soft(page).toHaveScreenshot(`seat-choose-${width}.png`);
     expect(await seriousProblems(page)).toEqual([]);
     await page.getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
+test('the music library looks as before', async ({ page, daemon }) => {
+  await daemon.setUp();
+  await daemon.addMusic(SONGS);
+  for (const width of ['phone', 'desktop'] as const) {
+    await page.setViewportSize(WIDTHS[width]);
+    await page.goto('/#/sources');
+    const field = page.getByRole('searchbox', { name: 'Search your music' });
+    await field.fill('low');
+    await expect(page.getByText('1 artist, 1 album, 2 tracks')).toBeVisible();
+    await field.blur();
+    await expect.soft(page).toHaveScreenshot(`search-${width}.png`);
+    await page.getByRole('button', { name: /^Open Tidal Lines,/ }).click();
+    await expect(page.getByRole('heading', { name: 'Tidal Lines' })).toBeFocused();
+    await expect.soft(page).toHaveScreenshot(`album-${width}.png`);
+    expect(await seriousProblems(page)).toEqual([]);
   }
 });
 

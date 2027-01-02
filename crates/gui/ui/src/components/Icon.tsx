@@ -51,6 +51,18 @@ const PATHS = {
   check: <path d="M5 13l4 4 10-10" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
+  artist: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7" />
+    </>
+  ),
+  album: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2.5" />
+    </>
+  ),
   /** Something that can be dragged. */
   grip: <path d="M5 9h14M5 15h14" />,
 } as const;

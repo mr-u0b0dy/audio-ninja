@@ -244,6 +244,19 @@ fn e2e_library_and_upload() {
     assert!(list.contains("an-album/1.flac"), "{list}");
     assert!(list.contains("Low Water | The Lowlands"), "{list}");
 
+    let found = cli(&["search", "low", "wat"]);
+    assert!(found.contains("an-album/1.flac"), "{found}");
+    assert!(cli(&["search", "nothing"]).contains("Nothing found"));
+    assert!(cli(&["artists"]).contains("The Lowlands | 1 album | 1 track"));
+    let albums = cli(&["albums"]);
+    assert!(
+        albums.contains("Tidal Lines | The Lowlands | 1 track"),
+        "{albums}"
+    );
+    let album = albums.lines().next().unwrap();
+    assert!(cli(&["list", album]).contains("an-album/1.flac"));
+    assert!(cli(&["queue", album]).contains("Queued \"Low Water\""));
+
     let file = fixtures.join("tagged.mp3");
     let sent = cli(&["upload", file.to_str().unwrap(), "--queue"]);
     assert!(sent.contains("Uploaded uploads/tagged.mp3"), "{sent}");

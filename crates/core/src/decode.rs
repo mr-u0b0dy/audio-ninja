@@ -386,6 +386,7 @@ impl SymphoniaSource {
         for revision in &revisions {
             tags.fill(&revision.media);
         }
+        tags.finish();
         let cover = revisions.iter().find_map(|r| tags::cover(&r.media));
 
         let track = format

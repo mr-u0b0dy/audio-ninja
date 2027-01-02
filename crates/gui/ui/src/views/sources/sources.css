@@ -15,7 +15,7 @@
   z-index: 1;
 }
 
-/* Side by side: phones and computer, music, queue. */
+/* Side by side: music, phones and computer, queue. */
 .sources__columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -120,6 +120,24 @@
 
 .sources__field input[aria-invalid='true'] {
   border-color: var(--error);
+}
+
+/* Folders, artists or albums. */
+.sources .segments label {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+}
+
+.sources__found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  width: 100%;
+}
+
+.sources__found h3 {
+  font-size: var(--text-body);
 }
 
 .sources__inline {

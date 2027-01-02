@@ -86,14 +86,14 @@ export function Sources() {
         <Sending items={uploads.items} uploader={uploader} />
         {/* Another daemon has another library, inputs and queue: start over. */}
         <div key={store.daemon.address} ref={sections} className="sources__columns">
+          <div className="sources__column sources__column--music">
+            <Library act={act} stored={uploads.stored} />
+            <Playlists act={act} />
+            <Radio act={act} />
+          </div>
           <div className="sources__column sources__column--devices">
             <PhonesAndApps act={act} />
             <Capture act={act} />
-          </div>
-          <div className="sources__column sources__column--music">
-            <Radio act={act} />
-            <Playlists act={act} />
-            <Library act={act} stored={uploads.stored} />
           </div>
           <Queue act={act} hint={files.canDrop && !phone ? 'Drop files here to add them.' : ''} />
         </div>
