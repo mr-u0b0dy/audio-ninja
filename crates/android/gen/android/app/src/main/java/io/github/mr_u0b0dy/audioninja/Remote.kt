@@ -391,7 +391,7 @@ class Remote private constructor(private val context: Context) : Daemon.Listener
             isPlaying = topics["transport"]?.text("transport_state") == "Playing",
             // As the page has it (usePlayer.ts).
             canGoBack = items > 0 && at >= 0,
-            canGoOn = items > at + 1,
+            canGoOn = items > at + 1 || items > 0 && queue?.text("repeat") == "all",
         )
     }
 

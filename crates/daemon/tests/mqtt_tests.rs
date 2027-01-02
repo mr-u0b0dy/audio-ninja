@@ -164,12 +164,16 @@ async fn test_home_assistant_is_told_about_the_device() {
     assert_eq!(c["volume"]["command_topic"], "audio-ninja/volume/set");
     assert_eq!(c["source"]["platform"], "select");
     assert_eq!(c["play"]["payload_press"], "play");
+    assert_eq!(c["shuffle"]["platform"], "switch");
+    assert_eq!(c["repeat"]["options"], json!(["off", "all", "one"]));
     for receiver in ["dlna", "airplay", "snapcast", "sendspin"] {
         assert_eq!(c[format!("receiver_{receiver}")]["platform"], "switch");
     }
     let states = broker.retained();
     assert_eq!(states["audio-ninja/state"], "stopped");
     assert_eq!(states["audio-ninja/volume"], "100");
+    assert_eq!(states["audio-ninja/shuffle"], "OFF");
+    assert_eq!(states["audio-ninja/repeat"], "off");
     assert_eq!(states["audio-ninja/underruns"], "0");
     assert_eq!(states["audio-ninja/receivers/dlna"], "OFF");
 
@@ -226,6 +230,13 @@ async fn test_changes_are_published_and_commands_obeyed() {
     r.api("POST", "/processing", json!({ "volume_db": -80.0 }))
         .await;
     broker.wait("audio-ninja/volume", "0").await;
+
+    broker.publish("audio-ninja/shuffle/set", "ON", false);
+    broker.wait("audio-ninja/shuffle", "ON").await;
+    broker.publish("audio-ninja/repeat/set", "one", false);
+    broker.wait("audio-ninja/repeat", "one").await;
+    let queue = r.state.config_view().unwrap().config.queue;
+    assert_eq!((queue.shuffle, queue.repeat), (true, queue::Repeat::One));
 
     // Snapcast connects out, so it takes no port here.
     let (code, _) = r

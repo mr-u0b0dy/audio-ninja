@@ -14,6 +14,15 @@ export async function addToQueue(store: DaemonStore, what: Playable): Promise<vo
   }
 }
 
+/** At the end of the playlist `id`. */
+export async function addToPlaylist(
+  store: DaemonStore,
+  id: string,
+  library: string,
+): Promise<void> {
+  await store.api.post('/playlists/{id}/items', { path: { id }, body: { library } });
+}
+
 export async function playNow(store: DaemonStore, what: Playable): Promise<void> {
   const position = nextPlace(store);
   if ('library' in what) {

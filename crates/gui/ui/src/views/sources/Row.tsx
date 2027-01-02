@@ -77,13 +77,15 @@ export function IconButton({
 
 const SHOWN_MS = 2000;
 
-/** Adds something to the queue, and shows for a moment that it did: the queue may be out of sight. */
+/** Adds something to the queue or a playlist, and shows for a moment that it did: that may be out of sight. */
 export function AddButton({
   title,
+  to = 'the queue',
   disabled,
   onAdd,
 }: {
   title: string;
+  to?: string;
   disabled?: boolean;
   onAdd: () => Promise<boolean>;
 }) {
@@ -101,12 +103,12 @@ export function AddButton({
     <>
       <IconButton
         icon={added ? 'check' : 'add'}
-        label={`Add ${title} to the queue`}
+        label={`Add ${title} to ${to}`}
         disabled={disabled ?? false}
         onPress={() => void onAdd().then(setAdded)}
       />
       <span className="visually-hidden" role="status">
-        {added ? `${title} added to the queue` : ''}
+        {added ? `${title} added to ${to}` : ''}
       </span>
     </>
   );

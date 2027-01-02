@@ -167,7 +167,7 @@ describe('a lost connection', () => {
     });
     expect(store.getState().transport).toBeDefined();
 
-    daemon.topics.queue = { items: [{ id: 'a' }], current: null, current_index: null };
+    Object.assign(daemon.topics.queue, { items: [{ id: 'a' }] });
     daemon.zones = ['http:den'];
     await pass(1000 + SOON);
     expect(phase()).toBe('live');

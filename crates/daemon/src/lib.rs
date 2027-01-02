@@ -34,6 +34,7 @@ pub mod processing;
 pub mod queue;
 pub mod receivers;
 pub mod room_noise;
+pub mod saved_playlists;
 pub mod seats;
 pub mod sendspin_players;
 pub mod simulated_mic;
@@ -68,6 +69,8 @@ pub struct AppState {
     pub events: Arc<events::EventHub>,
     /// The play queue (`/api/v1/queue`).
     pub queue: Arc<queue::PlayQueue>,
+    /// The saved playlists (`/api/v1/playlists`).
+    pub playlists: Arc<saved_playlists::PlaylistService>,
     /// The ears that were loaded for headphones (`/api/v1/processing/ears`).
     pub ears: Arc<ears::EarsService>,
     /// What phones and apps send audio to (`/api/v1/receivers`).
@@ -137,6 +140,7 @@ impl AppState {
             placement: Arc::new(placement::PlacementService::new(recorder)),
             events: Arc::new(events::EventHub::new()),
             queue: Arc::new(queue::PlayQueue::default()),
+            playlists: Arc::default(),
             ears: Arc::default(),
             receivers: Arc::new(receivers::ReceiverHub::new()),
             room_noise: Arc::new(room_noise::RoomNoiseService::new(
@@ -198,6 +202,7 @@ impl AppState {
         Self {
             library: Arc::new(library::Library::new(uploads)),
             ears: Arc::new(ears::EarsService::saved_with(store.path())),
+            playlists: Arc::new(saved_playlists::PlaylistService::saved_with(store.path())),
             mqtt: Arc::new(mqtt::MqttService::saved_with(store.path())),
             auracast: Arc::new(auracast::AuracastService::saved_with(store.path())),
             config: Some(Arc::new(ConfigHandle {
@@ -306,6 +311,13 @@ impl AppState {
 
         // The queue comes back as it was; nothing plays until asked.
         self.queue.restore(&cfg.queue);
+        {
+            let playlists = self.playlists.clone();
+            let restored = tokio::task::spawn_blocking(move || playlists.restore()).await;
+            for w in restored.unwrap_or_default() {
+                handle.warn(w);
+            }
+        }
 
         for w in streams::restore_streams(self, &cfg.http_streams).await {
             handle.warn(w);
@@ -332,7 +344,7 @@ impl AppState {
             handle.warn(format!("stored room noise settings ignored: {e}"));
         }
         self.anti_noise.restore(&cfg.anti_noise);
-        // After the queue, whose uploads must stay.
+        // After the queue and the playlists, whose uploads must stay.
         library::start_clean_up(self);
         // Last, so a sender finds the rest of the setup in place.
         for w in self.receivers.restore(self, &cfg.receivers).await {

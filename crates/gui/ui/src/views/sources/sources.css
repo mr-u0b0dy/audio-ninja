@@ -59,6 +59,16 @@
   width: 100%;
 }
 
+.sources__tools {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.sources__tools .mode-button {
+  margin: -12px calc(-1 * var(--space-1));
+}
+
 /* As tall as the title, so that it stays level with the other sections' titles. */
 .sources__heading .link-button {
   margin: -12px 0;
@@ -100,6 +110,12 @@
   background: var(--panel);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-row);
+}
+
+.sources__field--row {
+  flex-direction: row;
+  gap: var(--space-3);
+  align-items: center;
 }
 
 .sources__field input[aria-invalid='true'] {

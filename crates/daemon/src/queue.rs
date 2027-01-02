@@ -9,6 +9,11 @@
 //!   one item.
 //! - `POST /api/v1/queue/move`: move an item to another position.
 //! - `POST /api/v1/queue/play`, `/next`, `/previous`: load and play an item.
+//! - `POST /api/v1/queue/mode`: turn shuffle on or off, and set what repeats.
+//!
+//! The items are always in the order they play. Shuffle therefore moves them:
+//! it mixes what comes after the current item, and remembers the order they
+//! had ([`Inner::unshuffled`]), which comes back when it is turned off.
 //!
 //! When an item that the queue loaded plays to its end, the queue loads and
 //! plays the next one (a watcher task, started the first time the queue
@@ -16,6 +21,7 @@
 //! Anything loaded another way (`load-file`, `load-url`)
 //! is left alone. The queue is kept in the setup file (`[queue]`).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -51,32 +57,202 @@ pub struct QueueItem {
     pub title: Option<String>,
 }
 
+impl QueueItem {
+    /// A new item for exactly one of `file` and `url`.
+    pub fn new(
+        file: Option<String>,
+        url: Option<String>,
+        title: Option<String>,
+    ) -> Result<Self, String> {
+        let (file, url) = match (file, url) {
+            (Some(f), None) if !f.trim().is_empty() => (Some(f), None),
+            (None, Some(u)) => {
+                crate::netstream::check_url(&u)?;
+                (None, Some(u))
+            }
+            _ => return Err("give either file or url".into()),
+        };
+        Ok(Self {
+            id: new_id(),
+            file,
+            url,
+            library: None,
+            title: title.filter(|t| !t.trim().is_empty()),
+        })
+    }
+
+    /// The same title again, as an item of its own.
+    pub fn copy(&self) -> Self {
+        Self {
+            id: new_id(),
+            ..self.clone()
+        }
+    }
+}
+
+pub(crate) fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// What plays again by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Repeat {
+    #[default]
+    Off,
+    /// The queue starts over after its last item.
+    All,
+    /// The current item, until somebody picks another.
+    One,
+}
+
+impl Repeat {
+    fn is_off(&self) -> bool {
+        *self == Repeat::Off
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Repeat::Off => "off",
+            Repeat::All => "all",
+            Repeat::One => "one",
+        }
+    }
+}
+
 /// The queue as saved in the setup file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct QueueConfig {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<QueueItem>,
     /// The current item's id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<String>,
+    #[serde(skip_serializing_if = "Repeat::is_off")]
+    pub repeat: Repeat,
+    /// The items are mixed; files without it load with the order they have.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shuffle: bool,
+    /// The ids in the order from before that, while shuffled.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unshuffled: Vec<String>,
+    /// In the order they play.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<QueueItem>,
 }
 
 impl QueueConfig {
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.current.is_none()
+        *self == Self::default()
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Inner {
+    /// In the order they play.
     items: Vec<QueueItem>,
     current: Option<usize>,
+    repeat: Repeat,
+    /// While shuffled: the ids of all items in the order they come back to.
+    unshuffled: Option<Vec<String>>,
     /// The engine's `load_seq` and `track_ends` when the queue loaded the
     /// current item; `None` once something else is loaded.
     loaded: Option<(u64, u64)>,
     /// The title of the item the queue loaded last, and its `load_seq`.
     named: Option<(u64, String)>,
+}
+
+impl Inner {
+    /// Put `items` in at `at`. Several are mixed if the queue is shuffled.
+    fn insert(&mut self, mut items: Vec<QueueItem>, at: Option<usize>) -> Vec<QueueItem> {
+        let at = at.unwrap_or(self.items.len()).min(self.items.len());
+        if let Some(order) = self.unshuffled.as_mut() {
+            // After the same item as in the mix; at its end, at the end.
+            let place = if at == self.items.len() {
+                order.len()
+            } else {
+                let after = at.checked_sub(1).map(|i| &self.items[i].id);
+                order
+                    .iter()
+                    .position(|id| Some(id) == after)
+                    .map_or(0, |i| i + 1)
+            };
+            order.splice(place..place, items.iter().map(|i| i.id.clone()));
+            fastrand::shuffle(&mut items);
+        }
+        self.items.splice(at..at, items.iter().cloned());
+        if let Some(c) = self.current.as_mut() {
+            if at <= *c {
+                *c += items.len();
+            }
+        }
+        items
+    }
+
+    /// Put the current item's index right after the items moved.
+    fn follow(&mut self, current: Option<String>) {
+        self.current = current.and_then(|id| self.items.iter().position(|i| i.id == id));
+    }
+
+    fn current_id(&self) -> Option<String> {
+        Some(self.items.get(self.current?)?.id.clone())
+    }
+
+    fn set_shuffle(&mut self, on: bool) {
+        if on == self.unshuffled.is_some() {
+            return;
+        }
+        let current = self.current_id();
+        if let Some(order) = self.unshuffled.take() {
+            let place: HashMap<String, usize> = order
+                .into_iter()
+                .enumerate()
+                .map(|(i, id)| (id, i))
+                .collect();
+            self.items
+                .sort_by_key(|i| place.get(&i.id).copied().unwrap_or(usize::MAX));
+            self.follow(current);
+            return;
+        }
+        self.unshuffled = Some(self.items.iter().map(|i| i.id.clone()).collect());
+        let next = self.current.map_or(0, |c| c + 1);
+        if next >= self.items.len() && self.loaded.is_none() {
+            // The queue has ended: mix all of it, to be played again.
+            self.current = None;
+            fastrand::shuffle(&mut self.items);
+        } else {
+            fastrand::shuffle(&mut self.items[next..]);
+        }
+    }
+
+    /// Begin another round with the first item, in a new mix if shuffled.
+    /// False if the queue doesn't start over.
+    fn start_over(&mut self) -> bool {
+        if self.repeat != Repeat::All || self.items.is_empty() {
+            return false;
+        }
+        if self.unshuffled.is_some() {
+            let current = self.current_id();
+            fastrand::shuffle(&mut self.items);
+            // Not the one that has just played.
+            let last = self.items.len() - 1;
+            if Some(&self.items[0].id) == current.as_ref() && last > 0 {
+                self.items.swap(0, fastrand::usize(1..=last));
+            }
+            self.follow(current);
+        }
+        true
+    }
+
+    /// Where to go on when the current item has played to its end. The index
+    /// after the last item stands for another round.
+    fn after_end(&self) -> Option<usize> {
+        let c = self.current?;
+        match self.repeat {
+            Repeat::One => Some(c),
+            Repeat::All => Some(c + 1),
+            Repeat::Off => (c + 1 < self.items.len()).then_some(c + 1),
+        }
+    }
 }
 
 /// The queue, shared by the API and the watcher.
@@ -89,9 +265,12 @@ pub struct PlayQueue {
 /// What `GET /queue` and the `queue` event show.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct QueueView {
+    /// In the order they play.
     pub items: Vec<QueueItem>,
     pub current: Option<String>,
     pub current_index: Option<usize>,
+    pub shuffle: bool,
+    pub repeat: Repeat,
 }
 
 impl PlayQueue {
@@ -103,8 +282,34 @@ impl PlayQueue {
         let q = self.lock();
         QueueView {
             items: q.items.clone(),
-            current: q.current.and_then(|i| q.items.get(i)).map(|i| i.id.clone()),
+            current: q.current_id(),
             current_index: q.current,
+            shuffle: q.unshuffled.is_some(),
+            repeat: q.repeat,
+        }
+    }
+
+    /// The items in the order from before they were mixed.
+    pub fn unshuffled(&self) -> Vec<QueueItem> {
+        let mut q = self.lock().clone();
+        q.set_shuffle(false);
+        q.items
+    }
+
+    /// Whether items are mixed, and what repeats.
+    pub fn mode(&self) -> (bool, Repeat) {
+        let q = self.lock();
+        (q.unshuffled.is_some(), q.repeat)
+    }
+
+    /// What is left out stays as it is.
+    pub fn set_mode(&self, shuffle: Option<bool>, repeat: Option<Repeat>) {
+        let mut q = self.lock();
+        if let Some(on) = shuffle {
+            q.set_shuffle(on);
+        }
+        if let Some(repeat) = repeat {
+            q.repeat = repeat;
         }
     }
 
@@ -116,10 +321,13 @@ impl PlayQueue {
     }
 
     pub fn config(&self) -> QueueConfig {
-        let v = self.view();
+        let q = self.lock();
         QueueConfig {
-            items: v.items,
-            current: v.current,
+            items: q.items.clone(),
+            current: q.current_id(),
+            repeat: q.repeat,
+            shuffle: q.unshuffled.is_some(),
+            unshuffled: q.unshuffled.clone().unwrap_or_default(),
         }
     }
 
@@ -127,42 +335,63 @@ impl PlayQueue {
     pub fn restore(&self, cfg: &QueueConfig) {
         let mut q = self.lock();
         q.items = cfg.items.iter().take(MAX_ITEMS).cloned().collect();
-        q.current = cfg
-            .current
-            .as_ref()
-            .and_then(|id| q.items.iter().position(|i| &i.id == id));
+        q.follow(cfg.current.clone());
+        q.repeat = cfg.repeat;
+        // An edited file may not name every item, or some that are gone.
+        q.unshuffled = cfg.shuffle.then(|| {
+            let mut left: HashSet<&String> = q.items.iter().map(|i| &i.id).collect();
+            let named = cfg.unshuffled.iter().filter(|id| left.remove(id));
+            let mut order: Vec<String> = named.cloned().collect();
+            let rest = q.items.iter().filter(|i| left.remove(&i.id));
+            order.extend(rest.map(|i| i.id.clone()));
+            order
+        });
         q.loaded = None;
     }
 
     pub fn add(&self, item: QueueItem, position: Option<usize>) -> Result<(), String> {
-        let mut q = self.lock();
-        if q.items.len() >= MAX_ITEMS {
-            return Err(format!("the queue holds at most {MAX_ITEMS} items"));
-        }
-        let at = position.unwrap_or(q.items.len()).min(q.items.len());
-        q.items.insert(at, item);
-        if let Some(c) = q.current.as_mut() {
-            if at <= *c {
-                *c += 1;
-            }
-        }
-        Ok(())
+        self.add_all(vec![item], position).map(drop)
     }
 
-    /// Add `items` in order, or none of them if they don't all fit.
-    fn add_all(&self, items: &[QueueItem], position: Option<usize>) -> Result<(), String> {
+    /// Add `items`, or none of them if they don't all fit. In order, or mixed
+    /// if the queue is shuffled: the answer has them as they will play.
+    fn add_all(
+        &self,
+        items: Vec<QueueItem>,
+        position: Option<usize>,
+    ) -> Result<Vec<QueueItem>, String> {
         let mut q = self.lock();
         if q.items.len() + items.len() > MAX_ITEMS {
             return Err(format!("the queue holds at most {MAX_ITEMS} items"));
         }
-        let at = position.unwrap_or(q.items.len()).min(q.items.len());
-        q.items.splice(at..at, items.iter().cloned());
-        if let Some(c) = q.current.as_mut() {
-            if at <= *c {
-                *c += items.len();
+        Ok(q.insert(items, position))
+    }
+
+    /// Put `items` in place of what is queued, to begin with the one called
+    /// `first` or else with the first. Returns where that is, and what was
+    /// there, for [`PlayQueue::put_back`].
+    fn replace(&self, items: Vec<QueueItem>, first: Option<&str>) -> (usize, Before) {
+        let mut q = self.lock();
+        let new = Inner {
+            repeat: q.repeat,
+            named: q.named.clone(),
+            ..Inner::default()
+        };
+        let shuffled = q.unshuffled.is_some();
+        let before = std::mem::replace(&mut *q, new);
+        q.items = items;
+        let find = |q: &Inner| first.and_then(|id| q.items.iter().position(|i| i.id == id));
+        if shuffled {
+            q.set_shuffle(true);
+            if let Some(at) = find(&q) {
+                q.items.swap(0, at);
             }
         }
-        Ok(())
+        (find(&q).unwrap_or(0), Before(before))
+    }
+
+    fn put_back(&self, Before(before): Before) {
+        *self.lock() = before;
     }
 
     /// Remove an item. Removing the current one leaves nothing current (what
@@ -173,6 +402,9 @@ impl PlayQueue {
             return false;
         };
         q.items.remove(at);
+        if let Some(order) = q.unshuffled.as_mut() {
+            order.retain(|o| o != id);
+        }
         match q.current {
             Some(c) if c == at => {
                 q.current = None;
@@ -184,13 +416,9 @@ impl PlayQueue {
         true
     }
 
+    /// Shuffle and repeat stay as they are.
     pub fn clear(&self) {
-        let mut q = self.lock();
-        let named = q.named.take();
-        *q = Inner {
-            named,
-            ..Inner::default()
-        };
+        self.replace(Vec::new(), None);
     }
 
     /// Move an item to `to` (clamped to the end).
@@ -199,11 +427,11 @@ impl PlayQueue {
         let Some(from) = q.items.iter().position(|i| i.id == id) else {
             return false;
         };
-        let current_id = q.current.and_then(|c| q.items.get(c)).map(|i| i.id.clone());
+        let current = q.current_id();
         let item = q.items.remove(from);
         let to = to.min(q.items.len());
         q.items.insert(to, item);
-        q.current = current_id.and_then(|id| q.items.iter().position(|i| i.id == id));
+        q.follow(current);
         true
     }
 
@@ -230,11 +458,32 @@ impl PlayQueue {
     }
 }
 
+/// A queue that was replaced.
+struct Before(Inner);
+
 /// Load the item at `index` and play it.
 pub async fn play_index(state: &AppState, index: usize) -> Result<QueueItem, String> {
-    let item = load_index(state, index).await?;
-    start(state).await?;
+    let (item, moved) = load_index(state, index).await?;
+    start(state, moved).await?;
     Ok(item)
+}
+
+/// Put `items` in place of the queue and play them, from the one called
+/// `first` on if it is given. If none can be loaded, the queue stays.
+pub async fn play_instead(
+    state: &AppState,
+    items: Vec<QueueItem>,
+    first: Option<&str>,
+) -> Result<QueueItem, String> {
+    let audio = state.engine.read().await.audio();
+    let loads = audio.snapshot().load_seq;
+    let (index, before) = state.queue.replace(items, first);
+    let played = play_from(state, index).await;
+    if played.is_err() && audio.snapshot().load_seq == loads {
+        state.queue.put_back(before);
+    }
+    remember(state).await;
+    played.map_err(|stuck| stuck.error)
 }
 
 /// Why [`play_from`] played nothing.
@@ -244,7 +493,8 @@ struct Stuck {
     error: String,
 }
 
-/// Play the item at `index`, or the first one after it that can be loaded.
+/// Play the item at `index`, or the first one after it that can be loaded. At
+/// the end of a queue that repeats, that goes on with another round.
 async fn play_from(state: &AppState, index: usize) -> Result<QueueItem, Stuck> {
     let audio = state.engine.read().await.audio();
     let loads = audio.snapshot().load_seq;
@@ -252,14 +502,31 @@ async fn play_from(state: &AppState, index: usize) -> Result<QueueItem, Stuck> {
         tried: None,
         error: format!("the queue has no item {index}"),
     };
+    // Each item gets one try: with two rounds, all have had theirs.
+    let mut tried = HashSet::new();
+    let mut another_round = true;
     let mut at = index;
-    while let Some(QueueItem { id, .. }) = state.queue.item(at) {
+    loop {
+        let Some(QueueItem { id, .. }) = state.queue.item(at) else {
+            if !std::mem::take(&mut another_round) || !state.queue.lock().start_over() {
+                break;
+            }
+            at = 0;
+            continue;
+        };
+        if !tried.insert(id.clone()) {
+            at += 1;
+            continue;
+        }
         match load_index(state, at).await {
-            Ok(item) => {
-                return start(state).await.map(|()| item).map_err(|error| Stuck {
-                    tried: Some(id),
-                    error,
-                })
+            Ok((item, moved)) => {
+                return start(state, moved)
+                    .await
+                    .map(|()| item)
+                    .map_err(|error| Stuck {
+                        tried: Some(id),
+                        error,
+                    })
             }
             Err(error) => {
                 tracing::warn!("queue: skipped item {at}: {error}");
@@ -278,8 +545,9 @@ async fn play_from(state: &AppState, index: usize) -> Result<QueueItem, Stuck> {
     Err(stuck)
 }
 
-/// Load the item at `index` and make it the current one.
-async fn load_index(state: &AppState, index: usize) -> Result<QueueItem, String> {
+/// Load the item at `index` and make it the current one. Also says whether
+/// another one was that before.
+async fn load_index(state: &AppState, index: usize) -> Result<(QueueItem, bool), String> {
     let item = state
         .queue
         .item(index)
@@ -301,36 +569,50 @@ async fn load_index(state: &AppState, index: usize) -> Result<QueueItem, String>
         return Err("the item has neither a file nor a URL".into());
     }
     let snap = audio.snapshot();
-    {
+    let moved = {
         let mut q = state.queue.lock();
+        let before = q.current;
         // The item may have moved while it loaded.
         q.current = q.items.iter().position(|i| i.id == item.id);
         q.loaded = q.current.map(|_| (snap.load_seq, snap.track_ends));
         q.named = item.title.clone().map(|t| (snap.load_seq, t));
-    }
-    Ok(item)
+        q.current != before
+    };
+    Ok((item, moved))
 }
 
-/// Play what was just loaded, and follow it.
-async fn start(state: &AppState) -> Result<(), String> {
+/// Play what was just loaded, and follow it. `moved`: another item is current
+/// now, which is saved. One that repeats needs no writing each time.
+async fn start(state: &AppState, moved: bool) -> Result<(), String> {
     let audio = state.engine.read().await.audio();
     tokio::task::spawn_blocking(move || audio.play())
         .await
         .map_err(|e| e.to_string())??;
     ensure_watcher(state);
-    remember(state).await;
+    if moved {
+        remember(state).await;
+    } else {
+        state.events.nudge();
+    }
     Ok(())
 }
 
-/// Add several items at once, at the end or at `position`.
+/// Add several items at once, at the end or at `position`. The answer has
+/// them in the order they play.
 pub async fn add_all(
     state: &AppState,
-    items: &[QueueItem],
+    items: Vec<QueueItem>,
     position: Option<usize>,
-) -> Result<(), String> {
-    state.queue.add_all(items, position)?;
+) -> Result<Vec<QueueItem>, String> {
+    let items = state.queue.add_all(items, position)?;
     remember(state).await;
-    Ok(())
+    Ok(items)
+}
+
+/// Change what is given of shuffle and repeat.
+pub async fn set_mode(state: &AppState, shuffle: Option<bool>, repeat: Option<Repeat>) {
+    state.queue.set_mode(shuffle, repeat);
+    remember(state).await;
 }
 
 /// Play the item called `id`.
@@ -375,13 +657,13 @@ async fn watch(state: AppState) {
                 }
                 Some((_, ends)) if snap.track_ends > ends => {
                     q.loaded = None;
-                    q.current.map(|c| c + 1)
+                    Some(q.after_end())
                 }
                 _ => None,
             }
         };
         let Some(next) = next else { continue };
-        if next < state.queue.len() {
+        if let Some(next) = next {
             if let Err(Stuck { tried, error }) = play_from(&state, next).await {
                 tracing::warn!("queue: stopped: {error}");
                 if let Some(at) = tried.and_then(|id| state.queue.index_of(&id)) {
@@ -435,21 +717,8 @@ pub async fn add(
     State(state): State<AppState>,
     Json(req): Json<AddRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
-    let (file, url) = match (req.file, req.url) {
-        (Some(f), None) if !f.trim().is_empty() => (Some(f), None),
-        (None, Some(u)) => {
-            crate::netstream::check_url(&u).map_err(|e| error(StatusCode::BAD_REQUEST, e))?;
-            (None, Some(u))
-        }
-        _ => return Err(error(StatusCode::BAD_REQUEST, "give either file or url")),
-    };
-    let item = QueueItem {
-        id: uuid::Uuid::new_v4().to_string(),
-        file,
-        url,
-        library: None,
-        title: req.title.filter(|t| !t.trim().is_empty()),
-    };
+    let item = QueueItem::new(req.file, req.url, req.title)
+        .map_err(|e| error(StatusCode::BAD_REQUEST, e))?;
     state
         .queue
         .add(item.clone(), req.position)
@@ -495,6 +764,18 @@ pub async fn move_item(
     Ok(Json(state.queue.view()))
 }
 
+#[derive(Deserialize)]
+pub struct ModeRequest {
+    pub shuffle: Option<bool>,
+    pub repeat: Option<Repeat>,
+}
+
+/// POST /api/v1/queue/mode - Shuffle and repeat; what is left out stays
+pub async fn mode(State(state): State<AppState>, Json(req): Json<ModeRequest>) -> Json<QueueView> {
+    set_mode(&state, req.shuffle, req.repeat).await;
+    Json(state.queue.view())
+}
+
 fn report(
     state: &AppState,
     played: Result<QueueItem, String>,
@@ -528,7 +809,9 @@ pub async fn play(
 /// POST /api/v1/queue/next - The next item that can be loaded
 pub async fn next(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
     let index = state.queue.current().map_or(0, |c| c + 1);
-    if index >= state.queue.len() {
+    let len = state.queue.len();
+    let starts_over = len > 0 && state.queue.mode().1 == Repeat::All;
+    if index >= len && !starts_over {
         return Err(error(StatusCode::CONFLICT, "there is no next item"));
     }
     report(&state, play_from(&state, index).await.map_err(|s| s.error))
@@ -585,11 +868,145 @@ mod tests {
         assert!(q.remove("b"));
         assert_eq!(q.view().current, None);
         q.lock().current = Some(1); // x
-        q.add_all(&[item("m"), item("n")], Some(1)).unwrap();
+        q.add_all(vec![item("m"), item("n")], Some(1)).unwrap();
         assert_eq!(ids(&q), ["c", "m", "n", "x"]);
         assert_eq!(q.view().current.as_deref(), Some("x"));
         assert!(!q.remove("nope"));
         assert!(!q.move_item("nope", 0));
+    }
+
+    fn filled(n: usize, current: Option<usize>) -> PlayQueue {
+        let q = PlayQueue::default();
+        q.add_all((0..n).map(|i| item(&i.to_string())).collect(), None)
+            .unwrap();
+        q.lock().current = current;
+        q
+    }
+
+    fn sorted(mut ids: Vec<String>) -> Vec<String> {
+        ids.sort_by_key(|id| id.parse::<usize>().unwrap());
+        ids
+    }
+
+    #[test]
+    fn shuffle_mixes_what_is_to_come_and_gives_the_order_back() {
+        let q = filled(50, Some(9));
+        let before = ids(&q);
+        q.set_mode(Some(true), None);
+        let mixed = ids(&q);
+        assert_eq!(mixed[..10], before[..10]);
+        assert_ne!(mixed[10..], before[10..]);
+        assert_eq!(sorted(mixed.clone()), before);
+        assert!(q.view().shuffle);
+        // On again changes nothing.
+        q.set_mode(Some(true), Some(Repeat::One));
+        assert_eq!(ids(&q), mixed);
+
+        // Goes on from wherever it has got to.
+        q.lock().current = Some(20);
+        let current = q.view().current;
+        q.set_mode(Some(false), None);
+        assert_eq!(ids(&q), before);
+        assert_eq!(q.view().current, current);
+        assert_eq!(q.view().repeat, Repeat::One);
+    }
+
+    #[test]
+    fn shuffle_mixes_all_of_a_queue_that_has_ended() {
+        let q = filled(50, Some(49));
+        let before = ids(&q);
+        // The last item still plays.
+        q.lock().loaded = Some((1, 0));
+        q.set_mode(Some(true), None);
+        assert_eq!(ids(&q), before);
+        q.set_mode(Some(false), None);
+        q.lock().loaded = None;
+        q.set_mode(Some(true), None);
+        assert_ne!(ids(&q), before);
+        assert_eq!(q.view().current, None);
+    }
+
+    #[test]
+    fn a_shuffled_queue_can_be_changed_and_still_finds_its_order() {
+        let q = filled(20, Some(0));
+        q.set_mode(Some(true), None);
+        let many = (100..130).map(|i| item(&i.to_string())).collect();
+        // After the current one, as "play all" adds a folder.
+        let added = q.add_all(many, Some(1)).unwrap();
+        let added: Vec<String> = added.into_iter().map(|i| i.id).collect();
+        assert_ne!(added, sorted(added.clone()));
+        assert_eq!(ids(&q)[1..31], added);
+        q.add(item("200"), None).unwrap();
+        assert_eq!(ids(&q).last().unwrap(), "200");
+        q.add(item("300"), Some(0)).unwrap();
+        assert!(q.remove("7"));
+        assert!(q.move_item("8", 2));
+
+        let of = |range: std::ops::Range<usize>| range.map(|i| i.to_string());
+        let want: Vec<String> = ["300", "0"]
+            .map(String::from)
+            .into_iter()
+            .chain(of(100..130))
+            .chain(of(1..7))
+            .chain(of(8..20))
+            .chain(["200".to_string()])
+            .collect();
+        let unshuffled: Vec<String> = q.unshuffled().into_iter().map(|i| i.id).collect();
+        assert_eq!(unshuffled, want);
+        assert!(q.view().shuffle);
+        q.set_mode(Some(false), None);
+        assert_eq!(ids(&q), want);
+        assert_eq!(q.view().current.as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn what_plays_after_the_end_of_an_item() {
+        let q = filled(3, Some(1));
+        let after = |repeat, at| {
+            q.set_mode(None, Some(repeat));
+            q.lock().current = Some(at);
+            let next = q.lock().after_end();
+            next
+        };
+        assert_eq!(after(Repeat::Off, 1), Some(2));
+        assert_eq!(after(Repeat::Off, 2), None);
+        assert_eq!(after(Repeat::All, 2), Some(3));
+        assert_eq!(after(Repeat::One, 2), Some(2));
+        assert!(!q.lock().start_over());
+        q.set_mode(None, Some(Repeat::All));
+        assert!(q.lock().start_over());
+        assert_eq!(ids(&q), ["0", "1", "2"]);
+
+        // Shuffled, each round has an order of its own, and never the same
+        // item twice in a row.
+        q.set_mode(Some(true), None);
+        for _ in 0..50 {
+            q.lock().current = Some(2);
+            let last = q.view().current;
+            assert!(q.lock().start_over());
+            assert_ne!(Some(&ids(&q)[0]), last.as_ref());
+            assert_eq!(q.view().current, last);
+            assert_eq!(sorted(ids(&q)), ["0", "1", "2"]);
+        }
+        q.clear();
+        assert!(!q.lock().start_over());
+        assert_eq!(q.mode(), (true, Repeat::All));
+    }
+
+    #[test]
+    fn replacing_a_shuffled_queue_begins_where_asked() {
+        let q = filled(3, Some(1));
+        q.set_mode(Some(true), None);
+        let before = q.view();
+        let new: Vec<QueueItem> = (10..40).map(|i| item(&i.to_string())).collect();
+        let (at, old) = q.replace(new.clone(), Some("25"));
+        assert_eq!((at, ids(&q)[0].as_str()), (0, "25"));
+        q.put_back(old);
+        assert_eq!(q.view(), before);
+
+        q.set_mode(Some(false), None);
+        let (at, _) = q.replace(new, Some("25"));
+        assert_eq!((at, ids(&q)[0].as_str()), (15, "10"));
     }
 
     #[test]
@@ -605,10 +1022,30 @@ mod tests {
         r.restore(&cfg);
         assert_eq!(r.view(), q.view());
 
+        // Mixed, and the order from before that.
+        q.lock().current = Some(0);
+        q.set_mode(Some(true), Some(Repeat::All));
+        q.add(item("c"), Some(1)).unwrap();
+        let text = toml::to_string(&q.config()).unwrap();
+        r.restore(&toml::from_str(&text).unwrap());
+        assert_eq!(r.view(), q.view());
+        r.set_mode(Some(false), None);
+        assert_eq!(ids(&r), ["a", "c", "b"]);
+        // An edited file, with an order that doesn't fit the items.
+        r.restore(&QueueConfig {
+            items: vec![item("a"), item("b"), item("c")],
+            shuffle: true,
+            unshuffled: ["x", "b", "b"].map(String::from).into(),
+            ..QueueConfig::default()
+        });
+        r.set_mode(Some(false), None);
+        assert_eq!(ids(&r), ["b", "a", "c"]);
+
         // A current id that is no longer queued is dropped.
         r.restore(&QueueConfig {
             items: vec![item("a")],
             current: Some("gone".into()),
+            ..QueueConfig::default()
         });
         assert_eq!(r.view().current, None);
     }

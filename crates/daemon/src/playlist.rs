@@ -9,6 +9,9 @@
 //! so on. An `.m3u8` is either an M3U file in UTF-8 or the index of an HLS
 //! stream (RFC 8216), whose `#EXT-X-` tags tell it apart.
 //!
+//! The playlists that people make of their own music are in
+//! `saved_playlists.rs`.
+//!
 //! What a playlist says comes from strangers: [`addresses`] only reads it,
 //! and whoever opens an address checks it like one that a person typed.
 

@@ -50,7 +50,7 @@ audio-ninja library queue "music/An Album/01 Song.flac" --play
 ```
 
 A folder's own tracks come first, then those of the folders inside it, in name order: 2 comes before 10. The
-[play queue](queue.md) plays them one after another.
+[play queue](queue.md) plays them one after another. **+** can also add to a [playlist](playlists.md#change-it).
 
 ## What you see
 

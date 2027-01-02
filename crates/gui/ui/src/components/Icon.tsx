@@ -5,6 +5,11 @@ const PATHS = {
   stop: <path d="M6 6h12v12H6z" fill="currentColor" stroke="none" />,
   previous: <path d="M6 5v14M19 5L9 12l10 7z" />,
   next: <path d="M18 5v14M5 5l10 7-10 7z" />,
+  shuffle: <path d="M3 7h4l9 10h5M3 17h4l2.5-2.8M13 10.3L16 7h5M18 4l3 3-3 3M18 14l3 3-3 3" />,
+  repeat: <path d="M4 12V9a2 2 0 0 1 2-2h14M17 4l3 3-3 3M20 12v3a2 2 0 0 1-2 2H4M7 14l-3 3 3 3" />,
+  'repeat-one': (
+    <path d="M4 12V9a2 2 0 0 1 2-2h14M17 4l3 3-3 3M20 12v3a2 2 0 0 1-2 2H4M7 14l-3 3 3 3M11 10.5l1.5-1v5" />
+  ),
   sources: <path d="M4 6h16M4 12h16M4 18h10" />,
   room: (
     <>

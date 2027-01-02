@@ -10,7 +10,8 @@ Everything Audio Ninja can play. Whatever you choose, it goes to all your speake
 | Your music folders | [Music library](music-library.md) | A small test library |
 | A file on your phone or another computer | [Send files](send-files.md) | Files sent by command, no real phone |
 | A radio station | [Internet radio](streams-and-queue.md) | A test station, no real one |
-| Several things in a row | [The play queue](queue.md) | Files and a test station |
+| Several things in a row, shuffled or repeated | [The play queue](queue.md) | Files and a test station |
+| The same tracks again another day | [Playlists](playlists.md) | Test files |
 | What a music app on your phone plays | [Play from your phone](receivers.md) | Simulated phones, no real one |
 | Music from Music Assistant or a Snapcast server | [Music Assistant and Snapcast](music-servers.md) | A Snapcast server and Music Assistant's library, not its app |
 | A turntable, a TV or a microphone | [Live input](live-input.md) | Virtual inputs, no real device |

@@ -87,8 +87,9 @@ with the same information.
 Each view lists what it must contain and the states it must handle, with its mockup.
 
 - **Now playing** (`now-playing.html`, `now-playing-dark.html`, `android-now-playing.html`):
-  title, source, transport, volume; the room plan with speakers glowing by real level, height
-  ring, subs, zones; format line (for example "IAMF 7.1.4 → your 5.1.2") and render mode;
+  title, source, transport with shuffle and repeat at its ends (D8), volume; the room plan with
+  speakers glowing by real level, height ring, subs, zones; format line (for example
+  "IAMF 7.1.4 → your 5.1.2") and render mode;
   **Change seat** under the plan (L9): then a tap on the plan, or the arrow keys and Enter, centres the sound there, and
   saved seats have a button each; battery badge on a speaker at 20 % or less (C12). Empty state:
   "Nothing playing" with a button to Sources.
@@ -97,7 +98,7 @@ Each view lists what it must contain and the states it must handle, with its moc
   nothing stands in for it, and the title takes the room. Without a title, the name of the file,
   station or sender is the title. The title is never left empty.
 - **Sources** (`sources.html`): files and library (D7: upload from this device, browse the
-  daemon's folders), radio, streams and queue (D2), system capture (D1), receivers (D3, D4, D6:
+  daemon's folders), radio, streams and queue (D2), playlists (D8), system capture (D1), receivers (D3, D4, D6:
   UPnP, AirPlay, Snapcast/Sendspin), each with its status. Unavailable items say why
   ("AirPlay isn't in this build"). Spotify is not a receiver: it plays through
   [Spotify's own player](../listen/spotify-connect.md) (D5), and its row names that guide.

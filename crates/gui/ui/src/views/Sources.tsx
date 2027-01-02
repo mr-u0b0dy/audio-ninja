@@ -9,6 +9,7 @@ import { useLayout } from '../shell/useLayout';
 import { Capture } from './sources/Capture';
 import { Library } from './sources/Library';
 import { PhonesAndApps } from './sources/PhonesAndApps';
+import { Playlists } from './sources/Playlists';
 import { Queue } from './sources/Queue';
 import { Radio } from './sources/Radio';
 import { Sending } from './sources/Sending';
@@ -91,6 +92,7 @@ export function Sources() {
           </div>
           <div className="sources__column sources__column--music">
             <Radio act={act} />
+            <Playlists act={act} />
             <Library act={act} stored={uploads.stored} />
           </div>
           <Queue act={act} hint={files.canDrop && !phone ? 'Drop files here to add them.' : ''} />

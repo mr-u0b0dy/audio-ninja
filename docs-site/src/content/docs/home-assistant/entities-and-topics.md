@@ -13,6 +13,8 @@ use the topics too, without Home Assistant.
 | Play, Pause, Stop | Buttons | As in the app. **Play** starts the [play queue](../listen/queue.md) when nothing is loaded |
 | Volume | Number, 0 to 100 % | Audio Ninja's volume, for everything it plays. 100 % is full (0 dB), 0 % is silent |
 | Source | Select | **Play queue**, and each live input of the daemon's computer. Choosing one plays it |
+| Shuffle | Switch | [Mixes the play queue](../listen/queue.md#shuffle-and-repeat) |
+| Repeat | Select | `off`, `all` for the whole play queue, or `one` for the current item |
 | … receiver | Switches | One for each [receiver](../listen/receivers.md): DLNA, AirPlay 1, Snapcast and Sendspin |
 | Title, Artist | Sensors | What plays, as the app shows it. The album is an attribute of **Playback** |
 | Cover | Image | The cover of what plays. "Unavailable" when there is none, or it is over 1 MB |
@@ -21,6 +23,7 @@ use the topics too, without Home Assistant.
 
 - **Source** reads "unknown" while something plays that can't be chosen there, such as a file you opened in the app or a
   phone that plays through a receiver. The `source` attribute of **Playback** still says what it is.
+- **Shuffle** and **Repeat** need a version [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about).
 - The two diagnostic sensors change at most every 10 seconds, to keep Home Assistant's history small.
 - When the daemon stops or loses the network, everything reads "unavailable".
 
@@ -32,12 +35,14 @@ Each starts with the base topic, `audio-ninja` unless you change it, so the stat
 |---|---|
 | `/availability` | `online` or `offline` |
 | `/state` | `playing`, `paused`, `stopped` |
-| `/attributes` | JSON: `media_title`, `media_artist`, `media_album_name`, `volume_level` (0 to 1), `source`, `source_list` |
+| `/attributes` | JSON: `media_title`, `media_artist`, `media_album_name`, `volume_level` (0 to 1), `source`, `source_list`, `shuffle` (true or false), `repeat` |
 | `/title`, `/artist` | Text. `None` if there is none |
 | `/cover` | The picture itself (JPEG, PNG or WebP). Empty if there is none |
 | `/cover/availability` | `online` if there is a cover, otherwise `offline` |
 | `/volume` | 0 to 100 |
 | `/source` | A source's name. `None` if what plays can't be chosen |
+| `/shuffle` | `ON` or `OFF` |
+| `/repeat` | `off`, `all` or `one` |
 | `/receivers/<id>` | `ON` or `OFF`. The ids are those of [`GET /receivers`](../api/reference.md#receivers) |
 | `/sync_error_ms` | A number. `None` while nothing plays |
 | `/underruns` | A number |
@@ -49,6 +54,8 @@ All of these are retained, so whoever connects later gets them at once. Audio Ni
 | `/transport/set` | `play`, `pause`, `stop` |
 | `/volume/set` | 0 to 100 |
 | `/source/set` | A source's name, from `source_list` |
+| `/shuffle/set` | `ON`, `OFF` |
+| `/repeat/set` | `off`, `all`, `one` |
 | `/receivers/<id>/set` | `ON`, `OFF` |
 
 For example, with Mosquitto's own tools:

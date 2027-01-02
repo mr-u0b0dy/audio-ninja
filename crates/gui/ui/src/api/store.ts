@@ -46,6 +46,7 @@ const EMPTY: DaemonState = {
   placement: undefined,
   config: undefined,
   queue: undefined,
+  playlists: undefined,
   receivers: undefined,
   now_playing: undefined,
   updates: undefined,

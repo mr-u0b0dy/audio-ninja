@@ -18,6 +18,7 @@ export interface TopicData {
   placement: Schemas['Placement'];
   config: Schemas['ConfigEvent'];
   queue: Schemas['QueueView'];
+  playlists: Schemas['Playlists'];
   receivers: Schemas['ReceiversView'];
   now_playing: Schemas['NowPlaying'];
   updates: Schemas['Updates'];
@@ -36,6 +37,7 @@ export const STATE_TOPICS = [
   'placement',
   'config',
   'queue',
+  'playlists',
   'receivers',
   'now_playing',
   'updates',

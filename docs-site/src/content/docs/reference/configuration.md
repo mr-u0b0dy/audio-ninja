@@ -141,7 +141,8 @@ doesn't know, and drops it then.
 Secrets aren't in it. Files next to it hold them: `api-token`, `mqtt-password` (for Home Assistant's broker),
 `auracast-code` (for listeners of the Auracast broadcast), and those whose names start with `sendspin`, by which paired
 Sendspin servers and players know the daemon. The ears that you [loaded for
-headphones](../sound/headphones.md#use-other-ears) are next to it too, in `own.ears`. Copy all of these as well when you
+headphones](../sound/headphones.md#use-other-ears) are next to it too, in `own.ears`, and so is the folder `playlists`,
+with a file for each [playlist](../listen/playlists.md). Copy all of these as well when you
 move a setup to another computer.
 
 ### What is in it
@@ -161,7 +162,7 @@ Every part is optional. What is missing has its default.
 | `[[routes]]` | Which channel of which output each speaker plays on, with `trim_db`, `delay_ms` and `peq` | [`POST /routing`](../api/reference.md#post-routing) |
 | `[[saved_layouts]]` | The layouts to switch between, each with its wiring | [Saved layouts](../room/saved-layouts.md) |
 | `[seats]` | Where you sit, if not at the main seat, and the saved seats | [Centre the sound on your seat](../room/follow-the-listener.md) |
-| `[queue]` | The play queue | [Play several things in a row](../listen/queue.md) |
+| `[queue]` | The play queue, shuffle and repeat | [Play several things in a row](../listen/queue.md) |
 | `[library]` | Music folders and how uploads are kept | [Music library and uploads](../listen/music-library.md) |
 | `[receivers]` | What phones, apps and music servers can play to | [Play from your phone](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) |
 | `[mqtt]` | The broker of Home Assistant | [Home Assistant](../home-assistant.md) |
@@ -280,8 +281,15 @@ front_m = 0.3           # and to the front
 
 [queue]
 current = "5bf4571a-85e0-40b6-b4e9-d3c64ff79774"
+repeat = "all"          # or "one"; left out: off
+shuffle = true          # the items are mixed
+unshuffled = [          # their order from before that
+  "9bcd12c4-9498-419e-9a98-2318488decb9",
+  "5bf4571a-85e0-40b6-b4e9-d3c64ff79774",
+  "c0a1f2c4-6a0e-4b0e-9d3b-4c1f0a7b2d11",
+]
 
-[[queue.items]]         # each has one of file, url and library
+[[queue.items]]         # in the order they play; each has one of file, url and library
 id = "5bf4571a-85e0-40b6-b4e9-d3c64ff79774"
 file = "/home/you/Music/one.flac"
 

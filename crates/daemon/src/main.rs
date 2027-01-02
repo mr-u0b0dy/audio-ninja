@@ -35,8 +35,8 @@ use audio_ninja_daemon::{
     persist::ConfigStore,
     phone_mic, placement,
     processing::ProcessingConfig,
-    queue, receivers, room_noise, seats, sendspin_players, simulated_mic, speakers, streams, ui,
-    updates, AppState, OutputKind,
+    queue, receivers, room_noise, saved_playlists, seats, sendspin_players, simulated_mic,
+    speakers, streams, ui, updates, AppState, OutputKind,
 };
 
 #[derive(Parser, Debug)]
@@ -736,11 +736,14 @@ async fn main() -> Result<()> {
             "/api/v1/queue",
             get(queue::get_queue).post(queue::add).delete(queue::clear),
         )
+        .route("/api/v1/queue/mode", post(queue::mode))
         .route("/api/v1/queue/move", post(queue::move_item))
         .route("/api/v1/queue/play", post(queue::play))
         .route("/api/v1/queue/next", post(queue::next))
         .route("/api/v1/queue/previous", post(queue::previous))
         .route("/api/v1/queue/{id}", delete(queue::remove))
+        // Saved playlists (saved_playlists.rs)
+        .merge(saved_playlists::routes())
         // Music library and uploads (library/)
         .route("/api/v1/library", get(library::list))
         .route("/api/v1/library/queue", post(library::queue_path))

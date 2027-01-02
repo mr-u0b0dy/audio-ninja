@@ -54,6 +54,7 @@ The title, artist and cover, if they are known. Below them:
 - **The format**: how many channels the music has and where it plays, such as "Stereo → your 5.1 room. 48 kHz."
 - **The place in the file**: drag it, or use the arrow keys for 5 seconds each. Radio and live inputs show "Live" instead
 - **Previous**, **Play** and **Next**
+- **Shuffle** and **Repeat**, on both sides of them: [what they do](../listen/queue.md#shuffle-and-repeat)
 - **Stop**: a file goes back to its start. A radio station or a live input goes on with what is on when you press
   **Play**, as after a pause. The queue stays where it is
 - **The volume**, from silent to 0 dB, which is full. A new setup starts at −20 dB
@@ -89,10 +90,12 @@ Seats that you save have a button there.
 | **Phones and apps** | A switch for each [receiver](../listen/receivers.md), [Music Assistant and Snapcast](../listen/music-servers.md) included, and who plays through it. All are off at first |
 | **This computer** | Plays [everything the daemon's computer plays](../listen/live-input.md#what-the-computer-plays), or one of its inputs, such as a line in or a microphone. **Reduce background noise** [cleans up](../sound/clean-live-input.md) an input |
 | **Internet radio** | Your stations: paste a stream's address, or a [playlist link](../listen/streams-and-queue.md#playlist-links), and press **Add**. A station's name shows once it has played |
-| **Music library** | The [music folders](../listen/music-library.md) on the daemon's computer, and the files you sent it. Press a track to play it now, or **+** to add it to the end of the queue. An open folder has **Play all**, and **+** for everything in it |
-| **Queue** | What plays and what comes next. Press an item to play it. Drag its handle to move it, or press the up and down arrow keys on the handle |
+| **Music library** | The [music folders](../listen/music-library.md) on the daemon's computer, and the files you sent it. Press a track to play it now, or **+** to add it to the end of the queue, or of the playlist you choose in **+ adds to**. An open folder has **Play all**, and **+** for everything in it |
+| **Playlists** | What you [saved under a name](../listen/playlists.md). Press one to open it. **Play** plays it in place of the queue |
+| **Queue** | What plays and what comes next. Press an item to play it. Drag its handle to move it, or press the up and down arrow keys on the handle. On top are shuffle and repeat, **Save**, which makes a playlist of it, and **Clear** |
 
-Whatever you play now goes in after what is playing, so the rest of the queue still follows.
+Whatever you play now goes in after what is playing, so the rest of the queue still follows. Only a playlist takes the
+place of the queue.
 
 ### Files from your device
 

@@ -56,6 +56,8 @@ export interface SourcesDaemon extends MockDaemon {
   system: Schemas['SystemAudio'];
   /** The bodies of the changes asked for, by route. */
   bodies: Record<string, unknown[] | undefined>;
+  /** The items of each playlist, by its id, which is also its name. */
+  setPlaylist: (id: string, items: Schemas['QueueItem'][]) => void;
   /** Fill the queue with files, by title. */
   queueUp: (titles: string[], current?: number) => void;
 }
@@ -86,12 +88,23 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
       guidance: 'This needs PipeWire or PulseAudio.',
     } as Schemas['SystemAudio'],
     bodies: {} as SourcesDaemon['bodies'],
+    setPlaylist,
     queueUp(titles: string[], current?: number) {
       const items = titles.map((title) => ({ id: title, file: `/music/${title}.flac` }));
       setQueue(items, current === undefined ? null : (titles[current] ?? null));
     },
   });
 
+  const lists = new Map<string, Schemas['Playlist']>();
+  function setPlaylist(id: string, items: Schemas['QueueItem'][], name = id) {
+    const revision = (lists.get(id)?.revision ?? 0) + 1;
+    lists.set(id, { id, name, item_count: items.length, revision, items });
+    showPlaylists();
+    return lists.get(id);
+  }
+  const showPlaylists = () => {
+    daemon.change('playlists', { playlists: [...lists.values()] });
+  };
   function setQueue(items: Schemas['QueueItem'][], current = daemon.topics.queue.current) {
     const at = items.findIndex((i) => i.id === current);
     daemon.change('queue', {
@@ -147,6 +160,26 @@ export function addSources(mock: MockDaemon): SourcesDaemon {
     if (!item) return refuse(404, 'no such item');
     play(item);
     return { body: { item, queue: daemon.topics.queue } };
+  });
+  on('POST /queue/mode', (body: Partial<Schemas['QueueView']>) => {
+    daemon.change('queue', body);
+    return { body: daemon.topics.queue };
+  });
+  on('POST /playlists', ({ name, empty }: { name: string; empty?: boolean }) => {
+    const same = [...lists.values()].find((p) => p.name.toLowerCase() === name.toLowerCase());
+    const items = empty ? [] : daemon.topics.queue.items;
+    return { status: 201, body: setPlaylist(same?.id ?? name, items, name) };
+  });
+  daemon.onAny('GET', /^\/playlists\/([^/]+)$/, (id) => ({ body: lists.get(id) }));
+  daemon.onAny('DELETE', /^\/playlists\/([^/]+)$/, (id) => {
+    lists.delete(id);
+    showPlaylists();
+    return { status: 204 };
+  });
+  daemon.onAny('DELETE', /^\/playlists\/(.+\/items\/.+)$/, (part) => {
+    const [id = '', , item] = part.split('/');
+    const items = lists.get(id)?.items.filter((i) => i.id !== item) ?? [];
+    return { body: setPlaylist(id, items) };
   });
   on('POST /queue/move', ({ id, to }: { id: string; to: number }) => {
     const items = daemon.topics.queue.items.filter((i) => i.id !== id);

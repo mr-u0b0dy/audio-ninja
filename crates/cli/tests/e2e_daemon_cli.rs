@@ -259,6 +259,54 @@ fn e2e_library_and_upload() {
 }
 
 #[test]
+fn e2e_queue_and_playlists() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("An Album");
+    std::fs::create_dir(&music).unwrap();
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures");
+    for name in ["1.flac", "2.flac"] {
+        std::fs::copy(fixtures.join("tagged.flac"), music.join(name)).unwrap();
+    }
+    let config = dir.path().join("daemon.toml");
+
+    let port = pick_free_port();
+    let mut daemon = spawn_daemon_with(port, &["--config", config.to_str().unwrap()]);
+    let base = format!("http://127.0.0.1:{}", port);
+    let cli = |args: &[&str]| run_cli(&[&["--daemon", base.as_str()], args].concat());
+    cli(&["library", "add", music.to_str().unwrap()]);
+    cli(&["library", "queue", "an-album"]);
+    assert!(cli(&["queue", "shuffle", "on"]).contains("on"));
+    cli(&["queue", "repeat", "all"]);
+    let list = cli(&["queue", "list"]);
+    assert!(list.contains("2  Low Water"), "{list}");
+    assert!(list.contains("Shuffle: on, repeat: all"), "{list}");
+
+    let saved = cli(&["playlist", "save", "Road trip"]);
+    assert!(saved.contains("with 2 tracks"), "{saved}");
+    let added = cli(&["playlist", "add", "road trip", "an-album/1.flac"]);
+    assert!(added.contains("Added 1 track"), "{added}");
+    cli(&["playlist", "add", "road trip", "https://radio.example/live"]);
+    cli(&["playlist", "remove", "road trip", "1"]);
+    let shown = cli(&["playlist", "show", "Road trip"]);
+    assert!(shown.contains("3  https://radio.example/live"), "{shown}");
+    cli(&["playlist", "rename", "road trip", "Long road"]);
+    assert!(cli(&["playlist", "list"]).contains("Long road"));
+    cli(&["queue", "clear"]);
+    assert!(cli(&["queue", "list"]).contains("empty"));
+    cli(&["playlist", "remove", "road-trip", "3"]);
+    let playing = cli(&["playlist", "play", "road-trip"]);
+    assert!(playing.contains("Playing \"Low Water\""), "{playing}");
+    assert!(cli(&["queue", "next"]).contains("Playing"));
+    cli(&["playlist", "queue", "road-trip"]);
+    assert!(cli(&["queue", "list"]).contains("4  Low Water"));
+    cli(&["playlist", "delete", "road-trip"]);
+    assert!(cli(&["playlist", "list"]).contains("No playlists"));
+
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+}
+
+#[test]
 fn e2e_speakers_discover_and_list() {
     let port = pick_free_port();
     let mut daemon = spawn_daemon(port);

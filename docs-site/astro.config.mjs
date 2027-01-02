@@ -102,6 +102,7 @@ export default defineConfig({
             { label: 'Send files', slug: 'listen/send-files' },
             { label: 'Internet radio', slug: 'listen/streams-and-queue' },
             { label: 'The play queue', slug: 'listen/queue' },
+            { label: 'Playlists', slug: 'listen/playlists' },
             { label: 'Play from your phone', slug: 'listen/receivers' },
             { label: 'Music Assistant and Snapcast', slug: 'listen/music-servers' },
             { label: 'Live input', slug: 'listen/live-input' },

@@ -387,6 +387,7 @@ impl Run {
             receivers: &receivers,
             playing: &now_playing(&self.state, &snap).0,
             from_queue: self.state.queue.loaded(snap.load_seq),
+            mode: self.state.queue.mode(),
             sources: &self.sources,
         };
         f(&now, &self.topics)
@@ -486,6 +487,14 @@ async fn execute(state: &AppState, command: Command) -> Result<(), String> {
             let loaded = api::load_live_input(app(), Some(Json(request))).await;
             loaded.map_err(|(_, Json(e))| e.error).map(drop)?;
             play().await
+        }
+        Command::Shuffle(on) => {
+            queue::set_mode(state, Some(on), None).await;
+            Ok(())
+        }
+        Command::Repeat(repeat) => {
+            queue::set_mode(state, None, Some(repeat)).await;
+            Ok(())
         }
         Command::Receiver(id, on) => {
             let request = ReceiverUpdate {
