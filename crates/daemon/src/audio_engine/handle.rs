@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use audio_ninja::artwork::Artwork;
 use audio_ninja::bass::BassSettings;
@@ -26,7 +27,7 @@ use audio_ninja::tags::Tags;
 use audio_ninja::{SpeakerDescriptor, SpeakerLayout};
 use serde::Serialize;
 
-use super::{EngineThread, REPLY_TIMEOUT};
+use super::{EngineThread, Next, REPLY_TIMEOUT};
 use crate::processing::ProcessingConfig;
 
 /// Which sink auto routing starts with.
@@ -76,6 +77,7 @@ pub enum Command {
     Load(PathBuf, Option<u32>, Reply<MediaInfo>),
     LoadLive(Box<LiveInput>, Reply<MediaInfo>),
     LoadStream(Box<NetStream>, Reply<MediaInfo>),
+    SetNext(Option<Box<Next>>, Reply<()>),
     /// Take noise out of the live input of that name, or leave it in.
     SetCleaner(String, Option<Box<Cleaner>>, Reply<()>),
     Play(Reply<()>),
@@ -244,6 +246,16 @@ pub struct SpeakerLevel {
     pub levels: ChannelLevels,
 }
 
+/// What followed the track before it without a pause.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Followed {
+    /// Its [`Next::id`].
+    pub id: String,
+    /// The snapshot's `load_seq` and `track_ends` when it was first heard.
+    pub load_seq: u64,
+    pub track_ends: u64,
+}
+
 /// State published by the engine thread for the API to read.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct EngineSnapshot {
@@ -253,11 +265,22 @@ pub struct EngineSnapshot {
     pub live: Option<LiveStatus>,
     /// The network stream being played instead of a file.
     pub stream: Option<NetStreamStatus>,
-    /// Counts loads (file, live input or stream), so a watcher can tell
-    /// whether what it loaded is still what is loaded.
+    /// Counts what has been loaded or has followed (file, live input or
+    /// stream), so a watcher can tell whether what it loaded is still there.
     pub load_seq: u64,
-    /// Counts the times playback reached the end of what was loaded.
+    /// Counts the times playback reached the end of what was loaded and
+    /// nothing followed.
     pub track_ends: u64,
+    /// What waits to follow, or is queued behind what is heard: the
+    /// [`Next::id`].
+    #[serde(skip)]
+    pub next: Option<String>,
+    /// The last that followed like that.
+    #[serde(skip)]
+    pub followed: Option<Followed>,
+    /// How long it still plays, if that is known.
+    #[serde(skip)]
+    pub remaining: Option<Duration>,
     pub media: Option<MediaInfo>,
     /// What the file or stream says about itself. `now_playing.rs` makes
     /// the most of it.
@@ -388,6 +411,13 @@ impl AudioEngineHandle {
     pub fn load_stream(&self, stream: NetStream) -> Result<MediaInfo, String> {
         self.request(|r| Command::LoadStream(Box::new(stream), r))
             .map_err(|e| e.to_string())
+    }
+
+    /// Have `next` follow what plays when that ends, without a pause, or take
+    /// back what was to follow. Loading something else takes it back too.
+    /// Refused if it can't follow without one.
+    pub fn set_next(&self, next: Option<Next>) -> Result<(), ControlError> {
+        self.request(|r| Command::SetNext(next.map(Box::new), r))
     }
 
     /// Start playback. Blocks until the output is running.

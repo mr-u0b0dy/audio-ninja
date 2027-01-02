@@ -2,11 +2,12 @@
 title: Play several things in a row
 ---
 
-The queue holds files and radio stations. When one ends, the next one plays. You can shuffle it, repeat it, and save it
-as a [playlist](playlists.md).
+The queue holds files and radio stations. When one ends, the next one plays, without a pause in between. You can shuffle
+it, repeat it, and save it as a [playlist](playlists.md).
 
 :::caution[Status: tested in simulation only]
-Tested with short files, a test station and an output that makes no sound.
+Tested with short files, a test station and an output that makes no sound. What is sent to that output was compared
+sample by sample; nobody has listened to it.
 :::
 
 ## Fill it
@@ -74,6 +75,29 @@ audio-ninja queue repeat all
 - **Next and previous don't repeat one item.** They go to the one beside it.
 - Both stay as they are when you clear the queue, and after a restart.
 
+## From one song into the next
+
+This needs a version [newer than 0.2.0-rc.2](../get-started/update.md#which-version-a-page-is-about). Older ones pause
+for about a seventh of a second.
+
+A live album or a mix plays as it was recorded: Audio Ninja opens the next song while the current one still plays, and
+goes on with it in the same moment. There is nothing to turn on. To the speakers it is one long piece of music, so it
+doesn't matter which ones you have. It also works with shuffle, with repeat, and for songs from a web address.
+
+A short pause is left in these cases:
+
+| Case | Why |
+|---|---|
+| Raw AAC files (`.aac`) | They carry a few hundredths of a second of silence, and don't say how much. In `.m4a` files that is cut off |
+| MP3 files without the encoder's note on that (the *LAME tag*) | The same. Most encoders write it |
+| `.m4a` from a web address | The same: the note is only read in files on the daemon's computer |
+| A song after one below 44.1 kHz, such as an old speech recording | The outputs run as slowly as that, and the song would lose its high notes. So they start again |
+| A song that is shorter than about half a second | The next one isn't open in time |
+| A web address that takes long to answer: more than about 20 seconds, or 3 after another web address | It is opened shortly before the song ends |
+
+Songs with different sample rates follow each other without a pause too. The outputs then keep the rate they have, and
+the next song is converted to it. Press next, or play the song yourself, and they switch to its own rate.
+
 ## Good to know
 
 - **A radio station doesn't end**, so the queue stays on it until you press next. If the connection is lost for good,
@@ -81,7 +105,8 @@ audio-ninja queue repeat all
 - **What you load outside the queue isn't part of it.** After `audio-ninja transport load-file`, nothing follows.
 - **Removing what is playing** lets it play to its end. The queue doesn't go on after it.
 - **The queue is saved.** It is still there after a restart, but doesn't start by itself.
-- **Repeat doesn't play without a gap**, even for one item: it is loaded again each time.
+- **What you change counts until the very end of a song.** Only if you remove the next one in its last tenth of a second
+  can you hear the beginning of it.
 - It holds up to 10,000 items.
 
 ## If something is wrong

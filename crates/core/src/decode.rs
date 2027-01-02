@@ -32,8 +32,10 @@ use symphonia::core::meta::well_known::{METADATA_ID_APEV1, METADATA_ID_APEV2, ME
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Timestamp;
 
+mod boxes;
 #[cfg(feature = "iamf")]
 mod iamf;
+mod trim;
 mod wide_wav;
 
 #[derive(Debug, thiserror::Error)]
@@ -271,6 +273,16 @@ impl FileDecoder {
         }
     }
 
+    /// Decode the first `frames` frames now, so that the first block is there
+    /// at once when it is asked for. IAMF waits until it knows the room.
+    pub fn prepare(&mut self, frames: usize) -> Result<(), DecodeError> {
+        match &mut self.backend {
+            Backend::Symphonia(s) => s.decode_ahead(frames),
+            #[cfg(feature = "iamf")]
+            Backend::Iamf(_) => Ok(()),
+        }
+    }
+
     /// Return the next `frames` frames; fewer only at end of stream.
     /// `Ok(None)` once the stream is exhausted.
     pub fn read_block(&mut self, frames: usize) -> Result<Option<AudioBlock>, DecodeError> {
@@ -349,7 +361,11 @@ struct SymphoniaSource {
     pending: Vec<Vec<f32>>,
     /// The last packet, interleaved. Kept to save allocations.
     samples: Vec<f32>,
-    /// Frames to drop after an inexact seek.
+    /// Where the music begins, and how long it is if the file has more than
+    /// that ([`trim`]).
+    start: u64,
+    length: Option<u64>,
+    /// Frames to drop at the start, or after an inexact seek.
     skip_frames: u64,
     position: u64,
     eof: bool,
@@ -360,6 +376,19 @@ impl SymphoniaSource {
     pub fn open(path: &Path) -> Result<Self, DecodeError> {
         let mut source = Self::new(probe_file(path)?)?;
         source.path = Some(path.to_path_buf());
+        if source.is_mp4() {
+            if let Some(m) = trim::read(path, source.track_id, source.info.sample_rate) {
+                source.start = m.start;
+                source.length = Some(m.frames);
+                source.info.total_frames = Some(m.frames);
+                // Some may be decoded already.
+                let early = (m.start as usize).min(source.pending_frames());
+                for ch in &mut source.pending {
+                    ch.drain(..early);
+                }
+                source.skip_frames = m.start - early as u64;
+            }
+        }
         Ok(source)
     }
 
@@ -436,6 +465,8 @@ impl SymphoniaSource {
             tags,
             cover,
             samples: Vec::new(),
+            start: 0,
+            length: None,
             skip_frames: 0,
             position: 0,
             eof: false,
@@ -461,12 +492,21 @@ impl SymphoniaSource {
         self.position
     }
 
-    /// Return the next `frames` frames; fewer only at end of stream.
-    /// `Ok(None)` once the stream is exhausted.
-    pub fn read_block(&mut self, frames: usize) -> Result<Option<AudioBlock>, DecodeError> {
+    fn decode_ahead(&mut self, frames: usize) -> Result<(), DecodeError> {
         while self.pending_frames() < frames && !self.eof {
             self.decode_next_packet()?;
         }
+        Ok(())
+    }
+
+    /// Return the next `frames` frames; fewer only at end of stream.
+    /// `Ok(None)` once the stream is exhausted.
+    pub fn read_block(&mut self, frames: usize) -> Result<Option<AudioBlock>, DecodeError> {
+        let frames = match self.length {
+            Some(length) => frames.min(length.saturating_sub(self.position) as usize),
+            None => frames,
+        };
+        self.decode_ahead(frames)?;
 
         let available = self.pending_frames().min(frames);
         if available == 0 {
@@ -507,19 +547,22 @@ impl SymphoniaSource {
         }
 
         // symphonia 0.6 can't go back in an MP4 file from its end.
-        if self.read_out && self.format.format_info().format == FORMAT_ID_ISOMP4 {
+        if self.read_out && self.is_mp4() {
             if let Some(path) = &self.path {
                 self.format = probe_file(path)?;
                 self.read_out = false;
             }
         }
 
+        // The start needs what comes before it, as when the file was opened.
+        let wanted = self.start + target;
+        let from = if target == 0 { 0 } else { wanted };
         let seeked = self
             .format
             .seek(
                 SeekMode::Accurate,
                 SeekTo::Timestamp {
-                    ts: Timestamp::new(target as i64),
+                    ts: Timestamp::new(from as i64),
                     track_id: self.track_id,
                 },
             )
@@ -527,10 +570,14 @@ impl SymphoniaSource {
         self.decoder.reset();
 
         // A decoder drops what comes before 0 itself.
-        self.skip_frames = target.saturating_sub(seeked.actual_ts.get().max(0) as u64);
+        self.skip_frames = wanted.saturating_sub(seeked.actual_ts.get().max(0) as u64);
         self.position = target;
         self.eof = false;
         Ok(target)
+    }
+
+    fn is_mp4(&self) -> bool {
+        self.format.format_info().format == FORMAT_ID_ISOMP4
     }
 
     fn pending_frames(&self) -> usize {

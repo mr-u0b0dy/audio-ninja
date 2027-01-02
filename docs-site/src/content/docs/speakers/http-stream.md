@@ -109,5 +109,5 @@ curl -X POST http://127.0.0.1:8080/api/v1/streams \
   with `--bind 0.0.0.0`, and let in TCP port 8080.
 - **"the stream token is missing, wrong or expired"** → the daemon was started again → list the addresses again.
 - **The player stops between two songs** → the sample rate changed, which ends the connection → open the address
-  again.
+  again. In a [queue](../listen/queue.md#from-one-song-into-the-next), the rate mostly stays the same from song to song.
 - **The stream is silent** → its zone is off, or nothing plays → turn it on as in step 2.

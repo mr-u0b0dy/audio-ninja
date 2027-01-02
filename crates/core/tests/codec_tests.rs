@@ -100,3 +100,60 @@ fn opus_5_1_comes_out_in_symphonia_channel_order() {
         assert!(*l < 0.01, "{levels:?}");
     }
 }
+
+/// `album-1` and `album-2` are one tone, cut where no packet ends: each file
+/// is as long as what was cut off, and one goes on where the other stops.
+#[test]
+fn an_album_in_two_files_has_no_gap() {
+    for (ext, rate, cut, all) in [
+        ("mp3", 44_100, 20_000, 44_100),
+        ("m4a", 44_100, 20_000, 44_100),
+        ("ogg", 44_100, 20_000, 44_100),
+        ("opus", 48_000, 22_000, 48_000),
+    ] {
+        let (_, one, _) = decode_all(&format!("album-1.{ext}"));
+        let (_, two, _) = decode_all(&format!("album-2.{ext}"));
+        assert_eq!(
+            (one[0].len(), one[0].len() + two[0].len()),
+            (cut, all),
+            "{ext}"
+        );
+        let joined = [&one[0][..], &two[0][..]].concat();
+        // 10 ms on either side of the cut, where packets that are missing or
+        // silence that was left in would put it out of step.
+        let off = (cut - rate / 100..cut + rate / 100)
+            .map(|i| {
+                let t = i as f64 / rate as f64;
+                let tone = 16_000.0 / 32_768.0 * (std::f64::consts::TAU * 440.0 * t).sin();
+                (f64::from(joined[i]) - tone).abs()
+            })
+            .fold(0.0, f64::max);
+        // As much as the encoders change the tone elsewhere, or little more.
+        assert!(off < 0.35, "{ext} is {off} off at the cut");
+        let quiet = joined
+            .chunks(rate / 440 + 1)
+            .filter(|c| c.len() > rate / 441)
+            .any(|c| c.iter().all(|x| x.abs() < 0.3));
+        assert!(!quiet, "{ext} has a gap");
+    }
+}
+
+/// Going back to the start gives the same start as opening the file.
+#[test]
+fn the_start_is_the_same_after_a_seek() {
+    for name in ["album-2.mp3", "album-2.m4a", "album-2.ogg", "tone-alac.m4a"] {
+        let mut d = FileDecoder::open(&fixture(name)).unwrap();
+        d.prepare(3000).unwrap();
+        let first = d.read_block(2048).unwrap().unwrap();
+        d.read_block(5000).unwrap();
+        assert_eq!(d.seek(0).unwrap(), 0);
+        let again = d.read_block(2048).unwrap().unwrap();
+        let apart = first.channels[0]
+            .iter()
+            .zip(&again.channels[0])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        // AAC puts some noise in, which is never the same twice.
+        assert!(apart < 0.02, "{name}: {apart}");
+    }
+}

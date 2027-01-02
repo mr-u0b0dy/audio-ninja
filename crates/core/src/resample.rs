@@ -139,6 +139,14 @@ impl Resampler {
         (frames as u128 * self.to as u128).div_ceil(self.from as u128) as u64
     }
 
+    /// Output frames still to come from before the input frame that arrives
+    /// `more` frames from now.
+    pub fn due(&self, more: u64) -> u64 {
+        let input = (self.fed + more) as i128 - self.pos as i128;
+        let ahead = input * self.den as i128 - self.frac as i128;
+        u64::try_from(ahead).unwrap_or(0).div_ceil(self.step.max(1))
+    }
+
     /// Convert one block; returns what can be computed so far (the last
     /// `half` input frames wait for the next block or `flush`).
     pub fn process(&mut self, block: &AudioBlock) -> AudioBlock {

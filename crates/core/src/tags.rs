@@ -52,6 +52,15 @@ impl Tags {
         }
     }
 
+    /// Both say that they are of the same album.
+    pub fn same_album(&self, other: &Tags) -> bool {
+        let by = |t: &Tags| t.album_artist.clone().or_else(|| t.artist.clone());
+        self.album.is_some()
+            && self.album == other.album
+            && (self.album_artist.is_none() && other.album_artist.is_none()
+                || by(self) == by(other))
+    }
+
     /// Once every source of tags has been read: a track without an artist is
     /// by the album's.
     pub(crate) fn finish(&mut self) {

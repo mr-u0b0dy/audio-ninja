@@ -103,7 +103,8 @@ AirPlay sender isn't told: pause there and play again to take over once more.
 - **Covers**: from the address that the app gives, or else the picture in the file. Audio Ninja fetches it only from the
   app's own device, the server that the music comes from, or the internet.
 
-Not there yet: playing one track into the next without a gap, playlists as a single address, uncompressed `audio/L16`,
+Not there yet: playing one track into the next without a gap (the [queue](queue.md#from-one-song-into-the-next) does),
+playlists as a single address, uncompressed `audio/L16`,
 and videos or pictures.
 
 ## Which AirPlay senders work

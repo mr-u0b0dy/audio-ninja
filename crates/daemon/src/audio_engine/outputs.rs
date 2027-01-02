@@ -235,6 +235,18 @@ impl Outputs {
         self.master().shared().frames_played.load(Ordering::Relaxed)
     }
 
+    /// What [`Self::frames_played`] will be once everything queued has been
+    /// played.
+    pub(super) fn frames_written(&self) -> u64 {
+        loop {
+            let played = self.frames_played();
+            let queued = self.queued_frames() as u64;
+            if self.frames_played() == played {
+                return played + queued;
+            }
+        }
+    }
+
     pub(super) fn queued_frames(&self) -> usize {
         self.master().queued_frames()
     }

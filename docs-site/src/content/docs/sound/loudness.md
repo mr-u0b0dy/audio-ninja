@@ -35,6 +35,8 @@ A lower target sounds quieter, so turn the volume up to match. It also leaves mo
 
 - **The gain settles in the first seconds** of a title, because it is measured while it plays. The first second or two can
   be louder or quieter than the rest.
+- **An album keeps its quiet and its loud songs** when they follow each other in the queue and their tags name the same
+  album.
 - **Quiet passages stay quiet.** The gain settles on one value for the title and doesn't follow the music.
 - **An IAMF file is right from the start** if it says how loud it is. With [compression](drc.md) on, it is measured like
   the others.
